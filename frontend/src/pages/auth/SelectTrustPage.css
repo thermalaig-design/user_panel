@@ -1,0 +1,77 @@
+@import "./LoginPage.css";
+
+.trust-box {
+  display: grid;
+  gap: 12px;
+}
+
+.search-box {
+  height: 50px;
+  border: 1px solid #4b4f59;
+  border-radius: 12px;
+  background: #2f2f2f;
+  color: #8e98b1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+}
+
+.search-box input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #eef1f7;
+  font-size: 16px;
+}
+
+.search-box input::placeholder {
+  color: #7d869d;
+}
+
+.trust-list {
+  display: grid;
+  gap: 10px;
+  max-height: 52dvh;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.trust-item {
+  border: 1px solid #4b4f59;
+  border-radius: 12px;
+  background: #2f2f2f;
+  color: #ebeff7;
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  cursor: pointer;
+}
+
+.trust-item:hover {
+  border-color: #6470d5;
+  background: #323441;
+}
+
+.trust-item h4 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.trust-item p {
+  margin: 4px 0 0;
+  color: #9aa3bb;
+  font-size: 14px;
+}
+
+.state-text {
+  margin: 4px 2px;
+  color: #9aa3bb;
+}
+
+.state-text.error {
+  color: #ff7d7d;
+}
