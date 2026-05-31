@@ -3,7 +3,9 @@ import { getTrusts } from "../services/trustService.js";
 export async function fetchTrusts(req, res) {
   try {
     const search = (req.query.search || "").trim();
-    const trusts = await getTrusts(search);
+    const trustId = (req.query.trustId || "").trim();
+    const userId = (req.query.userId || "").trim();
+    const trusts = await getTrusts(search, trustId, userId);
 
     return res.status(200).json({ success: true, data: trusts });
   } catch (error) {

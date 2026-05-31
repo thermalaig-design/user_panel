@@ -1,6 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { developerLogin } from "../../services/authService";
 import "./VerifyOtpPage.css";
 
 function maskEmail(email) {
@@ -11,15 +12,34 @@ function maskEmail(email) {
 }
 
 function VerifyOtpPage() {
-  const [otp, setOtp] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [developerCode, setDeveloperCode] = useState("");
   const navigate = useNavigate();
   const location = useLocation();
   const email = location.state?.email || "user@example.com";
   const masked = useMemo(() => maskEmail(email), [email]);
 
-  const onSubmit = (e) => {
-    e.preventDefault();
-    navigate("/auth/select-trust", { state: { email } });
+  const handleDeveloperLogin = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const data = await developerLogin(email, developerCode);
+      localStorage.setItem("sessionToken", data.sessionToken);
+      localStorage.setItem("userEmail", data.email);
+      localStorage.setItem("userId", data.userId || "");
+      localStorage.setItem("isDeveloperLogin", "true");
+      const trusts = Array.isArray(data.trusts) ? data.trusts : [];
+      localStorage.setItem("userTrusts", JSON.stringify(trusts));
+      localStorage.removeItem("selectedTrust");
+      localStorage.removeItem("trustId");
+      navigate("/auth/select-trust", { state: { email: data.email } });
+      localStorage.removeItem("isDeveloperEmailPending");
+    } catch (err) {
+      setError(err.message || "Developer login failed");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -27,32 +47,35 @@ function VerifyOtpPage() {
       <section className="auth-left-panel otp-left">
         <div className="left-brand">TEI Trust Platform</div>
         <h1>Secure access to your portal.</h1>
-        <p>Verify OTP sent to your email before entering dashboard.</p>
+        <p>Enter your secret code to continue to your dashboard.</p>
       </section>
 
       <section className="auth-right-panel">
         <div className="auth-box">
-          <h3>Enter OTP</h3>
-          <p>Enter the 6-digit OTP to continue</p>
+          <h3>Enter Secret Code</h3>
+          <p>Enter the code saved in database to continue</p>
           <strong className="masked-text">{masked}</strong>
 
-          <form onSubmit={onSubmit} className="auth-form-stack">
-            <label htmlFor="otp">ENTER OTP</label>
+          <div className="auth-form-stack">
+            <label htmlFor="developerCode">SECRET CODE</label>
             <input
-              id="otp"
-              type="text"
-              value={otp}
-              onChange={(e) => setOtp(e.target.value)}
-              placeholder="123456"
-              maxLength={6}
-              required
+              id="developerCode"
+              type="password"
+              value={developerCode}
+              onChange={(e) => setDeveloperCode(e.target.value)}
+              placeholder="Enter secret code"
             />
-
-            <button type="submit" className="primary-btn">
+            <button
+              type="button"
+              className="primary-btn"
+              onClick={handleDeveloperLogin}
+              disabled={!developerCode || loading}
+            >
               <ArrowRight size={17} />
-              Verify OTP
+              {loading ? "Logging in..." : "Login"}
             </button>
-          </form>
+          </div>
+          {error && <p className="auth-error-text">{error}</p>}
 
           <button
             type="button"
