@@ -7,10 +7,10 @@
 
 .search-box {
   height: 50px;
-  border: 1px solid #4b4f59;
+  border: 1px solid #c9dbf7;
   border-radius: 12px;
-  background: #2f2f2f;
-  color: #8e98b1;
+  background: #fdfefe;
+  color: #6f82aa;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -22,12 +22,12 @@
   border: none;
   outline: none;
   background: transparent;
-  color: #eef1f7;
+  color: #1f2a44;
   font-size: 16px;
 }
 
 .search-box input::placeholder {
-  color: #7d869d;
+  color: #8a99b8;
 }
 
 .trust-list {
@@ -39,10 +39,10 @@
 }
 
 .trust-item {
-  border: 1px solid #4b4f59;
+  border: 1px solid #c9dbf7;
   border-radius: 12px;
-  background: #2f2f2f;
-  color: #ebeff7;
+  background: #f8fbff;
+  color: #22385f;
   padding: 14px;
   display: flex;
   align-items: center;
@@ -52,8 +52,8 @@
 }
 
 .trust-item:hover {
-  border-color: #6470d5;
-  background: #323441;
+  border-color: #7aa3eb;
+  background: #eef5ff;
 }
 
 .trust-item h4 {
@@ -63,13 +63,13 @@
 
 .trust-item p {
   margin: 4px 0 0;
-  color: #9aa3bb;
+  color: #6e82aa;
   font-size: 14px;
 }
 
 .state-text {
   margin: 4px 2px;
-  color: #9aa3bb;
+  color: #6e82aa;
 }
 
 .state-text.error {

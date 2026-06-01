@@ -1,12 +1,16 @@
 import { KeyRound, ShieldCheck } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { resetDeveloperSecretCode } from "../../services/authService";
 import "./ChangePasswordPage.css";
 
 function ChangePasswordPage() {
   const navigate = useNavigate();
-  const email = useMemo(() => localStorage.getItem("userEmail") || "", []);
+  const location = useLocation();
+  const email = useMemo(
+    () => location.state?.email || localStorage.getItem("userEmail") || "",
+    [location.state]
+  );
   const [newSecretCode, setNewSecretCode] = useState("");
   const [confirmSecretCode, setConfirmSecretCode] = useState("");
   const [loading, setLoading] = useState(false);
@@ -53,7 +57,7 @@ function ChangePasswordPage() {
   return (
     <div className="auth-flow-screen dark-theme">
       <section className="auth-left-panel password-left">
-        <div className="left-brand">TEI Trust Platform</div>
+        <div className="left-brand">Setu-Power Connects AI</div>
         <span className="left-badge">SECURE PORTAL</span>
         <h1>Change your password safely.</h1>
         <p>Protect your account with a strong and updated password.</p>
@@ -95,8 +99,8 @@ function ChangePasswordPage() {
               </button>
               <button
                 type="button"
-                className="primary-btn secondary-btn"
-                onClick={() => navigate("/dashboard")}
+                className="primary-btn secondary-btn cancel-btn"
+                onClick={() => navigate("/auth/login")}
                 disabled={loading}
               >
                 Cancel

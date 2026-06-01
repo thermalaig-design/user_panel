@@ -42,10 +42,14 @@ function VerifyOtpPage() {
     }
   };
 
+  const handleForgotPassword = () => {
+    navigate("/auth/recovery-password", { state: { email } });
+  };
+
   return (
     <div className="auth-flow-screen dark-theme">
       <section className="auth-left-panel otp-left">
-        <div className="left-brand">TEI Trust Platform</div>
+        <div className="left-brand">Setu-Power Connects AI</div>
         <h1>Secure access to your portal.</h1>
         <p>Enter your secret code to continue to your dashboard.</p>
       </section>
@@ -77,13 +81,22 @@ function VerifyOtpPage() {
           </div>
           {error && <p className="auth-error-text">{error}</p>}
 
-          <button
-            type="button"
-            className="link-btn"
-            onClick={() => navigate("/auth/login")}
-          >
-            Change email address
-          </button>
+          <div className="auth-link-row">
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => navigate("/auth/login")}
+            >
+              Change email address
+            </button>
+            <button
+              type="button"
+              className="link-btn forgot-link-btn"
+              onClick={handleForgotPassword}
+            >
+              Forgot password?
+            </button>
+          </div>
         </div>
       </section>
     </div>

@@ -66,7 +66,7 @@ function SelectTrustPage() {
   return (
     <div className="auth-flow-screen dark-theme">
       <section className="auth-left-panel trust-left">
-        <div className="left-brand">TEI Trust Platform</div>
+        <div className="left-brand">Setu-Power Connects AI</div>
         <h1>Select your trust</h1>
         <p>Choose one trust to enter your user dashboard.</p>
       </section>

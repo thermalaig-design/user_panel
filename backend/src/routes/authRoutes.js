@@ -5,6 +5,7 @@ import {
   requestPasswordResetOtp,
   requestOtp,
   resetDeveloperSecretCode,
+  verifyPasswordResetOtp,
   verifyOtp
 } from "../controllers/authController.js";
 
@@ -14,6 +15,7 @@ router.post("/request-otp", requestOtp);
 router.post("/verify-otp", verifyOtp);
 router.post("/developer-login", developerLogin);
 router.post("/request-password-reset-otp", requestPasswordResetOtp);
+router.post("/verify-password-reset-otp", verifyPasswordResetOtp);
 router.post("/reset-developer-secret-code", resetDeveloperSecretCode);
 router.post("/change-password", changePassword);
 
