@@ -2,36 +2,35 @@
   min-height: 100dvh;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  background: #0f1116;
-  color: #e8ebf5;
+  background: #f4f7ff;
+  color: #1e293b;
 }
 
 .auth-left-panel {
   position: relative;
-  background: radial-gradient(circle at 78% 12%, rgba(43, 75, 180, 0.32) 0 24%, transparent 25%),
-    radial-gradient(circle at 12% 72%, rgba(20, 101, 170, 0.5) 0 16%, transparent 17%),
-    linear-gradient(145deg, #141935 0%, #171335 42%, #1c173f 100%);
+  background: linear-gradient(155deg, #ffffff 0%, #f4f8ff 52%, #ecf2ff 100%);
   padding: clamp(28px, 6vw, 56px);
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 16px;
+  border-right: 1px solid #dfe7f6;
 }
 
 .left-brand {
   font-size: 18px;
   font-weight: 600;
-  opacity: 0.95;
+  color: #1e2f57;
 }
 
 .left-badge {
   width: fit-content;
-  border: 1px solid #7a375d;
+  border: 1px solid #f2b7c7;
   border-radius: 999px;
   padding: 6px 12px;
   font-size: 12px;
   letter-spacing: 1.2px;
-  color: #ff6ca5;
+  color: #cb3f6b;
 }
 
 .auth-left-panel h1 {
@@ -44,7 +43,7 @@
 .auth-left-panel p {
   margin: 0;
   max-width: 34ch;
-  color: #a9b2cd;
+  color: #5f7096;
   font-size: clamp(1rem, 1.6vw, 1.35rem);
 }
 
@@ -56,7 +55,7 @@
 }
 
 .left-stats div {
-  border-left: 1px solid #2e3557;
+  border-left: 1px solid #d6e0f3;
   padding-left: 12px;
 }
 
@@ -72,11 +71,11 @@
 }
 
 .left-stats span {
-  color: #8d98b8;
+  color: #6b7ea7;
 }
 
 .auth-right-panel {
-  background: linear-gradient(145deg, #2b2b2b, #323232);
+  background: linear-gradient(145deg, #f7fbff, #eef6ff);
   display: grid;
   place-items: center;
   padding: 20px;
@@ -84,24 +83,29 @@
 
 .auth-box {
   width: min(100%, 460px);
+  background: linear-gradient(155deg, #ffffff 0%, #f9fcff 100%);
+  border: 1px solid #dbe7fb;
+  border-radius: 18px;
+  padding: 22px;
+  box-shadow: 0 10px 28px rgba(74, 99, 152, 0.08);
 }
 
 .auth-box h3 {
   margin: 0;
   font-size: clamp(2rem, 2.8vw, 3rem);
-  color: #eff2f8;
+  color: #1a2748;
   font-family: Georgia, "Times New Roman", serif;
 }
 
 .auth-box p {
-  color: #b2b8c7;
+  color: #61759e;
   margin: 8px 0 0;
 }
 
 .masked-text {
   display: block;
   margin-top: 8px;
-  color: #8aa3ff;
+  color: #4867bd;
 }
 
 .auth-form-stack {
@@ -111,7 +115,7 @@
 }
 
 .auth-form-stack label {
-  color: #c8cede;
+  color: #4a5f8b;
   letter-spacing: 0.6px;
   font-size: 13px;
   font-weight: 600;
@@ -120,29 +124,29 @@
 .auth-form-stack input {
   height: 52px;
   border-radius: 10px;
-  border: 1px solid #4b4e58;
-  background: #2f2f2f;
-  color: #f2f4f9;
+  border: 1px solid #cfdaee;
+  background: #ffffff;
+  color: #1f2a44;
   padding: 0 14px;
   font-size: 20px;
 }
 
 .auth-form-stack input::placeholder {
-  color: #7f8799;
+  color: #8a99b8;
 }
 
 .auth-form-stack input:focus {
-  outline: 2px solid #5766d4;
-  border-color: #5766d4;
+  outline: 2px solid #c7d6ff;
+  border-color: #5b74ca;
 }
 
 .primary-btn {
   margin-top: 10px;
   height: 50px;
   border-radius: 10px;
-  border: 1px solid #5a5f6e;
-  background: #2f2f2f;
-  color: #f3f4f8;
+  border: 1px solid #15803d;
+  background: linear-gradient(135deg, #22c55e, #16a34a);
+  color: #ffffff;
   font-size: 32px;
   font-weight: 600;
   display: flex;
@@ -164,11 +168,11 @@
 }
 
 .auth-chip-row span {
-  border: 1px solid #4d525e;
+  border: 1px solid #cfdaee;
   border-radius: 999px;
   padding: 6px 12px;
   font-size: 14px;
-  color: #aab2c7;
+  color: #5a6f99;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -178,9 +182,46 @@
   margin-top: 12px;
   background: transparent;
   border: none;
-  color: #9da8c2;
+  color: #5970a7;
   padding: 0;
   cursor: pointer;
+}
+
+.primary-btn:hover {
+  background: linear-gradient(135deg, #1fb356, #15803d);
+}
+
+.auth-link-row {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.auth-link-row .link-btn {
+  margin-top: 0;
+}
+
+.forgot-link-btn {
+  color: #c62828;
+}
+
+.state-text {
+  margin: 4px 2px;
+  color: #6e82aa;
+}
+
+.auth-error-text {
+  margin: 2px 0 0;
+  color: #c62828;
+  font-size: 14px;
+}
+
+.auth-info-text {
+  margin: 2px 0 0;
+  color: #1a7f45;
+  font-size: 14px;
 }
 
 @media (max-width: 960px) {

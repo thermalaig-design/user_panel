@@ -1,12 +1,76 @@
 import { changePasswordByEmail } from "../services/authService.js";
 import { supabase } from "../config/supabaseClient.js";
 import crypto from "crypto";
+import nodemailer from "nodemailer";
 
 const TRUSTS_TABLE = process.env.TRUSTS_TABLE || "Trust";
 const TRUST_EMAIL_COLUMN = process.env.TRUST_DEVELOPER_EMAIL_COLUMN || "developer_email";
 const USERS_TABLE = process.env.USERS_TABLE || "users";
 const USERS_EMAIL_COLUMN = process.env.USERS_EMAIL_COLUMN || "email";
 const USERS_SECRET_CODE_COLUMN = process.env.USERS_SECRET_CODE_COLUMN || "secret_code";
+const RECOVERY_OTP_TTL_MS = 10 * 60 * 1000;
+const RECOVERY_VERIFIED_TTL_MS = 15 * 60 * 1000;
+const RECOVERY_OTP_DEBUG = String(process.env.RECOVERY_OTP_DEBUG || "").toLowerCase() === "true";
+
+const recoveryOtpStore = new Map();
+const recoveryVerifiedStore = new Map();
+
+function generateSixDigitOtp() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+function isNotExpired(entry) {
+  return Boolean(entry && Number(entry.expiresAt) > Date.now());
+}
+
+let cachedTransporter;
+
+function getMailerTransporter() {
+  if (cachedTransporter) return cachedTransporter;
+
+  const host = process.env.SMTP_HOST || "smtp.gmail.com";
+  const port = Number(process.env.SMTP_PORT || 587);
+  const user = process.env.SMTP_USER || process.env.MAIL_USER;
+  const pass = process.env.SMTP_PASS || process.env.MAIL_APP_PASSWORD;
+  const secure = String(process.env.SMTP_SECURE || "false").toLowerCase() === "true";
+
+  if (!host || !user || !pass) {
+    throw new Error("SMTP is not configured. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS.");
+  }
+
+  cachedTransporter = nodemailer.createTransport({
+    host,
+    port,
+    secure,
+    auth: { user, pass }
+  });
+
+  return cachedTransporter;
+}
+
+async function sendRecoveryOtpEmail(email, otp) {
+  const from = process.env.SMTP_FROM || process.env.MAIL_USER || process.env.SMTP_USER;
+  const recipient = process.env.RECOVERY_OTP_FORCE_TO || email;
+  const transporter = getMailerTransporter();
+
+  const html = `
+    <div style="font-family:Segoe UI,Arial,sans-serif;line-height:1.5;color:#1f2937">
+      <h2 style="margin-bottom:8px;">Password Recovery OTP</h2>
+      <p>Your OTP for password recovery is:</p>
+      <p style="font-size:24px;font-weight:700;letter-spacing:2px;margin:12px 0;">${otp}</p>
+      <p>This OTP is valid for 10 minutes.</p>
+      <p>If you did not request this, please ignore this email.</p>
+    </div>
+  `;
+
+  await transporter.sendMail({
+    from,
+    to: recipient,
+    subject: "Your Recovery OTP - Setu-Power Connects AI",
+    text: `Your OTP for password recovery is ${otp}. It is valid for 10 minutes.`,
+    html
+  });
+}
 
 async function isDeveloperEmail(email) {
   const { data, error } = await supabase
@@ -170,10 +234,92 @@ export async function verifyOtp(req, res) {
 }
 
 export async function requestPasswordResetOtp(req, res) {
-  return res.status(400).json({
-    success: false,
-    message: "OTP flow disabled. Use direct secret code reset."
-  });
+  try {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    if (!email) {
+      return res.status(400).json({ success: false, message: "email is required" });
+    }
+
+    const isTrustDeveloper = await isTrustDeveloperEmail(email);
+    if (isTrustDeveloper) {
+      return res.status(403).json({
+        success: false,
+        message: "This is a developer/admin email. Please use admin login."
+      });
+    }
+
+    const isDeveloper = await isDeveloperEmail(email);
+    if (!isDeveloper) {
+      return res.status(404).json({
+        success: false,
+        message: "User email not found"
+      });
+    }
+
+    const otp = generateSixDigitOtp();
+    recoveryOtpStore.set(email, {
+      otp,
+      expiresAt: Date.now() + RECOVERY_OTP_TTL_MS
+    });
+    recoveryVerifiedStore.delete(email);
+    await sendRecoveryOtpEmail(email, otp);
+
+    return res.status(200).json({
+      success: true,
+      message: "OTP sent successfully",
+      data: {
+        email,
+        expiresInSeconds: Math.floor(RECOVERY_OTP_TTL_MS / 1000),
+        ...(RECOVERY_OTP_DEBUG ? { otp } : {})
+      }
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+export async function verifyPasswordResetOtp(req, res) {
+  try {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const otp = String(req.body?.otp || "").trim();
+
+    if (!email || !otp) {
+      return res.status(400).json({
+        success: false,
+        message: "email and otp are required"
+      });
+    }
+
+    const otpEntry = recoveryOtpStore.get(email);
+    if (!isNotExpired(otpEntry)) {
+      recoveryOtpStore.delete(email);
+      return res.status(400).json({
+        success: false,
+        message: "OTP expired. Please request a new OTP."
+      });
+    }
+
+    if (otpEntry.otp !== otp) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid OTP"
+      });
+    }
+
+    recoveryOtpStore.delete(email);
+    recoveryVerifiedStore.set(email, {
+      verifiedAt: Date.now(),
+      expiresAt: Date.now() + RECOVERY_VERIFIED_TTL_MS
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "OTP verified successfully",
+      data: { email, canResetSecretCode: true }
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
 }
 
 export async function resetDeveloperSecretCode(req, res) {
@@ -195,6 +341,15 @@ export async function resetDeveloperSecretCode(req, res) {
       });
     }
 
+    const recoveryVerifiedEntry = recoveryVerifiedStore.get(email);
+    if (!isNotExpired(recoveryVerifiedEntry)) {
+      recoveryVerifiedStore.delete(email);
+      return res.status(403).json({
+        success: false,
+        message: "Please verify recovery OTP before resetting secret code"
+      });
+    }
+
     const numericSecretCode = Number(newSecretCode);
     const usersUpdate = await supabase
       .from(USERS_TABLE)
@@ -212,6 +367,7 @@ export async function resetDeveloperSecretCode(req, res) {
         message: "User email not found"
       });
     }
+    recoveryVerifiedStore.delete(email);
 
     return res.status(200).json({
       success: true,
