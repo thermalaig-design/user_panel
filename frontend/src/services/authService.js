@@ -1,0 +1,114 @@
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+
+async function parseResponse(res, fallback) {
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(payload.message || fallback);
+  }
+  return payload;
+}
+
+export async function changePassword(email, newPassword) {
+  const res = await fetch(`${API_BASE_URL}/auth/change-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, newPassword })
+  });
+
+  const payload = await parseResponse(res, "Failed to update password");
+  return payload;
+}
+
+export async function requestOtp(email) {
+  const res = await fetch(`${API_BASE_URL}/auth/request-otp`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email })
+  });
+
+  const payload = await parseResponse(res, "Failed to continue");
+  return payload.data;
+}
+
+export async function verifyOtp(email, otp) {
+  const res = await fetch(`${API_BASE_URL}/auth/verify-otp`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, otp })
+  });
+
+  const payload = await parseResponse(res, "OTP verification failed");
+  return payload.data;
+}
+
+export async function developerLogin(email, developerCode) {
+  const res = await fetch(`${API_BASE_URL}/auth/developer-login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, developerCode })
+  });
+
+  const payload = await parseResponse(res, "Developer login failed");
+  return payload.data;
+}
+
+export async function requestPasswordResetOtp(email) {
+  const res = await fetch(`${API_BASE_URL}/auth/request-password-reset-otp`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email })
+  });
+
+  const payload = await parseResponse(res, "Failed to send reset OTP");
+  return payload.data;
+}
+
+export async function resetDeveloperSecretCode(email, newSecretCode) {
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/reset-developer-secret-code`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, newSecretCode })
+    });
+
+    const payload = await parseResponse(res, "Failed to reset secret code");
+    return payload;
+  } catch (backendErr) {
+    const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+    const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+    if (!supabaseUrl || !supabaseKey) {
+      throw backendErr;
+    }
+
+    const patchUrl =
+      `${supabaseUrl}/rest/v1/users` +
+      `?email=ilike.${encodeURIComponent(String(email || "").trim().toLowerCase())}` +
+      `&select=id,email,secret_code`;
+
+    const fallbackRes = await fetch(patchUrl, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: supabaseKey,
+        Authorization: `Bearer ${supabaseKey}`,
+        Prefer: "return=representation"
+      },
+      body: JSON.stringify({ secret_code: Number(newSecretCode) })
+    });
+
+    const fallbackPayload = await fallbackRes.json().catch(() => ({}));
+    if (!fallbackRes.ok) {
+      throw new Error(
+        fallbackPayload?.message ||
+          fallbackPayload?.error_description ||
+          fallbackPayload?.hint ||
+          "Failed to reset secret code"
+      );
+    }
+    if (!Array.isArray(fallbackPayload) || fallbackPayload.length === 0) {
+      throw new Error("Email not found in users table");
+    }
+
+    return { success: true, data: fallbackPayload[0] };
+  }
+}

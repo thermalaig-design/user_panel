@@ -1,0 +1,88 @@
+.auth-screen {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: radial-gradient(circle at top right, #dfe4ff, #eef1ff 35%, #f6f8ff);
+}
+
+.auth-card {
+  width: min(100%, 420px);
+  background: #fff;
+  border: 1px solid #e4e9f5;
+  border-radius: 18px;
+  padding: 24px;
+  box-shadow: 0 18px 42px rgba(43, 57, 92, 0.14);
+}
+
+.auth-head {
+  margin-bottom: 18px;
+}
+
+.auth-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: #ecefff;
+  color: #4d5cec;
+}
+
+.auth-head h1 {
+  margin: 12px 0 6px;
+  font-size: 28px;
+  color: #1f2a4c;
+}
+
+.auth-head p {
+  margin: 0;
+  color: #64708d;
+}
+
+.auth-form {
+  display: grid;
+  gap: 12px;
+}
+
+.auth-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  color: #495575;
+}
+
+.auth-form input {
+  height: 44px;
+  border: 1px solid #d9e0f0;
+  border-radius: 12px;
+  padding: 0 12px;
+  font-size: 15px;
+}
+
+.auth-form input:focus {
+  outline: 2px solid #d9deff;
+  border-color: #5d69f0;
+}
+
+.login-btn {
+  margin-top: 4px;
+  height: 46px;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #4f5be8, #6855ef);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ghost-btn {
+  border: none;
+  background: transparent;
+  color: #4b5bdc;
+  font-size: 14px;
+  cursor: pointer;
+  justify-self: start;
+  padding: 2px 0;
+}
