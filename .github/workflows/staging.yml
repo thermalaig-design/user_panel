@@ -1,0 +1,15 @@
+name: Staging CI
+
+on:
+  push:
+    branches:
+      - staging
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: CI Smoke Check
+        run: echo "Staging workflow is valid"
