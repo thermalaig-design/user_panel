@@ -9,9 +9,7 @@ function LoginPage() {
 
   const onSubmit = (e) => {
     e.preventDefault();
-    navigate("/auth/verify-otp", {
-      state: { email: email || "user@example.com" }
-    });
+    navigate("/auth/verify-otp", { state: { email: String(email || "").trim() } });
   };
 
   return (
@@ -24,8 +22,8 @@ function LoginPage() {
 
         <div className="left-stats">
           <div>
-            <strong>OTP</strong>
-            <span>Passwordless</span>
+            <strong>Code</strong>
+            <span>DB Verified</span>
           </div>
           <div>
             <strong>256-bit</strong>
@@ -41,7 +39,7 @@ function LoginPage() {
       <section className="auth-right-panel">
         <div className="auth-box">
           <h3>Welcome back</h3>
-          <p>Enter your email to receive a one-time password</p>
+          <p>Enter your email to continue</p>
 
           <form onSubmit={onSubmit} className="auth-form-stack">
             <label htmlFor="email">EMAIL ADDRESS</label>
@@ -54,18 +52,17 @@ function LoginPage() {
               required
             />
 
-            <button type="submit" className="primary-btn">
+            <button type="submit" className="primary-btn" disabled={!email}>
               <ArrowRight size={17} />
-              Get OTP
+              Next
             </button>
           </form>
-
           <div className="auth-chip-row">
             <span>
               <ShieldCheck size={14} /> Encrypted & Secure
             </span>
             <span>
-              <Lock size={14} /> OTP Login
+              <Lock size={14} /> Secret Code Login
             </span>
           </div>
         </div>

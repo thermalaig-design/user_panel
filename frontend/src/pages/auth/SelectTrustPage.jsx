@@ -10,6 +10,7 @@ function SelectTrustPage() {
   const [trusts, setTrusts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const userId = localStorage.getItem("userId") || "";
 
   useEffect(() => {
     let mounted = true;
@@ -18,7 +19,18 @@ function SelectTrustPage() {
       setLoading(true);
       setError("");
       try {
-        const data = await fetchTrusts(search);
+        const storedTrustsRaw = localStorage.getItem("userTrusts");
+        const storedTrusts = storedTrustsRaw ? JSON.parse(storedTrustsRaw) : [];
+        const validStoredTrusts = Array.isArray(storedTrusts)
+          ? storedTrusts.filter((item) => item && item.id)
+          : [];
+
+        if (validStoredTrusts.length > 0) {
+          if (mounted) setTrusts(validStoredTrusts);
+          return;
+        }
+
+        const data = await fetchTrusts("", "", userId);
         if (mounted) setTrusts(data);
       } catch (err) {
         if (mounted) setError(err.message || "Unable to load trusts");
@@ -31,12 +43,23 @@ function SelectTrustPage() {
     return () => {
       mounted = false;
     };
-  }, [search]);
+  }, [userId]);
 
-  const hasTrusts = useMemo(() => trusts.length > 0, [trusts]);
+  const filteredTrusts = useMemo(() => {
+    const term = String(search || "").trim().toLowerCase();
+    if (!term) return trusts;
+    return trusts.filter((trust) => {
+      const name = String(trust?.name || "").toLowerCase();
+      const note = String(trust?.note || "").toLowerCase();
+      return name.includes(term) || note.includes(term);
+    });
+  }, [search, trusts]);
+
+  const hasTrusts = useMemo(() => filteredTrusts.length > 0, [filteredTrusts]);
 
   const handleTrustSelect = (trust) => {
     localStorage.setItem("selectedTrust", JSON.stringify(trust));
+    localStorage.setItem("trustId", trust.id || "");
     navigate("/dashboard", { state: { trust } });
   };
 
@@ -71,7 +94,7 @@ function SelectTrustPage() {
 
           {!loading && !error && hasTrusts && (
             <div className="trust-list">
-              {trusts.map((trust) => (
+              {filteredTrusts.map((trust) => (
                 <button
                   key={trust.id}
                   type="button"

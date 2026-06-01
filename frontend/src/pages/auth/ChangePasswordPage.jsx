@@ -1,12 +1,53 @@
-import { ArrowRight, KeyRound, ShieldCheck } from "lucide-react";
+import { KeyRound, ShieldCheck } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { resetDeveloperSecretCode } from "../../services/authService";
 import "./ChangePasswordPage.css";
 
 function ChangePasswordPage() {
   const navigate = useNavigate();
+  const email = useMemo(() => localStorage.getItem("userEmail") || "", []);
+  const [newSecretCode, setNewSecretCode] = useState("");
+  const [confirmSecretCode, setConfirmSecretCode] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [info, setInfo] = useState("");
 
-  const onSubmit = (e) => {
+  const onSubmit = async (e) => {
     e.preventDefault();
+    setError("");
+    setInfo("");
+    if (!email) {
+      setError("Session email missing. Please login again.");
+      return;
+    }
+    if (!/^\d{6}$/.test(newSecretCode)) {
+      setError("New secret code must be exactly 6 digits");
+      return;
+    }
+    if (newSecretCode !== confirmSecretCode) {
+      setError("Secret code and confirm code must match");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await resetDeveloperSecretCode(email, newSecretCode);
+      setInfo("Secret code reset successful. Logging out...");
+      setNewSecretCode("");
+      setConfirmSecretCode("");
+      localStorage.removeItem("sessionToken");
+      localStorage.removeItem("userEmail");
+      localStorage.removeItem("isDeveloperLogin");
+      localStorage.removeItem("selectedTrust");
+      setTimeout(() => {
+        navigate("/auth/login");
+      }, 900);
+    } catch (err) {
+      setError(err.message || "Unable to reset secret code");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -21,49 +62,49 @@ function ChangePasswordPage() {
       <section className="auth-right-panel">
         <div className="auth-box password-box">
           <h3>Change Password</h3>
-          <p>Use a strong password with letters, numbers, and symbols.</p>
+          <p>Set your new 6-digit secret code.</p>
 
           <form className="auth-form-stack" onSubmit={onSubmit}>
-            <label htmlFor="currentPassword">CURRENT PASSWORD</label>
+            <label htmlFor="newSecretCode">NEW SECRET CODE</label>
             <input
-              id="currentPassword"
-              name="currentPassword"
+              id="newSecretCode"
+              name="newSecretCode"
               type="password"
-              placeholder="Enter current password"
+              value={newSecretCode}
+              onChange={(e) => setNewSecretCode(e.target.value)}
+              placeholder="Enter new 6-digit secret code"
+              maxLength={6}
               required
             />
 
-            <label htmlFor="newPassword">NEW PASSWORD</label>
+            <label htmlFor="confirmSecretCode">CONFIRM SECRET CODE</label>
             <input
-              id="newPassword"
-              name="newPassword"
+              id="confirmSecretCode"
+              name="confirmSecretCode"
               type="password"
-              placeholder="Enter new password"
+              value={confirmSecretCode}
+              onChange={(e) => setConfirmSecretCode(e.target.value)}
+              placeholder="Re-enter 6-digit secret code"
+              maxLength={6}
               required
             />
 
-            <label htmlFor="confirmPassword">CONFIRM PASSWORD</label>
-            <input
-              id="confirmPassword"
-              name="confirmPassword"
-              type="password"
-              placeholder="Re-enter new password"
-              required
-            />
-
-            <button type="submit" className="primary-btn">
-              <ArrowRight size={17} />
-              Save Password
-            </button>
+            <div className="password-actions">
+              <button type="submit" className="primary-btn" disabled={loading}>
+                {loading ? "Saving..." : "Submit"}
+              </button>
+              <button
+                type="button"
+                className="primary-btn secondary-btn"
+                onClick={() => navigate("/dashboard")}
+                disabled={loading}
+              >
+                Cancel
+              </button>
+            </div>
           </form>
-
-          <button
-            type="button"
-            className="link-btn"
-            onClick={() => navigate("/dashboard")}
-          >
-            Back to Dashboard
-          </button>
+          {error && <p className="auth-error-text">{error}</p>}
+          {info && <p className="auth-info-text">{info}</p>}
 
           <div className="auth-chip-row">
             <span>
