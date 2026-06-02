@@ -1,0 +1,22 @@
+import { Router } from "express";
+import {
+  createGalleryFolder,
+  createGalleryPhoto,
+  deleteGalleryFolder,
+  deleteGalleryPhoto,
+  fetchGalleryFolders,
+  fetchGalleryPhotos,
+  updateGalleryFolder
+} from "../controllers/galleryController.js";
+
+const router = Router();
+
+router.get("/folders", fetchGalleryFolders);
+router.post("/folders", createGalleryFolder);
+router.put("/folders/:id", updateGalleryFolder);
+router.delete("/folders/:id", deleteGalleryFolder);
+router.get("/photos", fetchGalleryPhotos);
+router.post("/photos", createGalleryPhoto);
+router.delete("/photos/:id", deleteGalleryPhoto);
+
+export default router;

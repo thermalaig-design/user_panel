@@ -15,6 +15,26 @@ const RECOVERY_OTP_DEBUG = String(process.env.RECOVERY_OTP_DEBUG || "").toLowerC
 const recoveryOtpStore = new Map();
 const recoveryVerifiedStore = new Map();
 
+function getPublicErrorMessage(error, fallback = "Server error. Please try again.") {
+  const message = String(error?.message || error || "").trim();
+  const lowerMessage = message.toLowerCase();
+
+  if (
+    lowerMessage.includes("<!doctype html") ||
+    lowerMessage.includes("<html") ||
+    lowerMessage.includes("522: connection timed out") ||
+    lowerMessage.includes("connection timed out")
+  ) {
+    return "Database connection timed out. Please try again in a few minutes.";
+  }
+
+  if (lowerMessage.includes("failed to fetch") || lowerMessage.includes("network")) {
+    return "Unable to reach the database. Please check your connection and try again.";
+  }
+
+  return message || fallback;
+}
+
 function generateSixDigitOtp() {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
@@ -173,7 +193,7 @@ export async function requestOtp(req, res) {
       data: { email, isDeveloperEmail: isDeveloper }
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
   }
 }
 
@@ -222,7 +242,7 @@ export async function developerLogin(req, res) {
       }
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
   }
 }
 
@@ -274,7 +294,7 @@ export async function requestPasswordResetOtp(req, res) {
       }
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
   }
 }
 
@@ -318,7 +338,7 @@ export async function verifyPasswordResetOtp(req, res) {
       data: { email, canResetSecretCode: true }
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
   }
 }
 
@@ -374,7 +394,7 @@ export async function resetDeveloperSecretCode(req, res) {
       message: "Secret code updated successfully"
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
   }
 }
 
@@ -403,6 +423,6 @@ export async function changePassword(req, res) {
       message: "Password updated successfully"
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
   }
 }

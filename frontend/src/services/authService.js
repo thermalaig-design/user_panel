@@ -1,9 +1,37 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
+function cleanErrorMessage(message, fallback) {
+  const rawMessage = String(message || "").trim();
+  const lowerMessage = rawMessage.toLowerCase();
+
+  if (
+    lowerMessage.includes("<!doctype html") ||
+    lowerMessage.includes("<html") ||
+    lowerMessage.includes("522: connection timed out") ||
+    lowerMessage.includes("connection timed out")
+  ) {
+    return "Database connection timed out. Please try again in a few minutes.";
+  }
+
+  if (lowerMessage.includes("failed to fetch") || lowerMessage.includes("network")) {
+    return "Unable to reach the server. Please check your connection and try again.";
+  }
+
+  return rawMessage || fallback;
+}
+
 async function parseResponse(res, fallback) {
-  const payload = await res.json().catch(() => ({}));
+  const text = await res.text().catch(() => "");
+  let payload = {};
+
+  try {
+    payload = text ? JSON.parse(text) : {};
+  } catch {
+    payload = { message: text };
+  }
+
   if (!res.ok) {
-    throw new Error(payload.message || fallback);
+    throw new Error(cleanErrorMessage(payload.message, fallback));
   }
   return payload;
 }
@@ -96,13 +124,21 @@ export async function resetDeveloperSecretCode(email, newSecretCode) {
       body: JSON.stringify({ secret_code: Number(newSecretCode) })
     });
 
-    const fallbackPayload = await fallbackRes.json().catch(() => ({}));
+    const fallbackText = await fallbackRes.text().catch(() => "");
+    let fallbackPayload = {};
+
+    try {
+      fallbackPayload = fallbackText ? JSON.parse(fallbackText) : {};
+    } catch {
+      fallbackPayload = { message: fallbackText };
+    }
+
     if (!fallbackRes.ok) {
       throw new Error(
-        fallbackPayload?.message ||
-          fallbackPayload?.error_description ||
-          fallbackPayload?.hint ||
+        cleanErrorMessage(
+          fallbackPayload?.message || fallbackPayload?.error_description || fallbackPayload?.hint,
           "Failed to reset secret code"
+        )
       );
     }
     if (!Array.isArray(fallbackPayload) || fallbackPayload.length === 0) {
