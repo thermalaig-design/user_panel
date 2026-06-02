@@ -1,4 +1,4 @@
-import { ArrowRight, Lock, ShieldCheck } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./LoginPage.css";
@@ -19,21 +19,6 @@ function LoginPage() {
         <span className="left-badge">SECURE PORTAL</span>
         <h1>Manage your trust with ease.</h1>
         <p>Members, activities, and trust operations - all in one place.</p>
-
-        <div className="left-stats">
-          <div>
-            <strong>Code</strong>
-            <span>DB Verified</span>
-          </div>
-          <div>
-            <strong>256-bit</strong>
-            <span>Encrypted</span>
-          </div>
-          <div>
-            <strong>24/7</strong>
-            <span>Availability</span>
-          </div>
-        </div>
       </section>
 
       <section className="auth-right-panel">
@@ -57,14 +42,6 @@ function LoginPage() {
               Next
             </button>
           </form>
-          <div className="auth-chip-row">
-            <span>
-              <ShieldCheck size={14} /> Encrypted & Secure
-            </span>
-            <span>
-              <Lock size={14} /> Secret Code Login
-            </span>
-          </div>
         </div>
       </section>
     </div>

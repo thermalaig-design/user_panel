@@ -1,5 +1,7 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import {
+  Menu as MenuIcon,
+  X,
   House,
   KeyRound,
   LayoutGrid,
@@ -9,6 +11,7 @@ import {
   Users,
   Zap
 } from "lucide-react";
+import { useEffect, useState } from "react";
 import "./PageShell.css";
 
 const navItems = [
@@ -38,13 +41,22 @@ function getSelectedTrustName() {
   }
 }
 
-function PageShell({ title, children }) {
+function PageShell({ title, headerContent, children }) {
   const navigate = useNavigate();
   const trustName = getSelectedTrustName();
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth > 900) setIsMobileSidebarOpen(false);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   return (
     <div className="page-shell">
-      <aside className="sidebar">
+      <aside className={isMobileSidebarOpen ? "sidebar mobile-open" : "sidebar"}>
         <div className="brand-block">
           <div className="brand-icon">UP</div>
           <div>
@@ -60,6 +72,7 @@ function PageShell({ title, children }) {
             <NavLink
               key={item.to}
               to={item.to}
+              onClick={() => setIsMobileSidebarOpen(false)}
               className={({ isActive }) =>
                 isActive ? "sidebar-link active" : "sidebar-link"
               }
@@ -76,7 +89,10 @@ function PageShell({ title, children }) {
           <button
             type="button"
             className="action-btn trust-btn"
-            onClick={() => navigate("/auth/select-trust")}
+            onClick={() => {
+              setIsMobileSidebarOpen(false);
+              navigate("/auth/select-trust");
+            }}
           >
             <RefreshCw className="action-icon-svg" />
             <span>Switch Trust</span>
@@ -84,7 +100,10 @@ function PageShell({ title, children }) {
           <button
             type="button"
             className="action-btn password-btn"
-            onClick={() => navigate("/change-password")}
+            onClick={() => {
+              setIsMobileSidebarOpen(false);
+              navigate("/change-password");
+            }}
           >
             <KeyRound className="action-icon-svg" />
             <span>Change Password</span>
@@ -92,7 +111,10 @@ function PageShell({ title, children }) {
           <button
             type="button"
             className="action-btn logout-btn"
-            onClick={() => navigate("/auth/login")}
+            onClick={() => {
+              setIsMobileSidebarOpen(false);
+              navigate("/auth/login");
+            }}
           >
             <LogOut className="action-icon-svg" />
             <span>Logout</span>
@@ -102,10 +124,25 @@ function PageShell({ title, children }) {
 
       <section className="content-area">
         <header className="page-shell-header">
-          <h1>{title}</h1>
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            onClick={() => setIsMobileSidebarOpen((s) => !s)}
+          >
+            {isMobileSidebarOpen ? <X size={18} /> : <MenuIcon size={18} />}
+          </button>
+          {headerContent ? headerContent : <h1>{title}</h1>}
         </header>
         <main className="page-shell-main">{children}</main>
       </section>
+      {isMobileSidebarOpen ? (
+        <button
+          type="button"
+          className="sidebar-overlay"
+          aria-label="Close sidebar"
+          onClick={() => setIsMobileSidebarOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

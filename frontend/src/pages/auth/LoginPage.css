@@ -8,18 +8,18 @@
 
 .auth-left-panel {
   position: relative;
-  background: linear-gradient(155deg, #ffffff 0%, #f4f8ff 52%, #ecf2ff 100%);
+  background: linear-gradient(155deg, #ffffff 0%, #f7faff 48%, #edf3ff 100%);
   padding: clamp(28px, 6vw, 56px);
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 16px;
+  gap: 18px;
   border-right: 1px solid #dfe7f6;
 }
 
 .left-brand {
   font-size: 18px;
-  font-weight: 600;
+  font-weight: 700;
   color: #1e2f57;
 }
 
@@ -42,52 +42,25 @@
 
 .auth-left-panel p {
   margin: 0;
-  max-width: 34ch;
+  max-width: 28ch;
   color: #5f7096;
   font-size: clamp(1rem, 1.6vw, 1.35rem);
 }
 
-.left-stats {
-  margin-top: auto;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.left-stats div {
-  border-left: 1px solid #d6e0f3;
-  padding-left: 12px;
-}
-
-.left-stats div:first-child {
-  border-left: none;
-  padding-left: 0;
-}
-
-.left-stats strong {
-  display: block;
-  font-size: 38px;
-  line-height: 1;
-}
-
-.left-stats span {
-  color: #6b7ea7;
-}
-
 .auth-right-panel {
-  background: linear-gradient(145deg, #f7fbff, #eef6ff);
+  background: linear-gradient(145deg, #f7fbff, #eef5ff);
   display: grid;
   place-items: center;
   padding: 20px;
 }
 
 .auth-box {
-  width: min(100%, 460px);
+  width: min(100%, 440px);
   background: linear-gradient(155deg, #ffffff 0%, #f9fcff 100%);
   border: 1px solid #dbe7fb;
-  border-radius: 18px;
-  padding: 22px;
-  box-shadow: 0 10px 28px rgba(74, 99, 152, 0.08);
+  border-radius: 22px;
+  padding: 26px;
+  box-shadow: 0 14px 34px rgba(74, 99, 152, 0.1);
 }
 
 .auth-box h3 {
@@ -110,8 +83,8 @@
 
 .auth-form-stack {
   display: grid;
-  gap: 10px;
-  margin-top: 18px;
+  gap: 12px;
+  margin-top: 22px;
 }
 
 .auth-form-stack label {
@@ -122,13 +95,13 @@
 }
 
 .auth-form-stack input {
-  height: 52px;
-  border-radius: 10px;
+  height: 54px;
+  border-radius: 14px;
   border: 1px solid #cfdaee;
   background: #ffffff;
   color: #1f2a44;
-  padding: 0 14px;
-  font-size: 20px;
+  padding: 0 16px;
+  font-size: 18px;
 }
 
 .auth-form-stack input::placeholder {
@@ -142,13 +115,13 @@
 
 .primary-btn {
   margin-top: 10px;
-  height: 50px;
-  border-radius: 10px;
+  height: 54px;
+  border-radius: 14px;
   border: 1px solid #15803d;
   background: linear-gradient(135deg, #22c55e, #16a34a);
   color: #ffffff;
-  font-size: 32px;
-  font-weight: 600;
+  font-size: 24px;
+  font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -158,24 +131,6 @@
 
 .primary-btn svg {
   order: 2;
-}
-
-.auth-chip-row {
-  margin-top: 16px;
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.auth-chip-row span {
-  border: 1px solid #cfdaee;
-  border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 14px;
-  color: #5a6f99;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .link-btn {
@@ -229,16 +184,8 @@
     grid-template-columns: 1fr;
   }
 
-  .left-stats {
-    margin-top: 8px;
-  }
-
   .auth-left-panel h1 {
     font-size: clamp(1.8rem, 7vw, 3rem);
-  }
-
-  .left-stats strong {
-    font-size: 28px;
   }
 
   .primary-btn {

@@ -1,12 +1,17 @@
 import PageShell from "../../components/layout/PageShell";
+import HomeModuleCards from "../../components/home/HomeModuleCards";
 import "./HomePage.css";
 
 function HomePage() {
   return (
     <PageShell title="Home">
-      <section className="page-card">
-        <h2>Home Page</h2>
-        <p>This page is ready. We can now build the real UI here.</p>
+      <section className="home-shell">
+        <div className="home-head">
+          <h2>Modules</h2>
+          <p>Select a module to manage</p>
+        </div>
+
+        <HomeModuleCards />
       </section>
     </PageShell>
   );
