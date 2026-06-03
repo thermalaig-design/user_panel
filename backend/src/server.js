@@ -4,8 +4,10 @@ import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
 import authRoutes from "./routes/authRoutes.js";
+import contactTrustRoutes from "./routes/contactTrustRoutes.js";
 import galleryRoutes from "./routes/galleryRoutes.js";
 import marqueeRoutes from "./routes/marqueeRoutes.js";
+import notificationRoutes from "./routes/notificationRoutes.js";
 import sponsorRoutes from "./routes/sponsorRoutes.js";
 import trustRoutes from "./routes/trustRoutes.js";
 
@@ -40,9 +42,11 @@ app.get("/api/health", (req, res) => {
 
 app.use("/api/trusts", trustRoutes);
 app.use("/api/auth", authRoutes);
+app.use("/api/contact-trust", contactTrustRoutes);
 app.use("/api/marquee-updates", marqueeRoutes);
 app.use("/api/gallery", galleryRoutes);
 app.use("/api/sponsors", sponsorRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 app.listen(port, () => {
   console.log(`Server running on port ${port}`);

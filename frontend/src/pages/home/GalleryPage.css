@@ -19,7 +19,7 @@
 
 .new-form { margin-top: 12px; display: grid; grid-template-columns: 2fr 2fr 1fr auto; gap: 8px; }
 .new-form input { border: 1px solid #ccd7f2; border-radius: 10px; padding: 9px 10px; font: inherit; }
-.new-form button { border: none; border-radius: 10px; background: #4054e8; color: #fff; font-weight: 700; padding: 9px 12px; cursor: pointer; }
+.new-form button { border: none; border-radius: 10px; background: #a97642; color: #fffaf3; font-weight: 700; padding: 9px 12px; cursor: pointer; }
 
 .search-sort { margin-top: 12px; display: grid; grid-template-columns: 1fr 240px; gap: 10px; }
 .search-sort input, .search-sort select { border: 1px solid #ccd7f2; border-radius: 10px; padding: 9px 10px; font: inherit; }
@@ -99,7 +99,7 @@
 .gallery-grid { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
 .panel label { display: grid; gap: 5px; margin-bottom: 8px; }
 .panel input, .panel textarea { border: 1px solid #ccd7f2; border-radius: 9px; padding: 8px 10px; font: inherit; }
-.panel button { border: none; border-radius: 10px; padding: 8px 12px; background: #4054e8; color: #fff; font-weight: 700; cursor: pointer; }
+.panel button { border: none; border-radius: 10px; padding: 8px 12px; background: #a97642; color: #fffaf3; font-weight: 700; cursor: pointer; }
 .drop-zone {
   border: 2px dashed #bed0ff;
   border-radius: 16px;
@@ -121,7 +121,7 @@
 .folder-edit-actions { display: flex; gap: 12px; margin-top: 12px; }
 .folder-edit-actions .ghost { border: 1px solid #bfcaf2; background: #eff3ff; color: #384fc2; }
 .folder-edit-actions .danger { border: 1px solid #efb9b9; background: #fff2f2; color: #cc3232; }
-.folder-edit-actions .done { border: 2px solid #1d2340; background: #4f5be8; color: #fff; }
+.folder-edit-actions .done { border: 2px solid #20160f; background: #a97642; color: #fffaf3; }
 
 .showcase-card {
   border-radius: 22px;

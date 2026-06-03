@@ -2,6 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { developerLogin } from "../../services/authService";
+import CodeInput from "./CodeInput";
 import "./VerifyOtpPage.css";
 
 function maskEmail(email) {
@@ -61,13 +62,12 @@ function VerifyOtpPage() {
           <strong className="masked-text">{masked}</strong>
 
           <div className="auth-form-stack">
-            <label htmlFor="developerCode">SECRET CODE</label>
-            <input
+            <CodeInput
               id="developerCode"
-              type="password"
+              label="SECRET CODE"
               value={developerCode}
-              onChange={(e) => setDeveloperCode(e.target.value)}
-              placeholder="Enter secret code"
+              onChange={setDeveloperCode}
+              mask
             />
             <button
               type="button"

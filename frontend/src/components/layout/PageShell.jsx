@@ -18,7 +18,7 @@ const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: "grid" },
   { to: "/menu", label: "Menu", icon: "menu" },
   { to: "/home", label: "Home", icon: "home" },
-  { to: "/quick-access", label: "Quick Access", icon: "bolt" },
+  { to: "/quick-access", label: "Quick Actions", icon: "bolt" },
   { to: "/members", label: "Membership", icon: "users" }
 ];
 

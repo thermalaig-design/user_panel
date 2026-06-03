@@ -2,6 +2,7 @@ import { KeyRound, ShieldCheck } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { resetDeveloperSecretCode } from "../../services/authService";
+import CodeInput from "./CodeInput";
 import "./ChangePasswordPage.css";
 
 function ChangePasswordPage() {
@@ -69,28 +70,20 @@ function ChangePasswordPage() {
           <p>Set your new 6-digit secret code.</p>
 
           <form className="auth-form-stack" onSubmit={onSubmit}>
-            <label htmlFor="newSecretCode">NEW SECRET CODE</label>
-            <input
+            <CodeInput
               id="newSecretCode"
-              name="newSecretCode"
-              type="password"
+              label="NEW SECRET CODE"
               value={newSecretCode}
-              onChange={(e) => setNewSecretCode(e.target.value)}
-              placeholder="Enter new 6-digit secret code"
-              maxLength={6}
-              required
+              onChange={setNewSecretCode}
+              mask
             />
 
-            <label htmlFor="confirmSecretCode">CONFIRM SECRET CODE</label>
-            <input
+            <CodeInput
               id="confirmSecretCode"
-              name="confirmSecretCode"
-              type="password"
+              label="CONFIRM SECRET CODE"
               value={confirmSecretCode}
-              onChange={(e) => setConfirmSecretCode(e.target.value)}
-              placeholder="Re-enter 6-digit secret code"
-              maxLength={6}
-              required
+              onChange={setConfirmSecretCode}
+              mask
             />
 
             <div className="password-actions">
