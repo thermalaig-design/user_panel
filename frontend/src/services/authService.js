@@ -91,6 +91,17 @@ export async function requestPasswordResetOtp(email) {
   return payload.data;
 }
 
+export async function verifyPasswordResetOtp(email, otp) {
+  const res = await fetch(`${API_BASE_URL}/auth/verify-password-reset-otp`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, otp })
+  });
+
+  const payload = await parseResponse(res, "Password reset OTP verification failed");
+  return payload.data;
+}
+
 export async function resetDeveloperSecretCode(email, newSecretCode) {
   try {
     const res = await fetch(`${API_BASE_URL}/auth/reset-developer-secret-code`, {
@@ -108,12 +119,18 @@ export async function resetDeveloperSecretCode(email, newSecretCode) {
       throw backendErr;
     }
 
-    const patchUrl =
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    const usersPatchUrl =
       `${supabaseUrl}/rest/v1/users` +
-      `?email=ilike.${encodeURIComponent(String(email || "").trim().toLowerCase())}` +
+      `?email=ilike.${encodeURIComponent(cleanEmail)}` +
       `&select=id,email,secret_code`;
 
-    const fallbackRes = await fetch(patchUrl, {
+    const trustPatchUrl =
+      `${supabaseUrl}/rest/v1/Trust` +
+      `?support_email=ilike.${encodeURIComponent(cleanEmail)}` +
+      `&select=id,support_email,secret_code`;
+
+    const patchSecretCode = async (url) => fetch(url, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
@@ -121,11 +138,26 @@ export async function resetDeveloperSecretCode(email, newSecretCode) {
         Authorization: `Bearer ${supabaseKey}`,
         Prefer: "return=representation"
       },
-      body: JSON.stringify({ secret_code: Number(newSecretCode) })
+      body: JSON.stringify({ secret_code: String(newSecretCode) })
     });
 
-    const fallbackText = await fallbackRes.text().catch(() => "");
+    let fallbackRes = await patchSecretCode(usersPatchUrl);
+    let fallbackText = await fallbackRes.text().catch(() => "");
     let fallbackPayload = {};
+
+    try {
+      fallbackPayload = fallbackText ? JSON.parse(fallbackText) : {};
+    } catch {
+      fallbackPayload = { message: fallbackText };
+    }
+
+    if (fallbackRes.ok && Array.isArray(fallbackPayload) && fallbackPayload.length > 0) {
+      return { success: true, data: fallbackPayload[0] };
+    }
+
+    fallbackRes = await patchSecretCode(trustPatchUrl);
+    fallbackText = await fallbackRes.text().catch(() => "");
+    fallbackPayload = {};
 
     try {
       fallbackPayload = fallbackText ? JSON.parse(fallbackText) : {};
@@ -142,7 +174,7 @@ export async function resetDeveloperSecretCode(email, newSecretCode) {
       );
     }
     if (!Array.isArray(fallbackPayload) || fallbackPayload.length === 0) {
-      throw new Error("Email not found in users table");
+      throw new Error("Email not found in users or Trust table");
     }
 
     return { success: true, data: fallbackPayload[0] };

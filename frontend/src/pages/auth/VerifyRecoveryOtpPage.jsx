@@ -2,6 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { verifyPasswordResetOtp } from "../../services/authService";
+import CodeInput from "./CodeInput";
 import "./RecoveryPasswordPage.css";
 
 function maskEmail(email) {
@@ -55,15 +56,11 @@ function VerifyRecoveryOtpPage() {
           {otpPreview && <p className="state-text">Dev OTP: {otpPreview}</p>}
 
           <form className="auth-form-stack" onSubmit={onSubmit}>
-            <label htmlFor="recoveryOtp">OTP</label>
-            <input
+            <CodeInput
               id="recoveryOtp"
-              type="text"
+              label="OTP"
               value={otp}
-              onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              placeholder="Enter 6-digit OTP"
-              maxLength={6}
-              required
+              onChange={setOtp}
             />
 
             <button type="submit" className="primary-btn" disabled={!email || otp.length !== 6 || loading}>

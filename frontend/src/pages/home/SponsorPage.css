@@ -27,7 +27,7 @@
 .chip.active span { background: #ffffff; border-color: #bfe7cf; color: #0d7a44; }
 .label { margin: 2px 0 6px; color: #485979; font-weight: 700; }
 .search-input, .sort-select { width: 100%; border: 1px solid #ccd7f2; border-radius: 10px; padding: 10px 12px; font: inherit; margin-bottom: 10px; }
-.create-btn.wide { width: 100%; border: 1px solid #5b62ef; border-radius: 16px; padding: 12px; background: linear-gradient(100deg, #4254e8, #6f3ce8); color: #fff; font-weight: 800; margin-bottom: 10px; }
+.create-btn.wide { width: 100%; border: 1px solid #8b5a2b; border-radius: 16px; padding: 12px; background: linear-gradient(100deg, #b9854f, #8b5a2b); color: #fffaf3; font-weight: 800; margin-bottom: 10px; }
 .sponsor-list { display: grid; gap: 10px; max-height: 260px; overflow: auto; padding-right: 4px; }
 .sponsor-item-skeleton { pointer-events: none; }
 .sponsor-skeleton-thumb,
@@ -137,11 +137,11 @@
   font-size: 0.88rem;
 }
 .preview-secondary-btn {
-  border: 1px solid #3348d6;
+  border: 1px solid #8b5a2b;
   border-radius: 12px;
   padding: 7px 12px;
-  background: #4354e8;
-  color: #ffffff;
+  background: #a97642;
+  color: #fffaf3;
   font: inherit;
   font-weight: 700;
   font-size: 0.86rem;
@@ -154,11 +154,11 @@
 }
 .flash-remove-btn {
   min-width: 92px;
-  border: 1px solid #3348d6;
+  border: 1px solid #8b5a2b;
   border-radius: 12px;
   padding: 7px 12px;
-  background: #4354e8;
-  color: #ffffff;
+  background: #a97642;
+  color: #fffaf3;
   font: inherit;
   font-weight: 800;
   font-size: 0.86rem;
@@ -180,7 +180,7 @@
 .preview-tags { display: flex; gap: 8px; margin-top: 10px; }
 .preview-tags span { border: 1px solid #d6deef; border-radius: 999px; padding: 5px 11px; font-weight: 700; color: #33425f; font-size: 0.88rem; }
 .preview-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; }
-.preview-actions .edit-btn { display: inline-flex; align-items: center; gap: 8px; border-color: #3348d6; border-radius: 12px; padding: 7px 12px; font-size: 0.86rem; box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
+.preview-actions .edit-btn { display: inline-flex; align-items: center; gap: 8px; border-color: #8b5a2b; border-radius: 12px; padding: 7px 12px; font-size: 0.86rem; box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
 .empty-sponsor-state {
   min-height: 420px;
   display: grid;
@@ -477,8 +477,8 @@
 .form-error { margin: 0 0 10px; padding: 10px 12px; border: 1px solid #f0c0c0; border-radius: 10px; background: #fff4f4; color: #b33939; font-weight: 600; }
 .field-error { color: #d64545; font-size: .78rem; font-weight: 600; }
 .soft-btn, .edit-btn { border-radius: 10px; padding: 8px 12px; font-size: .88rem; font-weight: 700; cursor: pointer; transition: none; }
-.soft-btn { border: 1px solid #c8d5fa; background: #f3f6ff; color: #3950b5; }
-.edit-btn { border: 1px solid #5467ef; background: #3d52ea; color: #fff; }
+.soft-btn { border: 1px solid #dfcfbb; background: #f7efe4; color: #8b5a2b; }
+.edit-btn { border: 1px solid #8b5a2b; background: #a97642; color: #fffaf3; }
 
 .chip:not(.active),
 .preview-secondary-btn,
@@ -498,7 +498,7 @@
 .preview-secondary-btn,
 .flash-remove-btn,
 .preview-actions .edit-btn {
-  border-color: #3348d6;
+  border-color: #8b5a2b;
   border-radius: 12px;
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.22);
 }
@@ -547,10 +547,10 @@
     align-items: center;
     justify-content: center;
     min-height: 42px;
-    border: 1px solid #5b62ef;
+    border: 1px solid #8b5a2b;
     border-radius: 12px;
     padding: 8px 12px;
-    background: linear-gradient(100deg, #4254e8, #6f3ce8);
+    background: linear-gradient(100deg, #b9854f, #8b5a2b);
     color: #fff;
     font: inherit;
     font-size: 0.82rem;

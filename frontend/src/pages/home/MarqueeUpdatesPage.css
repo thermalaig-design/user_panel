@@ -47,8 +47,8 @@
 
 .create-btn {
   border: none;
-  background: linear-gradient(120deg, #4f5be8, #3850e4);
-  color: #fff;
+  background: linear-gradient(120deg, #b9854f, #8b5a2b);
+  color: #fffaf3;
   border-radius: 10px;
   padding: 8px 12px;
   font-weight: 700;
@@ -344,8 +344,8 @@
 
 .edit-btn {
   border: none;
-  background: #3d52ea;
-  color: #fff;
+  background: #a97642;
+  color: #fffaf3;
 }
 
 .delete-btn {
