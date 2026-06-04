@@ -1,3 +1,5 @@
+import { cachedQuery, invalidateCache } from "../utils/responseCache";
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
 export async function fetchMarqueeUpdates(trustId, userId) {
@@ -6,12 +8,18 @@ export async function fetchMarqueeUpdates(trustId, userId) {
   if (userId) params.set("userId", userId);
   const query = params.toString() ? `?${params.toString()}` : "";
 
-  const res = await fetch(`${API_BASE_URL}/marquee-updates${query}`);
-  const payload = await res.json().catch(() => ({}));
-
-  if (!res.ok) {
-    throw new Error(payload.message || "Failed to fetch marquee updates");
-  }
+  const payload = await cachedQuery(
+    `marquee:list:${trustId}:${userId}`,
+    async () => {
+      const res = await fetch(`${API_BASE_URL}/marquee-updates${query}`);
+      const parsed = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(parsed.message || "Failed to fetch marquee updates");
+      }
+      return parsed;
+    },
+    15000
+  );
 
   return {
     data: payload.data || [],
@@ -27,6 +35,7 @@ export async function createMarqueeUpdate({ trustId, userId, message, priority, 
   });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(payload.message || "Failed to create marquee update");
+  invalidateCache(`marquee:list:${trustId}:${userId}`);
   return payload.data;
 }
 
@@ -38,6 +47,7 @@ export async function updateMarqueeUpdate(id, { trustId, userId, message, priori
   });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(payload.message || "Failed to update marquee update");
+  invalidateCache(`marquee:list:${trustId}:${userId}`);
   return payload.data;
 }
 
@@ -49,6 +59,7 @@ export async function toggleMarqueeUpdateStatus(id, { trustId, userId, isActive 
   });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(payload.message || "Failed to update marquee status");
+  invalidateCache(`marquee:list:${trustId}:${userId}`);
   return payload.data;
 }
 
@@ -60,5 +71,6 @@ export async function deleteMarqueeUpdate(id, { trustId, userId }) {
   });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(payload.message || "Failed to delete marquee update");
+  invalidateCache(`marquee:list:${trustId}:${userId}`);
   return payload;
 }

@@ -1,4 +1,5 @@
 import { supabase } from "../config/supabaseClient.js";
+import { getUserFeaturePermissions } from "../services/permissionService.js";
 
 const CONTACT_TRUST_TABLE = process.env.CONTACT_TRUST_TABLE || "ContactTrust";
 
@@ -24,12 +25,26 @@ function nullableText(value) {
   return cleanValue || null;
 }
 
+async function getContactPermissions(userId) {
+  const cleanUserId = cleanText(userId);
+  if (!cleanUserId) {
+    return { can_view: true, can_add: true, can_edit: true, can_delete: true };
+  }
+  return getUserFeaturePermissions(cleanUserId, "contact_us");
+}
+
 export async function fetchContactTrust(req, res) {
   try {
     const trustId = cleanText(req.query?.trustId || req.query?.trust_id);
+    const userId = cleanText(req.query?.userId || req.query?.user_id);
 
     if (!trustId) {
       return res.status(400).json({ success: false, message: "trustId is required" });
+    }
+
+    const permissions = await getContactPermissions(userId);
+    if (userId && !permissions.can_view) {
+      return res.status(403).json({ success: false, message: "You do not have view access for contact us" });
     }
 
     const { data, error } = await supabase
@@ -43,7 +58,8 @@ export async function fetchContactTrust(req, res) {
 
     return res.status(200).json({
       success: true,
-      data: (data || []).map(normalizeContact)
+      data: (data || []).map(normalizeContact),
+      permissions
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -53,6 +69,7 @@ export async function fetchContactTrust(req, res) {
 export async function createContactTrust(req, res) {
   try {
     const trustId = cleanText(req.body?.trustId || req.body?.trust_id);
+    const userId = cleanText(req.body?.userId || req.body?.user_id);
     const facilityName = cleanText(req.body?.facilityName || req.body?.facility_name);
 
     if (!trustId) {
@@ -60,6 +77,11 @@ export async function createContactTrust(req, res) {
     }
     if (!facilityName) {
       return res.status(400).json({ success: false, message: "facility_name is required" });
+    }
+
+    const permissions = await getContactPermissions(userId);
+    if (userId && !permissions.can_add) {
+      return res.status(403).json({ success: false, message: "You do not have add access for contact us" });
     }
 
     const row = {
@@ -91,6 +113,7 @@ export async function updateContactTrust(req, res) {
   try {
     const contactId = cleanText(req.params?.id);
     const trustId = cleanText(req.body?.trustId || req.body?.trust_id);
+    const userId = cleanText(req.body?.userId || req.body?.user_id);
     const facilityName = cleanText(req.body?.facilityName || req.body?.facility_name);
 
     if (!contactId) {
@@ -101,6 +124,11 @@ export async function updateContactTrust(req, res) {
     }
     if (!facilityName) {
       return res.status(400).json({ success: false, message: "facility_name is required" });
+    }
+
+    const permissions = await getContactPermissions(userId);
+    if (userId && !permissions.can_edit) {
+      return res.status(403).json({ success: false, message: "You do not have edit access for contact us" });
     }
 
     const updates = {
@@ -137,12 +165,18 @@ export async function deleteContactTrust(req, res) {
   try {
     const contactId = cleanText(req.params?.id);
     const trustId = cleanText(req.query?.trustId || req.query?.trust_id);
+    const userId = cleanText(req.query?.userId || req.query?.user_id);
 
     if (!contactId) {
       return res.status(400).json({ success: false, message: "contact id is required" });
     }
     if (!trustId) {
       return res.status(400).json({ success: false, message: "trustId is required" });
+    }
+
+    const permissions = await getContactPermissions(userId);
+    if (userId && !permissions.can_delete) {
+      return res.status(403).json({ success: false, message: "You do not have delete access for contact us" });
     }
 
     const { error } = await supabase

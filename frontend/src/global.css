@@ -11,6 +11,18 @@
   --radius-lg: 18px;
   --shadow-sm: 0 6px 18px rgba(61, 42, 25, 0.08);
   --container: 1200px;
+  --module-card-radius: 22px;
+  --module-card-min-height: 140px;
+  --module-card-gap: 14px;
+  --module-card-padding: 20px;
+  --module-icon-size: 62px;
+  --module-icon-radius: 18px;
+  --module-icon-glyph-size: 32px;
+  --module-title-size: 1.8rem;
+  --module-desc-size: 1.25rem;
+  --module-arrow-size: 50px;
+  --module-arrow-radius: 16px;
+  --module-arrow-glyph-size: 24px;
 }
 
 * {
@@ -127,5 +139,17 @@ textarea:disabled,
   :root {
     --radius-md: 12px;
     --radius-lg: 14px;
+    --module-card-radius: 18px;
+    --module-card-min-height: 124px;
+    --module-card-gap: 12px;
+    --module-card-padding: 16px;
+    --module-icon-size: 52px;
+    --module-icon-radius: 14px;
+    --module-icon-glyph-size: 26px;
+    --module-title-size: 1.35rem;
+    --module-desc-size: 1rem;
+    --module-arrow-size: 42px;
+    --module-arrow-radius: 12px;
+    --module-arrow-glyph-size: 22px;
   }
 }

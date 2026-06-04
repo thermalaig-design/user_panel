@@ -1,12 +1,18 @@
 import { supabase } from "../config/supabaseClient.js";
 
-const candidateTables = [
+const TRUST_TABLE_CANDIDATES = [
   process.env.TRUSTS_TABLE,
   "trusts",
   "trust",
-  "mst_trusts",
-  "user_trusts"
+  "mst_trusts"
 ].filter(Boolean);
+const USER_TABLE_CANDIDATES = [
+  process.env.USERS_TABLE,
+  "users",
+  "Users",
+  "user"
+].filter(Boolean);
+const USER_ID_KEYS = ["user_id", "userId", "userid", "member_id", "members_id", "id"];
 
 const nameKeys = ["name", "trust_name", "title"];
 const noteKeys = ["note", "description", "tagline", "about", "summary"];
@@ -29,13 +35,100 @@ function mapTrustRow(row, index) {
 }
 
 function isMissingTableError(error) {
-  return error?.message?.toLowerCase().includes("could not find the table");
+  const message = String(error?.message || "").toLowerCase();
+  return message.includes("could not find the table") || (message.includes("relation") && message.includes("does not exist"));
 }
 
-export async function getTrusts(search = "") {
-  let lastError = null;
+function uniqueStrings(values = []) {
+  return [...new Set(values.map((item) => String(item || "").trim()).filter(Boolean))];
+}
 
-  for (const table of candidateTables) {
+function findMatchingUserRow(rows = [], userId) {
+  const cleanUserId = String(userId || "").trim();
+  if (!cleanUserId) return null;
+
+  return (
+    rows.find((row) => USER_ID_KEYS.some((key) => String(row?.[key] || "").trim() === cleanUserId)) ||
+    rows.find((row) => String(row?.id || "").trim() === cleanUserId) ||
+    null
+  );
+}
+
+async function getUserTrustIds(userId = "", fallbackTrustId = "") {
+  const cleanUserId = String(userId || "").trim();
+  const trustIds = [];
+
+  if (!cleanUserId) {
+    return uniqueStrings([fallbackTrustId]);
+  }
+
+  for (const table of USER_TABLE_CANDIDATES) {
+    const { data, error } = await supabase.from(table).select("*").limit(500);
+    if (error) {
+      if (isMissingTableError(error)) continue;
+      throw new Error(error.message);
+    }
+
+    const row = findMatchingUserRow(data || [], cleanUserId);
+    if (!row) continue;
+
+    trustIds.push(
+      row.trust_id,
+      row.trustId,
+      row.primary_trust_id,
+      row.primaryTrustId
+    );
+    break;
+  }
+
+  return uniqueStrings([...trustIds, fallbackTrustId]);
+}
+
+async function getTrustsByIds(trustIds = []) {
+  const normalizedIds = uniqueStrings(trustIds);
+  if (!normalizedIds.length) return [];
+
+  for (const table of TRUST_TABLE_CANDIDATES) {
+    const { data, error } = await supabase
+      .from(table)
+      .select("*")
+      .in("id", normalizedIds);
+
+    if (error) {
+      if (isMissingTableError(error)) continue;
+      throw new Error(error.message);
+    }
+
+    if (data?.length) {
+      return data.map(mapTrustRow);
+    }
+  }
+
+  return [];
+}
+
+export async function getTrusts(search = "", trustId = "", userId = "") {
+  let lastError = null;
+  const normalizedSearch = String(search || "").trim().toLowerCase();
+  const explicitTrustId = String(trustId || "").trim();
+  const cleanUserId = String(userId || "").trim();
+
+  if (cleanUserId || explicitTrustId) {
+    const assignedTrustIds = await getUserTrustIds(cleanUserId, explicitTrustId);
+    const assignedTrusts = await getTrustsByIds(assignedTrustIds);
+
+    if (!normalizedSearch) {
+      return assignedTrusts;
+    }
+
+    return assignedTrusts.filter(
+      (item) =>
+        item.name.toLowerCase().includes(normalizedSearch) ||
+        item.note.toLowerCase().includes(normalizedSearch)
+    );
+  }
+
+  for (const table of TRUST_TABLE_CANDIDATES) {
     const { data, error } = await supabase
       .from(table)
       .select("*")
@@ -52,15 +145,14 @@ export async function getTrusts(search = "") {
 
     const mapped = (data || []).map(mapTrustRow);
 
-    if (!search) {
+    if (!normalizedSearch) {
       return mapped;
     }
 
-    const term = search.toLowerCase();
     return mapped.filter(
       (item) =>
-        item.name.toLowerCase().includes(term) ||
-        item.note.toLowerCase().includes(term)
+        item.name.toLowerCase().includes(normalizedSearch) ||
+        item.note.toLowerCase().includes(normalizedSearch)
     );
   }
 

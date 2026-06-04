@@ -13,6 +13,11 @@ function isMissingColumnError(error) {
   return msg.includes("column") && msg.includes("does not exist");
 }
 
+function isMissingTableError(error) {
+  const msg = String(error?.message || "").toLowerCase();
+  return msg.includes("could not find the table") || (msg.includes("relation") && msg.includes("does not exist"));
+}
+
 async function resolveFeatureId(featureKey) {
   const normalized = String(featureKey || "").trim();
   if (!normalized) return null;
@@ -30,7 +35,7 @@ async function resolveFeatureId(featureKey) {
       .maybeSingle();
 
     if (error) {
-      if (isMissingColumnError(error)) continue;
+      if (isMissingColumnError(error) || isMissingTableError(error)) continue;
       throw new Error(error.message);
     }
 
@@ -56,6 +61,9 @@ export async function getUserFeaturePermissions(userId, featureKey) {
     .eq("user_id", cleanUserId);
 
   if (rolesResp.error) {
+    if (isMissingTableError(rolesResp.error)) {
+      return FULL_ACCESS;
+    }
     throw new Error(rolesResp.error.message);
   }
 
@@ -92,7 +100,9 @@ export async function getUserFeaturePermissions(userId, featureKey) {
     if (featureIds.length > 0) {
       const featuresResp = await supabase.from(FEATURES_TABLE).select("*").in("id", featureIds);
       if (featuresResp.error) {
-        error = featuresResp.error;
+        if (!isMissingTableError(featuresResp.error)) {
+          error = featuresResp.error;
+        }
       } else {
         featureById = new Map((featuresResp.data || []).map((f) => [f.id, f]));
       }

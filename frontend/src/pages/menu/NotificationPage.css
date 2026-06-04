@@ -137,6 +137,29 @@
   gap: 12px;
 }
 
+.notification-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 8px;
+}
+
+.notification-card-actions button {
+  width: 34px;
+  height: 34px;
+  border: 1px solid #d4dcff;
+  border-radius: 10px;
+  background: #f8faff;
+  color: #4b5fd1;
+  display: grid;
+  place-items: center;
+}
+
+.notification-card-actions button:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
 .notification-pill {
   border-radius: 999px;
   background: #eef2ff;
@@ -260,6 +283,7 @@
   background: #ffffff;
   color: #1f2937;
   font: inherit;
+  font-weight: 500;
   padding: 13px 15px;
 }
 
@@ -286,17 +310,26 @@
 
 @media (max-width: 900px) {
   .notification-header {
-    grid-template-columns: auto 1fr;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
     gap: 12px;
   }
 
   .notification-create-btn {
-    grid-column: 1 / -1;
-    justify-self: start;
+    grid-column: 3;
+    justify-self: end;
+    width: auto;
+    min-height: 44px;
+    padding: 10px 14px;
+    font-size: 0.92rem;
   }
 
   .notification-toolbar {
     grid-template-columns: 1fr;
+  }
+
+  .notification-card,
+  .notification-empty-card {
+    width: 100%;
   }
 }
 
@@ -315,8 +348,40 @@
     font-size: 1rem;
   }
 
+  .notification-header {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-items: start;
+  }
+
+  .notification-page {
+    gap: 14px;
+  }
+
   .notification-create-btn {
+    min-height: 40px;
+    padding: 9px 12px;
+    font-size: 0.86rem;
+    border-radius: 12px;
+  }
+
+  .notification-toolbar input {
+    min-height: 46px;
+    padding-inline: 14px;
+  }
+
+  .notification-card {
+    padding: 16px;
+    border-radius: 18px;
+  }
+
+  .notification-card-top {
+    gap: 10px;
+  }
+
+  .notification-card time {
     width: 100%;
+    margin-left: 0;
+    order: 4;
   }
 
   .notification-empty-card {
@@ -332,6 +397,21 @@
   .notification-modal-card {
     border-radius: 20px;
     padding: 20px 18px;
+  }
+
+  .notification-modal-card h3 {
+    font-size: 1.45rem;
+  }
+
+  .notification-modal-card label {
+    font-size: 0.95rem;
+  }
+
+  .notification-modal-card input,
+  .notification-modal-card textarea,
+  .notification-modal-card select {
+    font-size: 0.95rem;
+    font-weight: 500;
   }
 
   .notification-modal-actions {

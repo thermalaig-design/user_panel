@@ -414,12 +414,11 @@ function SponsorPage() {
     <PageShell
       title="Sponsors"
       headerContent={
-        <div className="sponsor-topbar">
-          <button type="button" className="sponsor-back-btn" onClick={handleHeaderBack}>
+        <div className="sponsor-topbar module-page-header">
+          <button type="button" className="sponsor-back-btn module-page-back" aria-label="Go back" onClick={handleHeaderBack}>
             <ArrowLeft size={18} />
-            <span>Back</span>
           </button>
-          <div>
+          <div className="module-page-copy">
             <h2>Sponsors</h2>
             <p>Manage sponsor profiles and details</p>
           </div>
@@ -602,27 +601,58 @@ function SponsorPage() {
                   <span>{formatPreviewTag("WhatsApp", selected.whatsapp_no, "WhatsApp unavailable")}</span>
                 </div>
               </article>
-              <div className="preview-actions">
-                <button
-                  type="button"
-                  className="preview-secondary-btn"
-                  onClick={() => setIsDetailsOpen(true)}
-                >
-                  <Eye size={16} />
-                  View Details
-                </button>
-                {selected.is_my ? (
+              <article className="sponsor-inline-details">
+                <div className="sponsor-inline-details-head">
+                  <h3>Sponsor Details</h3>
+                  <div className="sponsor-inline-details-actions">
                     <button
                       type="button"
-                      className="edit-btn"
-                      onClick={() => navigate("/home/sponsor/create_sponsor", { state: { sponsor: selected } })}
-                      disabled={!permissions.can_edit}
+                      className="preview-secondary-btn"
+                      onClick={() => setIsDetailsOpen(true)}
                     >
-                      <Pencil size={16} />
-                      Edit Sponsor
+                      <Eye size={16} />
+                      View Details
                     </button>
-                ) : null}
-              </div>
+                    {selected.is_my ? (
+                      <button
+                        type="button"
+                        className="edit-btn"
+                        onClick={() => navigate("/home/sponsor/create_sponsor", { state: { sponsor: selected } })}
+                        disabled={!permissions.can_edit}
+                      >
+                        <Pencil size={16} />
+                        Edit Details
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="sponsor-inline-details-grid">
+                  <div className="sponsor-inline-detail-box">
+                    <span>Company</span>
+                    <strong>{selected.company_name || "-"}</strong>
+                  </div>
+                  <div className="sponsor-inline-detail-box">
+                    <span>Role / Position</span>
+                    <strong>{selected.position || "-"}</strong>
+                  </div>
+                  <div className="sponsor-inline-detail-box">
+                    <span>Contact Number 1</span>
+                    <strong>{selected.contactnumber1 || "-"}</strong>
+                  </div>
+                  <div className="sponsor-inline-detail-box">
+                    <span>Email ID 1</span>
+                    <strong>{selected.email_id1 || "-"}</strong>
+                  </div>
+                  <div className="sponsor-inline-detail-box">
+                    <span>Start Date</span>
+                    <strong>{selected.start_date || "-"}</strong>
+                  </div>
+                  <div className="sponsor-inline-detail-box">
+                    <span>End Date</span>
+                    <strong>{selected.end_date || "-"}</strong>
+                  </div>
+                </div>
+              </article>
             </>
           ) : (
             <div className="empty-sponsor-state">

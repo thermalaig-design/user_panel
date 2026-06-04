@@ -8,10 +8,26 @@ const TRUST_EMAIL_COLUMN = process.env.TRUST_EMAIL_COLUMN || process.env.TRUST_D
 const TRUST_SECRET_CODE_COLUMN = process.env.TRUST_SECRET_CODE_COLUMN || "secret_code";
 const USERS_TABLE = process.env.USERS_TABLE || "users";
 const USERS_EMAIL_COLUMN = process.env.USERS_EMAIL_COLUMN || "email";
+const USERS_MOBILE_COLUMN = process.env.USERS_MOBILE_COLUMN || "mobile_no";
 const USERS_SECRET_CODE_COLUMN = process.env.USERS_SECRET_CODE_COLUMN || "secret_code";
 const RECOVERY_OTP_TTL_MS = 10 * 60 * 1000;
 const RECOVERY_VERIFIED_TTL_MS = 15 * 60 * 1000;
 const RECOVERY_OTP_DEBUG = String(process.env.RECOVERY_OTP_DEBUG || "").toLowerCase() === "true";
+const TRUST_TABLE_CANDIDATES = [...new Set([TRUSTS_TABLE, "Trust", "trusts", "trust", "mst_trusts"].filter(Boolean))];
+const USER_TABLE_CANDIDATES = [...new Set([USERS_TABLE, "users", "Users", "user"].filter(Boolean))];
+const TRUST_EMAIL_COLUMN_CANDIDATES = [
+  TRUST_EMAIL_COLUMN,
+  process.env.TRUST_DEVELOPER_EMAIL_COLUMN,
+  "support_email",
+  "email",
+  "email_id",
+  "developer_email"
+].filter(Boolean);
+const USER_EMAIL_COLUMN_CANDIDATES = [USERS_EMAIL_COLUMN, "email", "email_id", "support_email", "developer_email"].filter(Boolean);
+const USER_MOBILE_COLUMN_CANDIDATES = [USERS_MOBILE_COLUMN, "mobile_no", "mobile", "phone", "contact_no", "contactnumber1"].filter(Boolean);
+const TRUST_SECRET_COLUMN_CANDIDATES = [TRUST_SECRET_CODE_COLUMN, "secret_code", "developer_code", "secretcode", "code"].filter(Boolean);
+const USER_SECRET_COLUMN_CANDIDATES = [USERS_SECRET_CODE_COLUMN, "secret_code", "developer_code", "secretcode", "code"].filter(Boolean);
+const TRUST_NAME_COLUMN_CANDIDATES = ["name", "trust_name", "title"];
 
 const recoveryOtpStore = new Map();
 const recoveryVerifiedStore = new Map();
@@ -42,6 +58,86 @@ function generateSixDigitOtp() {
 
 function isNotExpired(entry) {
   return Boolean(entry && Number(entry.expiresAt) > Date.now());
+}
+
+function isMissingTableError(error) {
+  const message = String(error?.message || "").toLowerCase();
+  return message.includes("could not find the table") || (message.includes("relation") && message.includes("does not exist"));
+}
+
+function normalizeEmail(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function normalizeMobile(value) {
+  return String(value || "").replace(/[^\d]/g, "").trim();
+}
+
+function normalizeIdentifier(value) {
+  const raw = String(value || "").trim();
+  const digits = normalizeMobile(raw);
+  if (digits && digits.length >= 8 && !raw.includes("@")) {
+    return digits;
+  }
+  return raw.toLowerCase();
+}
+
+function isMobileIdentifier(value) {
+  const raw = String(value || "").trim();
+  const digits = normalizeMobile(raw);
+  return Boolean(digits && digits.length >= 8 && !raw.includes("@"));
+}
+
+function pickFirstValue(row, columns = []) {
+  for (const column of columns) {
+    if (row?.[column] !== undefined && row?.[column] !== null && String(row[column]).trim() !== "") {
+      return row[column];
+    }
+  }
+  return null;
+}
+
+function findMatchingColumn(row, identifier, columns = [], normalizer) {
+  const cleanValue = normalizer(identifier);
+  return columns.find((column) => normalizer(row?.[column]) === cleanValue) || null;
+}
+
+async function findRecordByIdentifier(
+  tableCandidates,
+  identifierColumns,
+  secretColumns,
+  identifier,
+  normalizer,
+  extraColumns = []
+) {
+  const cleanIdentifier = normalizer(identifier);
+
+  for (const table of tableCandidates) {
+    const { data, error } = await supabase.from(table).select("*").limit(200);
+    if (error) {
+      if (isMissingTableError(error)) continue;
+      throw new Error(error.message);
+    }
+
+    const row = (data || []).find((item) => findMatchingColumn(item, cleanIdentifier, identifierColumns, normalizer));
+    if (!row) continue;
+
+    const identifierColumn = findMatchingColumn(row, cleanIdentifier, identifierColumns, normalizer);
+    const secretCodeColumn = secretColumns.find((column) => row?.[column] !== undefined) || secretColumns[0] || null;
+    const mapped = {
+      tableName: table,
+      identifierColumn,
+      secretCodeColumn
+    };
+
+    for (const column of extraColumns) {
+      mapped[column] = row?.[column];
+    }
+
+    return { row, mapped };
+  }
+
+  return null;
 }
 
 let cachedTransporter;
@@ -94,54 +190,64 @@ async function sendRecoveryOtpEmail(email, otp) {
 }
 
 async function isDeveloperEmail(email) {
-  const user = await findUserAuthByEmail(email);
+  const user = await findUserAuthByIdentifier(email);
   const trust = await findTrustAuthByEmail(email);
   return Boolean(user || trust);
 }
 
 async function findTrustAuthByEmail(email) {
-  const { data, error } = await supabase
-    .from(TRUSTS_TABLE)
-    .select(`id, name, ${TRUST_EMAIL_COLUMN}, ${TRUST_SECRET_CODE_COLUMN}`)
-    .ilike(TRUST_EMAIL_COLUMN, email)
-    .limit(1)
-    .maybeSingle();
+  const record = await findRecordByIdentifier(
+    TRUST_TABLE_CANDIDATES,
+    TRUST_EMAIL_COLUMN_CANDIDATES,
+    TRUST_SECRET_COLUMN_CANDIDATES,
+    email,
+    normalizeEmail
+  );
 
-  if (error) throw new Error(error.message);
-  return data
-    ? {
-        source: "trust",
-        id: data.id,
-        trustId: data.id,
-        email: data[TRUST_EMAIL_COLUMN],
-        secretCode: data[TRUST_SECRET_CODE_COLUMN],
-        trustName: data.name
-      }
-    : null;
+  if (!record) return null;
+
+  const { row, mapped } = record;
+  return {
+    source: "trust",
+    id: row.id,
+    trustId: row.id,
+    email: row[mapped.identifierColumn],
+    secretCode: mapped.secretCodeColumn ? row[mapped.secretCodeColumn] : null,
+    trustName: pickFirstValue(row, TRUST_NAME_COLUMN_CANDIDATES) || "Assigned Trust",
+    tableName: mapped.tableName,
+    emailColumn: mapped.identifierColumn,
+    secretCodeColumn: mapped.secretCodeColumn
+  };
 }
 
-async function findUserAuthByEmail(email) {
-  const { data, error } = await supabase
-    .from(USERS_TABLE)
-    .select(`id, trust_id, ${USERS_EMAIL_COLUMN}, ${USERS_SECRET_CODE_COLUMN}`)
-    .ilike(USERS_EMAIL_COLUMN, email)
-    .limit(1)
-    .maybeSingle();
+async function findUserAuthByIdentifier(identifier) {
+  const isMobile = isMobileIdentifier(identifier);
+  const record = await findRecordByIdentifier(
+    USER_TABLE_CANDIDATES,
+    isMobile ? USER_MOBILE_COLUMN_CANDIDATES : USER_EMAIL_COLUMN_CANDIDATES,
+    USER_SECRET_COLUMN_CANDIDATES,
+    identifier,
+    isMobile ? normalizeMobile : normalizeEmail
+  );
 
-  if (error) throw new Error(error.message);
-  return data
-    ? {
-        source: "user",
-        id: data.id,
-        trustId: data.trust_id,
-        email: data[USERS_EMAIL_COLUMN],
-        secretCode: data[USERS_SECRET_CODE_COLUMN]
-      }
-    : null;
+  if (!record) return null;
+
+  const { row, mapped } = record;
+  return {
+    source: "user",
+    id: row.id,
+    trustId: row.trust_id ?? row.trustId ?? row.id ?? null,
+    email: row[USERS_EMAIL_COLUMN] || row.email || "",
+    mobile: row[USERS_MOBILE_COLUMN] || row.mobile_no || "",
+    secretCode: mapped.secretCodeColumn ? row[mapped.secretCodeColumn] : null,
+    tableName: mapped.tableName,
+    identifierColumn: mapped.identifierColumn,
+    secretCodeColumn: mapped.secretCodeColumn
+  };
 }
 
-async function findAuthIdentityByEmail(email) {
-  return (await findUserAuthByEmail(email)) || (await findTrustAuthByEmail(email));
+async function findAuthIdentity(identifier) {
+  return (await findUserAuthByIdentifier(identifier)) || (await findTrustAuthByEmail(identifier));
 }
 
 function doesSecretCodeMatch(storedCode, inputCode) {
@@ -155,8 +261,8 @@ function doesSecretCodeMatch(storedCode, inputCode) {
   return Number(cleanStoredCode) === inputNumeric;
 }
 
-async function isValidDeveloperLogin(email, developerCode) {
-  const identity = await findAuthIdentityByEmail(email);
+async function isValidDeveloperLogin(identifier, developerCode) {
+  const identity = await findAuthIdentity(identifier);
   if (!identity) return null;
 
   if (!doesSecretCodeMatch(identity.secretCode, developerCode)) {
@@ -166,7 +272,9 @@ async function isValidDeveloperLogin(email, developerCode) {
   return {
     id: identity.id,
     trustId: identity.trustId,
-    source: identity.source
+    source: identity.source,
+    email: identity.email || "",
+    mobile: identity.mobile || ""
   };
 }
 
@@ -174,14 +282,21 @@ async function getTrustsByIds(trustIds = []) {
   const normalizedIds = (trustIds || []).filter(Boolean);
   if (normalizedIds.length === 0) return [];
 
-  const { data, error } = await supabase
-    .from(TRUSTS_TABLE)
-    .select("id, name")
-    .in("id", normalizedIds);
+  for (const table of TRUST_TABLE_CANDIDATES) {
+    const { data, error } = await supabase.from(table).select("*").in("id", normalizedIds);
+    if (error) {
+      if (isMissingTableError(error)) continue;
+      throw new Error(error.message);
+    }
 
-  if (error) throw new Error(error.message);
-  if (!data || data.length === 0) return [];
-  return data.map((row) => ({ id: row.id, name: row.name || "Assigned Trust" }));
+    if (!data || data.length === 0) continue;
+    return data.map((row) => ({
+      id: row.id,
+      name: pickFirstValue(row, TRUST_NAME_COLUMN_CANDIDATES) || "Assigned Trust"
+    }));
+  }
+
+  return [];
 }
 
 async function getUserTrustIds(fallbackTrustId) {
@@ -190,23 +305,23 @@ async function getUserTrustIds(fallbackTrustId) {
 
 export async function requestOtp(req, res) {
   try {
-    const email = String(req.body?.email || "").trim().toLowerCase();
-    if (!email) {
-      return res.status(400).json({ success: false, message: "email is required" });
+    const identifier = String(req.body?.identifier || req.body?.email || req.body?.mobile || "").trim();
+    if (!identifier) {
+      return res.status(400).json({ success: false, message: "email or mobile number is required" });
     }
 
-    const identity = await findAuthIdentityByEmail(email);
+    const identity = await findAuthIdentity(identifier);
     if (!identity) {
       return res.status(404).json({
         success: false,
-        message: "User email not found"
+        message: "User not found"
       });
     }
 
     return res.status(200).json({
       success: true,
       message: "Proceed to secret code verification",
-      data: { email, isDeveloperEmail: true }
+      data: { identifier, isDeveloperEmail: true }
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
@@ -215,21 +330,21 @@ export async function requestOtp(req, res) {
 
 export async function developerLogin(req, res) {
   try {
-    const email = String(req.body?.email || "").trim().toLowerCase();
+    const identifier = String(req.body?.identifier || req.body?.email || req.body?.mobile || "").trim();
     const developerCode = String(req.body?.developerCode || "").trim();
 
-    if (!email || !developerCode) {
+    if (!identifier || !developerCode) {
       return res.status(400).json({
         success: false,
-        message: "email and developerCode are required"
+        message: "email/mobile and developerCode are required"
       });
     }
 
-    const validUser = await isValidDeveloperLogin(email, developerCode);
+    const validUser = await isValidDeveloperLogin(identifier, developerCode);
     if (!validUser) {
       return res.status(401).json({
         success: false,
-        message: "Invalid email or secret code"
+        message: "Invalid email/mobile or secret code"
       });
     }
 
@@ -241,7 +356,8 @@ export async function developerLogin(req, res) {
       success: true,
       message: "Login successful",
       data: {
-        email,
+        email: validUser.email || (isMobileIdentifier(identifier) ? "" : normalizeEmail(identifier)),
+        identifier,
         userId: validUser.id,
         trustId: primaryTrust?.id || validUser.trustId || null,
         trusts,
@@ -269,7 +385,7 @@ export async function requestPasswordResetOtp(req, res) {
       return res.status(400).json({ success: false, message: "email is required" });
     }
 
-    const identity = await findAuthIdentityByEmail(email);
+    const identity = await findAuthIdentity(email);
     if (!identity) {
       return res.status(404).json({
         success: false,
@@ -371,7 +487,7 @@ export async function resetDeveloperSecretCode(req, res) {
       });
     }
 
-    const identity = await findAuthIdentityByEmail(email);
+    const identity = await findAuthIdentity(email);
     if (!identity) {
       return res.status(404).json({
         success: false,
@@ -379,9 +495,11 @@ export async function resetDeveloperSecretCode(req, res) {
       });
     }
 
-    const tableName = identity.source === "trust" ? TRUSTS_TABLE : USERS_TABLE;
-    const emailColumn = identity.source === "trust" ? TRUST_EMAIL_COLUMN : USERS_EMAIL_COLUMN;
-    const secretCodeColumn = identity.source === "trust" ? TRUST_SECRET_CODE_COLUMN : USERS_SECRET_CODE_COLUMN;
+    const tableName = identity.tableName || (identity.source === "trust" ? TRUSTS_TABLE : USERS_TABLE);
+    const emailColumn = identity.emailColumn || (identity.source === "trust" ? TRUST_EMAIL_COLUMN : USERS_EMAIL_COLUMN);
+    const secretCodeColumn =
+      identity.secretCodeColumn ||
+      (identity.source === "trust" ? TRUST_SECRET_CODE_COLUMN : USERS_SECRET_CODE_COLUMN);
 
     const updateResp = await supabase
       .from(tableName)
