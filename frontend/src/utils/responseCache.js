@@ -84,6 +84,17 @@ export function peekCachedQuery(key) {
   return hasValidEntry(cached) ? cached.value : null;
 }
 
+export function primeCachedQuery(key, value, ttlMs = 15000) {
+  loadCacheFromStorage();
+  if (!key) return value;
+  responseCache.set(String(key), {
+    value,
+    expiresAt: Date.now() + Math.max(500, Number(ttlMs) || 15000)
+  });
+  persistCacheToStorage();
+  return value;
+}
+
 export function invalidateCache(keyPrefix) {
   loadCacheFromStorage();
   if (!keyPrefix) return;

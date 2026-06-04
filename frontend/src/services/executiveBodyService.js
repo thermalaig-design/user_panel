@@ -1,6 +1,7 @@
-import { cachedQuery, invalidateCache } from "../utils/responseCache";
+import { cachedQuery, invalidateCache, primeCachedQuery } from "../utils/responseCache";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+const EXECUTIVE_BODY_CACHE_TTL_MS = 30 * 60 * 1000;
 
 function readPayload(res, fallbackMessage) {
   return res.json().catch(() => ({})).then((payload) => {
@@ -34,6 +35,15 @@ function normalizeExecutiveRow(row = {}) {
   };
 }
 
+async function fetchWithDetailedError(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch (error) {
+    const detail = String(error?.cause?.message || error?.message || "Unknown fetch error").trim();
+    throw new Error(`Executive Body request failed for ${url}: ${detail}`);
+  }
+}
+
 function normalizeRegisteredMember(row = {}) {
   return {
     id: row.id || null,
@@ -53,23 +63,28 @@ function normalizeRegisteredMember(row = {}) {
 export async function fetchExecutiveBodyByTrust(trustId) {
   const params = new URLSearchParams();
   if (trustId) params.set("trustId", trustId);
+  const url = `${API_BASE_URL}/executive-body?${params.toString()}`;
+  const cacheKey = `executive-body:list:${trustId}`;
   const payload = await cachedQuery(
-    `executive-body:list:${trustId}`,
+    cacheKey,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/executive-body?${params.toString()}`);
+      const res = await fetchWithDetailedError(url);
       return readPayload(res, "Failed to fetch executive body data");
     },
-    15000
+    EXECUTIVE_BODY_CACHE_TTL_MS
   );
 
-  return {
+  const normalizedPayload = {
     data: (payload.data || []).map(normalizeExecutiveRow),
     registeredMembers: (payload.registeredMembers || []).map(normalizeRegisteredMember)
   };
+
+  primeCachedQuery(cacheKey, normalizedPayload, EXECUTIVE_BODY_CACHE_TTL_MS);
+  return normalizedPayload;
 }
 
 export async function createExecutiveRole(payload = {}) {
-  const res = await fetch(`${API_BASE_URL}/executive-body`, {
+  const res = await fetchWithDetailedError(`${API_BASE_URL}/executive-body`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload)
@@ -80,7 +95,7 @@ export async function createExecutiveRole(payload = {}) {
 }
 
 export async function updateExecutiveRole(roleId, payload = {}) {
-  const res = await fetch(`${API_BASE_URL}/executive-body/${roleId}`, {
+  const res = await fetchWithDetailedError(`${API_BASE_URL}/executive-body/${roleId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload)

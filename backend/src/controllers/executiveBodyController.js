@@ -3,6 +3,8 @@ import { supabase } from "../config/supabaseClient.js";
 const REG_MEMBERS_TABLE = process.env.REG_MEMBERS_TABLE || "reg_members";
 const MEMBERS_TABLE = process.env.MEMBERS_TABLE || "Members";
 const MEMBER_ROLES_TABLE = process.env.MEMBER_ROLES_TABLE || "member_roles";
+const MEMBER_TABLE_CANDIDATES = [...new Set([MEMBERS_TABLE, "Members", "members"].filter(Boolean))];
+const QUERY_BATCH_SIZE = 100;
 
 const ROLE_TYPES = new Set(["committee", "elected"]);
 
@@ -18,6 +20,20 @@ function cleanDisplayText(value) {
   if (lowered === "null" || lowered === "undefined") return "";
 
   return normalized;
+}
+
+function pickFirst(row, keys = [], fallback = "") {
+  for (const key of keys) {
+    if (row?.[key] !== undefined && row?.[key] !== null && String(row[key]).trim() !== "") {
+      return row[key];
+    }
+  }
+  return fallback;
+}
+
+function isMissingTableError(error) {
+  const message = String(error?.message || "").toLowerCase();
+  return message.includes("could not find the table") || (message.includes("relation") && message.includes("does not exist"));
 }
 
 function normalizeMobileValue(value) {
@@ -38,17 +54,25 @@ function normalizeRoleType(value) {
   return ROLE_TYPES.has(normalized) ? normalized : "committee";
 }
 
+function chunkArray(values = [], size = QUERY_BATCH_SIZE) {
+  const chunks = [];
+  for (let index = 0; index < values.length; index += size) {
+    chunks.push(values.slice(index, index + size));
+  }
+  return chunks;
+}
+
 function normalizeMemberRow(row = {}) {
   return {
-    members_id: row.members_id || null,
-    name: cleanDisplayText(row.Name),
+    members_id: row.members_id || row.member_id || row.id || null,
+    name: cleanDisplayText(pickFirst(row, ["Name", "name", "member_name"])),
     membership_number: "",
-    mobile: normalizeMobileValue(row.Mobile || row.contact || "") || "",
-    email: row.Email || "",
-    company_name: row["Company Name"] || "",
+    mobile: normalizeMobileValue(pickFirst(row, ["Mobile", "mobile", "contact", "phone"])) || "",
+    email: cleanDisplayText(pickFirst(row, ["Email", "email", "email_id"])),
+    company_name: cleanDisplayText(pickFirst(row, ["Company Name", "company_name", "company"])),
     role: "",
-    address_home: row["Address Home"] || "",
-    address_office: row["Address Office"] || ""
+    address_home: cleanDisplayText(pickFirst(row, ["Address Home", "address_home", "home_address"])),
+    address_office: cleanDisplayText(pickFirst(row, ["Address Office", "address_office", "office_address"]))
   };
 }
 
@@ -56,13 +80,13 @@ function normalizeRegMemberRow(row = {}) {
   return {
     id: row.id || null,
     trust_id: row.trust_id || null,
-    membership_number: row["Membership number"] || "",
-    role: row.role || "",
+    membership_number: cleanDisplayText(pickFirst(row, ["Membership number", "membership_number", "membershipNo", "member_no"])),
+    role: cleanDisplayText(pickFirst(row, ["role", "member_role"])),
     joined_date: row.joined_date || null,
     is_active: row.is_active !== false,
     members_id: row.members_id || null,
-    mobile: normalizeMobileValue(row.Mobile || "") || "",
-    name: cleanDisplayText(row.Name)
+    mobile: normalizeMobileValue(pickFirst(row, ["Mobile", "mobile", "contact", "phone"])) || "",
+    name: cleanDisplayText(pickFirst(row, ["Name", "name", "member_name"]))
   };
 }
 
@@ -74,7 +98,7 @@ function normalizeMemberRoleRow(row = {}) {
     title: row.title || "",
     subtitle: row.subtitle || "",
     name: cleanDisplayText(row.name),
-    mobile: normalizeMobileValue(row.mobile || "") || "",
+    mobile: normalizeMobileValue(row.mobile || row.Mobile || "") || "",
     created_at: row.created_at || null,
     updated_at: row.updated_at || null
   };
@@ -129,37 +153,66 @@ function mapRegisteredMembers(regMembers = [], members = []) {
 async function fetchRegisteredMembersForTrust(trustId) {
   const { data, error } = await supabase
     .from(REG_MEMBERS_TABLE)
-    .select('id, trust_id, "Membership number", role, joined_date, is_active, members_id, "Mobile", "Name"')
-    .eq("trust_id", trustId)
-    .order("joined_date", { ascending: true, nullsFirst: false });
+    .select("*")
+    .eq("trust_id", trustId);
 
   if (error) throw new Error(error.message);
-  return (data || []).map(normalizeRegMemberRow);
+  return (data || [])
+    .map(normalizeRegMemberRow)
+    .sort((left, right) => cleanText(left.joined_date).localeCompare(cleanText(right.joined_date)));
 }
 
 async function fetchMembersByIds(memberIds = []) {
   if (!memberIds.length) return [];
 
-  const { data, error } = await supabase
-    .from(MEMBERS_TABLE)
-    .select('members_id, "Name", "Mobile", "Email", "Company Name", contact, "Address Home", "Address Office"')
-    .in("members_id", memberIds);
+  let lastError = null;
 
-  if (error) throw new Error(error.message);
-  return (data || []).map(normalizeMemberRow);
+  for (const table of MEMBER_TABLE_CANDIDATES) {
+    const combinedRows = [];
+    let tableFailed = false;
+
+    for (const idBatch of chunkArray(memberIds)) {
+      const { data, error } = await supabase
+        .from(table)
+        .select("*")
+        .in("members_id", idBatch);
+
+      if (error) {
+        lastError = error;
+        tableFailed = true;
+        break;
+      }
+
+      combinedRows.push(...(data || []));
+    }
+
+    if (tableFailed) continue;
+    return combinedRows.map(normalizeMemberRow);
+  }
+
+  throw new Error(
+    `Unable to fetch members from ${MEMBER_TABLE_CANDIDATES.join(", ")}. ${String(lastError?.message || "Unknown error")}`
+  );
 }
 
 async function fetchRoleRowsByRegIds(regIds = []) {
   if (!regIds.length) return [];
 
-  const { data, error } = await supabase
-    .from(MEMBER_ROLES_TABLE)
-    .select("id, reg_id, role_type, title, subtitle, name, mobile, created_at, updated_at")
-    .in("reg_id", regIds)
-    .order("created_at", { ascending: false, nullsFirst: false });
+  const combinedRows = [];
 
-  if (error) throw new Error(error.message);
-  return (data || []).map(normalizeMemberRoleRow);
+  for (const idBatch of chunkArray(regIds)) {
+    const { data, error } = await supabase
+      .from(MEMBER_ROLES_TABLE)
+      .select("*")
+      .in("reg_id", idBatch);
+
+    if (error) throw new Error(error.message);
+    combinedRows.push(...(data || []));
+  }
+
+  return combinedRows
+    .map(normalizeMemberRoleRow)
+    .sort((left, right) => cleanText(right.created_at).localeCompare(cleanText(left.created_at)));
 }
 
 export async function fetchExecutiveBody(req, res) {
@@ -173,8 +226,23 @@ export async function fetchExecutiveBody(req, res) {
     const regMembers = await fetchRegisteredMembersForTrust(trustId);
     const regIds = regMembers.map((item) => item.id).filter(Boolean);
     const memberIds = [...new Set(regMembers.map((item) => item.members_id).filter(Boolean))];
-    const members = await fetchMembersByIds(memberIds);
-    const roleRows = await fetchRoleRowsByRegIds(regIds);
+    let members = [];
+    try {
+      members = await fetchMembersByIds(memberIds);
+    } catch (error) {
+      console.error("Executive body members fetch failed, falling back to reg_members only:", {
+        trustId,
+        memberIds,
+        message: error?.message,
+        stack: error?.stack
+      });
+    }
+    let roleRows = [];
+    try {
+      roleRows = await fetchRoleRowsByRegIds(regIds);
+    } catch (error) {
+      if (!isMissingTableError(error)) throw error;
+    }
 
     return res.status(200).json({
       success: true,
@@ -182,6 +250,11 @@ export async function fetchExecutiveBody(req, res) {
       registeredMembers: mapRegisteredMembers(regMembers, members)
     });
   } catch (error) {
+    console.error("Executive body fetch failed:", {
+      trustId: req.query?.trustId || req.query?.trust_id || null,
+      message: error?.message,
+      stack: error?.stack
+    });
     return res.status(500).json({ success: false, message: error.message });
   }
 }
@@ -202,7 +275,7 @@ export async function createExecutiveRole(req, res) {
 
     const { data: regMemberRow, error: regMemberError } = await supabase
       .from(REG_MEMBERS_TABLE)
-      .select('id, members_id, "Mobile", "Name"')
+      .select("*")
       .eq("id", regId)
       .maybeSingle();
 
@@ -219,12 +292,12 @@ export async function createExecutiveRole(req, res) {
           role_type: roleType,
           title,
           subtitle,
-          name: cleanDisplayText(regMemberRow?.Name) || null,
-          mobile: normalizeMobileValue(regMemberRow?.Mobile),
+          name: cleanDisplayText(pickFirst(regMemberRow, ["Name", "name", "member_name"])) || null,
+          Mobile: normalizeMobileValue(pickFirst(regMemberRow, ["Mobile", "mobile", "contact", "phone"])),
           updated_at: new Date().toISOString()
         }
       ])
-      .select("id, reg_id, role_type, title, subtitle, name, mobile, created_at, updated_at")
+      .select("*")
       .single();
 
     if (error) throw new Error(error.message);
@@ -234,6 +307,11 @@ export async function createExecutiveRole(req, res) {
       data: normalizeMemberRoleRow(data)
     });
   } catch (error) {
+    console.error("Executive body create failed:", {
+      body: req.body || null,
+      message: error?.message,
+      stack: error?.stack
+    });
     return res.status(500).json({ success: false, message: error.message });
   }
 }
@@ -261,7 +339,7 @@ export async function updateExecutiveRole(req, res) {
         updated_at: new Date().toISOString()
       })
       .eq("id", roleId)
-      .select("id, reg_id, role_type, title, subtitle, name, mobile, created_at, updated_at")
+      .select("*")
       .maybeSingle();
 
     if (error) throw new Error(error.message);
@@ -274,6 +352,12 @@ export async function updateExecutiveRole(req, res) {
       data: normalizeMemberRoleRow(data)
     });
   } catch (error) {
+    console.error("Executive body update failed:", {
+      roleId: req.params?.id || null,
+      body: req.body || null,
+      message: error?.message,
+      stack: error?.stack
+    });
     return res.status(500).json({ success: false, message: error.message });
   }
 }

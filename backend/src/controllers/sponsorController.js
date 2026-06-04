@@ -18,40 +18,7 @@ function generateSponsorRefNo() {
   return Number(`${Date.now()}${Math.floor(Math.random() * 90 + 10)}`);
 }
 function getSponsorSelectColumns() {
-  return [
-    "id",
-    "name",
-    "position",
-    "position2",
-    "about",
-    "photo_url",
-    "company_name",
-    "ref_no",
-    "badge_label",
-    "contactnumber1",
-    "contactnumber2",
-    "contactnumber3",
-    "email_id1",
-    "emailid2",
-    "emailid3",
-    "address",
-    "address2",
-    "address3",
-    "city",
-    "state",
-    "whatsapp_number",
-    "website_url",
-    "catalog_url",
-    "copartner",
-    "facebook",
-    "instagram",
-    "x",
-    "linkedin",
-    "size",
-    "trust_id",
-    "created_at",
-    "updated_at"
-  ].join(", ");
+  return "*";
 }
 
 function getTrustName(row) {
@@ -128,9 +95,14 @@ export async function fetchSponsors(req, res) {
 
     const { data: flashes, error: flashesError } = await supabase
       .from(SPONSOR_FLASH_TABLE)
-      .select("id, trust_id, sponsor_id, status, priority, duration_seconds, start_date, end_date")
+      .select("*")
       .eq("trust_id", trustId);
-    if (flashesError) throw new Error(flashesError.message);
+    if (flashesError) {
+      const message = String(flashesError.message || "").toLowerCase();
+      if (!message.includes("could not find the table") && !(message.includes("relation") && message.includes("does not exist"))) {
+        throw new Error(flashesError.message);
+      }
+    }
 
     const flashBySponsor = new Map((flashes || []).map((row) => [row.sponsor_id, row]));
 

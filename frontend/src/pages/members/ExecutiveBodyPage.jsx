@@ -7,7 +7,7 @@ import {
   fetchExecutiveBodyByTrust,
   updateExecutiveRole
 } from "../../services/executiveBodyService";
-import { peekCachedQuery } from "../../utils/responseCache";
+import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./ExecutiveBodyPage.css";
 
 const GROUPS_PER_PAGE = 8;
@@ -16,6 +16,7 @@ const SORT_OPTIONS = {
   name_asc: "Name A-Z",
   name_desc: "Name Z-A"
 };
+const EXECUTIVE_BODY_CACHE_TTL_MS = 30 * 60 * 1000;
 
 const initialForm = {
   reg_id: "",
@@ -152,6 +153,14 @@ function ExecutiveBodyPage() {
         if (ignore) return;
         setRows(payload.data || []);
         setRegisteredMembers(payload.registeredMembers || []);
+        primeCachedQuery(
+          `executive-body:list:${trustId}`,
+          {
+            data: payload.data || [],
+            registeredMembers: payload.registeredMembers || []
+          },
+          EXECUTIVE_BODY_CACHE_TTL_MS
+        );
       } catch (err) {
         if (!ignore) {
           setError(err.message || "Failed to load executive body data");
@@ -304,6 +313,14 @@ function ExecutiveBodyPage() {
 
   const persistRows = (nextRows) => {
     setRows(nextRows);
+    primeCachedQuery(
+      `executive-body:list:${trustId}`,
+      {
+        data: nextRows,
+        registeredMembers
+      },
+      EXECUTIVE_BODY_CACHE_TTL_MS
+    );
   };
 
   const handleSubmit = async (event) => {

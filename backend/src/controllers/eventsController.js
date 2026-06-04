@@ -4,6 +4,41 @@ import { prepareEventAttachments, serializeStoredEventAttachment, uploadEventAtt
 
 const EVENTS_TABLE = process.env.EVENTS_TABLE || "events";
 
+function cleanText(value) {
+  return String(value || "").trim();
+}
+
+function getComparableDateValue(row = {}) {
+  return (
+    cleanText(row.starteventdate) ||
+    cleanText(row.startEventDate) ||
+    cleanText(row.start_date) ||
+    cleanText(row.event_date) ||
+    cleanText(row.date)
+  );
+}
+
+function getComparableStartTime(row = {}) {
+  return cleanText(row.starttime) || cleanText(row.startTime) || cleanText(row.time);
+}
+
+function sortEvents(rows = []) {
+  return [...rows].sort((left, right) => {
+    const dateCompare = getComparableDateValue(left).localeCompare(getComparableDateValue(right));
+    if (dateCompare !== 0) return dateCompare;
+
+    const timeCompare = getComparableStartTime(left).localeCompare(getComparableStartTime(right));
+    if (timeCompare !== 0) return timeCompare;
+
+    const endDateCompare = (cleanText(left.endeventdate) || cleanText(left.endEventDate)).localeCompare(
+      cleanText(right.endeventdate) || cleanText(right.endEventDate)
+    );
+    if (endDateCompare !== 0) return endDateCompare;
+
+    return cleanText(left.title).localeCompare(cleanText(right.title));
+  });
+}
+
 function normalizeEventType(value) {
   return String(value || "").trim().toLowerCase() === "vip" ? "vip" : "general";
 }
@@ -105,24 +140,33 @@ export async function fetchEvents(req, res) {
       }
     }
 
-    let query = supabase
+    const { data, error } = await supabase
       .from(EVENTS_TABLE)
       .select("*")
-      .eq("trust_id", trustId)
-      .order("starteventdate", { ascending: true })
-      .order("starttime", { ascending: true })
-      .order("endeventdate", { ascending: true })
-      .order("title", { ascending: true });
-
-    if (search) {
-      const escaped = search.replaceAll(",", " ");
-      query = query.or(`title.ilike.%${escaped}%,description.ilike.%${escaped}%,location.ilike.%${escaped}%`);
-    }
-
-    const { data, error } = await query;
+      .eq("trust_id", trustId);
     if (error) throw new Error(error.message);
 
-    return res.status(200).json({ success: true, data: (data || []).map(normalizeEvent), permissions });
+    const normalizedSearch = cleanText(search).toLowerCase();
+    const filteredRows = (data || []).filter((row) => {
+      if (!normalizedSearch) return true;
+      const haystack = [
+        row.title,
+        row.description,
+        row.location,
+        row.type,
+        row.starteventdate,
+        row.startEventDate
+      ]
+        .map((item) => cleanText(item).toLowerCase())
+        .join(" ");
+      return haystack.includes(normalizedSearch);
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: sortEvents(filteredRows).map(normalizeEvent),
+      permissions
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

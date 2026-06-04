@@ -128,15 +128,18 @@
 
 .executive-layout {
   display: grid;
-  grid-template-columns: minmax(250px, 300px) minmax(0, 1fr);
+  grid-template-columns: minmax(320px, 0.9fr) minmax(0, 1.75fr);
   gap: 14px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .executive-left-card,
 .executive-right-card {
   padding: 16px 18px;
-  min-height: 320px;
+  min-height: 640px;
+  height: 640px;
+  display: flex;
+  flex-direction: column;
 }
 
 .executive-right-card {
@@ -208,16 +211,18 @@
   display: grid;
   gap: 10px;
   margin-top: 14px;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .executive-group-list {
-  max-height: 460px;
+  max-height: none;
   overflow-y: auto;
   padding-right: 6px;
 }
 
 .executive-members-list {
-  max-height: 520px;
+  max-height: none;
   overflow-y: auto;
   overflow-x: hidden;
   padding-right: 6px;
@@ -396,7 +401,8 @@
 }
 
 .executive-empty-detail {
-  min-height: 320px;
+  min-height: 100%;
+  flex: 1 1 auto;
   display: grid;
   place-content: center;
   justify-items: center;
@@ -573,6 +579,12 @@
   .executive-layout,
   .executive-modal-grid {
     grid-template-columns: 1fr;
+  }
+
+  .executive-left-card,
+  .executive-right-card {
+    min-height: auto;
+    height: auto;
   }
 
   .executive-filter-actions {

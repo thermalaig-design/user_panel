@@ -12,29 +12,43 @@ function maskEmail(email) {
   return `${head}***@${domain}`;
 }
 
+function maskIdentifier(identifier) {
+  const value = String(identifier || "").trim();
+  if (value.includes("@")) {
+    return maskEmail(value);
+  }
+
+  const digits = value.replace(/[^\d]/g, "");
+  if (digits.length < 4) return value;
+  return `${digits.slice(0, 2)}***${digits.slice(-2)}`;
+}
+
 function VerifyOtpPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [developerCode, setDeveloperCode] = useState("");
   const navigate = useNavigate();
   const location = useLocation();
-  const email = location.state?.email || "user@example.com";
-  const masked = useMemo(() => maskEmail(email), [email]);
+  const email = String(location.state?.email || "").trim();
+  const mobile = String(location.state?.mobile || "").trim();
+  const identifier = email || mobile || location.state?.identifier || "user@example.com";
+  const masked = useMemo(() => maskIdentifier(identifier), [identifier]);
 
   const handleDeveloperLogin = async () => {
     setLoading(true);
     setError("");
     try {
-      const data = await developerLogin(email, developerCode);
+      const data = await developerLogin(identifier, developerCode);
       localStorage.setItem("sessionToken", data.sessionToken);
-      localStorage.setItem("userEmail", data.email);
+      localStorage.setItem("userEmail", data.email || "");
+      localStorage.setItem("loginIdentifier", data.identifier || identifier);
       localStorage.setItem("userId", data.userId || "");
       localStorage.setItem("isDeveloperLogin", "true");
       const trusts = Array.isArray(data.trusts) ? data.trusts : [];
       localStorage.setItem("userTrusts", JSON.stringify(trusts));
       localStorage.removeItem("selectedTrust");
       localStorage.removeItem("trustId");
-      navigate("/auth/select-trust", { state: { email: data.email } });
+      navigate("/auth/select-trust", { state: { identifier: data.identifier || identifier } });
       localStorage.removeItem("isDeveloperEmailPending");
     } catch (err) {
       setError(err.message || "Developer login failed");
@@ -44,7 +58,7 @@ function VerifyOtpPage() {
   };
 
   const handleForgotPassword = () => {
-    navigate("/auth/recovery-password", { state: { email } });
+    navigate("/auth/recovery-password", { state: { email: identifier } });
   };
 
   return (
@@ -87,7 +101,7 @@ function VerifyOtpPage() {
               className="link-btn"
               onClick={() => navigate("/auth/login")}
             >
-              Change email address
+              Change email or mobile
             </button>
             <button
               type="button"

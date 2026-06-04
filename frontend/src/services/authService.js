@@ -47,11 +47,11 @@ export async function changePassword(email, newPassword) {
   return payload;
 }
 
-export async function requestOtp(email) {
+export async function requestOtp(identifier) {
   const res = await fetch(`${API_BASE_URL}/auth/request-otp`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email })
+    body: JSON.stringify({ identifier })
   });
 
   const payload = await parseResponse(res, "Failed to continue");
@@ -69,11 +69,11 @@ export async function verifyOtp(email, otp) {
   return payload.data;
 }
 
-export async function developerLogin(email, developerCode) {
+export async function developerLogin(identifier, developerCode) {
   const res = await fetch(`${API_BASE_URL}/auth/developer-login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, developerCode })
+    body: JSON.stringify({ identifier, developerCode })
   });
 
   const payload = await parseResponse(res, "Developer login failed");

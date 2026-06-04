@@ -6,9 +6,11 @@ import { createClient } from "@supabase/supabase-js";
 dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-dotenv.config({ path: path.resolve(__dirname, "../.env") });
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
-const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseUrl = String(process.env.SUPABASE_URL || "")
+  .replace(/\/rest\/v1\/?$/i, "")
+  .replace(/\/+$/, "");
 const supabaseKey =
   process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
 
