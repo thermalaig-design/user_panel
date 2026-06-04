@@ -1,4 +1,5 @@
 import { supabase } from "../config/supabaseClient.js";
+import { getUserFeaturePermissions } from "../services/permissionService.js";
 
 const NOTIFICATIONS_TABLE = process.env.NOTIFICATIONS_TABLE || "notifications";
 const REG_MEMBERS_TABLE = process.env.REG_MEMBERS_TABLE || "reg_members";
@@ -51,12 +52,26 @@ function normalizeNotification(row = {}) {
   };
 }
 
+async function getNotificationPermissions(userId) {
+  const cleanUserId = String(userId || "").trim();
+  if (!cleanUserId) {
+    return { can_view: true, can_add: true, can_edit: true, can_delete: true };
+  }
+  return getUserFeaturePermissions(cleanUserId, "notifications");
+}
+
 export async function fetchNotifications(req, res) {
   try {
     const trustId = String(req.query?.trustId || "").trim();
+    const userId = String(req.query?.userId || "").trim();
 
     if (!trustId) {
       return res.status(400).json({ success: false, message: "trustId is required" });
+    }
+
+    const permissions = await getNotificationPermissions(userId);
+    if (userId && !permissions.can_view) {
+      return res.status(403).json({ success: false, message: "You do not have view access for notifications" });
     }
 
     const { data, error } = await supabase
@@ -69,7 +84,8 @@ export async function fetchNotifications(req, res) {
 
     return res.status(200).json({
       success: true,
-      data: (data || []).map(normalizeNotification)
+      data: (data || []).map(normalizeNotification),
+      permissions
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -96,6 +112,11 @@ export async function createNotification(req, res) {
       return res.status(400).json({ success: false, message: "message is required" });
     }
 
+    const permissions = await getNotificationPermissions(userId);
+    if (userId && !permissions.can_add) {
+      return res.status(403).json({ success: false, message: "You do not have add access for notifications" });
+    }
+
     const senderId = await resolveSenderId(userId);
 
     const row = {
@@ -120,6 +141,95 @@ export async function createNotification(req, res) {
       success: true,
       data: normalizeNotification(data)
     });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+export async function updateNotification(req, res) {
+  try {
+    const notificationId = String(req.params?.id || "").trim();
+    const trustId = String(req.body?.trustId || req.body?.trust_id || "").trim();
+    const userId = String(req.body?.userId || req.body?.sent_by || "").trim();
+    const title = String(req.body?.title || "").trim();
+    const message = String(req.body?.message || "").trim();
+    const type = normalizeType(req.body?.type);
+    const targetAudience = normalizeAudience(req.body?.targetAudience || req.body?.target_audience);
+    const isRead = req.body?.isRead === true || req.body?.is_read === true;
+
+    if (!notificationId) {
+      return res.status(400).json({ success: false, message: "notification id is required" });
+    }
+    if (!trustId) {
+      return res.status(400).json({ success: false, message: "trustId is required" });
+    }
+    if (!title) {
+      return res.status(400).json({ success: false, message: "title is required" });
+    }
+    if (!message) {
+      return res.status(400).json({ success: false, message: "message is required" });
+    }
+
+    const permissions = await getNotificationPermissions(userId);
+    if (userId && !permissions.can_edit) {
+      return res.status(403).json({ success: false, message: "You do not have edit access for notifications" });
+    }
+
+    const { data, error } = await supabase
+      .from(NOTIFICATIONS_TABLE)
+      .update({
+        title,
+        message,
+        type,
+        target_audience: targetAudience,
+        is_read: isRead,
+        updated_at: new Date().toISOString()
+      })
+      .eq("id", notificationId)
+      .eq("trust_id", trustId)
+      .select("id, trust_id, title, message, type, target_audience, is_read, sent_by, created_at, updated_at")
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    if (!data) {
+      return res.status(404).json({ success: false, message: "Notification not found for this trust" });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: normalizeNotification(data)
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+export async function deleteNotification(req, res) {
+  try {
+    const notificationId = String(req.params?.id || "").trim();
+    const trustId = String(req.query?.trustId || req.query?.trust_id || "").trim();
+    const userId = String(req.query?.userId || "").trim();
+
+    if (!notificationId) {
+      return res.status(400).json({ success: false, message: "notification id is required" });
+    }
+    if (!trustId) {
+      return res.status(400).json({ success: false, message: "trustId is required" });
+    }
+
+    const permissions = await getNotificationPermissions(userId);
+    if (userId && !permissions.can_delete) {
+      return res.status(403).json({ success: false, message: "You do not have delete access for notifications" });
+    }
+
+    const { error } = await supabase
+      .from(NOTIFICATIONS_TABLE)
+      .delete()
+      .eq("id", notificationId)
+      .eq("trust_id", trustId);
+
+    if (error) throw new Error(error.message);
+    return res.status(200).json({ success: true });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

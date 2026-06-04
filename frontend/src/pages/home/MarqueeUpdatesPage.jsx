@@ -245,12 +245,11 @@ function MarqueeUpdatesPage() {
     <PageShell
       title="Marquee"
       headerContent={
-        <div className="marquee-topbar in-header">
-          <button type="button" className="marquee-back-btn" onClick={() => navigate("/home")}>
+        <div className="marquee-topbar in-header module-page-header">
+          <button type="button" className="marquee-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/home")}>
             <ArrowLeft size={18} />
-            <span>Back</span>
           </button>
-          <div>
+          <div className="module-page-copy">
             <h2>Marquee</h2>
             <p>Manage scrolling marquee announcements</p>
           </div>

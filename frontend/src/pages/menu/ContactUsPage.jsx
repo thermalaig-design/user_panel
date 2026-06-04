@@ -8,6 +8,7 @@ import {
   fetchContactTrust,
   updateContactTrust
 } from "../../services/contactTrustService";
+import { peekCachedQuery } from "../../utils/responseCache";
 import "./ContactUsPage.css";
 
 const initialForm = {
@@ -17,6 +18,7 @@ const initialForm = {
   contactPerson: ""
 };
 const CONTACT_NUMBER_LENGTH = 10;
+const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 
 function getSelectedTrustId() {
   try {
@@ -49,18 +51,21 @@ function ContactUsPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const trustId = useMemo(() => getSelectedTrustId(), []);
+  const userId = useMemo(() => String(localStorage.getItem("userId") || "").trim(), []);
   const isCreateRoute = location.pathname === "/contact-us/create_contact";
   const isEditRoute = location.pathname === "/contact-us/edit_details";
   const isFormRoute = isCreateRoute || isEditRoute;
   const editId = new URLSearchParams(location.search).get("id") || "";
-  const [contacts, setContacts] = useState([]);
+  const cachedPayload = useMemo(() => peekCachedQuery(`contact-trust:list:${trustId}:${userId}`), [trustId, userId]);
+  const [contacts, setContacts] = useState(() => cachedPayload?.data || []);
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !cachedPayload);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [contactNumberError, setContactNumberError] = useState("");
   const [editingContact, setEditingContact] = useState(null);
   const [formState, setFormState] = useState(initialForm);
+  const [permissions, setPermissions] = useState(() => cachedPayload?.permissions || DEFAULT_PERMISSIONS);
 
   const loadContacts = async () => {
     if (!trustId) {
@@ -73,8 +78,9 @@ function ContactUsPage() {
     try {
       setLoading(true);
       setError("");
-      const rows = await fetchContactTrust(trustId);
-      setContacts(rows);
+      const payload = await fetchContactTrust(trustId, userId);
+      setContacts(payload.data || []);
+      setPermissions(payload.permissions || DEFAULT_PERMISSIONS);
     } catch (err) {
       setError(err.message || "Failed to load contact details");
     } finally {
@@ -84,7 +90,7 @@ function ContactUsPage() {
 
   useEffect(() => {
     loadContacts();
-  }, [trustId]);
+  }, [trustId, userId]);
 
   const filteredContacts = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -98,6 +104,7 @@ function ContactUsPage() {
   }, [contacts, search]);
 
   const openCreateForm = () => {
+    if (!permissions.can_add) return;
     setEditingContact(null);
     setFormState(initialForm);
     setContactNumberError("");
@@ -106,6 +113,7 @@ function ContactUsPage() {
   };
 
   const openEditForm = (contact) => {
+    if (!permissions.can_edit) return;
     navigate(`/contact-us/edit_details?id=${contact.id}`);
   };
 
@@ -116,6 +124,27 @@ function ContactUsPage() {
     setContactNumberError("");
     navigate("/contact-us");
   };
+
+  useEffect(() => {
+    if (!isCreateRoute || permissions.can_add) return;
+    navigate("/contact-us", { replace: true });
+  }, [isCreateRoute, navigate, permissions.can_add]);
+
+  useEffect(() => {
+    if (!isEditRoute || permissions.can_edit) return;
+    navigate("/contact-us", { replace: true });
+  }, [isEditRoute, navigate, permissions.can_edit]);
+
+  useEffect(() => {
+    if (!isFormRoute) return;
+    if (isCreateRoute && !permissions.can_add) {
+      navigate("/contact-us", { replace: true });
+      return;
+    }
+    if (isEditRoute && !permissions.can_edit) {
+      navigate("/contact-us", { replace: true });
+    }
+  }, [isCreateRoute, isEditRoute, isFormRoute, navigate, permissions.can_add, permissions.can_edit]);
 
   useEffect(() => {
     if (!isFormRoute) {
@@ -163,6 +192,11 @@ function ContactUsPage() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if ((!editingContact && !permissions.can_add) || (editingContact && !permissions.can_edit)) {
+      navigate("/contact-us", { replace: true });
+      setError("");
+      return;
+    }
     const facilityName = formState.facilityName.trim();
 
     if (!facilityName) {
@@ -182,6 +216,7 @@ function ContactUsPage() {
       setError("");
       const payload = {
         trustId,
+        userId,
         facilityName,
         contactNumber,
         emailId: formState.emailId.trim(),
@@ -213,7 +248,7 @@ function ContactUsPage() {
     try {
       setSaving(true);
       setError("");
-      await deleteContactTrust(contact.id, trustId);
+        await deleteContactTrust(contact.id, trustId, userId);
       setContacts((prev) => prev.filter((item) => item.id !== contact.id));
     } catch (err) {
       setError(err.message || "Failed to delete contact");
@@ -226,10 +261,11 @@ function ContactUsPage() {
     <PageShell
       title="Contact Us"
       headerContent={
-        <div className="contact-header">
+        <div className="contact-header module-page-header">
           <button
             type="button"
-            className="contact-back-btn"
+            className="contact-back-btn module-page-back"
+            aria-label="Go back"
             onClick={() => {
               if (isFormRoute) {
                 closeForm();
@@ -239,14 +275,13 @@ function ContactUsPage() {
             }}
           >
             <ArrowLeft size={18} />
-            <span>Back</span>
           </button>
-          <div>
+          <div className="module-page-copy">
             <h2>Contact Us</h2>
             <p>Manage records from ContactTrust table</p>
           </div>
           {!isFormRoute ? (
-            <button type="button" className="contact-create-btn" onClick={openCreateForm} disabled={saving || !trustId}>
+            <button type="button" className="contact-create-btn" onClick={openCreateForm} disabled={saving || !trustId || !permissions.can_add} title={!permissions.can_add ? "You do not have add access for contact us" : ""}>
               Create Contact
             </button>
           ) : null}
@@ -309,7 +344,7 @@ function ContactUsPage() {
               <button type="button" className="contact-soft-btn" onClick={closeForm}>
                 Cancel
               </button>
-              <button type="submit" className="contact-submit-btn" disabled={saving}>
+              <button type="submit" className="contact-submit-btn" disabled={saving || (!editingContact ? !permissions.can_add : !permissions.can_edit)}>
                 {saving ? "Saving..." : editingContact ? "Update Contact" : "Save Contact"}
               </button>
             </div>
@@ -347,10 +382,10 @@ function ContactUsPage() {
                         <time>{formatDate(item.created_at)}</time>
                       </div>
                       <div className="contact-card-actions">
-                        <button type="button" onClick={() => openEditForm(item)} disabled={saving} aria-label="Edit contact">
+                        <button type="button" onClick={() => openEditForm(item)} disabled={saving || !permissions.can_edit} aria-label="Edit contact">
                           <Pencil size={17} />
                         </button>
-                        <button type="button" onClick={() => handleDelete(item)} disabled={saving} aria-label="Delete contact">
+                        <button type="button" onClick={() => handleDelete(item)} disabled={saving || !permissions.can_delete} aria-label="Delete contact">
                           <Trash2 size={17} />
                         </button>
                       </div>

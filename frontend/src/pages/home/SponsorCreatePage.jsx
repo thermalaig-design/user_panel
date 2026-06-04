@@ -378,12 +378,11 @@ function SponsorCreatePage() {
     <PageShell
       title="Sponsors"
       headerContent={
-        <div className="sponsor-topbar">
-          <button type="button" className="sponsor-back-btn" onClick={() => navigate("/home/sponsor")}>
+        <div className="sponsor-topbar module-page-header">
+          <button type="button" className="sponsor-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/home/sponsor")}>
             <ArrowLeft size={18} />
-            <span>Back</span>
           </button>
-          <div>
+          <div className="module-page-copy">
             <h2>Sponsors</h2>
             <p>Manage sponsor profiles and details</p>
           </div>

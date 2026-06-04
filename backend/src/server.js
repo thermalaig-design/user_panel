@@ -4,10 +4,17 @@ import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
 import authRoutes from "./routes/authRoutes.js";
+import achievementsRoutes from "./routes/achievementsRoutes.js";
 import contactTrustRoutes from "./routes/contactTrustRoutes.js";
+import donationsRoutes from "./routes/donationsRoutes.js";
+import executiveBodyRoutes from "./routes/executiveBodyRoutes.js";
+import eventsRoutes from "./routes/eventsRoutes.js";
+import facilitiesRoutes from "./routes/facilitiesRoutes.js";
 import galleryRoutes from "./routes/galleryRoutes.js";
 import marqueeRoutes from "./routes/marqueeRoutes.js";
+import noticeboardRoutes from "./routes/noticeboardRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
+import { ensureFeatureBuckets } from "./services/storageBucketService.js";
 import sponsorRoutes from "./routes/sponsorRoutes.js";
 import trustRoutes from "./routes/trustRoutes.js";
 
@@ -34,7 +41,7 @@ app.use(
     }
   })
 );
-app.use(express.json());
+app.use(express.json({ limit: "10mb" }));
 
 app.get("/api/health", (req, res) => {
   res.status(200).json({ success: true, message: "Backend is running" });
@@ -42,12 +49,28 @@ app.get("/api/health", (req, res) => {
 
 app.use("/api/trusts", trustRoutes);
 app.use("/api/auth", authRoutes);
+app.use("/api/achievements", achievementsRoutes);
 app.use("/api/contact-trust", contactTrustRoutes);
+app.use("/api/donations", donationsRoutes);
+app.use("/api/executive-body", executiveBodyRoutes);
+app.use("/api/events", eventsRoutes);
+app.use("/api/facilities", facilitiesRoutes);
 app.use("/api/marquee-updates", marqueeRoutes);
 app.use("/api/gallery", galleryRoutes);
 app.use("/api/sponsors", sponsorRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/noticeboard", noticeboardRoutes);
 
-app.listen(port, () => {
-  console.log(`Server running on port ${port}`);
-});
+async function startServer() {
+  try {
+    await ensureFeatureBuckets();
+    app.listen(port, () => {
+      console.log(`Server running on port ${port}`);
+    });
+  } catch (error) {
+    console.error("Failed to initialize storage buckets:", error.message);
+    process.exit(1);
+  }
+}
+
+startServer();

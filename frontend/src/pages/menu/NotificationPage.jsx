@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, X } from "lucide-react";
+import { ArrowLeft, Pencil, Trash2, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
-import { createNotification, fetchNotifications } from "../../services/notificationService";
+import { createNotification, deleteNotification, fetchNotifications, updateNotification } from "../../services/notificationService";
+import { peekCachedQuery } from "../../utils/responseCache";
 import "./NotificationPage.css";
 
 const initialForm = {
@@ -12,6 +13,7 @@ const initialForm = {
   targetAudience: "all",
   isRead: false
 };
+const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 
 function getSelectedTrustId() {
   try {
@@ -42,13 +44,16 @@ function NotificationPage() {
   const navigate = useNavigate();
   const trustId = useMemo(() => getSelectedTrustId(), []);
   const userId = useMemo(() => getUserId(), []);
-  const [notifications, setNotifications] = useState([]);
+  const cachedPayload = useMemo(() => peekCachedQuery(`notifications:list:${trustId}:${userId}`), [trustId, userId]);
+  const [notifications, setNotifications] = useState(() => cachedPayload?.data || []);
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !cachedPayload);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [formState, setFormState] = useState(initialForm);
+  const [permissions, setPermissions] = useState(() => cachedPayload?.permissions || DEFAULT_PERMISSIONS);
+  const [editingNotification, setEditingNotification] = useState(null);
 
   const loadNotifications = async () => {
     if (!trustId) {
@@ -61,8 +66,9 @@ function NotificationPage() {
     try {
       setLoading(true);
       setError("");
-      const rows = await fetchNotifications(trustId);
-      setNotifications(rows);
+      const payload = await fetchNotifications(trustId);
+      setNotifications(payload.data || []);
+      setPermissions(payload.permissions || DEFAULT_PERMISSIONS);
     } catch (err) {
       setError(err.message || "Failed to load notifications");
     } finally {
@@ -73,6 +79,15 @@ function NotificationPage() {
   useEffect(() => {
     loadNotifications();
   }, [trustId]);
+
+  useEffect(() => {
+    if (!isFormOpen) return;
+    if (!editingNotification && permissions.can_add) return;
+    if (editingNotification && permissions.can_edit) return;
+    setIsFormOpen(false);
+    setFormState(initialForm);
+    setEditingNotification(null);
+  }, [editingNotification, isFormOpen, permissions.can_add, permissions.can_edit]);
 
   const filteredNotifications = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -86,6 +101,8 @@ function NotificationPage() {
   }, [notifications, search]);
 
   const openCreateForm = () => {
+    if (!permissions.can_add) return;
+    setEditingNotification(null);
     setFormState(initialForm);
     setError("");
     setIsFormOpen(true);
@@ -95,10 +112,32 @@ function NotificationPage() {
     if (saving) return;
     setIsFormOpen(false);
     setFormState(initialForm);
+    setEditingNotification(null);
+  };
+
+  const openEditForm = (item) => {
+    if (!permissions.can_edit || !item) return;
+    setEditingNotification(item);
+    setFormState({
+      title: item.title || "",
+      message: item.message || "",
+      type: item.type || "general",
+      targetAudience: item.target_audience || "all",
+      isRead: item.is_read === true
+    });
+    setError("");
+    setIsFormOpen(true);
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if ((!editingNotification && !permissions.can_add) || (editingNotification && !permissions.can_edit)) {
+      setIsFormOpen(false);
+      setFormState(initialForm);
+      setEditingNotification(null);
+      setError("");
+      return;
+    }
     const title = formState.title.trim();
     const message = formState.message.trim();
 
@@ -114,7 +153,7 @@ function NotificationPage() {
     try {
       setSaving(true);
       setError("");
-      await createNotification({
+      const payload = {
         trustId,
         userId,
         title,
@@ -122,12 +161,35 @@ function NotificationPage() {
         type: formState.type,
         targetAudience: formState.targetAudience,
         isRead: formState.isRead
-      });
+      };
+      if (editingNotification?.id) {
+        await updateNotification(editingNotification.id, payload);
+      } else {
+        await createNotification(payload);
+      }
       await loadNotifications();
       setIsFormOpen(false);
       setFormState(initialForm);
+      setEditingNotification(null);
     } catch (err) {
-      setError(err.message || "Failed to create notification");
+      setError(err.message || "Failed to save notification");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (item) => {
+    if (!permissions.can_delete || !item?.id) return;
+    const shouldDelete = window.confirm(`Delete notification "${item.title || "this notification"}"?`);
+    if (!shouldDelete) return;
+
+    try {
+      setSaving(true);
+      setError("");
+      await deleteNotification(item.id, trustId, userId);
+      setNotifications((prev) => prev.filter((entry) => entry.id !== item.id));
+    } catch (err) {
+      setError(err.message || "Failed to delete notification");
     } finally {
       setSaving(false);
     }
@@ -137,12 +199,11 @@ function NotificationPage() {
     <PageShell
       title="Notification"
       headerContent={
-        <div className="notification-header">
-          <button type="button" className="notification-back-btn" onClick={() => navigate("/menu")}>
+        <div className="notification-header module-page-header">
+          <button type="button" className="notification-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/menu")}>
             <ArrowLeft size={18} />
-            <span>Back</span>
           </button>
-          <div>
+          <div className="module-page-copy">
             <h2>Notification</h2>
             <p>Manage records from notifications table</p>
           </div>
@@ -150,7 +211,8 @@ function NotificationPage() {
             type="button"
             className="notification-create-btn"
             onClick={openCreateForm}
-            disabled={saving || !trustId}
+            disabled={saving || !trustId || !permissions.can_add}
+            title={!permissions.can_add ? "You do not have add access for notifications" : ""}
           >
             Create Notification
           </button>
@@ -183,12 +245,20 @@ function NotificationPage() {
             {filteredNotifications.map((item) => (
               <article key={item.id} className="notification-card">
                 <div className="notification-card-top">
-                <span className={item.type === "vip" ? "notification-pill vip" : "notification-pill"}>
-                  {item.type === "vip" ? "VIP" : "general"}
-                </span>
-                <span className="notification-audience">{item.target_audience || "all"}</span>
-                <time>{formatDate(item.created_at)}</time>
-              </div>
+                  <span className={item.type === "vip" ? "notification-pill vip" : "notification-pill"}>
+                    {item.type === "vip" ? "VIP" : "general"}
+                  </span>
+                  <span className="notification-audience">{item.target_audience || "all"}</span>
+                  <time>{formatDate(item.created_at)}</time>
+                  <div className="notification-card-actions">
+                    <button type="button" onClick={() => openEditForm(item)} disabled={saving || !permissions.can_edit} aria-label="Edit notification">
+                      <Pencil size={16} />
+                    </button>
+                    <button type="button" onClick={() => handleDelete(item)} disabled={saving || !permissions.can_delete} aria-label="Delete notification">
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </div>
                 <h3>{item.title}</h3>
                 <p>{item.message}</p>
               </article>
@@ -202,7 +272,7 @@ function NotificationPage() {
               <button type="button" className="notification-modal-close" onClick={closeCreateForm}>
                 <X size={18} />
               </button>
-              <h3>Create Notification</h3>
+              <h3>{editingNotification ? "Edit Notification" : "Create Notification"}</h3>
               <label>
                 <span>Title *</span>
                 <input
@@ -258,8 +328,8 @@ function NotificationPage() {
                 <button type="button" className="notification-soft-btn" onClick={closeCreateForm}>
                   Cancel
                 </button>
-                <button type="submit" className="notification-submit-btn" disabled={saving}>
-                  {saving ? "Creating..." : "Create Notification"}
+                <button type="submit" className="notification-submit-btn" disabled={saving || (editingNotification ? !permissions.can_edit : !permissions.can_add)}>
+                  {saving ? "Saving..." : editingNotification ? "Update Notification" : "Create Notification"}
                 </button>
               </div>
             </form>

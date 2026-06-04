@@ -186,6 +186,10 @@ function GalleryFolderPage() {
   };
 
   const uploadFiles = async (fileList) => {
+    if (!permissions.can_add) {
+      setUploadNote("You do not have add access for gallery.");
+      return;
+    }
     const files = Array.from(fileList || []).filter((f) => f.type.startsWith("image/"));
     if (files.length === 0) return;
     if (files.length > MAX_FILES) {
@@ -231,10 +235,15 @@ function GalleryFolderPage() {
 
   const onDrop = async (event) => {
     event.preventDefault();
+    if (!permissions.can_add || uploading) return;
     await uploadFiles(event.dataTransfer.files);
   };
 
   const onPickFiles = async (event) => {
+    if (!permissions.can_add || uploading) {
+      event.target.value = "";
+      return;
+    }
     await uploadFiles(event.target.files);
     event.target.value = "";
   };
@@ -250,12 +259,11 @@ function GalleryFolderPage() {
     <PageShell
       title="Gallery"
       headerContent={
-        <div className="gallery-topbar">
-          <button type="button" className="gallery-back-btn" onClick={() => navigate("/home/gallery")}>
+        <div className="gallery-topbar module-page-header">
+          <button type="button" className="gallery-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/home/gallery")}>
             <ArrowLeft size={18} />
-            <span>Back</span>
           </button>
-          <div>
+          <div className="module-page-copy">
             <h2>Gallery</h2>
             <p>Upload and manage photo albums</p>
           </div>
@@ -269,23 +277,30 @@ function GalleryFolderPage() {
               <h4>{folder?.name || "Folder"}</h4>
               <p>{folder?.description || "Album overview"}</p>
             </div>
-            <button
-              type="button"
-              className="new-btn"
-              onClick={() => setEditMode((s) => !s)}
-              disabled={!permissions.can_edit && !permissions.can_delete}
-            >
-              {editMode ? "Hide Edit" : "Edit Folder"}
-            </button>
+            <div className="folder-head-actions">
+              <button
+                type="button"
+                className="new-btn"
+                onClick={() => setEditMode((s) => !s)}
+                disabled={!permissions.can_edit}
+              >
+                {editMode ? "Close Edit" : "Edit Folder"}
+              </button>
+              <button
+                type="button"
+                className="danger-btn"
+                onClick={doDeleteFolder}
+                disabled={!permissions.can_delete}
+              >
+                Delete Folder
+              </button>
+            </div>
           </div>
 
           {editMode ? (
             <div className="folder-edit-actions">
               <button type="button" className="ghost" onClick={doRename} disabled={!permissions.can_edit}>
                 Rename Folder
-              </button>
-              <button type="button" className="danger" onClick={doDeleteFolder} disabled={!permissions.can_delete}>
-                Delete Folder
               </button>
               <button type="button" className="done" onClick={() => setEditMode(false)}>
                 Done
@@ -315,19 +330,31 @@ function GalleryFolderPage() {
 
           <div className="panel">
             <h4>Add Photos</h4>
-            <label className="drop-zone" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+            <label
+              className={`drop-zone ${!permissions.can_add ? "disabled" : ""} ${uploading ? "busy" : ""}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!permissions.can_add || uploading) {
+                  e.dataTransfer.dropEffect = "none";
+                  return;
+                }
+                e.dataTransfer.dropEffect = "copy";
+              }}
+              onDrop={onDrop}
+            >
               <input
                 type="file"
                 accept="image/*"
                 multiple
                 onChange={onPickFiles}
                 style={{ display: "none" }}
-                disabled={!permissions.can_add}
+                disabled={!permissions.can_add || uploading}
               />
-              <strong>Drag & drop images here</strong>
-              <span>or click to upload multiple images</span>
+              <strong>{permissions.can_add ? "Drag & drop images here" : "Upload disabled"}</strong>
+              <span>
+                {permissions.can_add ? "or click to upload multiple images" : "You do not have add access for gallery"}
+              </span>
             </label>
-            {!permissions.can_add ? <p className="upload-note">You do not have add access for gallery.</p> : null}
             <p className="upload-help">
               Max {MAX_FILES} images | 25KB each | JPG/JPEG/PNG
             </p>
