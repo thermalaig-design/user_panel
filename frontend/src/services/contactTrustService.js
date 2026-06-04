@@ -1,0 +1,98 @@
+import { cachedQuery, invalidateCache } from "../utils/responseCache";
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+
+function normalizeContact(row = {}) {
+  return {
+    id: row.id || null,
+    trust_id: row.trust_id || null,
+    facility_name: row.facility_name || "",
+    contact_number: row.contact_number || "",
+    email_id: row.email_id || "",
+    contact_person: row.contact_person || "",
+    created_at: row.created_at || null,
+    updated_at: row.updated_at || null
+  };
+}
+
+async function readPayload(res, fallbackMessage) {
+  const payload = await res.json().catch(() => ({}));
+
+  if (!res.ok) {
+    throw new Error(payload.message || fallbackMessage);
+  }
+
+  return payload;
+}
+
+export async function fetchContactTrust(trustId, userId = "") {
+  const params = new URLSearchParams();
+  if (trustId) params.set("trustId", trustId);
+  if (userId) params.set("userId", userId);
+  const query = params.toString() ? `?${params.toString()}` : "";
+  const key = `contact-trust:list:${trustId}:${userId}`;
+  const payload = await cachedQuery(
+    key,
+    async () => {
+      const res = await fetch(`${API_BASE_URL}/contact-trust${query}`);
+      return readPayload(res, "Failed to fetch contact details");
+    },
+    15000
+  );
+
+  return {
+    data: (payload.data || []).map(normalizeContact),
+    permissions: payload.permissions || { can_view: true, can_add: true, can_edit: true, can_delete: true }
+  };
+}
+
+export async function createContactTrust({ trustId, userId, facilityName, contactNumber, emailId, contactPerson }) {
+  const res = await fetch(`${API_BASE_URL}/contact-trust`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      trustId,
+      userId,
+      facilityName,
+      contactNumber,
+      emailId,
+      contactPerson
+    })
+  });
+  const payload = await readPayload(res, "Failed to create contact");
+  invalidateCache(`contact-trust:list:${trustId}:`);
+
+  return normalizeContact(payload.data);
+}
+
+export async function updateContactTrust(id, { trustId, userId, facilityName, contactNumber, emailId, contactPerson }) {
+  const res = await fetch(`${API_BASE_URL}/contact-trust/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      trustId,
+      userId,
+      facilityName,
+      contactNumber,
+      emailId,
+      contactPerson
+    })
+  });
+  const payload = await readPayload(res, "Failed to update contact");
+  invalidateCache(`contact-trust:list:${trustId}:`);
+
+  return normalizeContact(payload.data);
+}
+
+export async function deleteContactTrust(id, trustId, userId = "") {
+  const params = new URLSearchParams();
+  if (trustId) params.set("trustId", trustId);
+  if (userId) params.set("userId", userId);
+  const query = params.toString() ? `?${params.toString()}` : "";
+
+  const res = await fetch(`${API_BASE_URL}/contact-trust/${id}${query}`, {
+    method: "DELETE"
+  });
+  await readPayload(res, "Failed to delete contact");
+  invalidateCache(`contact-trust:list:${trustId}:`);
+}
