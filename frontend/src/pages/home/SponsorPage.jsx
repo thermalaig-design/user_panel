@@ -99,15 +99,15 @@ function SponsorPage() {
   const location = useLocation();
   const trust = useMemo(() => getSelectedTrust(), []);
   const userId = useMemo(() => getUserId(), []);
-  const [rows, setRows] = useState([]);
-  const [summary, setSummary] = useState({
-    total: 0,
-    my: 0,
-    others: 0,
-    active: 0,
-    inactive: 0
-  });
-  const [isLoading, setIsLoading] = useState(true);
+  const sponsorCacheKey = useMemo(() => `sponsors:${trust.id}:${userId}`, [trust.id, userId]);
+  const cachedPayload = useMemo(() => readModuleCache(sponsorCacheKey, SPONSOR_CACHE_AGE), [sponsorCacheKey]);
+  const cachedRows = useMemo(
+    () => (cachedPayload?.data || []).map((item) => normalizeSponsorForList(item, trust.id)).filter(Boolean),
+    [cachedPayload, trust.id]
+  );
+  const [rows, setRows] = useState(() => cachedRows);
+  const [summary, setSummary] = useState(() => buildSummary(cachedRows));
+  const [isLoading, setIsLoading] = useState(() => !cachedPayload);
   const [search, setSearch] = useState("");
   const [typeTab, setTypeTab] = useState("my");
   const [statusTab, setStatusTab] = useState("all");
@@ -129,7 +129,6 @@ function SponsorPage() {
   const [launchForm, setLaunchForm] = useState(createLaunchForm(null));
   const startDateRef = useRef(null);
   const endDateRef = useRef(null);
-  const sponsorCacheKey = useMemo(() => `sponsors:${trust.id}:${userId}`, [trust.id, userId]);
 
   const syncSponsorCache = (nextRows, nextPermissions = permissions) => {
     writeModuleCache(sponsorCacheKey, {
@@ -141,19 +140,17 @@ function SponsorPage() {
   useEffect(() => {
     const load = async () => {
       if (!trust.id) return;
-      setIsLoading(true);
-      const cachedPayload = readModuleCache(sponsorCacheKey, SPONSOR_CACHE_AGE);
       const createdSponsor =
         normalizeSponsorForList(location.state?.createdSponsor, trust.id) ||
         normalizeSponsorForList(getCachedCreatedSponsor(), trust.id);
 
       if (cachedPayload?.data) {
-        let cachedRows = cachedPayload.data.map((item) => normalizeSponsorForList(item, trust.id)).filter(Boolean);
-        if (createdSponsor?.id && !cachedRows.some((item) => item.id === createdSponsor.id)) {
-          cachedRows = [createdSponsor, ...cachedRows];
+        let nextCachedRows = cachedPayload.data.map((item) => normalizeSponsorForList(item, trust.id)).filter(Boolean);
+        if (createdSponsor?.id && !nextCachedRows.some((item) => item.id === createdSponsor.id)) {
+          nextCachedRows = [createdSponsor, ...nextCachedRows];
         }
-        setRows(cachedRows);
-        setSummary(buildSummary(cachedRows));
+        setRows(nextCachedRows);
+        setSummary(buildSummary(nextCachedRows));
         setPermissions(cachedPayload.permissions || {
           can_view: false,
           can_add: false,
@@ -162,13 +159,15 @@ function SponsorPage() {
         });
         if (createdSponsor?.id) {
           setSelectedId(createdSponsor.id);
-        } else if (cachedRows[0]?.id) {
-          setSelectedId((prev) => prev || cachedRows[0].id);
+        } else if (nextCachedRows[0]?.id) {
+          setSelectedId((prev) => prev || nextCachedRows[0].id);
         }
-        setIsLoading(false);
       }
 
       try {
+        if (!cachedPayload?.data) {
+          setIsLoading(true);
+        }
         const payload = await fetchSponsors(trust.id, userId);
         let nextRows = payload.data.map((item) => normalizeSponsorForList(item, trust.id)).filter(Boolean);
 

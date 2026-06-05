@@ -3,7 +3,7 @@ import { ArrowLeft, Pencil, Trash2, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { createNotification, deleteNotification, fetchNotifications, updateNotification } from "../../services/notificationService";
-import { peekCachedQuery } from "../../utils/responseCache";
+import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./NotificationPage.css";
 
 const initialForm = {
@@ -14,6 +14,7 @@ const initialForm = {
   isRead: false
 };
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
+const NOTIFICATION_CACHE_TTL_MS = 15 * 60 * 1000;
 
 function getSelectedTrustId() {
   try {
@@ -64,11 +65,21 @@ function NotificationPage() {
     }
 
     try {
-      setLoading(true);
+      if (!cachedPayload) {
+        setLoading(true);
+      }
       setError("");
       const payload = await fetchNotifications(trustId);
       setNotifications(payload.data || []);
       setPermissions(payload.permissions || DEFAULT_PERMISSIONS);
+      primeCachedQuery(
+        `notifications:list:${trustId}:${userId}`,
+        {
+          data: payload.data || [],
+          permissions: payload.permissions || DEFAULT_PERMISSIONS
+        },
+        NOTIFICATION_CACHE_TTL_MS
+      );
     } catch (err) {
       setError(err.message || "Failed to load notifications");
     } finally {
@@ -187,7 +198,18 @@ function NotificationPage() {
       setSaving(true);
       setError("");
       await deleteNotification(item.id, trustId, userId);
-      setNotifications((prev) => prev.filter((entry) => entry.id !== item.id));
+      setNotifications((prev) => {
+        const nextNotifications = prev.filter((entry) => entry.id !== item.id);
+        primeCachedQuery(
+          `notifications:list:${trustId}:${userId}`,
+          {
+            data: nextNotifications,
+            permissions
+          },
+          NOTIFICATION_CACHE_TTL_MS
+        );
+        return nextNotifications;
+      });
     } catch (err) {
       setError(err.message || "Failed to delete notification");
     } finally {

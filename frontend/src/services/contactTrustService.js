@@ -1,6 +1,7 @@
 import { cachedQuery, invalidateCache } from "../utils/responseCache";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+const CONTACT_TRUST_REQUEST_TIMEOUT_MS = 12000;
 
 function normalizeContact(row = {}) {
   return {
@@ -25,6 +26,25 @@ async function readPayload(res, fallbackMessage) {
   return payload;
 }
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = CONTACT_TRUST_REQUEST_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), Math.max(1000, Number(timeoutMs) || CONTACT_TRUST_REQUEST_TIMEOUT_MS));
+
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      throw new Error("Request timed out while loading contact details. Please try again.");
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export async function fetchContactTrust(trustId, userId = "") {
   const params = new URLSearchParams();
   if (trustId) params.set("trustId", trustId);
@@ -34,7 +54,7 @@ export async function fetchContactTrust(trustId, userId = "") {
   const payload = await cachedQuery(
     key,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/contact-trust${query}`);
+      const res = await fetchWithTimeout(`${API_BASE_URL}/contact-trust${query}`);
       return readPayload(res, "Failed to fetch contact details");
     },
     15000

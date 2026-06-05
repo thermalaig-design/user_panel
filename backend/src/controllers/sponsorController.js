@@ -1,5 +1,6 @@
 import { supabase } from "../config/supabaseClient.js";
 import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
 
 const SPONSORS_TABLE = process.env.SPONSORS_TABLE || "sponsors";
 const SPONSOR_FLASH_TABLE = process.env.SPONSOR_FLASH_TABLE || "sponsor_flash";
@@ -13,6 +14,7 @@ const SPONSOR_FEATURE_KEYS = [
 const TRUST_TABLE_CANDIDATES = [...new Set([TRUSTS_TABLE, "Trust", "trusts", "trust", "mst_trusts"].filter(Boolean))];
 let cachedSetuTrustId = SETU_TRUST_ID.trim() || null;
 let setuTrustLookupPromise = null;
+const SPONSORS_CACHE_TTL_MS = 60 * 1000;
 
 function generateSponsorRefNo() {
   return Number(`${Date.now()}${Math.floor(Math.random() * 90 + 10)}`);
@@ -78,72 +80,81 @@ export async function fetchSponsors(req, res) {
     if (!permissions.can_view) {
       return res.status(403).json({ success: false, message: "You do not have view access for sponsors" });
     }
-    const setuTrustId = await getSetuTrustId();
-    const sponsorTrustIds = [...new Set([trustId, setuTrustId].filter(Boolean))];
+    const payload = await getOrSetServerCache(
+      `sponsors:${trustId}`,
+      async () => {
+        const setuTrustId = await getSetuTrustId();
+        const sponsorTrustIds = [...new Set([trustId, setuTrustId].filter(Boolean))];
 
-    let sponsorsQuery = supabase
-      .from(SPONSORS_TABLE)
-      .select(getSponsorSelectColumns())
-      .order("name", { ascending: true });
+        let sponsorsQuery = supabase
+          .from(SPONSORS_TABLE)
+          .select(getSponsorSelectColumns())
+          .order("name", { ascending: true });
 
-    if (sponsorTrustIds.length > 0) {
-      sponsorsQuery = sponsorsQuery.in("trust_id", sponsorTrustIds);
-    }
+        if (sponsorTrustIds.length > 0) {
+          sponsorsQuery = sponsorsQuery.in("trust_id", sponsorTrustIds);
+        }
 
-    const { data: sponsors, error: sponsorsError } = await sponsorsQuery;
-    if (sponsorsError) throw new Error(sponsorsError.message);
+        const { data: sponsors, error: sponsorsError } = await sponsorsQuery;
+        if (sponsorsError) throw new Error(sponsorsError.message);
 
-    const { data: flashes, error: flashesError } = await supabase
-      .from(SPONSOR_FLASH_TABLE)
-      .select("*")
-      .eq("trust_id", trustId);
-    if (flashesError) {
-      const message = String(flashesError.message || "").toLowerCase();
-      if (!message.includes("could not find the table") && !(message.includes("relation") && message.includes("does not exist"))) {
-        throw new Error(flashesError.message);
-      }
-    }
+        const { data: flashes, error: flashesError } = await supabase
+          .from(SPONSOR_FLASH_TABLE)
+          .select("*")
+          .eq("trust_id", trustId);
+        if (flashesError) {
+          const message = String(flashesError.message || "").toLowerCase();
+          if (!message.includes("could not find the table") && !(message.includes("relation") && message.includes("does not exist"))) {
+            throw new Error(flashesError.message);
+          }
+        }
 
-    const flashBySponsor = new Map((flashes || []).map((row) => [row.sponsor_id, row]));
+        const flashBySponsor = new Map((flashes || []).map((row) => [row.sponsor_id, row]));
 
-    const rows = (sponsors || [])
-      .map((sponsor) => {
-        const flash = flashBySponsor.get(sponsor.id) || null;
-        const sponsorTrustId = String(sponsor.trust_id || "");
-        const isMy = sponsorTrustId === trustId;
-        const isSetu = Boolean(setuTrustId && sponsorTrustId === setuTrustId);
+        const rows = (sponsors || [])
+          .map((sponsor) => {
+            const flash = flashBySponsor.get(sponsor.id) || null;
+            const sponsorTrustId = String(sponsor.trust_id || "");
+            const isMy = sponsorTrustId === trustId;
+            const isSetu = Boolean(setuTrustId && sponsorTrustId === setuTrustId);
+
+            return {
+              ...sponsor,
+              co_partner: sponsor.copartner || "",
+              contactnumber2: sponsor.contactnumber2 ? String(sponsor.contactnumber2) : "",
+              contactnumber3: sponsor.contactnumber3 ? String(sponsor.contactnumber3) : "",
+              email_id2: sponsor.emailid2 || "",
+              email_id3: sponsor.emailid3 || "",
+              address1: sponsor.address || "",
+              whatsapp_no: sponsor.whatsapp_number ? String(sponsor.whatsapp_number) : "",
+              image_size_kb: sponsor.size ?? null,
+              is_my: isMy,
+              is_setu: isSetu,
+              flash_id: flash?.id || null,
+              flash_status: flash?.status || "inactive",
+              flash_priority: flash?.priority ?? null,
+              duration_seconds: flash?.duration_seconds ?? 5,
+              start_date: flash?.start_date || null,
+              end_date: flash?.end_date || null
+            };
+          })
+          .filter(Boolean);
 
         return {
-          ...sponsor,
-          co_partner: sponsor.copartner || "",
-          contactnumber2: sponsor.contactnumber2 ? String(sponsor.contactnumber2) : "",
-          contactnumber3: sponsor.contactnumber3 ? String(sponsor.contactnumber3) : "",
-          email_id2: sponsor.emailid2 || "",
-          email_id3: sponsor.emailid3 || "",
-          address1: sponsor.address || "",
-          whatsapp_no: sponsor.whatsapp_number ? String(sponsor.whatsapp_number) : "",
-          image_size_kb: sponsor.size ?? null,
-          is_my: isMy,
-          is_setu: isSetu,
-          flash_id: flash?.id || null,
-          flash_status: flash?.status || "inactive",
-          flash_priority: flash?.priority ?? null,
-          duration_seconds: flash?.duration_seconds ?? 5,
-          start_date: flash?.start_date || null,
-          end_date: flash?.end_date || null
+          data: rows,
+          summary: {
+            total: rows.length,
+            my: rows.filter((r) => r.is_my).length,
+            others: rows.filter((r) => !r.is_my).length,
+            active: rows.filter((r) => r.flash_status === "active").length,
+            inactive: rows.filter((r) => r.flash_status !== "active").length
+          }
         };
-      })
-      .filter(Boolean);
+      },
+      SPONSORS_CACHE_TTL_MS
+    );
 
-    const summary = {
-      total: rows.length,
-      my: rows.filter((r) => r.is_my).length,
-      others: rows.filter((r) => !r.is_my).length,
-      active: rows.filter((r) => r.flash_status === "active").length,
-      inactive: rows.filter((r) => r.flash_status !== "active").length
-    };
-
-    return res.status(200).json({ success: true, data: rows, summary, permissions });
+    return res.status(200).json({ success: true, ...payload, permissions });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -209,6 +220,7 @@ export async function createSponsor(req, res) {
       .single();
 
     if (error) throw new Error(error.message);
+    invalidateServerCache("sponsors:");
     return res.status(201).json({ success: true, data });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -294,6 +306,7 @@ export async function updateSponsor(req, res) {
       .single();
 
     if (error) throw new Error(error.message);
+    invalidateServerCache("sponsors:");
     return res.status(200).json({ success: true, data });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -379,6 +392,7 @@ export async function updateSponsorFlash(req, res) {
     }
 
     if (error) throw new Error(error.message);
+    invalidateServerCache("sponsors:");
     return res.status(200).json({ success: true, data });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -425,6 +439,7 @@ export async function removeSponsorFlash(req, res) {
       .eq("sponsor_id", sponsorId);
 
     if (error) throw new Error(error.message);
+    invalidateServerCache("sponsors:");
     return res.status(200).json({ success: true, data: { sponsor_id: sponsorId, removed: true } });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

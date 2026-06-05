@@ -9,7 +9,7 @@ import {
   updateDonationEntry
 } from "../../services/donationsService";
 import { parseAttachmentItem, readFileAsDataUrl, serializeAttachmentItem } from "../../utils/attachmentUtils";
-import { peekCachedQuery } from "../../utils/responseCache";
+import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./EventsWorkspace.css";
 import "./NoticeboardWorkspace.css";
 
@@ -22,6 +22,7 @@ const MAX_ATTACHMENTS = 3;
 const MAX_IMAGE_BYTES = 25 * 1024;
 const ITEMS_PER_PAGE = 10;
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
+const DONATIONS_CACHE_TTL_MS = 15 * 60 * 1000;
 
 function getUserId() {
   return String(localStorage.getItem("userId") || "").trim();
@@ -174,6 +175,17 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
   const [previewImage, setPreviewImage] = useState(null);
   const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 720);
 
+  const persistDonationList = (nextDonations, nextPermissions = permissions) => {
+    primeCachedQuery(
+      initialListCacheKey,
+      {
+        data: nextDonations,
+        permissions: nextPermissions
+      },
+      DONATIONS_CACHE_TTL_MS
+    );
+  };
+
   useEffect(() => {
     const handleResize = () => setIsMobileLayout(window.innerWidth <= 720);
     window.addEventListener("resize", handleResize);
@@ -196,11 +208,15 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
   const loadDonations = async () => {
     if (!trustId) return;
     try {
-      setLoading(true);
+      if (!cachedList) {
+        setLoading(true);
+      }
       setError("");
       const payload = await fetchDonationsByTrust({ trustId, userId, search: deferredSearch, sortBy, status: statusFilter });
-      setDonations(payload.data || []);
+      const nextDonations = payload.data || [];
+      setDonations(nextDonations);
       setPermissions(payload.permissions || DEFAULT_PERMISSIONS);
+      persistDonationList(nextDonations, payload.permissions || DEFAULT_PERMISSIONS);
     } catch (err) {
       setError(err.message || "Failed to load donations");
     } finally {
@@ -209,6 +225,10 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
   };
 
   useEffect(() => {
+    if (cachedList?.data) {
+      setDonations(cachedList.data || []);
+      setPermissions(cachedList.permissions || DEFAULT_PERMISSIONS);
+    }
     loadDonations();
   }, [trustId, userId, deferredSearch, sortBy, statusFilter]);
 

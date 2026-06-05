@@ -155,17 +155,23 @@ function ExecutiveBodyPage() {
     let ignore = false;
     const load = async () => {
       try {
-        setLoading(true);
+        if (!cachedPayload) {
+          setLoading(true);
+        } else {
+          setLoading(false);
+        }
         setError("");
         const payload = await fetchExecutiveBodyByTrust(trustId);
         if (ignore) return;
-        setRows(payload.data || []);
-        setRegisteredMembers(payload.registeredMembers || []);
+        const nextRows = payload.data || [];
+        const nextRegisteredMembers = payload.registeredMembers || [];
+        setRows(nextRows);
+        setRegisteredMembers(nextRegisteredMembers);
         primeCachedQuery(
           `executive-body:list:${trustId}`,
           {
-            data: payload.data || [],
-            registeredMembers: payload.registeredMembers || []
+            data: nextRows,
+            registeredMembers: nextRegisteredMembers
           },
           EXECUTIVE_BODY_CACHE_TTL_MS
         );
@@ -178,11 +184,17 @@ function ExecutiveBodyPage() {
       }
     };
 
+    if (cachedPayload?.data) {
+      setRows(cachedPayload.data || []);
+      setRegisteredMembers(cachedPayload.registeredMembers || []);
+      setLoading(false);
+    }
+
     load();
     return () => {
       ignore = true;
     };
-  }, [trustId]);
+  }, [cachedPayload, trustId]);
 
   useEffect(() => {
     if (!isModalOpen) return undefined;

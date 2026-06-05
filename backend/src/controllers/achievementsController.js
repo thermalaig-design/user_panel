@@ -1,11 +1,13 @@
 import { supabase } from "../config/supabaseClient.js";
 import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
 import {
   prepareAchievementAttachments,
   serializeStoredAchievementAttachment
 } from "../utils/achievementsAttachmentStorage.js";
 
 const ACHIEVEMENTS_TABLE = process.env.ACHIEVEMENTS_TABLE || "achievements";
+const ACHIEVEMENTS_CACHE_TTL_MS = 60 * 1000;
 
 function normalizeAchievementType(value) {
   const normalized = String(value || "").trim().toLowerCase();
@@ -133,10 +135,17 @@ export async function fetchAchievements(req, res) {
       query = query.order("created_at", { ascending: false, nullsFirst: false });
     }
 
-    const { data, error } = await query;
-    if (error) throw new Error(error.message);
+    const data = await getOrSetServerCache(
+      `achievements:list:${trustId}:${search}:${status}:${type}:${sortBy}`,
+      async () => {
+        const { data, error } = await query;
+        if (error) throw new Error(error.message);
+        return data || [];
+      },
+      ACHIEVEMENTS_CACHE_TTL_MS
+    );
 
-    return res.status(200).json({ success: true, data: (data || []).map(normalizeAchievement), permissions });
+    return res.status(200).json({ success: true, data: data.map(normalizeAchievement), permissions });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -159,15 +168,22 @@ export async function fetchAchievementById(req, res) {
       }
     }
 
-    const { data, error } = await supabase
-      .from(ACHIEVEMENTS_TABLE)
-      .select("*")
-      .eq("trust_id", trustId)
-      .eq("id", achievementId)
-      .maybeSingle();
+    const data = await getOrSetServerCache(
+      `achievements:item:${trustId}:${achievementId}`,
+      async () => {
+        const { data, error } = await supabase
+          .from(ACHIEVEMENTS_TABLE)
+          .select("*")
+          .eq("trust_id", trustId)
+          .eq("id", achievementId)
+          .maybeSingle();
 
-    if (error) throw new Error(error.message);
-    return res.status(200).json({ success: true, data: data ? normalizeAchievement(data) : null });
+        if (error) throw new Error(error.message);
+        return data ? normalizeAchievement(data) : null;
+      },
+      ACHIEVEMENTS_CACHE_TTL_MS
+    );
+    return res.status(200).json({ success: true, data });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -229,6 +245,8 @@ export async function createAchievement(req, res) {
       .single();
 
     if (error) throw new Error(error.message);
+    invalidateServerCache(`achievements:list:${trustId}:`);
+    invalidateServerCache(`achievements:item:${trustId}:`);
     return res.status(201).json({ success: true, data: normalizeAchievement(data) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -278,6 +296,8 @@ export async function updateAchievement(req, res) {
       .single();
 
     if (error) throw new Error(error.message);
+    invalidateServerCache(`achievements:list:${trustId}:`);
+    invalidateServerCache(`achievements:item:${trustId}:`);
     return res.status(200).json({ success: true, data: normalizeAchievement(data) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -310,6 +330,8 @@ export async function updateAchievementStatus(req, res) {
       .single();
 
     if (error) throw new Error(error.message);
+    invalidateServerCache(`achievements:list:${trustId}:`);
+    invalidateServerCache(`achievements:item:${trustId}:`);
     return res.status(200).json({ success: true, data: normalizeAchievement(data) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -335,6 +357,8 @@ export async function deleteAchievement(req, res) {
 
     const { error } = await supabase.from(ACHIEVEMENTS_TABLE).delete().eq("trust_id", trustId).eq("id", achievementId);
     if (error) throw new Error(error.message);
+    invalidateServerCache(`achievements:list:${trustId}:`);
+    invalidateServerCache(`achievements:item:${trustId}:`);
     return res.status(200).json({ success: true, message: "Achievement deleted" });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

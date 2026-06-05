@@ -25,6 +25,7 @@ const MenuPage = lazyPage(() => import("../pages/menu/MenuPage"));
 const NotificationPage = lazyPage(() => import("../pages/menu/NotificationPage"));
 const ContactUsPage = lazyPage(() => import("../pages/menu/ContactUsPage"));
 const MembersPage = lazyPage(() => import("../pages/members/MembersPage"));
+const MemberProfilePage = lazyPage(() => import("../pages/MemberProfilePage"));
 const ExecutiveBodyPage = lazyPage(() => import("../pages/members/ExecutiveBodyPage"));
 
 function RouteFallback() {
@@ -82,6 +83,7 @@ function AppRoutes() {
       <Route path="/contact-us/edit_details" element={withSuspense(ContactUsPage)} />
       <Route path="/menu/contact-us" element={withSuspense(ContactUsPage)} />
       <Route path="/members" element={withSuspense(MembersPage)} />
+      <Route path="/member-profile" element={withSuspense(MemberProfilePage)} />
       <Route path="/executive-body" element={withSuspense(ExecutiveBodyPage)} />
       <Route path="/change-password" element={withSuspense(ChangePasswordPage)} />
       <Route path="/home/marquee" element={withSuspense(MarqueeUpdatesPage)} />

@@ -1,10 +1,12 @@
 import { supabase } from "../config/supabaseClient.js";
+import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
 
 const REG_MEMBERS_TABLE = process.env.REG_MEMBERS_TABLE || "reg_members";
 const MEMBERS_TABLE = process.env.MEMBERS_TABLE || "Members";
 const MEMBER_ROLES_TABLE = process.env.MEMBER_ROLES_TABLE || "member_roles";
 const MEMBER_TABLE_CANDIDATES = [...new Set([MEMBERS_TABLE, "Members", "members"].filter(Boolean))];
 const QUERY_BATCH_SIZE = 100;
+const EXECUTIVE_CACHE_TTL_MS = 5 * 60 * 1000;
 
 const ROLE_TYPES = new Set(["committee", "elected"]);
 
@@ -223,31 +225,41 @@ export async function fetchExecutiveBody(req, res) {
       return res.status(400).json({ success: false, message: "trustId is required" });
     }
 
-    const regMembers = await fetchRegisteredMembersForTrust(trustId);
-    const regIds = regMembers.map((item) => item.id).filter(Boolean);
-    const memberIds = [...new Set(regMembers.map((item) => item.members_id).filter(Boolean))];
-    let members = [];
-    try {
-      members = await fetchMembersByIds(memberIds);
-    } catch (error) {
-      console.error("Executive body members fetch failed, falling back to reg_members only:", {
-        trustId,
-        memberIds,
-        message: error?.message,
-        stack: error?.stack
-      });
-    }
-    let roleRows = [];
-    try {
-      roleRows = await fetchRoleRowsByRegIds(regIds);
-    } catch (error) {
-      if (!isMissingTableError(error)) throw error;
-    }
+    const payload = await getOrSetServerCache(
+      `executive-body:${trustId}`,
+      async () => {
+        const regMembers = await fetchRegisteredMembersForTrust(trustId);
+        const regIds = regMembers.map((item) => item.id).filter(Boolean);
+        const memberIds = [...new Set(regMembers.map((item) => item.members_id).filter(Boolean))];
+        let members = [];
+        try {
+          members = await fetchMembersByIds(memberIds);
+        } catch (error) {
+          console.error("Executive body members fetch failed, falling back to reg_members only:", {
+            trustId,
+            memberIds,
+            message: error?.message,
+            stack: error?.stack
+          });
+        }
+        let roleRows = [];
+        try {
+          roleRows = await fetchRoleRowsByRegIds(regIds);
+        } catch (error) {
+          if (!isMissingTableError(error)) throw error;
+        }
+
+        return {
+          data: mapExecutiveRoles(roleRows, regMembers, members),
+          registeredMembers: mapRegisteredMembers(regMembers, members)
+        };
+      },
+      EXECUTIVE_CACHE_TTL_MS
+    );
 
     return res.status(200).json({
       success: true,
-      data: mapExecutiveRoles(roleRows, regMembers, members),
-      registeredMembers: mapRegisteredMembers(regMembers, members)
+      ...payload
     });
   } catch (error) {
     console.error("Executive body fetch failed:", {
@@ -302,6 +314,8 @@ export async function createExecutiveRole(req, res) {
 
     if (error) throw new Error(error.message);
 
+    invalidateServerCache("executive-body:");
+
     return res.status(201).json({
       success: true,
       data: normalizeMemberRoleRow(data)
@@ -346,6 +360,8 @@ export async function updateExecutiveRole(req, res) {
     if (!data) {
       return res.status(404).json({ success: false, message: "Executive role not found" });
     }
+
+    invalidateServerCache("executive-body:");
 
     return res.status(200).json({
       success: true,

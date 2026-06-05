@@ -10,7 +10,7 @@ import {
   updateNoticeboardStatus
 } from "../../services/noticeboardService";
 import { parseAttachmentItem, readFileAsDataUrl, serializeAttachmentItem } from "../../utils/attachmentUtils";
-import { peekCachedQuery } from "../../utils/responseCache";
+import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./NoticeboardWorkspace.css";
 
 const initialForm = {
@@ -29,6 +29,7 @@ const MAX_PDF_BYTES = 3 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png"]);
 const ITEMS_PER_PAGE = 10;
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
+const NOTICEBOARD_CACHE_TTL_MS = 15 * 60 * 1000;
 
 function renameWithExtension(fileName, nextExtension) {
   const safeExtension = String(nextExtension || "").replace(/^\./, "").trim() || "jpg";
@@ -285,6 +286,7 @@ function NoticeboardWorkspace() {
   const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 720);
   const startDateRef = useRef(null);
   const endDateRef = useRef(null);
+  const cachedPayload = useMemo(() => peekCachedQuery(initialListCacheKey), [initialListCacheKey]);
 
   useEffect(() => {
     const handleResize = () => setIsMobileLayout(window.innerWidth <= 720);
@@ -305,11 +307,22 @@ function NoticeboardWorkspace() {
     }
 
     try {
-      setLoading(true);
+      if (!cachedPayload) {
+        setLoading(true);
+      }
       setError("");
       const payload = await fetchNoticeboard({ trustId, userId, search, sortBy });
-      setNotices((payload.data || []).map(normalizeNotice).filter(Boolean));
+      const nextNotices = (payload.data || []).map(normalizeNotice).filter(Boolean);
+      setNotices(nextNotices);
       setPermissions(payload.permissions || DEFAULT_PERMISSIONS);
+      primeCachedQuery(
+        initialListCacheKey,
+        {
+          data: nextNotices,
+          permissions: payload.permissions || DEFAULT_PERMISSIONS
+        },
+        NOTICEBOARD_CACHE_TTL_MS
+      );
     } catch (err) {
       setError(err.message || "Failed to load notices");
     } finally {
@@ -318,6 +331,10 @@ function NoticeboardWorkspace() {
   };
 
   useEffect(() => {
+    if (cachedPayload) {
+      setNotices((cachedPayload.data || []).map(normalizeNotice).filter(Boolean));
+      setPermissions(cachedPayload.permissions || DEFAULT_PERMISSIONS);
+    }
     loadNotices();
   }, [trustId, userId, search, sortBy]);
 

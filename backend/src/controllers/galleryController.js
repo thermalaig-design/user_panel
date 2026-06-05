@@ -1,5 +1,6 @@
 import { supabase } from "../config/supabaseClient.js";
 import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
 
 const FOLDERS_TABLE = process.env.GALLERY_FOLDERS_TABLE || "gallery_folders";
 const PHOTOS_TABLE = process.env.GALLERY_PHOTOS_TABLE || "gallery_photos";
@@ -9,6 +10,7 @@ const GALLERY_FEATURE_KEYS = [
   "gallery_folders",
   "gallery_photos"
 ].filter(Boolean);
+const GALLERY_CACHE_TTL_MS = 60 * 1000;
 
 async function getGalleryPermissions(userId) {
   for (const featureKey of GALLERY_FEATURE_KEYS) {
@@ -33,51 +35,57 @@ export async function fetchGalleryFolders(req, res) {
       return res.status(403).json({ success: false, message: "You do not have view access for gallery" });
     }
 
-    const { data: folders, error: foldersError } = await supabase
-      .from(FOLDERS_TABLE)
-      .select("id, trust_id, name, description, size, created_at, updated_at")
-      .eq("trust_id", trustId)
-      .order("created_at", { ascending: false });
+    const normalized = await getOrSetServerCache(
+      `gallery:folders:${trustId}`,
+      async () => {
+        const { data: folders, error: foldersError } = await supabase
+          .from(FOLDERS_TABLE)
+          .select("id, trust_id, name, description, size, created_at, updated_at")
+          .eq("trust_id", trustId)
+          .order("created_at", { ascending: false });
 
-    if (foldersError) throw new Error(foldersError.message);
+        if (foldersError) throw new Error(foldersError.message);
 
-    const folderIds = (folders || []).map((item) => item.id).filter(Boolean);
-    let photos = [];
-    if (folderIds.length > 0) {
-      const { data: photosData, error: photosError } = await supabase
-        .from(PHOTOS_TABLE)
-        .select("id, folder_id, public_url, created_at")
-        .in("folder_id", folderIds);
-      if (photosError) throw new Error(photosError.message);
-      photos = photosData || [];
-    }
+        const folderIds = (folders || []).map((item) => item.id).filter(Boolean);
+        let photos = [];
+        if (folderIds.length > 0) {
+          const { data: photosData, error: photosError } = await supabase
+            .from(PHOTOS_TABLE)
+            .select("id, folder_id, public_url, created_at")
+            .in("folder_id", folderIds);
+          if (photosError) throw new Error(photosError.message);
+          photos = photosData || [];
+        }
 
-    const photoCountByFolder = photos.reduce((acc, photo) => {
-      const key = photo.folder_id;
-      acc[key] = (acc[key] || 0) + 1;
-      return acc;
-    }, {});
+        const photoCountByFolder = photos.reduce((acc, photo) => {
+          const key = photo.folder_id;
+          acc[key] = (acc[key] || 0) + 1;
+          return acc;
+        }, {});
 
-    const coverByFolder = {};
-    for (const photo of photos) {
-      const key = photo.folder_id;
-      if (!key || !photo.public_url) continue;
-      if (!coverByFolder[key]) {
-        coverByFolder[key] = photo;
-        continue;
-      }
-      const prevTs = new Date(coverByFolder[key].created_at || 0).getTime();
-      const nextTs = new Date(photo.created_at || 0).getTime();
-      if (nextTs < prevTs) {
-        coverByFolder[key] = photo;
-      }
-    }
+        const coverByFolder = {};
+        for (const photo of photos) {
+          const key = photo.folder_id;
+          if (!key || !photo.public_url) continue;
+          if (!coverByFolder[key]) {
+            coverByFolder[key] = photo;
+            continue;
+          }
+          const prevTs = new Date(coverByFolder[key].created_at || 0).getTime();
+          const nextTs = new Date(photo.created_at || 0).getTime();
+          if (nextTs < prevTs) {
+            coverByFolder[key] = photo;
+          }
+        }
 
-    const normalized = (folders || []).map((folder) => ({
-      ...folder,
-      photos_count: photoCountByFolder[folder.id] || 0,
-      cover_url: coverByFolder[folder.id]?.public_url || null
-    }));
+        return (folders || []).map((folder) => ({
+          ...folder,
+          photos_count: photoCountByFolder[folder.id] || 0,
+          cover_url: coverByFolder[folder.id]?.public_url || null
+        }));
+      },
+      GALLERY_CACHE_TTL_MS
+    );
 
     return res.status(200).json({ success: true, data: normalized, permissions });
   } catch (error) {
@@ -113,6 +121,7 @@ export async function createGalleryFolder(req, res) {
 
     const { data, error } = await supabase.from(FOLDERS_TABLE).insert(payload).select("*").single();
     if (error) throw new Error(error.message);
+    invalidateServerCache(`gallery:folders:${trustId}`);
 
     return res.status(201).json({ success: true, data });
   } catch (error) {
@@ -132,15 +141,22 @@ export async function fetchGalleryPhotos(req, res) {
       return res.status(403).json({ success: false, message: "You do not have view access for gallery" });
     }
 
-    const { data, error } = await supabase
-      .from(PHOTOS_TABLE)
-      .select("id, storage_path, uploaded_by, folder_id, created_at, public_url, size, aspect_ratio")
-      .eq("folder_id", folderId)
-      .order("created_at", { ascending: false });
+    const data = await getOrSetServerCache(
+      `gallery:photos:${folderId}`,
+      async () => {
+        const { data, error } = await supabase
+          .from(PHOTOS_TABLE)
+          .select("id, storage_path, uploaded_by, folder_id, created_at, public_url, size, aspect_ratio")
+          .eq("folder_id", folderId)
+          .order("created_at", { ascending: false });
 
-    if (error) throw new Error(error.message);
+        if (error) throw new Error(error.message);
+        return data || [];
+      },
+      GALLERY_CACHE_TTL_MS
+    );
 
-    return res.status(200).json({ success: true, data: data || [], permissions });
+    return res.status(200).json({ success: true, data, permissions });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -177,6 +193,8 @@ export async function createGalleryPhoto(req, res) {
 
     const { data, error } = await supabase.from(PHOTOS_TABLE).insert(payload).select("*").single();
     if (error) throw new Error(error.message);
+    invalidateServerCache("gallery:folders:");
+    invalidateServerCache(`gallery:photos:${folderId}`);
 
     return res.status(201).json({ success: true, data });
   } catch (error) {
@@ -205,6 +223,7 @@ export async function updateGalleryFolder(req, res) {
       .select("*")
       .single();
     if (error) throw new Error(error.message);
+    invalidateServerCache("gallery:folders:");
     return res.status(200).json({ success: true, data });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -226,6 +245,8 @@ export async function deleteGalleryFolder(req, res) {
 
     const { error } = await supabase.from(FOLDERS_TABLE).delete().eq("id", id);
     if (error) throw new Error(error.message);
+    invalidateServerCache("gallery:folders:");
+    invalidateServerCache(`gallery:photos:${id}`);
     return res.status(200).json({ success: true });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -242,8 +263,19 @@ export async function deleteGalleryPhoto(req, res) {
       return res.status(403).json({ success: false, message: "You do not have delete access for gallery" });
     }
 
+    const { data: existingPhoto, error: existingPhotoError } = await supabase
+      .from(PHOTOS_TABLE)
+      .select("folder_id")
+      .eq("id", id)
+      .maybeSingle();
+    if (existingPhotoError) throw new Error(existingPhotoError.message);
+
     const { error } = await supabase.from(PHOTOS_TABLE).delete().eq("id", id);
     if (error) throw new Error(error.message);
+    invalidateServerCache("gallery:folders:");
+    if (existingPhoto?.folder_id) {
+      invalidateServerCache(`gallery:photos:${existingPhoto.folder_id}`);
+    }
     return res.status(200).json({ success: true });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

@@ -10,7 +10,7 @@ import {
   updateAchievementStatusEntry
 } from "../../services/achievementsService";
 import { parseAttachmentItem, readFileAsDataUrl, serializeAttachmentItem } from "../../utils/attachmentUtils";
-import { peekCachedQuery } from "../../utils/responseCache";
+import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./EventsWorkspace.css";
 import "./NoticeboardWorkspace.css";
 
@@ -26,6 +26,7 @@ const MAX_ATTACHMENTS = 3;
 const MAX_IMAGE_BYTES = 25 * 1024;
 const ITEMS_PER_PAGE = 10;
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
+const ACHIEVEMENTS_CACHE_TTL_MS = 15 * 60 * 1000;
 
 function getUserId() {
   return String(localStorage.getItem("userId") || "").trim();
@@ -171,6 +172,17 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
   const [previewAchievement, setPreviewAchievement] = useState(null);
   const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 720);
 
+  const persistAchievementList = (nextAchievements, nextPermissions = permissions) => {
+    primeCachedQuery(
+      initialListCacheKey,
+      {
+        data: nextAchievements,
+        permissions: nextPermissions
+      },
+      ACHIEVEMENTS_CACHE_TTL_MS
+    );
+  };
+
   useEffect(() => {
     const handleResize = () => setIsMobileLayout(window.innerWidth <= 720);
     window.addEventListener("resize", handleResize);
@@ -194,7 +206,9 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
     if (!trustId) return;
 
     try {
-      setLoading(true);
+      if (!cachedList) {
+        setLoading(true);
+      }
       setError("");
       const payload = await fetchAchievementsByTrust({
         trustId,
@@ -204,8 +218,10 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
         status: statusFilter,
         type: typeFilter
       });
-      setAchievements(payload.data || []);
+      const nextAchievements = payload.data || [];
+      setAchievements(nextAchievements);
       setPermissions(payload.permissions || DEFAULT_PERMISSIONS);
+      persistAchievementList(nextAchievements, payload.permissions || DEFAULT_PERMISSIONS);
     } catch (err) {
       setError(err.message || "Failed to load achievements");
     } finally {
@@ -214,6 +230,10 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
   };
 
   useEffect(() => {
+    if (cachedList?.data) {
+      setAchievements(cachedList.data || []);
+      setPermissions(cachedList.permissions || DEFAULT_PERMISSIONS);
+    }
     loadAchievements();
   }, [trustId, userId, deferredSearch, sortBy, statusFilter, typeFilter]);
 

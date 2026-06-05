@@ -9,7 +9,7 @@ import {
   updateEventStatus
 } from "../../services/eventsService";
 import { parseAttachmentItem, readFileAsDataUrl, serializeAttachmentItem } from "../../utils/attachmentUtils";
-import { peekCachedQuery } from "../../utils/responseCache";
+import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./EventsWorkspace.css";
 
 const EVENT_TYPES = ["general", "vip"];
@@ -20,6 +20,7 @@ const MAX_EVENT_IMAGE_ATTACHMENTS = 3;
 const MAX_EVENT_IMAGE_SIZE_BYTES = 20 * 1024;
 const EVENT_PAGE_SIZE = 10;
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
+const EVENTS_CACHE_TTL_MS = 15 * 60 * 1000;
 
 function getSelectedTrust() {
   try {
@@ -230,6 +231,17 @@ export default function EventsWorkspace() {
   const endTimeInputRef = useRef(null);
   const [nowTimestamp, setNowTimestamp] = useState(() => Date.now());
 
+  const persistEventList = (nextEvents, nextPermissions = permissions) => {
+    primeCachedQuery(
+      `events:list:${trustId}:${userId}`,
+      {
+        data: nextEvents,
+        permissions: nextPermissions
+      },
+      EVENTS_CACHE_TTL_MS
+    );
+  };
+
   useEffect(() => {
     const handleResize = () => setIsMobileLayout(window.innerWidth <= 720);
     window.addEventListener("resize", handleResize);
@@ -261,17 +273,26 @@ export default function EventsWorkspace() {
 
     const load = async () => {
       try {
-        setLoading(true);
+        if (!cachedList) {
+          setLoading(true);
+        }
         setError("");
         const { data, permissions: nextPermissions } = await fetchEventsByTrust(trustId, userId);
-        setEvents(data || []);
+        const nextEvents = data || [];
+        setEvents(nextEvents);
         setPermissions(nextPermissions || DEFAULT_PERMISSIONS);
+        persistEventList(nextEvents, nextPermissions || DEFAULT_PERMISSIONS);
       } catch (loadError) {
         setError(loadError.message || "Unable to load events data.");
       } finally {
         setLoading(false);
       }
     };
+
+    if (cachedList?.data) {
+      setEvents(cachedList.data || []);
+      setPermissions(cachedList.permissions || DEFAULT_PERMISSIONS);
+    }
 
     load();
   }, [trustId, userId]);
@@ -498,10 +519,18 @@ export default function EventsWorkspace() {
 
       if (editingEventId) {
         const { data } = await updateEvent(editingEventId, payload, trustId);
-        setEvents((prev) => prev.map((item) => (item.id === editingEventId ? data : item)));
+        setEvents((prev) => {
+          const nextEvents = prev.map((item) => (item.id === editingEventId ? data : item));
+          persistEventList(nextEvents);
+          return nextEvents;
+        });
       } else {
         const { data } = await createEvent(payload);
-        setEvents((prev) => [data, ...prev]);
+        setEvents((prev) => {
+          const nextEvents = [data, ...prev];
+          persistEventList(nextEvents);
+          return nextEvents;
+        });
       }
 
       resetEventForm();
@@ -590,6 +619,7 @@ export default function EventsWorkspace() {
       await deleteEvent(event.id, trustId, userId);
       const nextEvents = events.filter((item) => item.id !== event.id);
       setEvents(nextEvents);
+      persistEventList(nextEvents);
       if (eventId === event.id || selectedEventId === event.id) {
         if (nextEvents[0]?.id) navigate(`/quick-access/events/${nextEvents[0].id}`, { replace: true });
         else goToEventsList();
@@ -608,7 +638,11 @@ export default function EventsWorkspace() {
     try {
       setUpdatingEventId(event.id);
       const { data } = await updateEventStatus(event.id, { trustId, userId, status: nextStatus }, trustId);
-      setEvents((prev) => prev.map((item) => (item.id === event.id ? data : item)));
+      setEvents((prev) => {
+        const nextEvents = prev.map((item) => (item.id === event.id ? data : item));
+        persistEventList(nextEvents);
+        return nextEvents;
+      });
     } catch (statusError) {
       setError(statusError.message || "Unable to update event status.");
     } finally {

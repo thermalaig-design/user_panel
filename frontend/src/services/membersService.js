@@ -1,0 +1,199 @@
+import { cachedQuery, invalidateCache, peekCachedQuery, primeCachedQuery } from "../utils/responseCache";
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+const MEMBER_PROFILE_CACHE_TTL_MS = 15 * 60 * 1000;
+
+function readPayload(res, fallbackMessage) {
+  return res.json().catch(() => ({})).then((payload) => {
+    if (!res.ok) {
+      throw new Error(payload.message || fallbackMessage);
+    }
+    return payload;
+  });
+}
+
+function normalizeMembership(row = {}) {
+  return {
+    id: row.id || null,
+    trust_id: row.trust_id || null,
+    membership_number: row.membership_number || "",
+    role: row.role || "",
+    joined_date: row.joined_date || null,
+    is_active: row.is_active !== false,
+    members_id: row.members_id || null,
+    mobile: row.mobile || "",
+    name: row.name || ""
+  };
+}
+
+function normalizeFamilyMember(row = {}) {
+  return {
+    id: row.id || null,
+    members_id: row.members_id || null,
+    name: row.name || "",
+    relation: row.relation || "",
+    gender: row.gender || "",
+    age: row.age ?? "",
+    blood_group: row.blood_group || "",
+    contact_no: row.contact_no || "",
+    email: row.email || "",
+    address: row.address || ""
+  };
+}
+
+function normalizeMember(row = {}) {
+  return {
+    members_id: row.members_id || null,
+    sno: row.sno || null,
+    name: row.name || "",
+    address_home: row.address_home || "",
+    address_office: row.address_office || "",
+    company_name: row.company_name || "",
+    resident_landline: row.resident_landline || "",
+    office_landline: row.office_landline || "",
+    mobile: row.mobile || "",
+    email: row.email || "",
+    contact: row.contact || ""
+  };
+}
+
+function normalizeProfile(row = {}) {
+  return {
+    id: row.id || null,
+    members_id: row.members_id || null,
+    profile_photo_url: row.profile_photo_url || "",
+    gender: row.gender || "",
+    date_of_birth: row.date_of_birth || null,
+    blood_group: row.blood_group || "",
+    marital_status: row.marital_status || "",
+    nationality: row.nationality || "",
+    aadhaar_id: row.aadhaar_id || "",
+    emergency_contact_name: row.emergency_contact_name || "",
+    emergency_contact_number: row.emergency_contact_number || "",
+    spouse_name: row.spouse_name || "",
+    spouse_contact: row.spouse_contact || "",
+    no_of_children: Number.isFinite(Number(row.no_of_children)) ? Number(row.no_of_children) : 0,
+    facebook: row.facebook || "",
+    twitter: row.twitter || "",
+    instagram: row.instagram || "",
+    linkedin: row.linkedin || "",
+    whatsapp: row.whatsapp || "",
+    size: row.size ?? null
+  };
+}
+
+export async function fetchMemberProfileView({ regId = "", memberId = "" } = {}) {
+  const params = new URLSearchParams();
+  if (regId) params.set("regId", regId);
+  if (memberId) params.set("memberId", memberId);
+  const cacheKey = `member-profile:${regId || memberId}`;
+  const cached = peekCachedQuery(cacheKey);
+
+  const payload = await cachedQuery(
+    cacheKey,
+    async () => {
+      const res = await fetch(`${API_BASE_URL}/member-profile?${params.toString()}`);
+      return readPayload(res, "Failed to fetch member profile");
+    },
+    MEMBER_PROFILE_CACHE_TTL_MS
+  );
+
+  const normalized = {
+    regMember: payload.data?.regMember ? normalizeMembership(payload.data.regMember) : null,
+    member: payload.data?.member ? normalizeMember(payload.data.member) : null,
+    profile: payload.data?.profile ? normalizeProfile(payload.data.profile) : null,
+    otherMemberships: (payload.data?.otherMemberships || []).map(normalizeMembership),
+    familyMembers: (payload.data?.familyMembers || []).map(normalizeFamilyMember)
+  };
+
+  primeCachedQuery(cacheKey, { data: normalized }, MEMBER_PROFILE_CACHE_TTL_MS);
+  return normalized;
+}
+
+export async function fetchMemberProfileList() {
+  const cacheKey = "member-profile:list:all";
+  const payload = await cachedQuery(
+    cacheKey,
+    async () => {
+      const res = await fetch(`${API_BASE_URL}/member-profile/list`);
+      return readPayload(res, "Failed to fetch member list");
+    },
+    MEMBER_PROFILE_CACHE_TTL_MS
+  );
+
+  const normalized = (payload.data || []).map(normalizeMembership);
+  primeCachedQuery(cacheKey, { data: normalized }, MEMBER_PROFILE_CACHE_TTL_MS);
+  return normalized;
+}
+
+export async function fetchRegisteredMembersDirectory(trustId = "") {
+  const params = new URLSearchParams();
+  if (trustId) params.set("trustId", trustId);
+  const res = await fetch(`${API_BASE_URL}/member-profile/directory?${params.toString()}`);
+  const payload = await readPayload(res, "Failed to fetch registered member directory");
+  return (payload.data || []).map(normalizeMembership);
+}
+
+export async function fetchMembersDirectory() {
+  const res = await fetch(`${API_BASE_URL}/member-profile/members-directory`);
+  const payload = await readPayload(res, "Failed to fetch members directory");
+  return (payload.data || []).map(normalizeMember);
+}
+
+export async function updateMemberProfile(memberId, body = {}) {
+  const res = await fetch(`${API_BASE_URL}/member-profile/${memberId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const payload = await readPayload(res, "Failed to update member profile");
+  invalidateCache("member-profile:");
+  return {
+    member: payload.data?.member ? normalizeMember(payload.data.member) : null,
+    profile: payload.data?.profile ? normalizeProfile(payload.data.profile) : null
+  };
+}
+
+export async function updateRegisteredMember(registrationId, body = {}) {
+  const res = await fetch(`${API_BASE_URL}/member-profile/registered/${registrationId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const payload = await readPayload(res, "Failed to update registered member");
+  invalidateCache("member-profile:");
+  return payload.data ? normalizeMembership(payload.data) : null;
+}
+
+export async function registerExistingMember(body = {}) {
+  const res = await fetch(`${API_BASE_URL}/member-profile/register-existing`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const payload = await readPayload(res, "Failed to register member");
+  invalidateCache("member-profile:");
+  return payload.data ? normalizeMembership(payload.data) : null;
+}
+
+export async function createFamilyMember(body = {}) {
+  const res = await fetch(`${API_BASE_URL}/member-profile/family`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const payload = await readPayload(res, "Failed to create family member");
+  invalidateCache("member-profile:");
+  return payload.data ? normalizeFamilyMember(payload.data) : null;
+}
+
+export async function createMember(body = {}) {
+  const res = await fetch(`${API_BASE_URL}/member-profile/create-member`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const payload = await readPayload(res, "Failed to create member");
+  invalidateCache("member-profile:");
+  return payload.data ? normalizeMember(payload.data) : null;
+}

@@ -75,8 +75,8 @@
   text-align: center;
   white-space: nowrap;
 }
-.sponsor-item { position: relative; border: 1px solid #e1e7f5; background: #fff; border-radius: 14px; padding: 11px 8px 8px; display: flex; gap: 10px; align-items: center; text-align: left; cursor: pointer; transition: none; min-width: 0; }
-.sponsor-item:hover { border-color: #e1e7f5; background: #fff; }
+.sponsor-item { position: relative; border: 1px solid #e1dccf; background: #f9f2e8; border-radius: 14px; padding: 11px 8px 8px; display: flex; gap: 10px; align-items: center; text-align: left; cursor: pointer; transition: none; min-width: 0; }
+.sponsor-item:hover { border-color: #d7ccbd; background: #f7eee2; }
 .sponsor-item.active { border-color: #99d4af; background: #f2fbf6; box-shadow: inset 4px 0 0 #35a566; transform: none; }
 .sponsor-item img { width: 50px; height: 50px; border-radius: 12px; object-fit: cover; }
 .sponsor-item strong { font-size: 0.88rem; color: #1f2b44; line-height: 1.12; }

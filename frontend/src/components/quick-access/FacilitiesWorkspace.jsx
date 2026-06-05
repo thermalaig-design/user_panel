@@ -10,7 +10,7 @@ import {
   updateFacilityStatus
 } from "../../services/facilitiesService";
 import { parseAttachmentItem, readFileAsDataUrl, serializeAttachmentItem } from "../../utils/attachmentUtils";
-import { peekCachedQuery } from "../../utils/responseCache";
+import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./NoticeboardWorkspace.css";
 
 const initialForm = {
@@ -25,6 +25,7 @@ const MAX_ATTACHMENTS = 3;
 const MAX_IMAGE_BYTES = 20 * 1024;
 const ITEMS_PER_PAGE = 10;
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
+const FACILITIES_CACHE_TTL_MS = 15 * 60 * 1000;
 
 function getUserId() {
   return String(localStorage.getItem("userId") || "").trim();
@@ -167,6 +168,17 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
   const [openActionMenuId, setOpenActionMenuId] = useState("");
   const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 720);
 
+  const persistFacilityList = (nextFacilities, nextPermissions = permissions) => {
+    primeCachedQuery(
+      initialListCacheKey,
+      {
+        data: nextFacilities,
+        permissions: nextPermissions
+      },
+      FACILITIES_CACHE_TTL_MS
+    );
+  };
+
   useEffect(() => {
     const handleResize = () => setIsMobileLayout(window.innerWidth <= 720);
     window.addEventListener("resize", handleResize);
@@ -190,7 +202,9 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
     if (!trustId) return;
 
     try {
-      setLoading(true);
+      if (!cachedList) {
+        setLoading(true);
+      }
       setError("");
       const payload = await fetchFacilitiesByTrust({
         trustId,
@@ -200,8 +214,10 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
         status: statusFilter,
         type: typeFilter
       });
-      setFacilities(payload.data || []);
+      const nextFacilities = payload.data || [];
+      setFacilities(nextFacilities);
       setPermissions(payload.permissions || DEFAULT_PERMISSIONS);
+      persistFacilityList(nextFacilities, payload.permissions || DEFAULT_PERMISSIONS);
     } catch (err) {
       setError(err.message || "Failed to load facilities");
     } finally {
@@ -210,6 +226,10 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
   };
 
   useEffect(() => {
+    if (cachedList?.data) {
+      setFacilities(cachedList.data || []);
+      setPermissions(cachedList.permissions || DEFAULT_PERMISSIONS);
+    }
     loadFacilities();
   }, [trustId, userId, deferredSearch, sortBy, statusFilter, typeFilter]);
 
