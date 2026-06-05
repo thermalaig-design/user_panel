@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { Paperclip, Pencil, Search, UploadCloud, X } from "lucide-react";
+import { ArrowLeft, Paperclip, Pencil, Search, UploadCloud, X } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   createFacilityEntry,
@@ -165,6 +165,18 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
   const [editingFacilityId, setEditingFacilityId] = useState("");
   const [isDragActive, setIsDragActive] = useState(false);
   const [openActionMenuId, setOpenActionMenuId] = useState("");
+  const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 720);
+
+  useEffect(() => {
+    const handleResize = () => setIsMobileLayout(window.innerWidth <= 720);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  useEffect(() => {
+    if (!isMobileLayout || !facilityId || isFormRoute) return;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [facilityId, isFormRoute, isMobileLayout]);
 
   useEffect(() => {
     if (!trustId) {
@@ -235,7 +247,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
       return;
     }
 
-    if (!facilityId && facilities[0]?.id) {
+    if (!facilityId && facilities[0]?.id && !isMobileLayout) {
       setSelectedFacility(facilities[0]);
       navigate(`/facilities/${facilities[0].id}`, { replace: true, state: routeState });
       return;
@@ -259,7 +271,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
     return () => {
       ignore = true;
     };
-  }, [facilities, facilityId, isFormRoute, loading, navigate, routeState, trustId, userId]);
+  }, [facilities, facilityId, isFormRoute, isMobileLayout, loading, navigate, routeState, trustId, userId]);
 
   useEffect(() => {
     if (!isFormRoute) return;
@@ -415,6 +427,9 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
     () => (selectedFacility?.attachments || []).map((item, index) => parseAttachmentItem(item, index)).filter(Boolean),
     [selectedFacility]
   );
+  const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(facilityId);
+  const showListPane = !showMobileDetailScreen;
+  const showDetailPane = !isMobileLayout || showMobileDetailScreen;
 
   if (!trustId) return null;
 
@@ -543,6 +558,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
 
       {!isFormRoute ? (
         <div className="noticeboard-layout facilities-layout">
+          {showListPane ? (
           <aside className="noticeboard-sidebar facilities-sidebar">
             <div className="noticeboard-sidebar-top facilities-sidebar-top">
               <div className="facilities-sidebar-head">
@@ -638,8 +654,16 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
               ) : null}
             </div>
           </aside>
+          ) : null}
 
+          {showDetailPane ? (
           <div className="noticeboard-detail-pane facilities-detail-pane">
+            {showMobileDetailScreen ? (
+              <button type="button" className="noticeboard-mobile-back" onClick={() => navigate("/facilities", { state: routeState })}>
+                <ArrowLeft size={16} />
+                <span>Back to facilities</span>
+              </button>
+            ) : null}
             {!selectedFacility ? <div className="noticeboard-empty noticeboard-detail-card">Select a facility to view details.</div> : null}
             {selectedFacility ? (
               <article className="noticeboard-detail-card noticeboard-unified-card facilities-detail-stack facilities-unified-card">
@@ -699,6 +723,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
               </article>
             ) : null}
           </div>
+          ) : null}
         </div>
       ) : null}
     </section>

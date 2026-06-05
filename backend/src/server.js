@@ -7,6 +7,7 @@ import authRoutes from "./routes/authRoutes.js";
 import achievementsRoutes from "./routes/achievementsRoutes.js";
 import contactTrustRoutes from "./routes/contactTrustRoutes.js";
 import donationsRoutes from "./routes/donationsRoutes.js";
+import dashboardRoutes from "./routes/dashboardRoutes.js";
 import executiveBodyRoutes from "./routes/executiveBodyRoutes.js";
 import eventsRoutes from "./routes/eventsRoutes.js";
 import facilitiesRoutes from "./routes/facilitiesRoutes.js";
@@ -25,12 +26,21 @@ dotenv.config({ path: path.resolve(__dirname, "../.env") });
 
 const app = express();
 const port = process.env.PORT || 5000;
-const allowedOrigins = String(
-  process.env.CLIENT_ORIGIN || "http://localhost:5173,http://localhost:5175"
-)
+const defaultAllowedOrigins = [
+  "http://localhost:5173",
+  "http://localhost:5174",
+  "http://localhost:5175",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:5174",
+  "http://127.0.0.1:5175"
+];
+
+const configuredOrigins = String(process.env.CLIENT_ORIGIN || "")
   .split(",")
   .map((item) => item.trim())
   .filter(Boolean);
+
+const allowedOrigins = [...new Set([...configuredOrigins, ...defaultAllowedOrigins])];
 
 app.use(
   cors({
@@ -52,6 +62,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/achievements", achievementsRoutes);
 app.use("/api/contact-trust", contactTrustRoutes);
 app.use("/api/donations", donationsRoutes);
+app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/executive-body", executiveBodyRoutes);
 app.use("/api/events", eventsRoutes);
 app.use("/api/facilities", facilitiesRoutes);

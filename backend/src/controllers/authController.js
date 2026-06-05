@@ -49,6 +49,14 @@ function getPublicErrorMessage(error, fallback = "Server error. Please try again
     return "Unable to reach the database. Please check your connection and try again.";
   }
 
+  if (
+    lowerMessage.includes("etimedout") ||
+    lowerMessage.includes("connection timeout") ||
+    (lowerMessage.includes("smtp") && lowerMessage.includes("timeout"))
+  ) {
+    return "Unable to connect to the email server right now. Please verify SMTP settings and try again.";
+  }
+
   return message || fallback;
 }
 
@@ -150,17 +158,27 @@ function getMailerTransporter() {
   const user = process.env.SMTP_USER || process.env.MAIL_USER;
   const pass = process.env.SMTP_PASS || process.env.MAIL_APP_PASSWORD;
   const secure = String(process.env.SMTP_SECURE || "false").toLowerCase() === "true";
+  const family = Number(process.env.SMTP_FAMILY || 0);
 
   if (!host || !user || !pass) {
     throw new Error("SMTP is not configured. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS.");
   }
 
-  cachedTransporter = nodemailer.createTransport({
+  const transportOptions = {
     host,
     port,
     secure,
-    auth: { user, pass }
-  });
+    auth: { user, pass },
+    connectionTimeout: Number(process.env.SMTP_CONNECTION_TIMEOUT || 15000),
+    greetingTimeout: Number(process.env.SMTP_GREETING_TIMEOUT || 10000),
+    socketTimeout: Number(process.env.SMTP_SOCKET_TIMEOUT || 20000)
+  };
+
+  if (family === 4 || family === 6) {
+    transportOptions.family = family;
+  }
+
+  cachedTransporter = nodemailer.createTransport(transportOptions);
 
   return cachedTransporter;
 }

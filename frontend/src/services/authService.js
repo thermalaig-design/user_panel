@@ -17,6 +17,14 @@ function cleanErrorMessage(message, fallback) {
     return "Unable to reach the server. Please check your connection and try again.";
   }
 
+  if (
+    lowerMessage.includes("etimedout") ||
+    lowerMessage.includes("connection timeout") ||
+    (lowerMessage.includes("email server") && lowerMessage.includes("unable to connect"))
+  ) {
+    return "Email server se connection nahi ho pa raha. Backend SMTP settings check karke phir try karein.";
+  }
+
   return rawMessage || fallback;
 }
 

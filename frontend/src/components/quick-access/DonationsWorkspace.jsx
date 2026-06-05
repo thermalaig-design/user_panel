@@ -1,4 +1,4 @@
-import { Pencil, Search, UploadCloud, X } from "lucide-react";
+import { ArrowLeft, Pencil, Search, UploadCloud, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -172,6 +172,18 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
   const [isDragActive, setIsDragActive] = useState(false);
   const [openActionMenuId, setOpenActionMenuId] = useState("");
   const [previewImage, setPreviewImage] = useState(null);
+  const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 720);
+
+  useEffect(() => {
+    const handleResize = () => setIsMobileLayout(window.innerWidth <= 720);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  useEffect(() => {
+    if (!isMobileLayout || !donationId || isFormRoute) return;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [donationId, isFormRoute, isMobileLayout]);
 
   useEffect(() => {
     if (!trustId) {
@@ -234,7 +246,7 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
       return;
     }
 
-    if (!donationId && donations[0]?.id) {
+    if (!donationId && donations[0]?.id && !isMobileLayout) {
       setSelectedDonation(donations[0]);
       navigate(`/donations/${donations[0].id}`, { replace: true, state: routeState });
       return;
@@ -258,7 +270,7 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
     return () => {
       ignore = true;
     };
-  }, [donations, donationId, isFormRoute, loading, navigate, routeState, trustId, userId]);
+  }, [donations, donationId, isFormRoute, isMobileLayout, loading, navigate, routeState, trustId, userId]);
 
   useEffect(() => {
     if (!isFormRoute) return;
@@ -419,6 +431,9 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
     () => (selectedDonation?.attachments || []).map((item, index) => parseAttachmentItem(item, index)).filter(Boolean),
     [selectedDonation]
   );
+  const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(donationId);
+  const showListPane = !showMobileDetailScreen;
+  const showDetailPane = !isMobileLayout || showMobileDetailScreen;
 
   if (!trustId) return null;
 
@@ -539,6 +554,7 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
 
       {!isFormRoute ? (
         <div className="noticeboard-layout facilities-layout">
+          {showListPane ? (
           <aside className="noticeboard-sidebar facilities-sidebar">
             <div className="noticeboard-sidebar-top facilities-sidebar-top">
               <div className="facilities-sidebar-head">
@@ -602,8 +618,16 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
               ) : null}
             </div>
           </aside>
+          ) : null}
 
+          {showDetailPane ? (
           <div className="noticeboard-detail-pane facilities-detail-pane">
+            {showMobileDetailScreen ? (
+              <button type="button" className="noticeboard-mobile-back" onClick={() => navigate("/donations", { state: routeState })}>
+                <ArrowLeft size={16} />
+                <span>Back to donations</span>
+              </button>
+            ) : null}
             {!selectedDonation ? <div className="noticeboard-empty noticeboard-detail-card">Select a donation to view details.</div> : null}
             {selectedDonation ? (
               <article className="noticeboard-detail-card noticeboard-unified-card facilities-detail-stack facilities-unified-card">
@@ -669,6 +693,7 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
               </article>
             ) : null}
           </div>
+          ) : null}
         </div>
       ) : null}
 

@@ -506,7 +506,7 @@ function SponsorPage() {
                 onClick={() => handleSponsorSelect(item.id)}
               >
                 <span className={item.is_my ? "sponsor-item-tag my" : "sponsor-item-tag others"}>
-                  {item.is_my ? "My" : "Others"}
+                  {item.is_my ? "My" : "Setu"}
                 </span>
                 <img
                   src={item.photo_url || "https://placehold.co/56x56?text=S"}
@@ -552,7 +552,7 @@ function SponsorPage() {
             </div>
             {selected ? (
               <div className="flash-controls-inline">
-                <span className="sponsor-owner-label">{selected.is_my ? "My Sponsor" : "Other Sponsor"}</span>
+                <span className="sponsor-owner-label">{selected.is_my ? "My Sponsor" : "Setu Sponsor"}</span>
                 <label className="flash-control-group inline">
                   <select
                     className="flash-select"

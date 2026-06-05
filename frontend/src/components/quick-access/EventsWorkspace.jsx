@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Eye, Pencil, Search, UploadCloud, X } from "lucide-react";
+import { ArrowLeft, Eye, Pencil, Search, UploadCloud, X } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   createEvent,
@@ -221,6 +221,7 @@ export default function EventsWorkspace() {
   const [formError, setFormError] = useState("");
   const [form, setForm] = useState(createInitialForm);
   const [permissions, setPermissions] = useState(() => cachedList?.permissions || DEFAULT_PERMISSIONS);
+  const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 720);
   const deferredListSearch = useDeferredValue(listSearch);
   const warningTimerRef = useRef(null);
   const startDateInputRef = useRef(null);
@@ -228,6 +229,17 @@ export default function EventsWorkspace() {
   const startTimeInputRef = useRef(null);
   const endTimeInputRef = useRef(null);
   const [nowTimestamp, setNowTimestamp] = useState(() => Date.now());
+
+  useEffect(() => {
+    const handleResize = () => setIsMobileLayout(window.innerWidth <= 720);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  useEffect(() => {
+    if (!isMobileLayout || !eventId || isFormRoute) return;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [eventId, isFormRoute, isMobileLayout]);
 
   const goToEventsList = () => {
     navigate("/quick-access/events", { replace: true });
@@ -626,6 +638,9 @@ export default function EventsWorkspace() {
   );
 
   const selectedAttachmentMeta = useMemo(() => buildAttachmentMeta(selectedEvent?.attachments || []), [selectedEvent]);
+  const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(eventId);
+  const showListPane = !showMobileDetailScreen;
+  const showDetailPane = !isMobileLayout || showMobileDetailScreen;
 
   return (
     <section className="ev-content">
@@ -752,6 +767,7 @@ export default function EventsWorkspace() {
 
       {!isFormRoute && !loading && events.length > 0 ? (
         <section className="ev-profile-layout">
+          {showListPane ? (
           <aside className="ev-left-panel">
             <div className="ev-left-head">
               <h3>All Events</h3>
@@ -837,8 +853,16 @@ export default function EventsWorkspace() {
               </div>
             ) : null}
           </aside>
+          ) : null}
 
+          {showDetailPane ? (
           <section className="ev-right-panel">
+            {showMobileDetailScreen ? (
+              <button type="button" className="ev-mobile-back" onClick={() => navigate("/quick-access/events")}>
+                <ArrowLeft size={16} />
+                <span>Back to events</span>
+              </button>
+            ) : null}
             {!selectedEvent ? <div className="ev-empty">Select an event to view details.</div> : null}
 
             {selectedEvent ? (
@@ -920,6 +944,7 @@ export default function EventsWorkspace() {
               </article>
             ) : null}
           </section>
+          ) : null}
         </section>
       ) : null}
 

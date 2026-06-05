@@ -7,7 +7,6 @@ import {
   LayoutGrid,
   LogOut,
   Menu,
-  RefreshCw,
   Users,
   Zap
 } from "lucide-react";
@@ -86,17 +85,6 @@ function PageShell({ title, headerContent, children }) {
         </nav>
 
         <div className="sidebar-actions">
-          <button
-            type="button"
-            className="action-btn trust-btn"
-            onClick={() => {
-              setIsMobileSidebarOpen(false);
-              navigate("/auth/select-trust");
-            }}
-          >
-            <RefreshCw className="action-icon-svg" />
-            <span>Switch Trust</span>
-          </button>
           <button
             type="button"
             className="action-btn password-btn"

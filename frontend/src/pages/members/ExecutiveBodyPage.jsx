@@ -136,6 +136,14 @@ function ExecutiveBodyPage() {
   const [formState, setFormState] = useState(initialForm);
   const [memberSearch, setMemberSearch] = useState("");
   const [isMemberDropdownOpen, setIsMemberDropdownOpen] = useState(false);
+  const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 640);
+  const [isMobileDetailOpen, setIsMobileDetailOpen] = useState(false);
+
+  useEffect(() => {
+    const handleResize = () => setIsMobileLayout(window.innerWidth <= 640);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
 
   useEffect(() => {
     if (!trustId) {
@@ -228,11 +236,13 @@ function ExecutiveBodyPage() {
   useEffect(() => {
     if (!groupedRows.length) {
       setSelectedGroupKey("");
+      setIsMobileDetailOpen(false);
       return;
     }
     const exists = groupedRows.some((group) => group.key === selectedGroupKey);
     if (!exists) {
       setSelectedGroupKey(groupedRows[0].key);
+      setIsMobileDetailOpen(false);
     }
   }, [groupedRows, selectedGroupKey]);
 
@@ -240,6 +250,9 @@ function ExecutiveBodyPage() {
     () => groupedRows.find((group) => group.key === selectedGroupKey) || null,
     [groupedRows, selectedGroupKey]
   );
+  const showMobileDetailScreen = isMobileLayout && isMobileDetailOpen && Boolean(selectedGroup);
+  const showListPane = !showMobileDetailScreen;
+  const showDetailPane = !isMobileLayout || showMobileDetailScreen;
 
   const filteredRegisteredMembers = useMemo(() => {
     const query = memberSearch.trim().toLowerCase();
@@ -458,6 +471,7 @@ function ExecutiveBodyPage() {
         {error && !isModalOpen ? <p className="executive-state error">{error}</p> : null}
 
         <div className="executive-layout">
+          {showListPane ? (
           <aside className="executive-left-card">
             <div className="executive-left-head">
               <div>
@@ -482,7 +496,13 @@ function ExecutiveBodyPage() {
                     key={group.key}
                     type="button"
                     className={selectedGroupKey === group.key ? "executive-group-card active" : "executive-group-card"}
-                    onClick={() => setSelectedGroupKey(group.key)}
+                    onClick={() => {
+                      setSelectedGroupKey(group.key);
+                      if (isMobileLayout) {
+                        setIsMobileDetailOpen(true);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }
+                    }}
                   >
                     <div className="executive-group-icon">{getInitials(group.title)}</div>
                     <div className="executive-group-copy">
@@ -507,8 +527,16 @@ function ExecutiveBodyPage() {
               </div>
             ) : null}
           </aside>
+          ) : null}
 
+          {showDetailPane ? (
           <section className="executive-right-card">
+            {showMobileDetailScreen ? (
+              <button type="button" className="executive-mobile-back" onClick={() => setIsMobileDetailOpen(false)}>
+                <ArrowLeft size={16} />
+                <span>Back to groups</span>
+              </button>
+            ) : null}
             {!selectedGroup ? (
               <div className="executive-empty-detail">
                 <Users size={28} />
@@ -553,6 +581,7 @@ function ExecutiveBodyPage() {
               </>
             )}
           </section>
+          ) : null}
         </div>
 
         {isModalOpen ? (

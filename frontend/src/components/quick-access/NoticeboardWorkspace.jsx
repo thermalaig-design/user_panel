@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, Paperclip, Pencil, Search, UploadCloud, X } from "lucide-react";
+import { ArrowLeft, CalendarDays, Paperclip, Pencil, Search, UploadCloud, X } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   createNoticeboardEntry,
@@ -282,8 +282,20 @@ function NoticeboardWorkspace() {
   const [openActionMenuId, setOpenActionMenuId] = useState("");
   const [formState, setFormState] = useState(initialForm);
   const [isDragActive, setIsDragActive] = useState(false);
+  const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 720);
   const startDateRef = useRef(null);
   const endDateRef = useRef(null);
+
+  useEffect(() => {
+    const handleResize = () => setIsMobileLayout(window.innerWidth <= 720);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  useEffect(() => {
+    if (!isMobileLayout || !noticeId) return;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [isMobileLayout, noticeId]);
 
   const loadNotices = async () => {
     if (!trustId) {
@@ -585,6 +597,9 @@ function NoticeboardWorkspace() {
   );
   const hasImageAttachments = imageAttachments.length > 0;
   const hasDocumentAttachments = documentAttachments.length > 0;
+  const showMobileDetailScreen = isMobileLayout && !isCreateOpen && Boolean(noticeId);
+  const showListPane = !showMobileDetailScreen;
+  const showDetailPane = !isMobileLayout || showMobileDetailScreen;
 
   return (
     <section className="noticeboard-workspace">
@@ -775,6 +790,7 @@ function NoticeboardWorkspace() {
 
       {!isCreateOpen ? (
       <div className="noticeboard-layout">
+        {showListPane ? (
         <aside className="noticeboard-sidebar">
           <div className="noticeboard-sidebar-top">
             <div>
@@ -891,8 +907,16 @@ function NoticeboardWorkspace() {
             ) : null}
           </div>
         </aside>
+        ) : null}
 
+        {showDetailPane ? (
         <div className="noticeboard-detail-pane">
+          {showMobileDetailScreen ? (
+            <button type="button" className="noticeboard-mobile-back" onClick={() => navigate("/quick-access/noticeboard")}>
+              <ArrowLeft size={16} />
+              <span>Back to notices</span>
+            </button>
+          ) : null}
           {detailLoading ? <div className="noticeboard-empty noticeboard-detail-card">Loading notice details...</div> : null}
           {!detailLoading && detailError ? <div className="noticeboard-error noticeboard-detail-card">{detailError}</div> : null}
           {!detailLoading && !detailError && !selectedNotice ? (
@@ -907,7 +931,7 @@ function NoticeboardWorkspace() {
                   <h3>{selectedNotice.name}</h3>
                   <div className="noticeboard-hero-actions">
                     <span className={`noticeboard-status-pill ${selectedNotice.status}`}>{selectedNotice.status}</span>
-                    <button type="button" className="noticeboard-view-btn">
+                    <button type="button" className="noticeboard-view-btn" onClick={() => openNotice(selectedNotice.id)}>
                       View Details
                     </button>
                   </div>
@@ -1013,6 +1037,7 @@ function NoticeboardWorkspace() {
             </article>
           ) : null}
         </div>
+        ) : null}
       </div>
       ) : null}
 

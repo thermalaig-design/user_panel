@@ -241,9 +241,11 @@
   color: #26385f;
   font-size: 0.92rem;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .noticeboard-page-btn {
+  width: 100%;
   min-height: 50px;
   border: 1px solid #d4ddff;
   border-radius: 14px;
@@ -255,6 +257,22 @@
 
 .noticeboard-page-btn:disabled {
   opacity: 0.9;
+}
+
+@media (max-width: 640px) {
+  .noticeboard-pagination {
+    grid-template-columns: minmax(0, 88px) 1fr minmax(0, 88px);
+    gap: 8px;
+  }
+
+  .noticeboard-page-btn {
+    min-height: 44px;
+    font-size: 0.88rem;
+  }
+
+  .noticeboard-pagination span {
+    font-size: 0.84rem;
+  }
 }
 
 .noticeboard-list-card {
@@ -310,6 +328,24 @@
   display: grid;
   max-width: 100%;
   height: 100%;
+  align-content: start;
+  gap: 12px;
+}
+
+.noticeboard-mobile-back {
+  min-height: 42px;
+  width: fit-content;
+  border: 1px solid #cad7ff;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #4960c3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  font-weight: 700;
+  margin: 0 0 4px;
+  justify-self: start;
 }
 
 .noticeboard-hero-card {
@@ -1320,12 +1356,41 @@
     align-items: center;
   }
 
+  .noticeboard-layout {
+    gap: 16px;
+    align-items: start;
+  }
+
+  .noticeboard-detail-pane {
+    align-content: start;
+  }
+
   .noticeboard-tab-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
   }
 
   .noticeboard-meta-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .noticeboard-tab-row button,
+  .noticeboard-meta-grid button {
+    min-height: 46px;
+    font-size: 0.82rem;
+    padding: 0 8px;
+  }
+
+  .noticeboard-tab-row button span,
+  .noticeboard-meta-grid button strong {
+    font-size: 0.84rem;
+  }
+
+  .noticeboard-search-box,
+  .noticeboard-sort-row select,
+  .noticeboard-add-btn {
+    min-height: 48px;
   }
 
   .noticeboard-sort-row {
@@ -1344,6 +1409,36 @@
 
   .noticeboard-name-field {
     grid-column: auto;
+  }
+
+  .noticeboard-sidebar-top h3 {
+    font-size: 1.02rem;
+  }
+
+  .noticeboard-list-card {
+    min-height: 74px;
+    padding: 10px;
+  }
+
+  .noticeboard-hero-card {
+    grid-template-columns: 1fr auto;
+    gap: 14px;
+    padding: 16px;
+  }
+
+  .noticeboard-hero-avatar {
+    width: 46px;
+    height: 46px;
+    font-size: 1.25rem;
+  }
+
+  .noticeboard-hero-copy {
+    grid-column: 1 / -1;
+  }
+
+  .noticeboard-hero-copy h3,
+  .noticeboard-detail-card h4 {
+    font-size: 1rem;
   }
 
   .facilities-sidebar {

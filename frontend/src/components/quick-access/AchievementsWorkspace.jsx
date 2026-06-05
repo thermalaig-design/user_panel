@@ -1,4 +1,4 @@
-import { Pencil, Search, UploadCloud, X } from "lucide-react";
+import { ArrowLeft, Pencil, Search, UploadCloud, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -169,6 +169,18 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
   const [openActionMenuId, setOpenActionMenuId] = useState("");
   const [previewImage, setPreviewImage] = useState(null);
   const [previewAchievement, setPreviewAchievement] = useState(null);
+  const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 720);
+
+  useEffect(() => {
+    const handleResize = () => setIsMobileLayout(window.innerWidth <= 720);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  useEffect(() => {
+    if (!isMobileLayout || !achievementId || isFormRoute) return;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [achievementId, isFormRoute, isMobileLayout]);
 
   useEffect(() => {
     if (!trustId) {
@@ -239,7 +251,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
       return;
     }
 
-    if (!achievementId && achievements[0]?.id) {
+    if (!achievementId && achievements[0]?.id && !isMobileLayout) {
       setSelectedAchievement(achievements[0]);
       navigate(`/achievements/${achievements[0].id}`, { replace: true, state: routeState });
       return;
@@ -263,7 +275,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
     return () => {
       ignore = true;
     };
-  }, [achievements, achievementId, isFormRoute, loading, navigate, routeState, trustId, userId]);
+  }, [achievements, achievementId, isFormRoute, isMobileLayout, loading, navigate, routeState, trustId, userId]);
 
   useEffect(() => {
     if (!isFormRoute) return;
@@ -408,6 +420,9 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
     () => (selectedAchievement?.attachments || []).map((item, index) => parseAttachmentItem(item, index)).filter(Boolean),
     [selectedAchievement]
   );
+  const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(achievementId);
+  const showListPane = !showMobileDetailScreen;
+  const showDetailPane = !isMobileLayout || showMobileDetailScreen;
 
   if (!trustId) return null;
 
@@ -528,6 +543,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
 
       {!isFormRoute ? (
         <div className="noticeboard-layout facilities-layout">
+          {showListPane ? (
           <aside className="noticeboard-sidebar facilities-sidebar">
             <div className="noticeboard-sidebar-top facilities-sidebar-top">
               <div className="facilities-sidebar-head">
@@ -603,8 +619,16 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
               ) : null}
             </div>
           </aside>
+          ) : null}
 
+          {showDetailPane ? (
           <div className="noticeboard-detail-pane facilities-detail-pane">
+            {showMobileDetailScreen ? (
+              <button type="button" className="noticeboard-mobile-back" onClick={() => navigate("/achievements", { state: routeState })}>
+                <ArrowLeft size={16} />
+                <span>Back to achievements</span>
+              </button>
+            ) : null}
             {!selectedAchievement ? <div className="noticeboard-empty noticeboard-detail-card">Select an achievement to view details.</div> : null}
             {selectedAchievement ? (
               <article className="noticeboard-detail-card noticeboard-unified-card facilities-detail-stack facilities-unified-card">
@@ -670,6 +694,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
               </article>
             ) : null}
           </div>
+          ) : null}
         </div>
       ) : null}
 
