@@ -13,11 +13,12 @@ const MEMBER_PICKER_PAGE_SIZE = 10;
 function getSelectedTrust() {
   try {
     const raw = localStorage.getItem("selectedTrust");
-    if (!raw) return { id: "", name: "" };
+    const trustIdFallback = String(localStorage.getItem("trustId") || "").trim();
+    if (!raw) return { id: trustIdFallback, name: "" };
     const trust = JSON.parse(raw);
-    return { id: trust?.id || "", name: trust?.name || "" };
+    return { id: trust?.id || trustIdFallback || "", name: trust?.name || "" };
   } catch {
-    return { id: "", name: "" };
+    return { id: String(localStorage.getItem("trustId") || "").trim(), name: "" };
   }
 }
 
@@ -58,16 +59,50 @@ function normalizeId(value) {
   return String(value || "").trim();
 }
 
+function buildMemberLookupKeys(row = {}) {
+  return [
+    row?.members_id,
+    row?.member_id,
+    row?.id,
+    row?.sno
+  ]
+    .map((value) => normalizeId(value))
+    .filter(Boolean);
+}
+
+function resolveTrustId(row = {}) {
+  return normalizeId(
+    row?.trust_id ||
+    row?.trustId ||
+    row?.primary_trust_id ||
+    row?.["Primary Trust Id"] ||
+    row?.["Trust Id"] ||
+    row?.trust
+  );
+}
+
 function isMyMember(row, currentTrustId) {
   const normalizedCurrentTrustId = normalizeId(currentTrustId);
   if (!normalizedCurrentTrustId) return false;
-  const normalizedTrustId = normalizeId(row?.trust_id);
+  const normalizedTrustId = resolveTrustId(row);
   if (!normalizedTrustId) return false;
   return normalizedTrustId === normalizedCurrentTrustId;
 }
 
-function getMemberType(row, currentTrustId) {
+function resolveMemberType(row, currentTrustId) {
+  const directType = String(row?.member_type || "").trim().toLowerCase();
+  if (directType === "my" || directType === "others") return directType;
   return isMyMember(row, currentTrustId) ? "my" : "others";
+}
+
+function decorateMember(row = {}, currentTrustId) {
+  const memberType = resolveMemberType(row, currentTrustId);
+  return {
+    ...row,
+    is_my: memberType === "my",
+    member_type: memberType,
+    is_editable: memberType === "my"
+  };
 }
 
 function compareMembers(left = {}, right = {}, sortBy = "name_asc") {
@@ -127,7 +162,12 @@ function MemberProfilePage() {
   const [viewMode, setViewMode] = useState("list");
   const routeRegId = String(params.regId || "").trim();
   const routeMemberId = String(routeSearchParams.get("memberId") || "").trim();
-  const [selectedId, setSelectedId] = useState(() => routeRegId || readSelection(["selected_reg_id", "member_reg_id", "reg_id"]));
+  const [selectedId, setSelectedId] = useState(() => {
+    const persistedSelection = routeRegId || readSelection(["selected_reg_id", "member_reg_id", "reg_id"]);
+    if (persistedSelection) return persistedSelection;
+    const cachedItems = cachedPayload?.registeredMembers || [];
+    return String(cachedItems[cachedItems.length - 1]?.id || "");
+  });
   const effectiveSelectedId = routeRegId || selectedId;
   const effectiveMemberId = routeMemberId;
   const [payload, setPayload] = useState(() => cachedPayload || { data: [], registeredMembers: [] });
@@ -173,20 +213,27 @@ function MemberProfilePage() {
         const registeredMembers = registeredMembersResponse.items || [];
         const trustPayload = await fetchExecutiveBodyByTrust(trust.id);
         if (!active) return;
-        const registeredByMemberId = new Map((registeredMembers || []).map((item) => [String(item.members_id || item.id || ""), item]));
-        const mergedMembers = allMembers.map((item) => {
-          const registeredRow = registeredByMemberId.get(String(item.members_id || item.id || ""));
-          const isMine = Boolean(registeredRow);
+        const memberById = new Map();
+        for (const item of allMembers || []) {
+          for (const key of buildMemberLookupKeys(item)) {
+            if (!memberById.has(key)) memberById.set(key, item);
+          }
+        }
+        const mergedMembers = registeredMembers.map((registeredRow) => {
+          const candidateKeys = buildMemberLookupKeys(registeredRow);
+          const memberRow = candidateKeys.map((key) => memberById.get(key)).find(Boolean) || {};
+          const memberType = isMyMember(memberRow, trust.id) ? "my" : "others";
           return {
-            ...item,
-            is_my: isMine,
-            member_type: isMine ? "my" : "others",
-            is_editable: isMine,
-            is_registered: Boolean(registeredRow),
+            ...memberRow,
+            ...registeredRow,
+            is_my: memberType === "my",
+            member_type: memberType,
+            is_editable: memberType === "my",
+            is_registered: true,
             registration_id: registeredRow?.id || null,
-            membership_number: registeredRow?.membership_number || item.membership_number || "",
-            role: registeredRow?.role || item.role || "",
-            joined_date: registeredRow?.joined_date || item.joined_date || null,
+            membership_number: registeredRow?.membership_number || memberRow.membership_number || "",
+            role: registeredRow?.role || memberRow.role || "",
+            joined_date: registeredRow?.joined_date || memberRow.joined_date || null,
             is_active: registeredRow?.is_active !== false
           };
         });
@@ -213,7 +260,7 @@ function MemberProfilePage() {
     return () => {
       active = false;
     };
-  }, [cacheKey, selectedId, trust.id]);
+  }, [cacheKey, trust.id, userId]);
 
   useEffect(() => {
     if (!showPicker || pickerDirectoryLoaded) return undefined;
@@ -250,6 +297,7 @@ function MemberProfilePage() {
         const nextDetail = await fetchMemberProfileView({ regId: effectiveSelectedId, memberId: effectiveMemberId || effectiveSelectedId });
         if (!active) return;
         setDetail(nextDetail);
+        setError("");
         setFormState({
           membership_number: nextDetail.regMember?.membership_number || "",
           role: nextDetail.regMember?.role || "",
@@ -324,12 +372,7 @@ function MemberProfilePage() {
     const items = payload.registeredMembers || [];
     const query = search.trim().toLowerCase();
     return items
-      .map((item) => ({
-        ...item,
-        is_my: Boolean(item.is_registered || item.is_my),
-        member_type: Boolean(item.is_registered || item.is_my) ? "my" : "others",
-        is_editable: Boolean(item.is_registered || item.is_my)
-      }))
+      .map((item) => decorateMember(item, trust.id))
       .filter((item) => {
         if (!query) return true;
         return [item.name, item.mobile, item.membership_number, item.role, item.company_name]
@@ -340,11 +383,28 @@ function MemberProfilePage() {
 
   const myMembers = members.filter((item) => item.is_my);
   const otherMembers = members.filter((item) => !item.is_my);
+  const memberTrustStats = useMemo(() => ({
+    currentTrustId: normalizeId(trust.id),
+    total: members.length,
+    my: myMembers.length,
+    others: otherMembers.length,
+    othersSample: otherMembers.slice(0, 20).map((item) => ({
+      reg_id: item.id || null,
+      members_id: item.members_id || null,
+      name: item.name || "",
+      member_trust_id: normalizeId(item.trust_id)
+    }))
+  }), [members, myMembers.length, otherMembers, trust.id]);
   const visibleMembers = useMemo(() => {
     if (memberGroup === "my") return myMembers;
     if (memberGroup === "others") return otherMembers;
     return members;
   }, [memberGroup, members, myMembers, otherMembers]);
+
+  useEffect(() => {
+    if (!members.length) return;
+    console.debug("[MemberProfile] my/others split", memberTrustStats);
+  }, [memberTrustStats, members.length]);
 
   const sortedMembers = useMemo(() => {
     return [...visibleMembers].sort((left, right) => compareMembers(left, right, sortBy));
@@ -364,6 +424,7 @@ function MemberProfilePage() {
   const isSelectedMemberEditable = isSelectedMemberMine;
   const currentGroupLabel = memberGroup === "my" ? "My Members" : "Others Members";
   const currentGroupCount = memberGroup === "my" ? myMembers.length : otherMembers.length;
+  const totalMemberCount = myMembers.length + otherMembers.length;
   const showDetailView = viewMode === "detail" && Boolean(effectiveSelectedId);
   const canViewMembers = permissions.can_view;
   const canAddMember = permissions.can_add;
@@ -389,13 +450,8 @@ function MemberProfilePage() {
   const pickerMembers = useMemo(() => {
     const source = pickerDirectory || [];
       const filtered = source
-        .map((item) => ({ ...item, is_my: isMyMember(item, trust.id) }))
-        .map((item) => ({
-          ...item,
-          member_type: item.is_my ? "my" : "others",
-          is_editable: item.is_my,
-          trust_label: getMemberTrustLabel(item, trust.name)
-        }))
+        .map((item) => decorateMember(item, trust.id))
+        .map((item) => ({ ...item, trust_label: getMemberTrustLabel(item, trust.name) }))
       .filter((item) => {
         if (pickerFilter === "my" && !item.is_my) return false;
         if (pickerFilter === "others" && item.is_my) return false;
@@ -422,7 +478,7 @@ function MemberProfilePage() {
     if (!digits) return [];
     const source = payload.registeredMembers || [];
     return source
-      .map((item) => ({ ...item, is_my: isMyMember(item, trust.id), member_type: getMemberType(item, trust.id), is_editable: isMyMember(item, trust.id) }))
+      .map((item) => decorateMember(item, trust.id))
       .filter((item) => String(item.mobile || "").replace(/\D+/g, "").includes(digits))
       .sort((left, right) => compareMembers(left, right, "name_asc"));
   }, [mobileSearch, payload.registeredMembers, trust.id]);
@@ -441,6 +497,7 @@ function MemberProfilePage() {
     const stillVisible = sortedMembers.some((item) => String(item.id) === String(selectedId));
     if (!stillVisible) {
       setSelectedId(sortedMembers[sortedMembers.length - 1]?.id || "");
+      setError("");
     }
   }, [selectedId, sortedMembers]);
 
@@ -547,15 +604,48 @@ function MemberProfilePage() {
           <aside className="member-profile-sidebar">
             <div className="member-profile-sidebar-head">
               <h2>{currentGroupLabel}</h2>
-              <span>{currentGroupCount}</span>
+              <span>{totalMemberCount}</span>
             </div>
-
             <div className="member-profile-stats">
-              <button type="button" className={`member-stat-chip my ${memberGroup === "my" ? "active" : ""}`} onClick={() => { setMemberGroup("my"); setListPage(1); }}>
+              <button
+                type="button"
+                className={`member-stat-chip my ${memberGroup === "my" ? "active" : ""}`}
+                onClick={() => {
+                  setMemberGroup("my");
+                  setListPage(1);
+                  const nextMember = myMembers[0] || null;
+                  if (nextMember) {
+                    setSelectedId(nextMember.id);
+                    setViewMode("detail");
+                    window.localStorage.setItem("selected_reg_id", String(nextMember.id));
+                    navigate(`/member-profile/${nextMember.id}?memberId=${encodeURIComponent(nextMember.members_id || nextMember.member_id || nextMember.id || "")}`, {
+                      replace: true,
+                      state: { member: nextMember }
+                    });
+                  }
+                }}
+              >
                 <strong>My</strong>
                 <span>{myMembers.length}</span>
               </button>
-              <button type="button" className={`member-stat-chip others ${memberGroup === "others" ? "active" : ""}`} onClick={() => { setMemberGroup("others"); setListPage(1); }}>
+              <button
+                type="button"
+                className={`member-stat-chip others ${memberGroup === "others" ? "active" : ""}`}
+                onClick={() => {
+                  setMemberGroup("others");
+                  setListPage(1);
+                  const nextMember = otherMembers[0] || null;
+                  if (nextMember) {
+                    setSelectedId(nextMember.id);
+                    setViewMode("detail");
+                    window.localStorage.setItem("selected_reg_id", String(nextMember.id));
+                    navigate(`/member-profile/${nextMember.id}?memberId=${encodeURIComponent(nextMember.members_id || nextMember.member_id || nextMember.id || "")}`, {
+                      replace: true,
+                      state: { member: nextMember }
+                    });
+                  }
+                }}
+              >
                 <strong>Others</strong>
                 <span>{otherMembers.length}</span>
               </button>
@@ -645,7 +735,7 @@ function MemberProfilePage() {
             {loading || detailLoading ? (
               <div className="member-profile-panel loading">Loading members...</div>
             ) : error ? (
-              null
+              <div className="member-profile-panel loading">{error}</div>
             ) : (
               <>
                 {!canViewMembers ? (

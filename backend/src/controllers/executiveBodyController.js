@@ -77,6 +77,8 @@ async function getExecutivePermissions(userId) {
 function normalizeMemberRow(row = {}) {
   return {
     members_id: row.members_id || row.member_id || row.id || null,
+    trust_id: pickFirst(row, ["trust_id", "trustId", "primary_trust_id", "Primary Trust Id", "Trust Id", "trust"]),
+    trust_name: cleanDisplayText(pickFirst(row, ["trust_name", "trustName", "trust_title", "Trust Name"])),
     name: cleanDisplayText(pickFirst(row, ["Name", "name", "member_name"])),
     membership_number: "",
     mobile: normalizeMobileValue(pickFirst(row, ["Mobile", "mobile", "contact", "phone"])) || "",

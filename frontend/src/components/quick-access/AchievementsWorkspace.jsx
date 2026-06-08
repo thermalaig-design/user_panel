@@ -1,5 +1,6 @@
 import { ArrowLeft, Pencil, Search, UploadCloud, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   createAchievementEntry,
@@ -48,6 +49,11 @@ function formatAttachmentSize(sizeKb) {
   if (!Number.isFinite(size) || size <= 0) return "";
   if (size >= 1024) return `${(size / 1024).toFixed(2)} MB`;
   return `${size.toFixed(size >= 100 ? 0 : 2)} KB`;
+}
+
+function renderPreviewPortal(content) {
+  if (typeof document === "undefined") return content;
+  return createPortal(content, document.body);
 }
 
 function renameWithExtension(fileName, nextExtension) {
@@ -1013,11 +1019,10 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
         </div>
       ) : null}
 
-      {showMobilePreviewScreen ? (
+      {showMobilePreviewScreen ? renderPreviewPortal(
         <div className="achievements-mobile-preview-screen" role="dialog" aria-modal="true" aria-label="Achievement details preview">
-          <button type="button" className="noticeboard-mobile-back" onClick={() => setPreviewAchievement(null)}>
-            <ArrowLeft size={16} />
-            <span>Close preview</span>
+          <button type="button" className="achievements-mobile-preview-close" onClick={() => setPreviewAchievement(null)} aria-label="Close preview">
+            <X size={18} />
           </button>
           <article className="noticeboard-detail-card noticeboard-unified-card achievements-preview-card achievements-preview-inline-card">
             <div className="noticeboard-detail-modal-head">
@@ -1080,7 +1085,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
             </div>
           </article>
         </div>
-      ) : previewAchievement ? (
+      ) : previewAchievement ? renderPreviewPortal(
         <div className="ev-preview-backdrop achievements-preview-modal" style={{ zIndex: 20000 }} onClick={() => setPreviewAchievement(null)}>
           <article className="ev-preview-modal noticeboard-detail-modal-card achievements-preview-card" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-label="Achievement details preview">
             <button type="button" className="ev-preview-close noticeboard-detail-modal-close" onClick={() => setPreviewAchievement(null)} aria-label="Close achievement preview">

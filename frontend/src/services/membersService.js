@@ -133,8 +133,15 @@ export async function fetchRegisteredMembersDirectory(trustId = "", userId = "")
   const params = new URLSearchParams();
   if (trustId) params.set("trustId", trustId);
   if (userId) params.set("userId", userId);
-  const res = await fetch(`${API_BASE_URL}/member-profile/directory?${params.toString()}`);
-  const payload = await readPayload(res, "Failed to fetch registered member directory");
+  const cacheKey = `member-profile:directory:${trustId}:${userId}`;
+  const payload = await cachedQuery(
+    cacheKey,
+    async () => {
+      const res = await fetch(`${API_BASE_URL}/member-profile/directory?${params.toString()}`);
+      return readPayload(res, "Failed to fetch registered member directory");
+    },
+    MEMBER_PROFILE_CACHE_TTL_MS
+  );
   return {
     items: (payload.data || []).map(normalizeMembership),
     permissions: payload.permissions || { can_view: true, can_add: true, can_edit: true, can_delete: true }
@@ -184,6 +191,7 @@ export async function updateRegisteredMember(registrationId, body = {}) {
   });
   const payload = await readPayload(res, "Failed to update registered member");
   invalidateCache("member-profile:");
+  invalidateCache("members-directory:");
   return payload.data ? normalizeMembership(payload.data) : null;
 }
 
@@ -195,6 +203,7 @@ export async function registerExistingMember(body = {}) {
   });
   const payload = await readPayload(res, "Failed to register member");
   invalidateCache("member-profile:");
+  invalidateCache("members-directory:");
   return payload.data ? normalizeMembership(payload.data) : null;
 }
 
@@ -217,5 +226,6 @@ export async function createMember(body = {}) {
   });
   const payload = await readPayload(res, "Failed to create member");
   invalidateCache("member-profile:");
+  invalidateCache("members-directory:");
   return payload.data ? normalizeMember(payload.data) : null;
 }

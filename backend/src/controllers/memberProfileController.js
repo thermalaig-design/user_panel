@@ -32,10 +32,17 @@ function pickFirst(row = {}, keys = []) {
   return "";
 }
 
+function isMissingTableError(error) {
+  const message = String(error?.message || "").toLowerCase();
+  return message.includes("could not find the table") || (message.includes("relation") && message.includes("does not exist"));
+}
+
 function normalizeMemberRow(row = {}) {
   return {
     members_id: row.members_id || row.member_id || row.id || null,
     sno: row["S.No."] ?? row.sno ?? null,
+    trust_id: pickFirst(row, ["trust_id", "trustId", "primary_trust_id", "Primary Trust Id", "Trust Id", "trust"]),
+    trust_name: cleanDisplayText(pickFirst(row, ["trust_name", "trustName", "trust_title", "Trust Name"])),
     name: cleanDisplayText(pickFirst(row, ["Name", "name", "member_name"])),
     address_home: cleanDisplayText(pickFirst(row, ["Address Home", "address_home", "home_address"])),
     address_office: cleanDisplayText(pickFirst(row, ["Address Office", "address_office", "office_address"])),
@@ -90,11 +97,17 @@ function normalizeRegMemberRow(row = {}) {
 }
 
 async function fetchMemberById(memberId) {
+  let lastError = null;
   for (const table of MEMBER_TABLE_CANDIDATES) {
     const { data, error } = await supabase.from(table).select("*").eq("members_id", memberId).maybeSingle();
-    if (error) throw new Error(error.message);
+    if (error) {
+      lastError = error;
+      if (isMissingTableError(error)) continue;
+      throw new Error(error.message);
+    }
     if (data) return normalizeMemberRow(data);
   }
+  if (lastError && !isMissingTableError(lastError)) throw new Error(lastError.message);
   return null;
 }
 
@@ -348,15 +361,21 @@ export async function createMember(req, res) {
     if (!memberPayload.Name) return res.status(400).json({ success: false, message: "name is required" });
 
     let createdMember = null;
+    let lastError = null;
     for (const table of MEMBER_TABLE_CANDIDATES) {
       const { data, error } = await supabase.from(table).insert([memberPayload]).select("*").maybeSingle();
-      if (error) continue;
+      if (error) {
+        lastError = error;
+        if (isMissingTableError(error)) continue;
+        throw new Error(error.message);
+      }
       if (data) {
         createdMember = normalizeMemberRow(data);
         break;
       }
     }
 
+    if (!createdMember && lastError && !isMissingTableError(lastError)) throw new Error(lastError.message);
     if (!createdMember) throw new Error("Unable to create member");
     return res.status(200).json({ success: true, data: createdMember });
   } catch (error) {
@@ -405,15 +424,21 @@ export async function updateMemberProfile(req, res) {
     };
 
     let updated = null;
+    let lastError = null;
     for (const table of MEMBER_TABLE_CANDIDATES) {
       const { data, error } = await supabase.from(table).update(payload).eq("members_id", memberId).select("*").maybeSingle();
-      if (error) throw new Error(error.message);
+      if (error) {
+        lastError = error;
+        if (isMissingTableError(error)) continue;
+        throw new Error(error.message);
+      }
       if (data) {
         updated = normalizeMemberRow(data);
         break;
       }
     }
 
+    if (!updated && lastError && !isMissingTableError(lastError)) throw new Error(lastError.message);
     if (!updated) return res.status(404).json({ success: false, message: "Member not found" });
     const { error: profileError } = await supabase.from(MEMBER_PROFILES_TABLE).upsert({
       members_id: memberId,
