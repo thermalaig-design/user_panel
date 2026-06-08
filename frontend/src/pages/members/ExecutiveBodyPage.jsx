@@ -17,6 +17,7 @@ const SORT_OPTIONS = {
   name_desc: "Name Z-A"
 };
 const EXECUTIVE_BODY_CACHE_TTL_MS = 30 * 60 * 1000;
+const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 
 const initialForm = {
   reg_id: "",
@@ -131,6 +132,7 @@ function ExecutiveBodyPage() {
   const [loading, setLoading] = useState(() => !cachedPayload);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [permissions, setPermissions] = useState(() => cachedPayload?.permissions || DEFAULT_PERMISSIONS);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRole, setEditingRole] = useState(null);
   const [formState, setFormState] = useState(initialForm);
@@ -167,11 +169,13 @@ function ExecutiveBodyPage() {
         const nextRegisteredMembers = payload.registeredMembers || [];
         setRows(nextRows);
         setRegisteredMembers(nextRegisteredMembers);
+        setPermissions(payload.permissions || DEFAULT_PERMISSIONS);
         primeCachedQuery(
           `executive-body:list:${trustId}`,
           {
             data: nextRows,
-            registeredMembers: nextRegisteredMembers
+            registeredMembers: nextRegisteredMembers,
+            permissions: payload.permissions || DEFAULT_PERMISSIONS
           },
           EXECUTIVE_BODY_CACHE_TTL_MS
         );
@@ -187,6 +191,7 @@ function ExecutiveBodyPage() {
     if (cachedPayload?.data) {
       setRows(cachedPayload.data || []);
       setRegisteredMembers(cachedPayload.registeredMembers || []);
+      setPermissions(cachedPayload.permissions || DEFAULT_PERMISSIONS);
       setLoading(false);
     }
 
@@ -258,13 +263,18 @@ function ExecutiveBodyPage() {
     }
   }, [groupedRows, selectedGroupKey]);
 
+  useEffect(() => {
+    if (!isMobileLayout || !selectedGroupKey) return;
+    setIsMobileDetailOpen(true);
+  }, [isMobileLayout, selectedGroupKey]);
+
   const selectedGroup = useMemo(
     () => groupedRows.find((group) => group.key === selectedGroupKey) || null,
     [groupedRows, selectedGroupKey]
   );
-  const showMobileDetailScreen = isMobileLayout && isMobileDetailOpen && Boolean(selectedGroup);
-  const showListPane = !showMobileDetailScreen;
-  const showDetailPane = !isMobileLayout || showMobileDetailScreen;
+  const showDetailScreen = Boolean(selectedGroupKey) && (isMobileLayout ? isMobileDetailOpen : true);
+  const showListPane = !showDetailScreen || !isMobileLayout;
+  const showDetailPane = showDetailScreen || !isMobileLayout;
 
   const filteredRegisteredMembers = useMemo(() => {
     const query = memberSearch.trim().toLowerCase();
@@ -301,6 +311,7 @@ function ExecutiveBodyPage() {
   };
 
   const openCreateModal = () => {
+    if (!permissions.can_add) return;
     setEditingRole(null);
     setFormState(initialForm);
     setMemberSearch("");
@@ -310,6 +321,7 @@ function ExecutiveBodyPage() {
   };
 
   const openEditModal = (roleItem) => {
+    if (!permissions.can_edit) return;
     if (!roleItem?.id) return;
     setEditingRole(roleItem);
     setFormState({
@@ -494,7 +506,13 @@ function ExecutiveBodyPage() {
                 <p>{groupedRows.length} grouped titles</p>
               </div>
             </div>
-            <button type="button" className="executive-create-btn executive-create-btn-full" onClick={openCreateModal}>
+            <button
+              type="button"
+              className="executive-create-btn executive-create-btn-full"
+              onClick={openCreateModal}
+              disabled={!permissions.can_add}
+              title={!permissions.can_add ? "You do not have add access for executive body" : ""}
+            >
               + Create Executive Member
             </button>
 
@@ -510,10 +528,8 @@ function ExecutiveBodyPage() {
                     className={selectedGroupKey === group.key ? "executive-group-card active" : "executive-group-card"}
                     onClick={() => {
                       setSelectedGroupKey(group.key);
-                      if (isMobileLayout) {
-                        setIsMobileDetailOpen(true);
-                        window.scrollTo({ top: 0, behavior: "smooth" });
-                      }
+                      setIsMobileDetailOpen(true);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
                     }}
                   >
                     <div className="executive-group-icon">{getInitials(group.title)}</div>
@@ -542,8 +558,8 @@ function ExecutiveBodyPage() {
           ) : null}
 
           {showDetailPane ? (
-          <section className="executive-right-card">
-            {showMobileDetailScreen ? (
+          <section className={isMobileLayout ? "executive-right-card executive-mobile-detail-card" : "executive-right-card"}>
+            {showDetailScreen ? (
               <button type="button" className="executive-mobile-back" onClick={() => setIsMobileDetailOpen(false)}>
                 <ArrowLeft size={16} />
                 <span>Back to groups</span>
@@ -583,7 +599,7 @@ function ExecutiveBodyPage() {
                       <span className="executive-member-cell">{item.member?.role || "-"}</span>
                       <span className="executive-member-cell">{item.member?.membership_number || "-"}</span>
                       <span className="executive-member-cell">{item.member?.mobile || "-"}</span>
-                      <button type="button" className="executive-edit-btn" onClick={() => openEditModal(item)}>
+                      <button type="button" className="executive-edit-btn" onClick={() => openEditModal(item)} disabled={!permissions.can_edit}>
                         <Pencil size={15} />
                         <span>Edit</span>
                       </button>

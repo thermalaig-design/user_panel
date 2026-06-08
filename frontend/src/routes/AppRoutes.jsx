@@ -5,9 +5,7 @@ import { lazyPage } from "../utils/lazyPage";
 const LoginPage = lazyPage(() => import("../pages/auth/LoginPage"));
 const SelectTrustPage = lazyPage(() => import("../pages/auth/SelectTrustPage"));
 const VerifyOtpPage = lazyPage(() => import("../pages/auth/VerifyOtpPage"));
-const RecoveryPasswordPage = lazyPage(() => import("../pages/auth/RecoveryPasswordPage"));
-const VerifyRecoveryOtpPage = lazyPage(() => import("../pages/auth/VerifyRecoveryOtpPage"));
-const ChangePasswordPage = lazyPage(() => import("../pages/auth/ChangePasswordPage"));
+const SecretCodePage = lazyPage(() => import("../pages/auth/SecretCodePage"));
 const DashboardPage = lazyPage(() => import("../pages/dashboard/DashboardPage"));
 const HomePage = lazyPage(() => import("../pages/home/HomePage"));
 const MarqueeUpdatesPage = lazyPage(() => import("../pages/home/MarqueeUpdatesPage"));
@@ -48,8 +46,7 @@ function AppRoutes() {
       <Route path="/auth" element={<Navigate to="/auth/login" replace />} />
       <Route path="/auth/login" element={withSuspense(LoginPage)} />
       <Route path="/auth/verify-otp" element={withSuspense(VerifyOtpPage)} />
-      <Route path="/auth/recovery-password" element={withSuspense(RecoveryPasswordPage)} />
-      <Route path="/auth/recovery-password/verify-otp" element={withSuspense(VerifyRecoveryOtpPage)} />
+      <Route path="/auth/secret-code" element={withSuspense(SecretCodePage)} />
       <Route path="/auth/select-trust" element={withSuspense(SelectTrustPage)} />
 
       <Route path="/home" element={withSuspense(HomePage)} />
@@ -84,8 +81,8 @@ function AppRoutes() {
       <Route path="/menu/contact-us" element={withSuspense(ContactUsPage)} />
       <Route path="/members" element={withSuspense(MembersPage)} />
       <Route path="/member-profile" element={withSuspense(MemberProfilePage)} />
+      <Route path="/member-profile/:regId" element={withSuspense(MemberProfilePage)} />
       <Route path="/executive-body" element={withSuspense(ExecutiveBodyPage)} />
-      <Route path="/change-password" element={withSuspense(ChangePasswordPage)} />
       <Route path="/home/marquee" element={withSuspense(MarqueeUpdatesPage)} />
       <Route path="/home/gallery" element={withSuspense(GalleryPage)} />
       <Route path="/home/gallery/:folderId" element={withSuspense(GalleryFolderPage)} />

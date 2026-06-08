@@ -60,9 +60,15 @@ function normalizeRegisteredMember(row = {}) {
   };
 }
 
+function getUserId() {
+  return String(localStorage.getItem("userId") || "").trim();
+}
+
 export async function fetchExecutiveBodyByTrust(trustId) {
   const params = new URLSearchParams();
   if (trustId) params.set("trustId", trustId);
+  const userId = getUserId();
+  if (userId) params.set("userId", userId);
   const url = `${API_BASE_URL}/executive-body?${params.toString()}`;
   const cacheKey = `executive-body:list:${trustId}`;
   const payload = await cachedQuery(
@@ -76,7 +82,8 @@ export async function fetchExecutiveBodyByTrust(trustId) {
 
   const normalizedPayload = {
     data: (payload.data || []).map(normalizeExecutiveRow),
-    registeredMembers: (payload.registeredMembers || []).map(normalizeRegisteredMember)
+    registeredMembers: (payload.registeredMembers || []).map(normalizeRegisteredMember),
+    permissions: payload.permissions || { can_view: true, can_add: true, can_edit: true, can_delete: true }
   };
 
   primeCachedQuery(cacheKey, normalizedPayload, EXECUTIVE_BODY_CACHE_TTL_MS);
@@ -87,7 +94,7 @@ export async function createExecutiveRole(payload = {}) {
   const res = await fetchWithDetailedError(`${API_BASE_URL}/executive-body`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
+    body: JSON.stringify({ ...payload, userId: getUserId() })
   });
   const parsed = await readPayload(res, "Failed to create executive role");
   invalidateCache("executive-body:");
@@ -98,7 +105,7 @@ export async function updateExecutiveRole(roleId, payload = {}) {
   const res = await fetchWithDetailedError(`${API_BASE_URL}/executive-body/${roleId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
+    body: JSON.stringify({ ...payload, userId: getUserId() })
   });
   const parsed = await readPayload(res, "Failed to update executive role");
   invalidateCache("executive-body:");

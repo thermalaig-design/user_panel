@@ -788,6 +788,18 @@
   .preview-main h4 { font-size: 1.1rem; }
   .preview-main h5 { font-size: 1rem; }
   .preview-main p { font-size: 0.92rem; }
+  .chip {
+    min-height: 56px;
+    border-radius: 16px;
+    padding: 10px 14px;
+    font-size: 0.94rem;
+    justify-content: space-between;
+  }
+  .chip span {
+    min-width: 34px;
+    padding: 3px 10px;
+    font-size: 0.82rem;
+  }
   .sponsor-form-grid { grid-template-columns: 1fr; }
   .sponsor-create-preview {
     width: 100%;
@@ -811,10 +823,10 @@
     font-size: 0.82rem;
   }
   .chip-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 1fr;
   }
   .sponsor-left > .label + .chip-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: 1fr;
   }
   .sponsor-right.mobile-detail-open .flash-controls-inline {
     display: grid;

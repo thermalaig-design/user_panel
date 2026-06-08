@@ -30,7 +30,8 @@ function LoginPage() {
       navigate("/auth/verify-otp", {
         state: {
           email: cleanEmail,
-          mobile: cleanMobile
+          mobile: cleanMobile,
+          identifier
         }
       });
     } catch (err) {

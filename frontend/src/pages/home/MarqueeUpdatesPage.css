@@ -424,11 +424,22 @@
 
   .tab-wrap {
     width: 100%;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
   }
 
   .tab-btn {
-    flex: 1 1 auto;
-    text-align: center;
+    width: 100%;
+    min-height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    text-align: left;
+    padding: 0 14px;
+    border: 1px solid #dde3f4;
+    border-radius: 14px;
+    background: #ffffff;
   }
 
   .hero-left h3 {

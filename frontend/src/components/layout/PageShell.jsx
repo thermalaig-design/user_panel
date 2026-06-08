@@ -3,7 +3,6 @@ import {
   Menu as MenuIcon,
   X,
   House,
-  KeyRound,
   LayoutGrid,
   LogOut,
   Menu,
@@ -85,17 +84,6 @@ function PageShell({ title, headerContent, children }) {
         </nav>
 
         <div className="sidebar-actions">
-          <button
-            type="button"
-            className="action-btn password-btn"
-            onClick={() => {
-              setIsMobileSidebarOpen(false);
-              navigate("/change-password");
-            }}
-          >
-            <KeyRound className="action-icon-svg" />
-            <span>Change Password</span>
-          </button>
           <button
             type="button"
             className="action-btn logout-btn"

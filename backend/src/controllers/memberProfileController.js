@@ -1,10 +1,12 @@
 import { supabase } from "../config/supabaseClient.js";
+import { getUserFeaturePermissions } from "../services/permissionService.js";
 
 const REG_MEMBERS_TABLE = process.env.REG_MEMBERS_TABLE || "reg_members";
 const MEMBERS_TABLE = process.env.MEMBERS_TABLE || "Members";
 const MEMBER_PROFILES_TABLE = process.env.MEMBER_PROFILES_TABLE || "member_profiles";
 const FAMILY_MEMBERS_TABLE = process.env.FAMILY_MEMBERS_TABLE || "family_members";
 const MEMBER_TABLE_CANDIDATES = [...new Set([MEMBERS_TABLE, "Members", "members"].filter(Boolean))];
+const MEMBER_FEATURE_KEY = process.env.MEMBER_FEATURE_KEY || "members";
 
 function cleanText(value) {
   return String(value || "").trim();
@@ -142,9 +144,14 @@ async function fetchAllRegisteredMembers() {
   return (data || []).map(normalizeRegMemberRow).sort((left, right) => cleanText(right.joined_date).localeCompare(cleanText(left.joined_date)));
 }
 
-async function fetchAllMembersDirectory() {
+async function fetchAllMembersDirectory(limit = null, offset = 0) {
   for (const table of MEMBER_TABLE_CANDIDATES) {
-    const { data, error } = await supabase.from(table).select("*");
+    let query = supabase.from(table).select("*");
+    if (Number.isFinite(Number(limit)) && Number(limit) > 0) {
+      const start = Math.max(0, Number(offset) || 0);
+      query = query.range(start, start + Number(limit) - 1);
+    }
+    const { data, error } = await query;
     if (error) continue;
     return (data || []).map(normalizeMemberRow);
   }
@@ -165,10 +172,24 @@ function buildMemberInsertPayload(body = {}) {
   };
 }
 
+async function getMemberPermissions(userId) {
+  const cleanUserId = cleanText(userId);
+  if (!cleanUserId) {
+    return { can_view: true, can_add: true, can_edit: true, can_delete: true };
+  }
+  return getUserFeaturePermissions(cleanUserId, MEMBER_FEATURE_KEY);
+}
+
 export async function fetchMemberProfile(req, res) {
   try {
+    const userId = cleanText(req.query?.userId || req.query?.user_id);
     const regId = cleanText(req.query?.regId || req.query?.reg_id);
     const memberId = cleanText(req.query?.memberId || req.query?.members_id || req.query?.member_id);
+    const permissions = await getMemberPermissions(userId);
+
+    if (!permissions.can_view) {
+      return res.status(403).json({ success: false, message: "You do not have view access for members" });
+    }
 
     let regMember = null;
     if (regId) regMember = await fetchRegMemberById(regId);
@@ -187,7 +208,8 @@ export async function fetchMemberProfile(req, res) {
         profile,
         otherMemberships,
         familyMembers
-      }
+      },
+      permissions
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -196,10 +218,16 @@ export async function fetchMemberProfile(req, res) {
 
 export async function fetchMemberProfileList(req, res) {
   try {
+    const userId = cleanText(req.query?.userId || req.query?.user_id);
+    const permissions = await getMemberPermissions(userId);
+    if (!permissions.can_view) {
+      return res.status(403).json({ success: false, message: "You do not have view access for members" });
+    }
     const items = await fetchAllRegisteredMembers();
     return res.status(200).json({
       success: true,
-      data: items
+      data: items,
+      permissions
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -208,8 +236,15 @@ export async function fetchMemberProfileList(req, res) {
 
 export async function fetchMembersDirectory(req, res) {
   try {
-    const items = await fetchAllMembersDirectory();
-    return res.status(200).json({ success: true, data: items });
+    const userId = cleanText(req.query?.userId || req.query?.user_id);
+    const permissions = await getMemberPermissions(userId);
+    if (!permissions.can_view) {
+      return res.status(403).json({ success: false, message: "You do not have view access for members" });
+    }
+    const limit = Number(req.query?.limit || 0);
+    const offset = Number(req.query?.offset || 0);
+    const items = await fetchAllMembersDirectory(limit > 0 ? limit : null, offset);
+    return res.status(200).json({ success: true, data: items, meta: { limit: limit > 0 ? limit : null, offset }, permissions });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -218,11 +253,16 @@ export async function fetchMembersDirectory(req, res) {
 export async function fetchRegisteredMembersDirectory(req, res) {
   try {
     const trustId = cleanText(req.query?.trustId || req.query?.trust_id);
+    const userId = cleanText(req.query?.userId || req.query?.user_id);
+    const permissions = await getMemberPermissions(userId);
+    if (!permissions.can_view) {
+      return res.status(403).json({ success: false, message: "You do not have view access for members" });
+    }
     let query = supabase.from(REG_MEMBERS_TABLE).select("*").order("joined_date", { ascending: false, nullsFirst: false });
     if (trustId) query = query.eq("trust_id", trustId);
     const { data, error } = await query;
     if (error) throw new Error(error.message);
-    return res.status(200).json({ success: true, data: (data || []).map(normalizeRegMemberRow) });
+    return res.status(200).json({ success: true, data: (data || []).map(normalizeRegMemberRow), permissions });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

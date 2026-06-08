@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Pencil, Plus, Search } from "lucide-react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import PageShell from "../components/layout/PageShell";
 import { fetchExecutiveBodyByTrust } from "../services/executiveBodyService";
 import { createMember, fetchMemberProfileView, fetchMembersDirectory, fetchRegisteredMembersDirectory, registerExistingMember, updateMemberProfile, updateRegisteredMember } from "../services/membersService";
 import { peekCachedQuery, primeCachedQuery } from "../utils/responseCache";
 import "./MemberProfilePage.css";
+
+const MEMBER_PICKER_INITIAL_PAGE_SIZE = 20;
+const MEMBER_PICKER_PAGE_SIZE = 10;
 
 function getSelectedTrust() {
   try {
@@ -76,6 +79,12 @@ function compareMembers(left = {}, right = {}, sortBy = "name_asc") {
   return leftName.localeCompare(rightName, undefined, { sensitivity: "base", numeric: true });
 }
 
+function getMemberTrustLabel(row = {}, currentTrustName = "") {
+  if (row?.is_my) return "My";
+  const label = String(row?.trust_name || row?.trustName || row?.trust_title || currentTrustName || "Others").trim();
+  return label || "Others";
+}
+
 function matchesMemberSearch(member = {}, term = "") {
   const query = String(term || "").trim().toLowerCase();
   if (!query) return true;
@@ -92,7 +101,6 @@ function ModuleHeader() {
       </button>
       <div className="module-page-copy">
         <h2>Member Profile</h2>
-        <p>View and manage member details from `Members`, `reg_members`, and `member_profiles`.</p>
       </div>
     </div>
   );
@@ -100,6 +108,11 @@ function ModuleHeader() {
 
 function MemberProfilePage() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const params = useParams();
+  const detailTopRef = useRef(null);
+  const routeSelectedMember = location.state?.member || null;
+  const routeSearchParams = useMemo(() => new URLSearchParams(location.search || ""), [location.search]);
   const trust = useMemo(() => getSelectedTrust(), []);
   const userId = useMemo(() => getUserId(), []);
   const cacheKey = useMemo(() => `member-profile:list:${trust.id}:${userId}`, [trust.id, userId]);
@@ -108,12 +121,18 @@ function MemberProfilePage() {
   const [loading, setLoading] = useState(() => !cachedPayload);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [memberGroup, setMemberGroup] = useState("all");
+  const [memberGroup, setMemberGroup] = useState("my");
   const [sortBy, setSortBy] = useState("name_asc");
   const [listPage, setListPage] = useState(1);
-  const [selectedId, setSelectedId] = useState(() => readSelection(["selected_reg_id", "member_reg_id", "reg_id"]));
+  const [viewMode, setViewMode] = useState("list");
+  const routeRegId = String(params.regId || "").trim();
+  const routeMemberId = String(routeSearchParams.get("memberId") || "").trim();
+  const [selectedId, setSelectedId] = useState(() => routeRegId || readSelection(["selected_reg_id", "member_reg_id", "reg_id"]));
+  const effectiveSelectedId = routeRegId || selectedId;
+  const effectiveMemberId = routeMemberId;
   const [payload, setPayload] = useState(() => cachedPayload || { data: [], registeredMembers: [] });
-  const [detail, setDetail] = useState(null);
+  const [permissions, setPermissions] = useState({ can_view: false, can_add: false, can_edit: false, can_delete: false });
+  const [detail, setDetail] = useState(() => (routeSelectedMember ? { member: routeSelectedMember, regMember: null, profile: null } : null));
   const [detailLoading, setDetailLoading] = useState(true);
   const [editMode, setEditMode] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -136,6 +155,11 @@ function MemberProfilePage() {
     resident_landline: "",
     office_landline: ""
   });
+  const [pickerDirectory, setPickerDirectory] = useState([]);
+  const [pickerDirectoryHasMore, setPickerDirectoryHasMore] = useState(true);
+  const [pickerDirectoryLoading, setPickerDirectoryLoading] = useState(false);
+  const [pickerDirectoryLoaded, setPickerDirectoryLoaded] = useState(false);
+  const [pickerDirectoryPage, setPickerDirectoryPage] = useState(1);
 
   useEffect(() => {
     let active = true;
@@ -143,14 +167,16 @@ function MemberProfilePage() {
     async function loadList() {
       try {
         if (!trust.id) throw new Error("Selected trust not found");
-        const allMembers = await fetchMembersDirectory();
-        const registeredMembers = await fetchRegisteredMembersDirectory(trust.id);
+        const allMembersResponse = await fetchMembersDirectory({ userId });
+        const allMembers = allMembersResponse.items || [];
+        const registeredMembersResponse = await fetchRegisteredMembersDirectory(trust.id, userId);
+        const registeredMembers = registeredMembersResponse.items || [];
         const trustPayload = await fetchExecutiveBodyByTrust(trust.id);
         if (!active) return;
         const registeredByMemberId = new Map((registeredMembers || []).map((item) => [String(item.members_id || item.id || ""), item]));
         const mergedMembers = allMembers.map((item) => {
-          const isMine = isMyMember(item, trust.id);
           const registeredRow = registeredByMemberId.get(String(item.members_id || item.id || ""));
+          const isMine = Boolean(registeredRow);
           return {
             ...item,
             is_my: isMine,
@@ -169,9 +195,11 @@ function MemberProfilePage() {
           registeredMembers: mergedMembers
         };
         setPayload(nextPayload);
+        setPermissions(registeredMembersResponse.permissions || allMembersResponse.permissions || { can_view: true, can_add: true, can_edit: true, can_delete: true });
         primeCachedQuery(cacheKey, nextPayload, 15 * 60 * 1000);
         setError("");
-        const defaultId = selectedId || nextPayload.registeredMembers?.[0]?.id || "";
+        const defaultVisibleMembers = nextPayload.registeredMembers || [];
+        const defaultId = selectedId || defaultVisibleMembers[defaultVisibleMembers.length - 1]?.id || "";
         if (defaultId && !selectedId) setSelectedId(defaultId);
       } catch (fetchError) {
         if (!active) return;
@@ -188,11 +216,38 @@ function MemberProfilePage() {
   }, [cacheKey, selectedId, trust.id]);
 
   useEffect(() => {
+    if (!showPicker || pickerDirectoryLoaded) return undefined;
+
+    let active = true;
+    async function loadInitialDirectory() {
+      try {
+        setPickerDirectoryLoading(true);
+        const response = await fetchMembersDirectory({ limit: MEMBER_PICKER_INITIAL_PAGE_SIZE, offset: 0, userId });
+        if (!active) return;
+        const initialItems = response.items || [];
+        setPickerDirectory(initialItems);
+        setPickerDirectoryHasMore(initialItems.length === MEMBER_PICKER_INITIAL_PAGE_SIZE);
+        setPickerDirectoryLoaded(true);
+        setPickerDirectoryPage(1);
+      } catch (fetchError) {
+        if (active) setError(fetchError.message || "Unable to load members");
+      } finally {
+        if (active) setPickerDirectoryLoading(false);
+      }
+    }
+
+    loadInitialDirectory();
+    return () => {
+      active = false;
+    };
+  }, [pickerDirectoryLoaded, showPicker]);
+
+  useEffect(() => {
     let active = true;
 
     async function loadDetail() {
       try {
-        const nextDetail = await fetchMemberProfileView({ regId: selectedId });
+        const nextDetail = await fetchMemberProfileView({ regId: effectiveSelectedId, memberId: effectiveMemberId || effectiveSelectedId });
         if (!active) return;
         setDetail(nextDetail);
         setFormState({
@@ -233,8 +288,8 @@ function MemberProfilePage() {
       }
     }
 
-    if (!selectedId) {
-      setDetail(null);
+    if (!effectiveSelectedId) {
+      setDetail(routeSelectedMember ? { member: routeSelectedMember, regMember: null, profile: null } : null);
       setDetailLoading(false);
       return () => {
         active = false;
@@ -246,7 +301,24 @@ function MemberProfilePage() {
     return () => {
       active = false;
     };
-  }, [selectedId]);
+  }, [effectiveMemberId, effectiveSelectedId, routeSelectedMember]);
+
+  useEffect(() => {
+    if (effectiveSelectedId) {
+      setViewMode("detail");
+      window.localStorage.setItem("selected_reg_id", String(effectiveSelectedId));
+      window.requestAnimationFrame(() => {
+        detailTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+  }, [effectiveSelectedId]);
+
+  useEffect(() => {
+    if (routeRegId && routeRegId !== selectedId) {
+      setSelectedId(routeRegId);
+      setViewMode("detail");
+    }
+  }, [routeRegId, selectedId]);
 
   const members = useMemo(() => {
     const items = payload.registeredMembers || [];
@@ -254,9 +326,9 @@ function MemberProfilePage() {
     return items
       .map((item) => ({
         ...item,
-        is_my: isMyMember(item, trust.id),
-        member_type: getMemberType(item, trust.id),
-        is_editable: isMyMember(item, trust.id)
+        is_my: Boolean(item.is_registered || item.is_my),
+        member_type: Boolean(item.is_registered || item.is_my) ? "my" : "others",
+        is_editable: Boolean(item.is_registered || item.is_my)
       }))
       .filter((item) => {
         if (!query) return true;
@@ -283,27 +355,68 @@ function MemberProfilePage() {
   const safePage = Math.min(listPage, totalPages);
   const pagedMembers = sortedMembers.slice((safePage - 1) * pageSize, safePage * pageSize);
 
-  const selectedMember = sortedMembers.find((item) => String(item.id) === String(selectedId)) || sortedMembers[0] || null;
+  const selectedMember = sortedMembers.find((item) => String(item.id) === String(effectiveSelectedId)) || null;
   const regMember = detail?.regMember || selectedMember || {};
   const member = detail?.member || {};
   const profile = detail?.profile || {};
   const isEditing = editMode;
   const isSelectedMemberMine = isMyMember(regMember?.id ? regMember : selectedMember, trust.id);
   const isSelectedMemberEditable = isSelectedMemberMine;
-  const currentGroupLabel = memberGroup === "my" ? "My Members" : memberGroup === "others" ? "Others Members" : "All Members";
-  const currentGroupCount = memberGroup === "my" ? myMembers.length : memberGroup === "others" ? otherMembers.length : members.length;
+  const currentGroupLabel = memberGroup === "my" ? "My Members" : "Others Members";
+  const currentGroupCount = memberGroup === "my" ? myMembers.length : otherMembers.length;
+  const showDetailView = viewMode === "detail" && Boolean(effectiveSelectedId);
+  const canViewMembers = permissions.can_view;
+  const canAddMember = permissions.can_add;
+  const canEditMember = permissions.can_edit;
+  const loadMorePickerMembers = async () => {
+    if (pickerDirectoryLoading || !pickerDirectoryHasMore) return;
+    setPickerDirectoryLoading(true);
+    try {
+      const response = await fetchMembersDirectory({
+        limit: MEMBER_PICKER_PAGE_SIZE,
+        offset: pickerDirectory.length,
+        userId
+      });
+      const nextItems = response.items || [];
+      setPickerDirectory((current) => [...current, ...nextItems]);
+      setPickerDirectoryHasMore(nextItems.length === MEMBER_PICKER_PAGE_SIZE);
+    } catch (fetchError) {
+      setError(fetchError.message || "Unable to load more members");
+    } finally {
+      setPickerDirectoryLoading(false);
+    }
+  };
   const pickerMembers = useMemo(() => {
-    const source = payload.registeredMembers || [];
-    const filtered = source
-      .map((item) => ({ ...item, is_my: isMyMember(item, trust.id) }))
-      .map((item) => ({ ...item, member_type: item.is_my ? "my" : "others", is_editable: item.is_my }))
+    const source = pickerDirectory || [];
+      const filtered = source
+        .map((item) => ({ ...item, is_my: isMyMember(item, trust.id) }))
+        .map((item) => ({
+          ...item,
+          member_type: item.is_my ? "my" : "others",
+          is_editable: item.is_my,
+          trust_label: getMemberTrustLabel(item, trust.name)
+        }))
       .filter((item) => {
         if (pickerFilter === "my" && !item.is_my) return false;
         if (pickerFilter === "others" && item.is_my) return false;
         return matchesMemberSearch(item, pickerSearch);
       });
     return filtered.sort((left, right) => compareMembers(left, right, pickerSortBy));
-  }, [payload.registeredMembers, pickerFilter, pickerSearch, pickerSortBy, trust.id]);
+  }, [pickerDirectory, pickerFilter, pickerSearch, pickerSortBy, trust.id]);
+  const pickerPageSize = MEMBER_PICKER_PAGE_SIZE;
+  const pickerTotalPages = Math.max(1, Math.ceil(pickerMembers.length / pickerPageSize));
+  const safePickerPage = Math.min(pickerDirectoryPage, pickerTotalPages);
+  const pagedPickerMembers = pickerMembers.slice((safePickerPage - 1) * pickerPageSize, safePickerPage * pickerPageSize);
+
+  useEffect(() => {
+    setPickerDirectoryPage(1);
+  }, [pickerFilter, pickerSearch, pickerSortBy, showPicker, pickerStage]);
+
+  useEffect(() => {
+    if (!showPicker || pickerStage !== "select") return;
+    const maxPage = Math.max(1, Math.ceil(pickerMembers.length / pickerPageSize));
+    if (pickerDirectoryPage > maxPage) setPickerDirectoryPage(maxPage);
+  }, [pickerDirectoryPage, pickerMembers.length, pickerPageSize, pickerStage, showPicker]);
   const mobileSearchResults = useMemo(() => {
     const digits = String(mobileSearch || "").replace(/\D+/g, "");
     if (!digits) return [];
@@ -322,13 +435,26 @@ function MemberProfilePage() {
   useEffect(() => {
     if (!sortedMembers.length) {
       if (selectedId) setSelectedId("");
+      setDetail(null);
       return;
     }
     const stillVisible = sortedMembers.some((item) => String(item.id) === String(selectedId));
     if (!stillVisible) {
-      setSelectedId(sortedMembers[0]?.id || "");
+      setSelectedId(sortedMembers[sortedMembers.length - 1]?.id || "");
     }
   }, [selectedId, sortedMembers]);
+
+  useEffect(() => {
+    if (!visibleMembers.length) {
+      setDetail(null);
+      setViewMode("list");
+      return;
+    }
+    if (memberGroup === "my" && myMembers.length === 0) {
+      setDetail(null);
+      setSelectedId("");
+    }
+  }, [memberGroup, myMembers.length, visibleMembers.length]);
 
   async function handleSave() {
     if (!selectedMember?.members_id) return;
@@ -417,7 +543,7 @@ function MemberProfilePage() {
   return (
     <PageShell title="Member Profile" headerContent={<ModuleHeader />}>
       <section className="member-profile-page">
-        <div className="member-profile-grid">
+        <div className={`member-profile-grid ${routeRegId ? "detail-route" : ""}`}>
           <aside className="member-profile-sidebar">
             <div className="member-profile-sidebar-head">
               <h2>{currentGroupLabel}</h2>
@@ -425,10 +551,6 @@ function MemberProfilePage() {
             </div>
 
             <div className="member-profile-stats">
-              <button type="button" className={`member-stat-chip all ${memberGroup === "all" ? "active" : ""}`} onClick={() => { setMemberGroup("all"); setListPage(1); }}>
-                <strong>All</strong>
-                <span>{members.length}</span>
-              </button>
               <button type="button" className={`member-stat-chip my ${memberGroup === "my" ? "active" : ""}`} onClick={() => { setMemberGroup("my"); setListPage(1); }}>
                 <strong>My</strong>
                 <span>{myMembers.length}</span>
@@ -457,6 +579,9 @@ function MemberProfilePage() {
               onClick={() => {
                 setPickerStage("select");
                 setRegisterCandidate(null);
+                setPickerDirectory([]);
+                setPickerDirectoryHasMore(true);
+                setPickerDirectoryLoaded(false);
                 setNewMemberForm({
                   name: "",
                   mobile: "",
@@ -469,6 +594,8 @@ function MemberProfilePage() {
                 });
                 setShowPicker(true);
               }}
+              disabled={!canAddMember}
+              title={!canAddMember ? "You do not have add access for members" : ""}
             >
               <Plus size={18} />
               <span>Add a Member</span>
@@ -487,15 +614,22 @@ function MemberProfilePage() {
                 <button
                   type="button"
                   key={item.id}
-                  className={`member-list-item ${String(item.id) === String(selectedMember?.id) ? "active" : ""}`}
-                  onClick={() => setSelectedId(item.id)}
+                  className={`member-list-item ${String(item.id) === String(selectedId) ? "active" : ""}`}
+                  onClick={() => {
+                    setSelectedId(item.id);
+                    window.localStorage.setItem("selected_reg_id", String(item.id));
+                    navigate(`/member-profile/${item.id}?memberId=${encodeURIComponent(item.members_id || item.member_id || item.id || "")}`, {
+                      replace: true,
+                      state: { member: item }
+                    });
+                  }}
                 >
                   <div className="member-list-avatar">{initials(item.name)}</div>
                   <div className="member-list-copy">
                     <strong>{item.name || "Unnamed Member"}</strong>
                     <span>{item.company_name || item.role || "Member"}</span>
                   </div>
-                  <small>{item.is_my ? "My" : "Others"}</small>
+                  <small>{item.is_my ? "My" : (item.trust_name || item.trust_label || trust.name || "Others")}</small>
                 </button>
               ))}
             </div>
@@ -507,18 +641,23 @@ function MemberProfilePage() {
             </div>
           </aside>
 
-          <section className="member-profile-main">
+          <section className="member-profile-main" ref={detailTopRef}>
             {loading || detailLoading ? (
               <div className="member-profile-panel loading">Loading members...</div>
             ) : error ? (
-              <div className="member-profile-panel">{error}</div>
+              null
             ) : (
               <>
+                {!canViewMembers ? (
+                  <div className="member-profile-panel loading">You do not have view access for members.</div>
+                ) : (
+                  <>
+                {showDetailView ? (
                 <div className="member-profile-card">
                   <div className="member-profile-card-top">
-                    <div className="member-profile-avatar-lg">{initials(member.name || regMember.name)}</div>
+                    <div className="member-profile-avatar-lg">{initials(member.name || regMember.name || routeSelectedMember?.name)}</div>
                     <div className="member-profile-title">
-                      <h2>{member.name || regMember.name || "Unnamed Member"}</h2>
+                      <h2>{member.name || regMember.name || routeSelectedMember?.name || "Unnamed Member"}</h2>
                       <p>{isSelectedMemberMine ? "My Member" : "Others Member"}</p>
                     </div>
                     <div className="member-profile-actions">
@@ -527,7 +666,9 @@ function MemberProfilePage() {
                     </div>
                   </div>
                 </div>
+                ) : null}
 
+                {showDetailView ? (
                 <div className="member-profile-details">
                   <div className="section-head">
                     <h3>Profile Details</h3>
@@ -535,7 +676,7 @@ function MemberProfilePage() {
                       type="button"
                       className="edit-btn"
                       onClick={isEditing ? handleSaveRegistration : () => setEditMode(true)}
-                      disabled={saving || !isSelectedMemberEditable}
+                      disabled={saving || !isSelectedMemberEditable || !canEditMember}
                     >
                       <Pencil size={16} />
                       {isEditing ? (saving ? "Saving..." : "Save Details") : "Edit Details"}
@@ -568,14 +709,14 @@ function MemberProfilePage() {
                         </>
                       ) : (
                         <>
-                          <Field label="Name" value={member.name || regMember.name} />
-                          <Field label="Mobile" value={member.mobile || regMember.mobile} />
-                          <Field label="Email" value={member.email} />
-                          <Field label="Resident Landline" value={member.resident_landline} />
-                          <Field label="Office Landline" value={member.office_landline} />
-                          <Field label="Home Address" value={member.address_home} full />
-                          <Field label="Office Address" value={member.address_office} full />
-                          <Field label="Company Name" value={member.company_name} />
+                          <Field label="Name" value={member.name || regMember.name || routeSelectedMember?.name} />
+                          <Field label="Mobile" value={member.mobile || regMember.mobile || routeSelectedMember?.mobile} />
+                          <Field label="Email" value={member.email || routeSelectedMember?.email} />
+                          <Field label="Resident Landline" value={member.resident_landline || routeSelectedMember?.resident_landline} />
+                          <Field label="Office Landline" value={member.office_landline || routeSelectedMember?.office_landline} />
+                          <Field label="Home Address" value={member.address_home || routeSelectedMember?.address_home} full />
+                          <Field label="Office Address" value={member.address_office || routeSelectedMember?.address_office} full />
+                          <Field label="Company Name" value={member.company_name || routeSelectedMember?.company_name} />
                         </>
                       )}
                     </div>
@@ -647,6 +788,9 @@ function MemberProfilePage() {
                     </div>
                   </div>
                 </div>
+                ) : null}
+                  </>
+                )}
               </>
             )}
           </section>
@@ -709,14 +853,21 @@ function MemberProfilePage() {
                     </label>
                   </div>
 
-                  <div className="member-picker-list">
-                    <h4>{pickerFilter === "my" ? "My Members" : pickerFilter === "others" ? "Other Members" : "Members"}</h4>
-                    {pickerMembers.length ? pickerMembers.map((item) => (
-                      <div className="member-picker-item" key={item.id}>
+                    <div
+                      className="member-picker-list"
+                      onScroll={(event) => {
+                        const target = event.currentTarget;
+                        const nearBottom = target.scrollTop + target.clientHeight >= target.scrollHeight - 80;
+                        if (nearBottom) loadMorePickerMembers();
+                      }}
+                    >
+                      <h4>{pickerFilter === "my" ? "My Members" : pickerFilter === "others" ? "Other Members" : "Members"}</h4>
+                      {pagedPickerMembers.length ? pagedPickerMembers.map((item) => (
+                        <div className="member-picker-item" key={item.id}>
                         <div className="member-picker-copy">
                           <div className="member-picker-title-row">
                             <strong>{item.name || "Unnamed Member"}</strong>
-                            <span className={`member-picker-badge ${item.is_my ? "my" : "others"}`}>{item.is_my ? "My" : "Others"}</span>
+                            <span className={`member-picker-badge ${item.is_my ? "my" : "others"}`}>{item.is_my ? "My" : (item.trust_name || item.trust_label || trust.name || "Others")}</span>
                           </div>
                           <p>{item.company_name || item.role || "Member"}</p>
                           <small>{item.mobile || item.membership_number || "-"}</small>
@@ -738,8 +889,31 @@ function MemberProfilePage() {
                           Add to Trust
                         </button>
                       </div>
-                    )) : <div className="member-picker-empty">No members found.</div>}
-                  </div>
+                      )) : <div className="member-picker-empty">No members found.</div>}
+                      <div className="member-picker-pagination">
+                        <button
+                          type="button"
+                          onClick={() => setPickerDirectoryPage((current) => Math.max(1, current - 1))}
+                          disabled={safePickerPage <= 1}
+                        >
+                          Prev
+                        </button>
+                        <span>Page {safePickerPage} / {pickerTotalPages}</span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const nextPage = safePickerPage + 1;
+                            if (nextPage > pickerTotalPages && pickerDirectoryHasMore && !pickerDirectoryLoading) {
+                              void loadMorePickerMembers();
+                            }
+                            setPickerDirectoryPage((current) => Math.min(pickerTotalPages + (pickerDirectoryHasMore ? 1 : 0), current + 1));
+                          }}
+                          disabled={!pickerDirectoryHasMore && safePickerPage >= pickerTotalPages}
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
                 </>
               ) : pickerStage === "mobile-search" ? (
                 <>
@@ -780,7 +954,7 @@ function MemberProfilePage() {
                           <div className="member-picker-copy">
                             <div className="member-picker-title-row">
                               <strong>{item.name || "Unnamed Member"}</strong>
-                              <span className={`member-picker-badge ${item.is_my ? "my" : "others"}`}>{item.is_my ? "My" : "Others"}</span>
+                              <span className={`member-picker-badge ${item.is_my ? "my" : "others"}`}>{item.is_my ? "My" : (item.trust_name || item.trust_label || trust.name || "Others")}</span>
                             </div>
                             <p>{item.company_name || item.role || "Member"}</p>
                             <small>{item.mobile || "-"}</small>
@@ -834,12 +1008,21 @@ function MemberProfilePage() {
                     <div className="member-register-chip"><span>Name</span><strong>{registerCandidate?.name || "-"}</strong></div>
                     <div className="member-register-chip"><span>Company</span><strong>{registerCandidate?.company_name || "-"}</strong></div>
                     <div className="member-register-chip"><span>Mobile</span><strong>{registerCandidate?.mobile || "-"}</strong></div>
-                    <div className="member-register-chip"><span>Member Type</span><strong>{registerCandidate?.is_my ? "My" : "Others"}</strong></div>
+                    <div className="member-register-chip"><span>Member Type</span><strong>{registerCandidate?.is_my ? "My" : (registerCandidate?.trust_name || trust.name || "Others")}</strong></div>
                   </div>
                   <div className="member-register-grid">
                     <label className="member-create-field"><span>Membership Number</span><input value={registerForm.membership_number} onChange={(event) => setRegisterForm((current) => ({ ...current, membership_number: event.target.value }))} /></label>
                     <label className="member-create-field"><span>Role</span><select value={registerForm.role} onChange={(event) => setRegisterForm((current) => ({ ...current, role: event.target.value }))}><option value="">Select role</option><option value="app">app</option><option value="MEMBER">MEMBER</option><option value="+ Create New Role">+ Create New Role</option></select></label>
-                    <label className="member-create-field"><span>Joined Date</span><input type="date" value={registerForm.joined_date} onChange={(event) => setRegisterForm((current) => ({ ...current, joined_date: event.target.value }))} /></label>
+                    <label className="member-create-field">
+                      <span>Joined Date</span>
+                      <input
+                        type="date"
+                        value={registerForm.joined_date}
+                        onClick={(event) => event.currentTarget.showPicker?.()}
+                        onFocus={(event) => event.currentTarget.showPicker?.()}
+                        onChange={(event) => setRegisterForm((current) => ({ ...current, joined_date: event.target.value }))}
+                      />
+                    </label>
                     <label className="member-create-field"><span>Status</span><select value={registerForm.is_active ? "active" : "inactive"} onChange={(event) => setRegisterForm((current) => ({ ...current, is_active: event.target.value === "active" }))}><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
                   </div>
                   <div className="member-picker-actions">
@@ -865,26 +1048,91 @@ function MemberProfilePage() {
                   </div>
 
                   <div className="member-create-form">
-                    <label className="member-create-field">
-                      <span>Member Name *</span>
-                      <input value={newMemberForm.name} onChange={(event) => setNewMemberForm((current) => ({ ...current, name: event.target.value }))} placeholder="" />
-                    </label>
-                    <label className="member-create-field">
-                      <span>Company Name</span>
-                      <input value={newMemberForm.company_name} onChange={(event) => setNewMemberForm((current) => ({ ...current, company_name: event.target.value }))} placeholder="" />
-                    </label>
-                    <label className="member-create-field">
-                      <span>Mobile</span>
-                      <input value={newMemberForm.mobile} onChange={(event) => setNewMemberForm((current) => ({ ...current, mobile: String(event.target.value || "").replace(/\D+/g, "").slice(0, 10) }))} placeholder="" inputMode="numeric" />
-                    </label>
-                    <label className="member-create-field">
-                      <span>Email</span>
-                      <input value={newMemberForm.email} onChange={(event) => setNewMemberForm((current) => ({ ...current, email: event.target.value }))} placeholder="" />
-                    </label>
-                    <label className="member-create-field full">
-                      <span>Home Address</span>
-                      <input value={newMemberForm.address_home} onChange={(event) => setNewMemberForm((current) => ({ ...current, address_home: event.target.value }))} placeholder="" />
-                    </label>
+                    <section className="member-create-section">
+                      <h4>Members Table</h4>
+                      <div className="member-create-grid">
+                        <label className="member-create-field">
+                          <span>Member Name *</span>
+                          <input value={newMemberForm.name} onChange={(event) => setNewMemberForm((current) => ({ ...current, name: event.target.value }))} placeholder="" />
+                        </label>
+                        <label className="member-create-field">
+                          <span>Company Name</span>
+                          <input value={newMemberForm.company_name} onChange={(event) => setNewMemberForm((current) => ({ ...current, company_name: event.target.value }))} placeholder="" />
+                        </label>
+                        <label className="member-create-field">
+                          <span>Mobile</span>
+                          <input value={newMemberForm.mobile} onChange={(event) => setNewMemberForm((current) => ({ ...current, mobile: String(event.target.value || "").replace(/\D+/g, "").slice(0, 10) }))} placeholder="" inputMode="numeric" />
+                        </label>
+                        <label className="member-create-field">
+                          <span>Email</span>
+                          <input value={newMemberForm.email} onChange={(event) => setNewMemberForm((current) => ({ ...current, email: event.target.value }))} placeholder="" />
+                        </label>
+                        <label className="member-create-field">
+                          <span>Resident Landline</span>
+                          <input value={newMemberForm.resident_landline} onChange={(event) => setNewMemberForm((current) => ({ ...current, resident_landline: event.target.value }))} placeholder="" />
+                        </label>
+                        <label className="member-create-field">
+                          <span>Office Landline</span>
+                          <input value={newMemberForm.office_landline} onChange={(event) => setNewMemberForm((current) => ({ ...current, office_landline: event.target.value }))} placeholder="" />
+                        </label>
+                        <label className="member-create-field full">
+                          <span>Home Address</span>
+                          <input value={newMemberForm.address_home} onChange={(event) => setNewMemberForm((current) => ({ ...current, address_home: event.target.value }))} placeholder="" />
+                        </label>
+                        <label className="member-create-field full">
+                          <span>Office Address</span>
+                          <input value={newMemberForm.address_office} onChange={(event) => setNewMemberForm((current) => ({ ...current, address_office: event.target.value }))} placeholder="" />
+                        </label>
+                      </div>
+                    </section>
+
+                    <section className="member-create-section">
+                      <h4>Registered Members Table</h4>
+                      <div className="member-register-grid">
+                        <label className="member-create-field">
+                          <span>Membership Number</span>
+                          <input
+                            value={registerForm.membership_number}
+                            onChange={(event) => setRegisterForm((current) => ({ ...current, membership_number: event.target.value }))}
+                            placeholder=""
+                          />
+                        </label>
+                        <label className="member-create-field">
+                          <span>Role</span>
+                          <select
+                            value={registerForm.role}
+                            onChange={(event) => setRegisterForm((current) => ({ ...current, role: event.target.value }))}
+                          >
+                            <option value="">Select role</option>
+                            <option value="app">app</option>
+                            <option value="MEMBER">MEMBER</option>
+                            <option value="+ Create New Role">+ Create New Role</option>
+                          </select>
+                        </label>
+                        <label className="member-create-field">
+                          <span>Joined Date</span>
+                          <input
+                            type="date"
+                            value={registerForm.joined_date}
+                            onClick={(event) => event.currentTarget.showPicker?.()}
+                            onFocus={(event) => event.currentTarget.showPicker?.()}
+                            onChange={(event) => setRegisterForm((current) => ({ ...current, joined_date: event.target.value }))}
+                            placeholder=""
+                          />
+                        </label>
+                        <label className="member-create-field">
+                          <span>Status</span>
+                          <select
+                            value={registerForm.is_active ? "active" : "inactive"}
+                            onChange={(event) => setRegisterForm((current) => ({ ...current, is_active: event.target.value === "active" }))}
+                          >
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                          </select>
+                        </label>
+                      </div>
+                    </section>
+
                     <div className="member-create-actions">
                       <button type="button" className="member-picker-mobile-back" onClick={() => setPickerStage("mobile-search")}>Back</button>
                       <button type="button" className="member-picker-create-btn compact" onClick={handleCreateMember} disabled={saving}>Save Member</button>

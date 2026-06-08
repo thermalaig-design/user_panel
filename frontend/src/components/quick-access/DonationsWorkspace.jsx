@@ -166,6 +166,8 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
   const [loading, setLoading] = useState(() => !cachedList);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
   const [permissions, setPermissions] = useState(() => cachedList?.permissions || DEFAULT_PERMISSIONS);
   const [amountWarning, setAmountWarning] = useState("");
   const [form, setForm] = useState(initialForm);
@@ -173,7 +175,11 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
   const [isDragActive, setIsDragActive] = useState(false);
   const [openActionMenuId, setOpenActionMenuId] = useState("");
   const [previewImage, setPreviewImage] = useState(null);
+  const [previewDonation, setPreviewDonation] = useState(null);
   const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 720);
+  const [mobileStep, setMobileStep] = useState(1);
+  const [mobileGateOpen, setMobileGateOpen] = useState(true);
+  const [mobileDraftStatus, setMobileDraftStatus] = useState("");
 
   const persistDonationList = (nextDonations, nextPermissions = permissions) => {
     primeCachedQuery(
@@ -195,6 +201,23 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
   useEffect(() => {
     if (!isMobileLayout || !donationId || isFormRoute) return;
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [donationId, isFormRoute, isMobileLayout]);
+
+  useEffect(() => {
+    if (!isMobileLayout) {
+      setMobileGateOpen(false);
+      return;
+    }
+    setMobileGateOpen(true);
+    setMobileStep(1);
+    setMobileDraftStatus("");
+  }, [isMobileLayout]);
+
+  useEffect(() => {
+    if (!isMobileLayout || isFormRoute) return;
+    if (donationId) {
+      setMobileGateOpen(false);
+    }
   }, [donationId, isFormRoute, isMobileLayout]);
 
   useEffect(() => {
@@ -233,6 +256,9 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
   }, [trustId, userId, deferredSearch, sortBy, statusFilter]);
 
   const counts = useMemo(() => buildStatusCounts(donations), [donations]);
+  const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(donationId);
+  const showMobileWizard = isMobileLayout && !isFormRoute && mobileGateOpen;
+  const showMobileListScreen = isMobileLayout && !isFormRoute && !showMobileWizard && !showMobileDetailScreen;
   const totalPages = Math.max(1, Math.ceil(donations.length / ITEMS_PER_PAGE));
   const paginatedDonations = useMemo(() => {
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -263,6 +289,8 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
     const fromList = donations.find((item) => item.id === donationId);
     if (fromList) {
       setSelectedDonation(fromList);
+      setDetailError("");
+      setDetailLoading(false);
       return;
     }
 
@@ -274,16 +302,25 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
 
     if (!donationId) {
       setSelectedDonation(null);
+      setDetailError("");
+      setDetailLoading(false);
       return;
     }
 
     let ignore = false;
     const loadDetail = async () => {
       try {
+        setDetailLoading(true);
+        setDetailError("");
         const row = await fetchDonationById(trustId, donationId, userId);
-        if (!ignore) setSelectedDonation(row);
+        if (!ignore) {
+          setSelectedDonation(row);
+          setDetailError(row ? "" : "Donation details not found.");
+        }
       } catch (err) {
-        if (!ignore) setError(err.message || "Unable to load donation details.");
+        if (!ignore) setDetailError(err.message || "Unable to load donation details.");
+      } finally {
+        if (!ignore) setDetailLoading(false);
       }
     };
     loadDetail();
@@ -451,7 +488,6 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
     () => (selectedDonation?.attachments || []).map((item, index) => parseAttachmentItem(item, index)).filter(Boolean),
     [selectedDonation]
   );
-  const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(donationId);
   const showListPane = !showMobileDetailScreen;
   const showDetailPane = !isMobileLayout || showMobileDetailScreen;
 
@@ -573,6 +609,187 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
       ) : null}
 
       {!isFormRoute ? (
+        <>
+          {!loading && showMobileWizard ? (
+            <section className="noticeboard-mobile-flow">
+          <div className="noticeboard-mobile-flow-head">
+            <h3>Donations</h3>
+            <p>Manage donation records from your trust database.</p>
+          </div>
+          <button type="button" className="noticeboard-add-btn facilities-add-btn" onClick={() => navigate("/donations/create_donation", { state: routeState })} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for donations" : ""}>
+            <span>Add Donation</span>
+          </button>
+          <div className="noticeboard-mobile-stepper" aria-hidden="true">
+            <span className={mobileStep >= 1 ? "active" : ""}>1</span>
+          </div>
+          {mobileStep === 1 ? (
+            <>
+              <div className="noticeboard-mobile-section">
+                <h4>Select Status</h4>
+                <p>Choose one status to continue.</p>
+              </div>
+              <button type="button" className={mobileDraftStatus === "all" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("all")}><span>All</span><b>{counts.all}</b></button>
+              <button type="button" className={mobileDraftStatus === "active" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("active")}><span>Active</span><b>{counts.active}</b></button>
+              <button type="button" className={mobileDraftStatus === "inactive" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("inactive")}><span>Inactive</span><b>{counts.inactive}</b></button>
+              <div className="noticeboard-flow-actions">
+                <button type="button" className="noticeboard-mobile-back" onClick={() => setMobileStep(1)}>
+                  <ArrowLeft size={16} />
+                  <span>Back</span>
+                </button>
+                <button type="button" className="noticeboard-add-btn" disabled={!mobileDraftStatus} onClick={() => {
+                  if (!mobileDraftStatus) return;
+                  setStatusFilter(mobileDraftStatus);
+                  setMobileGateOpen(false);
+                }}>View Donations</button>
+              </div>
+            </>
+          ) : null}
+        </section>
+      ) : null}
+
+      {showMobileListScreen ? (
+        <div className="noticeboard-layout">
+          <aside className="noticeboard-sidebar">
+            <div className="noticeboard-sidebar-top">
+              <div className="noticeboard-selected-filters noticeboard-selected-filters-inline">
+                <strong>Selected Filters</strong>
+                <button type="button" className="noticeboard-reset-link" onClick={() => {
+                  setStatusFilter("all");
+                  setSearch("");
+                  setSortBy("date_latest");
+                  setMobileGateOpen(true);
+                  setMobileStep(1);
+                  setMobileDraftStatus("");
+                  navigate("/donations", { replace: true, state: routeState });
+                }}>
+                  Reset
+                </button>
+              </div>
+              <div className="noticeboard-active-path">
+                <span className="ev-filter-chip">{statusFilter === "all" ? "All" : statusFilter === "inactive" ? "Inactive" : "Active"}</span>
+              </div>
+              <label className="noticeboard-search-box">
+                <Search size={16} />
+                <input type="search" placeholder="Search donation..." value={search} onChange={(event) => setSearch(event.target.value)} />
+              </label>
+              <div className="noticeboard-sort-row facilities-sort-row">
+                <span>Sort By</span>
+                <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+                  <option value="date_latest">Newest</option>
+                  <option value="name">Name A-Z</option>
+                  <option value="date_oldest">Oldest</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="noticeboard-list facilities-list">
+              {loading ? <div className="noticeboard-empty">Loading donations...</div> : null}
+              {!loading && error ? <div className="noticeboard-error">{error}</div> : null}
+              {!loading && !error && donations.length === 0 ? <div className="noticeboard-empty">No donations found for this trust.</div> : null}
+              {!loading && !error
+                ? paginatedDonations.map((donation) => (
+                    <button
+                      key={donation.id}
+                      type="button"
+                      className={selectedDonation?.id === donation.id ? "noticeboard-list-card facilities-list-card active" : "noticeboard-list-card facilities-list-card"}
+                      onClick={() => navigate(`/donations/${donation.id}`, { state: routeState })}
+                    >
+                      <div className="noticeboard-list-icon facilities-list-icon">{String(donation.name || "D").slice(0, 1).toUpperCase()}</div>
+                      <div className="noticeboard-list-copy">
+                        <strong>{donation.name}</strong>
+                        <span>{donation.amount_type || donation.type || "-"}</span>
+                      </div>
+                    </button>
+                  ))
+                : null}
+              {!loading && !error && donations.length > 0 ? (
+                <div className="noticeboard-pagination">
+                  <button type="button" className="noticeboard-page-btn" disabled={currentPage === 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}>Prev</button>
+                  <span>Page {currentPage} / {totalPages}</span>
+                  <button type="button" className="noticeboard-page-btn" disabled={currentPage === totalPages} onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}>Next</button>
+                </div>
+              ) : null}
+            </div>
+          </aside>
+        </div>
+      ) : null}
+
+      {showMobileDetailScreen ? (
+        <div className="noticeboard-detail-pane facilities-detail-pane achievements-mobile-detail">
+          <button type="button" className="noticeboard-mobile-back" onClick={() => navigate("/donations", { state: routeState })}>
+            <ArrowLeft size={16} />
+            <span>Back to donations</span>
+          </button>
+          {detailLoading ? <div className="noticeboard-empty noticeboard-detail-card">Loading donation details...</div> : null}
+          {!detailLoading && detailError ? <div className="noticeboard-empty noticeboard-detail-card">{detailError}</div> : null}
+          {!detailLoading && !detailError && !selectedDonation ? <div className="noticeboard-empty noticeboard-detail-card">Select a donation to view details.</div> : null}
+          {selectedDonation ? (
+            <article className="noticeboard-detail-card noticeboard-unified-card facilities-detail-stack facilities-unified-card">
+              <div className="noticeboard-hero-card facilities-hero-card facilities-unified-hero">
+                <div className="noticeboard-hero-avatar facilities-hero-avatar">{String(selectedDonation.name || "D").slice(0, 1).toUpperCase()}</div>
+                <div className="noticeboard-hero-copy facilities-hero-copy">
+                  <h3>{selectedDonation.name}</h3>
+                  <div className="noticeboard-hero-actions">
+                    <span className={`noticeboard-status-pill ${selectedDonation.status === "inactive" ? "paused" : "active"}`}>{selectedDonation.status}</span>
+                    <button type="button" className="noticeboard-view-btn facilities-view-btn" onClick={() => setPreviewDonation(selectedDonation)}>View Details</button>
+                    <div className="noticeboard-card-menu facilities-card-menu">
+                      <button type="button" className="noticeboard-pencil-btn facilities-pencil-btn" onClick={() => setOpenActionMenuId((value) => (value === selectedDonation.id ? "" : selectedDonation.id))} disabled={!permissions.can_edit && !permissions.can_delete} aria-label="Open donation actions">
+                        <Pencil size={14} />
+                      </button>
+                      {openActionMenuId === selectedDonation.id ? (
+                        <div className="noticeboard-action-menu">
+                          <button type="button" onClick={() => startEditDonation(selectedDonation)} disabled={!permissions.can_edit}>Edit Details</button>
+                          <button type="button" className="danger" onClick={handleDeleteDonation} disabled={!permissions.can_delete}>Delete</button>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <section className="facilities-section-card facilities-combined-card facilities-unified-section">
+                <h4>Donation Details</h4>
+                <div className="noticeboard-detail-grid">
+                  <div className="noticeboard-detail-box facilities-detail-box"><span>Name</span><strong>{selectedDonation.name || "-"}</strong></div>
+                  <div className="noticeboard-detail-box facilities-detail-box"><span>Status</span><strong>{selectedDonation.status || "-"}</strong></div>
+                  <div className="noticeboard-detail-box facilities-detail-box"><span>Amount</span><strong>{selectedDonation.amount !== null && selectedDonation.amount !== undefined ? `Rs. ${formatMoney(selectedDonation.amount)}` : "-"}</strong></div>
+                  <div className="noticeboard-detail-box facilities-detail-box"><span>Amount Type</span><strong>{selectedDonation.amount_type || "-"}</strong></div>
+                  <div className="noticeboard-detail-box facilities-detail-box"><span>Type</span><strong>{selectedDonation.type || "-"}</strong></div>
+                  <div className="noticeboard-detail-box facilities-detail-box"><span>Created Date</span><strong>{formatDate(selectedDonation.created_at)}</strong></div>
+                  <div className="noticeboard-detail-box facilities-detail-box"><span>Updated Date</span><strong>{formatDate(selectedDonation.updated_at)}</strong></div>
+                  <div className="noticeboard-detail-box noticeboard-wide-box facilities-detail-box"><span>Description</span><p>{selectedDonation.description || "-"}</p></div>
+                  <div className="noticeboard-detail-box facilities-detail-box"><span>Total Attachments</span><strong>{parsedAttachments.length}</strong></div>
+                  {parsedAttachments.filter(isImageAttachment).length > 0 ? (
+                    <div className="noticeboard-detail-box noticeboard-wide-box facilities-detail-box">
+                      <span>Image Preview</span>
+                      <div className="noticeboard-attachment-preview-grid facilities-preview-grid">
+                        {parsedAttachments.filter(isImageAttachment).map((item, index) => (
+                          <button
+                            key={`${item.url || item.value}-${index}`}
+                            type="button"
+                            className="noticeboard-attachment-preview-card facilities-preview-card"
+                            onClick={() => setPreviewImage({ src: item.previewUrl || item.url || item.value, alt: item.name })}
+                          >
+                            <img src={item.previewUrl || item.url || item.value} alt={item.name} className="noticeboard-attachment-preview-image facilities-preview-image" />
+                            <div className="noticeboard-attachment-meta"><strong>{item.name}</strong></div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="noticeboard-detail-box noticeboard-wide-box facilities-detail-box">
+                      <span>Image Preview</span>
+                      <p className="noticeboard-muted">No attachments added yet.</p>
+                    </div>
+                  )}
+                </div>
+              </section>
+            </article>
+          ) : null}
+        </div>
+      ) : null}
+
+      {!isMobileLayout ? (
         <div className="noticeboard-layout facilities-layout">
           {showListPane ? (
           <aside className="noticeboard-sidebar facilities-sidebar">
@@ -592,10 +809,6 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
                   Inactive <strong>{counts.inactive}</strong>
                 </button>
               </div>
-              <label className="noticeboard-search-box facilities-search-box">
-                <Search size={16} />
-                <input type="search" placeholder="Search donation..." value={search} onChange={(event) => setSearch(event.target.value)} />
-              </label>
               <button type="button" className="noticeboard-add-btn facilities-add-btn" onClick={() => navigate("/donations/create_donation", { state: routeState })} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for donations" : ""}>
                 <span>Add Donation</span>
               </button>
@@ -648,7 +861,9 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
                 <span>Back to donations</span>
               </button>
             ) : null}
-            {!selectedDonation ? <div className="noticeboard-empty noticeboard-detail-card">Select a donation to view details.</div> : null}
+            {detailLoading ? <div className="noticeboard-empty noticeboard-detail-card">Loading donation details...</div> : null}
+            {!detailLoading && detailError ? <div className="noticeboard-empty noticeboard-detail-card">{detailError}</div> : null}
+            {!detailLoading && !detailError && !selectedDonation ? <div className="noticeboard-empty noticeboard-detail-card">Select a donation to view details.</div> : null}
             {selectedDonation ? (
               <article className="noticeboard-detail-card noticeboard-unified-card facilities-detail-stack facilities-unified-card">
                 <div className="noticeboard-hero-card facilities-hero-card facilities-unified-hero">
@@ -657,19 +872,19 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
                     <h3>{selectedDonation.name}</h3>
                     <div className="noticeboard-hero-actions">
                       <span className={`noticeboard-status-pill ${selectedDonation.status === "inactive" ? "paused" : "active"}`}>{selectedDonation.status}</span>
-                      <button type="button" className="noticeboard-view-btn facilities-view-btn" onClick={() => startEditDonation(selectedDonation)} disabled={!permissions.can_edit}>Edit Details</button>
-                    </div>
-                  </div>
-                  <div className="noticeboard-card-menu facilities-card-menu">
-                    <button type="button" className="noticeboard-pencil-btn facilities-pencil-btn" onClick={() => setOpenActionMenuId((value) => (value === selectedDonation.id ? "" : selectedDonation.id))} disabled={!permissions.can_edit && !permissions.can_delete}>
-                      <Pencil size={14} />
-                    </button>
-                    {openActionMenuId === selectedDonation.id ? (
-                      <div className="noticeboard-action-menu">
-                        <button type="button" onClick={() => startEditDonation(selectedDonation)} disabled={!permissions.can_edit}>Edit Details</button>
-                        <button type="button" className="danger" onClick={handleDeleteDonation} disabled={!permissions.can_delete}>Delete</button>
+                      <button type="button" className="noticeboard-view-btn facilities-view-btn" onClick={() => setPreviewDonation(selectedDonation)}>View Details</button>
+                      <div className="noticeboard-card-menu facilities-card-menu">
+                        <button type="button" className="noticeboard-pencil-btn facilities-pencil-btn" onClick={() => setOpenActionMenuId((value) => (value === selectedDonation.id ? "" : selectedDonation.id))} disabled={!permissions.can_edit && !permissions.can_delete} aria-label="Open donation actions">
+                          <Pencil size={14} />
+                        </button>
+                        {openActionMenuId === selectedDonation.id ? (
+                          <div className="noticeboard-action-menu">
+                            <button type="button" onClick={() => startEditDonation(selectedDonation)} disabled={!permissions.can_edit}>Edit Details</button>
+                            <button type="button" className="danger" onClick={handleDeleteDonation} disabled={!permissions.can_delete}>Delete</button>
+                          </div>
+                        ) : null}
                       </div>
-                    ) : null}
+                    </div>
                   </div>
                 </div>
 
@@ -715,6 +930,8 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
           </div>
           ) : null}
         </div>
+        ) : null}
+        </>
       ) : null}
 
       {previewImage ? (
@@ -722,9 +939,29 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
           <article className="ev-image-lightbox" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-label="Image preview">
             <button type="button" className="ev-preview-close" onClick={() => setPreviewImage(null)}>
               <X size={16} />
-              <span>Close</span>
             </button>
             <img src={previewImage.src} alt={previewImage.alt || "Donation attachment preview"} className="ev-image-lightbox-img" />
+          </article>
+        </div>
+      ) : null}
+
+      {previewDonation ? (
+        <div className="ev-preview-backdrop" onClick={() => setPreviewDonation(null)}>
+          <article className="ev-preview-modal" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true">
+            <button type="button" className="ev-preview-close" onClick={() => setPreviewDonation(null)}>
+              <X size={16} />
+            </button>
+            <div className="ev-preview-head">
+              <span className={`ev-chip ${String(previewDonation.status || "").toLowerCase() === "inactive" ? "inactive" : ""}`}>{previewDonation.status || "-"}</span>
+              <span className="ev-date">{formatDate(previewDonation.created_at)}</span>
+            </div>
+            <h3 className="ev-detail-title">{previewDonation.name}</h3>
+            <p className="ev-detail-message">{previewDonation.description || "No description added."}</p>
+            <div className="ev-detail-meta">
+              <div>Amount: {previewDonation.amount !== null && previewDonation.amount !== undefined ? `Rs. ${formatMoney(previewDonation.amount)}` : "-"}</div>
+              <div>Amount Type: {previewDonation.amount_type || "-"}</div>
+              <div>Type: {previewDonation.type || "-"}</div>
+            </div>
           </article>
         </div>
       ) : null}

@@ -45,6 +45,8 @@ function normalizeMember(row = {}) {
   return {
     members_id: row.members_id || null,
     sno: row.sno || null,
+    trust_id: row.trust_id || row.trustId || row.primary_trust_id || null,
+    trust_name: row.trust_name || row.trustName || row.trust_title || "",
     name: row.name || "",
     address_home: row.address_home || "",
     address_office: row.address_office || "",
@@ -103,7 +105,8 @@ export async function fetchMemberProfileView({ regId = "", memberId = "" } = {})
     member: payload.data?.member ? normalizeMember(payload.data.member) : null,
     profile: payload.data?.profile ? normalizeProfile(payload.data.profile) : null,
     otherMemberships: (payload.data?.otherMemberships || []).map(normalizeMembership),
-    familyMembers: (payload.data?.familyMembers || []).map(normalizeFamilyMember)
+    familyMembers: (payload.data?.familyMembers || []).map(normalizeFamilyMember),
+    permissions: payload.permissions || { can_view: true, can_add: true, can_edit: true, can_delete: true }
   };
 
   primeCachedQuery(cacheKey, { data: normalized }, MEMBER_PROFILE_CACHE_TTL_MS);
@@ -126,18 +129,37 @@ export async function fetchMemberProfileList() {
   return normalized;
 }
 
-export async function fetchRegisteredMembersDirectory(trustId = "") {
+export async function fetchRegisteredMembersDirectory(trustId = "", userId = "") {
   const params = new URLSearchParams();
   if (trustId) params.set("trustId", trustId);
+  if (userId) params.set("userId", userId);
   const res = await fetch(`${API_BASE_URL}/member-profile/directory?${params.toString()}`);
   const payload = await readPayload(res, "Failed to fetch registered member directory");
-  return (payload.data || []).map(normalizeMembership);
+  return {
+    items: (payload.data || []).map(normalizeMembership),
+    permissions: payload.permissions || { can_view: true, can_add: true, can_edit: true, can_delete: true }
+  };
 }
 
-export async function fetchMembersDirectory() {
-  const res = await fetch(`${API_BASE_URL}/member-profile/members-directory`);
-  const payload = await readPayload(res, "Failed to fetch members directory");
-  return (payload.data || []).map(normalizeMember);
+export async function fetchMembersDirectory({ limit = 0, offset = 0, userId = "" } = {}) {
+  const params = new URLSearchParams();
+  if (Number(limit) > 0) params.set("limit", String(limit));
+  if (Number(offset) > 0) params.set("offset", String(offset));
+  if (userId) params.set("userId", userId);
+  const cacheKey = `members-directory:${Number(limit) || 0}:${Number(offset) || 0}`;
+  const payload = await cachedQuery(
+    cacheKey,
+    async () => {
+      const res = await fetch(`${API_BASE_URL}/member-profile/members-directory${params.toString() ? `?${params.toString()}` : ""}`);
+      return readPayload(res, "Failed to fetch members directory");
+    },
+    MEMBER_PROFILE_CACHE_TTL_MS
+  );
+  return {
+    items: (payload.data || []).map(normalizeMember),
+    meta: payload.meta || {},
+    permissions: payload.permissions || { can_view: true, can_add: true, can_edit: true, can_delete: true }
+  };
 }
 
 export async function updateMemberProfile(memberId, body = {}) {
