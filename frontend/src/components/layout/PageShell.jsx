@@ -1,0 +1,126 @@
+import { NavLink, useNavigate } from "react-router-dom";
+import {
+  Menu as MenuIcon,
+  X,
+  House,
+  LayoutGrid,
+  LogOut,
+  Menu,
+  Users,
+  Zap
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import "./PageShell.css";
+
+const navItems = [
+  { to: "/dashboard", label: "Dashboard", icon: "grid" },
+  { to: "/menu", label: "Menu", icon: "menu" },
+  { to: "/home", label: "Home", icon: "home" },
+  { to: "/quick-access", label: "Quick Actions", icon: "bolt" },
+  { to: "/members", label: "Membership", icon: "users" }
+];
+
+function Icon({ type }) {
+  if (type === "grid") return <LayoutGrid className="nav-icon-svg" />;
+  if (type === "menu") return <Menu className="nav-icon-svg" />;
+  if (type === "home") return <House className="nav-icon-svg" />;
+  if (type === "bolt") return <Zap className="nav-icon-svg" />;
+  return <Users className="nav-icon-svg" />;
+}
+
+function getSelectedTrustName() {
+  try {
+    const raw = localStorage.getItem("selectedTrust");
+    if (!raw) return "Main Menu";
+    const trust = JSON.parse(raw);
+    return trust?.name || "Main Menu";
+  } catch {
+    return "Main Menu";
+  }
+}
+
+function PageShell({ title, headerContent, children }) {
+  const navigate = useNavigate();
+  const trustName = getSelectedTrustName();
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth > 900) setIsMobileSidebarOpen(false);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  return (
+    <div className="page-shell">
+      <aside className={isMobileSidebarOpen ? "sidebar mobile-open" : "sidebar"}>
+        <div className="brand-block">
+          <div className="brand-icon">UP</div>
+          <div>
+            <h2>User Panel</h2>
+            <p>{trustName}</p>
+          </div>
+        </div>
+
+        <p className="menu-label">MAIN MENU</p>
+
+        <nav className="sidebar-nav">
+          {navItems.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              onClick={() => setIsMobileSidebarOpen(false)}
+              className={({ isActive }) =>
+                isActive ? "sidebar-link active" : "sidebar-link"
+              }
+            >
+              <span className="nav-icon">
+                <Icon type={item.icon} />
+              </span>
+              <span>{item.label}</span>
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="sidebar-actions">
+          <button
+            type="button"
+            className="action-btn logout-btn"
+            onClick={() => {
+              setIsMobileSidebarOpen(false);
+              navigate("/auth/login");
+            }}
+          >
+            <LogOut className="action-icon-svg" />
+            <span>Logout</span>
+          </button>
+        </div>
+      </aside>
+
+      <section className="content-area">
+        <header className="page-shell-header">
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            onClick={() => setIsMobileSidebarOpen((s) => !s)}
+          >
+            {isMobileSidebarOpen ? <X size={18} /> : <MenuIcon size={18} />}
+          </button>
+          {headerContent ? headerContent : <h1>{title}</h1>}
+        </header>
+        <main className="page-shell-main">{children}</main>
+      </section>
+      {isMobileSidebarOpen ? (
+        <button
+          type="button"
+          className="sidebar-overlay"
+          aria-label="Close sidebar"
+          onClick={() => setIsMobileSidebarOpen(false)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+export default PageShell;
