@@ -271,15 +271,81 @@ export async function fetchRegisteredMembersDirectory(req, res) {
     if (!permissions.can_view) {
       return res.status(403).json({ success: false, message: "You do not have view access for members" });
     }
+
+    // Step 1: Fetch all reg_members for this trust
+    // reg_members.trust_id (uuid) = current trust's id
     let query = supabase.from(REG_MEMBERS_TABLE).select("*").order("joined_date", { ascending: false, nullsFirst: false });
     if (trustId) query = query.eq("trust_id", trustId);
     const { data, error } = await query;
     if (error) throw new Error(error.message);
-    return res.status(200).json({ success: true, data: (data || []).map(normalizeRegMemberRow), permissions });
+
+    const regMembers = (data || []).map(normalizeRegMemberRow);
+
+    // Step 2: Batch-fetch Members table — only real columns from schema:
+    //   members_id (uuid), trust_id (text)
+    // Members.trust_id (text) stores the trust UUID as a string — tells us member's original trust
+    const memberIds = [...new Set(regMembers.map((r) => cleanText(r.members_id)).filter(Boolean))];
+    const memberTrustMap = new Map(); // members_id → Members.trust_id (text)
+
+    if (memberIds.length > 0 && trustId) {
+      for (const table of MEMBER_TABLE_CANDIDATES) {
+        // First check if the table exists to avoid querying a non-existent table in chunks
+        const { error: testError } = await supabase.from(table).select("members_id").limit(1);
+        if (testError && isMissingTableError(testError)) continue;
+
+        // Table exists! Fetch in chunks of 100 to avoid URI too long (fetch failed) error
+        const chunkSize = 100;
+        for (let i = 0; i < memberIds.length; i += chunkSize) {
+          const chunk = memberIds.slice(i, i + chunkSize);
+          
+          const { data: membersData, error: membersError } = await supabase
+            .from(table)
+            .select("members_id, trust_id")
+            .in("members_id", chunk);
+
+          if (membersError) {
+            console.error(`[fetchRegisteredMembersDirectory] Members chunk fetch error:`, membersError.message);
+            continue;
+          }
+
+          for (const row of membersData || []) {
+            const mId = cleanText(row.members_id);
+            const mTrustId = cleanText(row.trust_id || "").toLowerCase();
+            if (mId && !memberTrustMap.has(mId)) {
+              memberTrustMap.set(mId, mTrustId);
+            }
+          }
+        }
+        break; // Successfully processed the correct table, no need to try others
+      }
+    }
+
+    // Step 3: Compute member_type by comparing Members.trust_id (text) with current trustId (uuid)
+    // Both are UUID values — compare case-insensitively to handle text vs uuid type difference
+    const normalizedTrustId = trustId.toLowerCase();
+
+    const enrichedMembers = regMembers.map((row) => {
+      const originalTrustId = memberTrustMap.get(cleanText(row.members_id)) || "";
+      // "my"     → Members.trust_id == current trust  (member originally belongs here)
+      // "others" → Members.trust_id != current trust  (member from another trust, registered here)
+      const memberType = normalizedTrustId && originalTrustId && originalTrustId === normalizedTrustId
+        ? "my"
+        : "others";
+      return {
+        ...row,
+        member_original_trust_id: originalTrustId,
+        member_type: memberType,
+        is_my: memberType === "my",
+        is_editable: memberType === "my"
+      };
+    });
+
+    return res.status(200).json({ success: true, data: enrichedMembers, permissions });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
 }
+
 
 export async function registerExistingMember(req, res) {
   try {

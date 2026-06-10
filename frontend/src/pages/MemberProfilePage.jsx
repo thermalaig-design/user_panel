@@ -222,7 +222,14 @@ function MemberProfilePage() {
         const mergedMembers = registeredMembers.map((registeredRow) => {
           const candidateKeys = buildMemberLookupKeys(registeredRow);
           const memberRow = candidateKeys.map((key) => memberById.get(key)).find(Boolean) || {};
-          const memberType = isMyMember(memberRow, trust.id) ? "my" : "others";
+
+          // Backend already computed member_type correctly (Members.trust_id == currentTrust → "my")
+          // Use backend value directly; only fallback to client-side check if backend didn't send it
+          const backendMemberType = String(registeredRow?.member_type || "").trim().toLowerCase();
+          const memberType = (backendMemberType === "my" || backendMemberType === "others")
+            ? backendMemberType
+            : (isMyMember(memberRow, trust.id) ? "my" : "others");
+
           return {
             ...memberRow,
             ...registeredRow,

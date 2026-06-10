@@ -35,9 +35,10 @@ function VerifyOtpPage() {
     try {
       const otpData = await verifyOtp(identifier, code);
       localStorage.setItem("loginIdentifier", otpData?.identifier || identifier);
+      if (otpData?.userId) localStorage.setItem("userId", otpData.userId);
+      if (otpData?.trustId) localStorage.setItem("trustId", otpData.trustId);
       localStorage.setItem("userTrusts", JSON.stringify(Array.isArray(otpData?.trusts) ? otpData.trusts : []));
       localStorage.removeItem("selectedTrust");
-      localStorage.removeItem("trustId");
       navigate("/auth/select-trust", { state: { identifier: otpData?.identifier || identifier } });
       return;
     } catch (otpErr) {
@@ -47,10 +48,10 @@ function VerifyOtpPage() {
         localStorage.setItem("userEmail", data.email || "");
         localStorage.setItem("loginIdentifier", data.identifier || identifier);
         localStorage.setItem("userId", data.userId || "");
+        if (data.trustId) localStorage.setItem("trustId", data.trustId);
         localStorage.setItem("isDeveloperLogin", "true");
         localStorage.setItem("userTrusts", JSON.stringify(Array.isArray(data.trusts) ? data.trusts : []));
         localStorage.removeItem("selectedTrust");
-        localStorage.removeItem("trustId");
         navigate("/auth/select-trust", { state: { identifier: data.identifier || identifier } });
         return;
       } catch (devErr) {

@@ -226,13 +226,32 @@ async function sendLoginOtpEmail(email, otp) {
 
 async function sendLoginOtpSms(mobile, otp) {
   const apiKey = process.env.FAST2SMS_API_KEY;
-  if (!apiKey) return;
+  if (!apiKey) {
+    throw new Error("FAST2SMS_API_KEY is not configured");
+  }
 
   const senderId = process.env.FAST2SMS_SENDER_ID || "FSTSMS";
   const route = process.env.FAST2SMS_ROUTE || "q";
   const message = encodeURIComponent(`Your login OTP is ${otp}. It is valid for 10 minutes.`);
   const url = `https://www.fast2sms.com/dev/bulkV2?authorization=${encodeURIComponent(apiKey)}&route=${encodeURIComponent(route)}&message=${message}&language=english&flash=0&numbers=${encodeURIComponent(mobile)}&sender_id=${encodeURIComponent(senderId)}`;
-  await fetch(url, { method: "GET" });
+  const response = await fetch(url, { method: "GET" });
+  const responseText = await response.text().catch(() => "");
+  if (!response.ok) {
+    throw new Error(responseText || `Fast2SMS request failed with status ${response.status}`);
+  }
+
+  let payload = {};
+  try {
+    payload = responseText ? JSON.parse(responseText) : {};
+  } catch {
+    payload = { message: responseText };
+  }
+
+  if (payload?.return === false) {
+    throw new Error(payload?.message || "Fast2SMS rejected the OTP request");
+  }
+
+  return payload;
 }
 
 async function isDeveloperEmail(email) {
@@ -414,11 +433,18 @@ export async function verifyOtp(req, res) {
     }
 
     loginOtpStore.delete(normalizeIdentifier(identifier));
-    const trusts = await getTrusts("", "", "", identifier);
+    const identity = await findAuthIdentity(identifier);
+    const trusts = await getTrusts("", identity?.trustId || "", identity?.id || "", identifier);
     return res.status(200).json({
       success: true,
       message: "OTP verified successfully",
-      data: { identifier, trusts, canEnterSecretCode: true }
+      data: {
+        identifier,
+        userId: identity?.id || null,
+        trustId: identity?.trustId || null,
+        trusts,
+        canEnterSecretCode: true
+      }
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });

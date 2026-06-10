@@ -22,7 +22,12 @@ function normalizeMembership(row = {}) {
     is_active: row.is_active !== false,
     members_id: row.members_id || null,
     mobile: row.mobile || "",
-    name: row.name || ""
+    name: row.name || "",
+    // My/Others fields computed by backend — preserve as-is
+    member_type: row.member_type || "",
+    member_original_trust_id: row.member_original_trust_id || "",
+    is_my: row.is_my === true,
+    is_editable: row.is_editable === true
   };
 }
 
@@ -143,6 +148,7 @@ export async function fetchRegisteredMembersDirectory(trustId = "", userId = "")
     MEMBER_PROFILE_CACHE_TTL_MS
   );
   return {
+    // normalizeMembership now preserves member_type / is_my / is_editable from backend
     items: (payload.data || []).map(normalizeMembership),
     permissions: payload.permissions || { can_view: true, can_add: true, can_edit: true, can_delete: true }
   };
