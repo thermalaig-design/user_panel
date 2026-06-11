@@ -19,7 +19,6 @@ jobs:
         run: |
           npm install
           npm run build
-
       - name: Deploy Staging
         uses: appleboy/ssh-action@master
         with:
