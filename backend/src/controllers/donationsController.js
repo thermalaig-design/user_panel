@@ -1,5 +1,6 @@
 import { supabase } from "../config/supabaseClient.js";
 import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
 import {
   prepareDonationAttachments,
   serializeStoredDonationAttachment
@@ -7,6 +8,7 @@ import {
 
 const DONATIONS_TABLE = process.env.DONATIONS_TABLE || "Donations";
 const MONEY_RE = /^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/;
+const DONATIONS_CACHE_TTL_MS = 60 * 1000;
 
 function normalizeAttachments(value) {
   if (!Array.isArray(value)) return [];
@@ -104,10 +106,17 @@ export async function fetchDonations(req, res) {
       query = query.order("created_at", { ascending: false, nullsFirst: false });
     }
 
-    const { data, error } = await query;
-    if (error) throw new Error(error.message);
+    const data = await getOrSetServerCache(
+      `donations:list:${trustId}:${search}:${status}:${sortBy}`,
+      async () => {
+        const { data, error } = await query;
+        if (error) throw new Error(error.message);
+        return data || [];
+      },
+      DONATIONS_CACHE_TTL_MS
+    );
 
-    return res.status(200).json({ success: true, data: (data || []).map(normalizeDonation), permissions });
+    return res.status(200).json({ success: true, data: data.map(normalizeDonation), permissions });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -130,15 +139,22 @@ export async function fetchDonationById(req, res) {
       }
     }
 
-    const { data, error } = await supabase
-      .from(DONATIONS_TABLE)
-      .select("*")
-      .eq("trust_id", trustId)
-      .eq("id", donationId)
-      .maybeSingle();
+    const data = await getOrSetServerCache(
+      `donations:item:${trustId}:${donationId}`,
+      async () => {
+        const { data, error } = await supabase
+          .from(DONATIONS_TABLE)
+          .select("*")
+          .eq("trust_id", trustId)
+          .eq("id", donationId)
+          .maybeSingle();
 
-    if (error) throw new Error(error.message);
-    return res.status(200).json({ success: true, data: data ? normalizeDonation(data) : null });
+        if (error) throw new Error(error.message);
+        return data ? normalizeDonation(data) : null;
+      },
+      DONATIONS_CACHE_TTL_MS
+    );
+    return res.status(200).json({ success: true, data });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -201,6 +217,8 @@ export async function createDonation(req, res) {
       .single();
 
     if (error) throw new Error(error.message);
+    invalidateServerCache(`donations:list:${trustId}:`);
+    invalidateServerCache(`donations:item:${trustId}:`);
     return res.status(201).json({ success: true, data: normalizeDonation(data) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -252,6 +270,8 @@ export async function updateDonation(req, res) {
       .single();
 
     if (error) throw new Error(error.message);
+    invalidateServerCache(`donations:list:${trustId}:`);
+    invalidateServerCache(`donations:item:${trustId}:`);
     return res.status(200).json({ success: true, data: normalizeDonation(data) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -277,6 +297,8 @@ export async function deleteDonation(req, res) {
 
     const { error } = await supabase.from(DONATIONS_TABLE).delete().eq("trust_id", trustId).eq("id", donationId);
     if (error) throw new Error(error.message);
+    invalidateServerCache(`donations:list:${trustId}:`);
+    invalidateServerCache(`donations:item:${trustId}:`);
     return res.status(200).json({ success: true, message: "Donation deleted" });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

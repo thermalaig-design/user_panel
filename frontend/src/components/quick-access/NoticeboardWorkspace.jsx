@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, Paperclip, Pencil, Search, UploadCloud, X } from "lucide-react";
+import { ArrowLeft, CalendarDays, Paperclip, Pencil, Search, UploadCloud, X } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   createNoticeboardEntry,
@@ -10,7 +10,7 @@ import {
   updateNoticeboardStatus
 } from "../../services/noticeboardService";
 import { parseAttachmentItem, readFileAsDataUrl, serializeAttachmentItem } from "../../utils/attachmentUtils";
-import { peekCachedQuery } from "../../utils/responseCache";
+import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./NoticeboardWorkspace.css";
 
 const initialForm = {
@@ -29,6 +29,7 @@ const MAX_PDF_BYTES = 3 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png"]);
 const ITEMS_PER_PAGE = 10;
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
+const NOTICEBOARD_CACHE_TTL_MS = 15 * 60 * 1000;
 
 function renameWithExtension(fileName, nextExtension) {
   const safeExtension = String(nextExtension || "").replace(/^\./, "").trim() || "jpg";
@@ -271,19 +272,54 @@ function NoticeboardWorkspace() {
   const [sortBy, setSortBy] = useState("name_asc");
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const [mobileStep, setMobileStep] = useState(1);
+  const [mobileGateOpen, setMobileGateOpen] = useState(true);
+  const [mobileDraftTab, setMobileDraftTab] = useState("");
+  const [mobileDraftType, setMobileDraftType] = useState("");
+  const [mobileDraftStatus, setMobileDraftStatus] = useState("");
   const [loading, setLoading] = useState(() => !cachedList);
   const [detailLoading, setDetailLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [detailError, setDetailError] = useState("");
+  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [permissions, setPermissions] = useState(() => cachedList?.permissions || DEFAULT_PERMISSIONS);
   const [editingNoticeId, setEditingNoticeId] = useState("");
   const [openActionMenuId, setOpenActionMenuId] = useState("");
   const [formState, setFormState] = useState(initialForm);
   const [isDragActive, setIsDragActive] = useState(false);
+  const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 720);
   const startDateRef = useRef(null);
   const endDateRef = useRef(null);
+  const cachedPayload = useMemo(() => peekCachedQuery(initialListCacheKey), [initialListCacheKey]);
+
+  useEffect(() => {
+    const handleResize = () => setIsMobileLayout(window.innerWidth <= 720);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  useEffect(() => {
+    if (!isMobileLayout || !noticeId) return;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [isMobileLayout, noticeId]);
+
+  useEffect(() => {
+    if (!isMobileLayout) {
+      setMobileGateOpen(false);
+      return;
+    }
+    setMobileGateOpen(true);
+    setMobileStep(1);
+    setMobileDraftTab("");
+    setMobileDraftType("");
+    setMobileDraftStatus("");
+  }, [isMobileLayout]);
+
+  useEffect(() => {
+    setIsDetailModalOpen(false);
+  }, [noticeId]);
 
   const loadNotices = async () => {
     if (!trustId) {
@@ -293,11 +329,22 @@ function NoticeboardWorkspace() {
     }
 
     try {
-      setLoading(true);
+      if (!cachedPayload) {
+        setLoading(true);
+      }
       setError("");
       const payload = await fetchNoticeboard({ trustId, userId, search, sortBy });
-      setNotices((payload.data || []).map(normalizeNotice).filter(Boolean));
+      const nextNotices = (payload.data || []).map(normalizeNotice).filter(Boolean);
+      setNotices(nextNotices);
       setPermissions(payload.permissions || DEFAULT_PERMISSIONS);
+      primeCachedQuery(
+        initialListCacheKey,
+        {
+          data: nextNotices,
+          permissions: payload.permissions || DEFAULT_PERMISSIONS
+        },
+        NOTICEBOARD_CACHE_TTL_MS
+      );
     } catch (err) {
       setError(err.message || "Failed to load notices");
     } finally {
@@ -306,6 +353,10 @@ function NoticeboardWorkspace() {
   };
 
   useEffect(() => {
+    if (cachedPayload) {
+      setNotices((cachedPayload.data || []).map(normalizeNotice).filter(Boolean));
+      setPermissions(cachedPayload.permissions || DEFAULT_PERMISSIONS);
+    }
     loadNotices();
   }, [trustId, userId, search, sortBy]);
 
@@ -407,6 +458,15 @@ function NoticeboardWorkspace() {
 
   const openNotice = (id) => {
     navigate(`/quick-access/noticeboard/${id}`);
+  };
+
+  const openNoticeDetailModal = () => {
+    if (!selectedNotice) return;
+    setIsDetailModalOpen(true);
+  };
+
+  const closeNoticeDetailModal = () => {
+    setIsDetailModalOpen(false);
   };
 
   const openCreatePanel = () => {
@@ -575,16 +635,33 @@ function NoticeboardWorkspace() {
     () => (selectedNotice?.attachments || []).map((item, index) => parseAttachmentItem(item, index)).filter(Boolean),
     [selectedNotice]
   );
-  const documentAttachments = useMemo(
-    () => parsedAttachments.filter((item) => !item.isImage),
-    [parsedAttachments]
-  );
-  const imageAttachments = useMemo(
-    () => parsedAttachments.filter((item) => item.isImage && item.previewUrl),
-    [parsedAttachments]
-  );
+  const documentAttachments = useMemo(() => parsedAttachments.filter((item) => !item.isImage), [parsedAttachments]);
+  const imageAttachments = useMemo(() => parsedAttachments.filter((item) => item.isImage), [parsedAttachments]);
   const hasImageAttachments = imageAttachments.length > 0;
   const hasDocumentAttachments = documentAttachments.length > 0;
+  const showMobileDetailScreen = isMobileLayout && !isCreateOpen && Boolean(noticeId);
+  const showMobileWizard = isMobileLayout && !isCreateOpen && !showMobileDetailScreen && mobileGateOpen;
+  const showListPane = !showMobileDetailScreen && !showMobileWizard;
+  const showDetailPane = !isMobileLayout || showMobileDetailScreen;
+
+  const resolveMobileTabLabel = (value) => {
+    if (value === "past") return "Past";
+    if (value === "upcoming") return "Upcoming";
+    if (value === "current") return "Current";
+    return "Select";
+  };
+
+  const resolveMobileTypeLabel = (value) => {
+    if (value === "vip") return "VIP";
+    if (value === "general") return "General";
+    return "Select";
+  };
+
+  const resolveMobileStatusLabel = (value) => {
+    if (value === "paused") return "Paused";
+    if (value === "active") return "Active";
+    return "Select";
+  };
 
   return (
     <section className="noticeboard-workspace">
@@ -774,24 +851,231 @@ function NoticeboardWorkspace() {
       ) : null}
 
       {!isCreateOpen ? (
+      isMobileLayout && mobileGateOpen && !showMobileDetailScreen ? (
+        <section className="noticeboard-mobile-flow">
+          <div className="noticeboard-mobile-flow-head">
+            <h3>Noticeboard</h3>
+            <p>Manage noticeboard records from your trust database.</p>
+          </div>
+          <button type="button" className="noticeboard-add-btn" onClick={openCreatePanel} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for noticeboard" : ""}>
+            <span>Add Notice</span>
+          </button>
+
+          <div className="noticeboard-mobile-stepper" aria-hidden="true">
+            <span className={mobileStep >= 1 ? "active" : ""}>1</span>
+            <i />
+            <span className={mobileStep >= 2 ? "active" : ""}>2</span>
+            <i />
+            <span className={mobileStep >= 3 ? "active" : ""}>3</span>
+          </div>
+
+          {mobileStep === 1 ? (
+            <div className="noticeboard-mobile-section">
+              <h4>Select Time Period</h4>
+              <p>Choose one time period to continue.</p>
+            </div>
+          ) : null}
+
+          {mobileStep === 2 ? (
+            <div className="noticeboard-mobile-section">
+              <h4>Select Notice Type</h4>
+              <p>Choose which notices you want to see.</p>
+            </div>
+          ) : null}
+
+          {mobileStep === 3 ? (
+            <div className="noticeboard-mobile-section">
+              <h4>Select Status</h4>
+              <p>Choose the notice status to view.</p>
+            </div>
+          ) : null}
+
+          {mobileStep === 1 ? (
+            <>
+              <button type="button" className={mobileDraftTab === "past" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftTab("past")}>
+                <span className="noticeboard-mobile-option-icon is-purple">🗓</span>
+                <span className="noticeboard-mobile-option-copy">
+                  <strong>Past</strong>
+                  <small>View past notices</small>
+                </span>
+                <b>{tabCounts.past}</b>
+              </button>
+              <button type="button" className={mobileDraftTab === "current" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftTab("current")}>
+                <span className="noticeboard-mobile-option-icon is-green">🗓</span>
+                <span className="noticeboard-mobile-option-copy">
+                  <strong>Current</strong>
+                  <small>View current notices</small>
+                </span>
+                <b>{tabCounts.current}</b>
+              </button>
+              <button type="button" className={mobileDraftTab === "upcoming" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftTab("upcoming")}>
+                <span className="noticeboard-mobile-option-icon is-orange">🗓</span>
+                <span className="noticeboard-mobile-option-copy">
+                  <strong>Upcoming</strong>
+                  <small>View upcoming notices</small>
+                </span>
+                <b>{tabCounts.upcoming}</b>
+              </button>
+              <button type="button" className="noticeboard-add-btn" disabled={!mobileDraftTab} onClick={() => {
+                if (!mobileDraftTab) return;
+                setActiveTab(mobileDraftTab);
+                setMobileStep(2);
+              }}>
+                Continue
+              </button>
+            </>
+          ) : null}
+
+          {mobileStep === 2 ? (
+            <>
+              <button type="button" className={mobileDraftType === "general" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftType("general")}>
+                <span className="noticeboard-mobile-option-icon is-indigo">◌</span>
+                <span className="noticeboard-mobile-option-copy">
+                  <strong>General</strong>
+                  <small>General notices for all users</small>
+                </span>
+                <b>{tabCounts.general}</b>
+              </button>
+              <button type="button" className={mobileDraftType === "vip" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftType("vip")}>
+                <span className="noticeboard-mobile-option-icon is-orange">♛</span>
+                <span className="noticeboard-mobile-option-copy">
+                  <strong>VIP</strong>
+                  <small>VIP notices</small>
+                </span>
+                <b>{tabCounts.vip}</b>
+              </button>
+              <div className="noticeboard-flow-actions">
+                <button type="button" className="noticeboard-mobile-back" onClick={() => setMobileStep(1)}>
+                  <ArrowLeft size={16} />
+                  <span>Back</span>
+                </button>
+                <button type="button" className="noticeboard-add-btn" disabled={!mobileDraftType} onClick={() => {
+                  if (!mobileDraftType) return;
+                  setActiveTypeFilter(mobileDraftType);
+                  setMobileStep(3);
+                }}>Continue</button>
+              </div>
+            </>
+          ) : null}
+
+          {mobileStep === 3 ? (
+            <>
+              <button type="button" className={mobileDraftStatus === "active" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("active")}>
+                <span className="noticeboard-mobile-option-icon is-green">●</span>
+                <span className="noticeboard-mobile-option-copy">
+                  <strong>Active</strong>
+                  <small>Active and visible notices</small>
+                </span>
+                <b>{tabCounts.active}</b>
+              </button>
+              <button type="button" className={mobileDraftStatus === "paused" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("paused")}>
+                <span className="noticeboard-mobile-option-icon is-orange">⏸</span>
+                <span className="noticeboard-mobile-option-copy">
+                  <strong>Paused</strong>
+                  <small>Paused or hidden notices</small>
+                </span>
+                <b>{tabCounts.paused}</b>
+              </button>
+              <div className="noticeboard-flow-actions">
+                <button type="button" className="noticeboard-mobile-back" onClick={() => setMobileStep(2)}>
+                  <ArrowLeft size={16} />
+                  <span>Back</span>
+                </button>
+                <button type="button" className="noticeboard-add-btn" disabled={!mobileDraftStatus} onClick={() => {
+                  if (!mobileDraftStatus) return;
+                  setActiveStatusFilter(mobileDraftStatus);
+                  setMobileGateOpen(false);
+                }}>
+                  View Notices
+                </button>
+              </div>
+            </>
+          ) : null}
+        </section>
+      ) : (
       <div className="noticeboard-layout">
-        <aside className="noticeboard-sidebar">
-          <div className="noticeboard-sidebar-top">
-            <div>
-              <h3>All Notices</h3>
-              <span className="noticeboard-count-badge">{tabCounts.all}</span>
-            </div>
-            <div className="noticeboard-tab-row">
-              <button type="button" className={activeTab === "past" ? "is-active" : ""} onClick={() => setActiveTab("past")}>
-                Past <span>{tabCounts.past}</span>
-              </button>
-              <button type="button" className={activeTab === "current" ? "is-active" : ""} onClick={() => setActiveTab("current")}>
-                Current <span>{tabCounts.current}</span>
-              </button>
-              <button type="button" className={activeTab === "upcoming" ? "is-active" : ""} onClick={() => setActiveTab("upcoming")}>
-                Upcoming <span>{tabCounts.upcoming}</span>
-              </button>
-            </div>
+        {showListPane ? (
+          <aside className="noticeboard-sidebar">
+            <div className="noticeboard-sidebar-top">
+            {isMobileLayout ? (
+              <>
+                <div className="noticeboard-selected-filters noticeboard-selected-filters-inline">
+                  <strong>Selected Filters</strong>
+                  <button type="button" className="noticeboard-reset-link" onClick={() => {
+                    setActiveTab("current");
+                    setActiveTypeFilter("general");
+                    setActiveStatusFilter("active");
+                    setMobileGateOpen(true);
+                    setMobileStep(1);
+                    setMobileDraftTab("");
+                    setMobileDraftType("");
+                    setMobileDraftStatus("");
+                    navigate("/quick-access/noticeboard", { replace: true });
+                  }}>
+                    Reset
+                  </button>
+                </div>
+                <div className="noticeboard-active-path">
+                  <span className="ev-filter-chip">{activeTab === "past" ? "Past" : activeTab === "upcoming" ? "Upcoming" : "Current"}</span>
+                  <span className="ev-filter-chip">{activeTypeFilter === "vip" ? "VIP" : "General"}</span>
+                  <span className="ev-filter-chip">{activeStatusFilter === "paused" ? "Paused" : "Active"}</span>
+                </div>
+              </>
+            ) : (
+              <div>
+                <h3>All Notices</h3>
+                <span className="noticeboard-count-badge">{tabCounts.all}</span>
+              </div>
+            )}
+            {!isMobileLayout ? (
+              <div className="noticeboard-tab-row">
+                <button type="button" className={activeTab === "past" ? "is-active" : ""} onClick={() => setActiveTab("past")}>
+                  Past <span>{tabCounts.past}</span>
+                </button>
+                <button type="button" className={activeTab === "current" ? "is-active" : ""} onClick={() => setActiveTab("current")}>
+                  Current <span>{tabCounts.current}</span>
+                </button>
+                <button type="button" className={activeTab === "upcoming" ? "is-active" : ""} onClick={() => setActiveTab("upcoming")}>
+                  Upcoming <span>{tabCounts.upcoming}</span>
+                </button>
+              </div>
+            ) : null}
+            {!isMobileLayout ? (
+              <>
+                <div className="noticeboard-meta-grid">
+                  <button
+                    type="button"
+                    className={activeTypeFilter === "general" ? "is-green is-active" : ""}
+                    onClick={() => setActiveTypeFilter((value) => (value === "general" ? "all" : "general"))}
+                  >
+                    General <strong>{tabCounts.general}</strong>
+                  </button>
+                  <button
+                    type="button"
+                    className={activeTypeFilter === "vip" ? "is-green is-active" : ""}
+                    onClick={() => setActiveTypeFilter((value) => (value === "vip" ? "all" : "vip"))}
+                  >
+                    VIP <strong>{tabCounts.vip}</strong>
+                  </button>
+                </div>
+                <div className="noticeboard-meta-grid">
+                  <button
+                    type="button"
+                    className={activeStatusFilter === "active" ? "is-green is-active" : ""}
+                    onClick={() => setActiveStatusFilter((value) => (value === "active" ? "all" : "active"))}
+                  >
+                    Active <strong>{tabCounts.active}</strong>
+                  </button>
+                  <button
+                    type="button"
+                    className={activeStatusFilter === "paused" ? "is-green is-active" : ""}
+                    onClick={() => setActiveStatusFilter((value) => (value === "paused" ? "all" : "paused"))}
+                  >
+                    Paused <strong>{tabCounts.paused}</strong>
+                  </button>
+                </div>
+              </>
+            ) : null}
             <label className="noticeboard-search-box">
               <Search size={16} />
               <input
@@ -801,41 +1085,6 @@ function NoticeboardWorkspace() {
                 onChange={(event) => setSearch(event.target.value)}
               />
             </label>
-            <div className="noticeboard-meta-grid">
-              <button
-                type="button"
-                className={activeTypeFilter === "general" ? "is-green is-active" : ""}
-                onClick={() => setActiveTypeFilter((value) => (value === "general" ? "all" : "general"))}
-              >
-                General <strong>{tabCounts.general}</strong>
-              </button>
-              <button
-                type="button"
-                className={activeTypeFilter === "vip" ? "is-green is-active" : ""}
-                onClick={() => setActiveTypeFilter((value) => (value === "vip" ? "all" : "vip"))}
-              >
-                VIP <strong>{tabCounts.vip}</strong>
-              </button>
-            </div>
-            <div className="noticeboard-meta-grid">
-              <button
-                type="button"
-                className={activeStatusFilter === "active" ? "is-green is-active" : ""}
-                onClick={() => setActiveStatusFilter((value) => (value === "active" ? "all" : "active"))}
-              >
-                Active <strong>{tabCounts.active}</strong>
-              </button>
-              <button
-                type="button"
-                className={activeStatusFilter === "paused" ? "is-green is-active" : ""}
-                onClick={() => setActiveStatusFilter((value) => (value === "paused" ? "all" : "paused"))}
-              >
-                Paused <strong>{tabCounts.paused}</strong>
-              </button>
-            </div>
-            <button type="button" className="noticeboard-add-btn" onClick={openCreatePanel} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for noticeboard" : ""}>
-              <span>Add Notice</span>
-            </button>
             <div className="noticeboard-sort-row">
               <span>Sort By</span>
               <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
@@ -891,8 +1140,16 @@ function NoticeboardWorkspace() {
             ) : null}
           </div>
         </aside>
+        ) : null}
 
+        {showDetailPane ? (
         <div className="noticeboard-detail-pane">
+          {showMobileDetailScreen ? (
+            <button type="button" className="noticeboard-mobile-back" onClick={() => navigate("/quick-access/noticeboard")}>
+              <ArrowLeft size={16} />
+              <span>Back to notices</span>
+            </button>
+          ) : null}
           {detailLoading ? <div className="noticeboard-empty noticeboard-detail-card">Loading notice details...</div> : null}
           {!detailLoading && detailError ? <div className="noticeboard-error noticeboard-detail-card">{detailError}</div> : null}
           {!detailLoading && !detailError && !selectedNotice ? (
@@ -907,7 +1164,7 @@ function NoticeboardWorkspace() {
                   <h3>{selectedNotice.name}</h3>
                   <div className="noticeboard-hero-actions">
                     <span className={`noticeboard-status-pill ${selectedNotice.status}`}>{selectedNotice.status}</span>
-                    <button type="button" className="noticeboard-view-btn">
+                    <button type="button" className="noticeboard-view-btn" onClick={openNoticeDetailModal}>
                       View Details
                     </button>
                   </div>
@@ -977,7 +1234,7 @@ function NoticeboardWorkspace() {
                     <div className="noticeboard-attachment-preview-grid">
                       {imageAttachments.map((item, index) => (
                         <div key={`${item.url || item.value}-${index}`} className="noticeboard-attachment-preview-card">
-                          <img src={item.previewUrl} alt={item.name} className="noticeboard-attachment-preview-image" />
+                          <img src={item.previewUrl || item.url || item.value} alt={item.name} className="noticeboard-attachment-preview-image" loading="lazy" decoding="async" />
                           <div className="noticeboard-attachment-meta">
                             <strong>{item.name}</strong>
                           </div>
@@ -1013,7 +1270,84 @@ function NoticeboardWorkspace() {
             </article>
           ) : null}
         </div>
+        ) : null}
       </div>
+      )
+      ) : null}
+
+      {isDetailModalOpen && selectedNotice ? (
+        <div className="noticeboard-detail-modal" role="dialog" aria-modal="true" aria-label="Notice details preview" onClick={closeNoticeDetailModal}>
+          <div className="noticeboard-detail-modal-card" onClick={(event) => event.stopPropagation()}>
+            <button type="button" className="noticeboard-detail-modal-close" onClick={closeNoticeDetailModal} aria-label="Close notice preview">
+              <X size={16} />
+            </button>
+
+            <div className="noticeboard-detail-modal-head">
+              <div className="noticeboard-detail-modal-avatar">{String(selectedNotice.name || "N").slice(0, 1).toUpperCase()}</div>
+              <div className="noticeboard-detail-modal-copy">
+                <span className={`noticeboard-status-pill ${selectedNotice.status}`}>{selectedNotice.status}</span>
+                <h3>{selectedNotice.name}</h3>
+                <p>{selectedNotice.description || "No description added."}</p>
+              </div>
+            </div>
+
+            <div className="noticeboard-detail-modal-grid">
+              <div className="noticeboard-detail-modal-box">
+                <span>Type</span>
+                <strong>{selectedNotice.type}</strong>
+              </div>
+              <div className="noticeboard-detail-modal-box">
+                <span>Created</span>
+                <strong>{formatDate(selectedNotice.created_at)}</strong>
+              </div>
+              <div className="noticeboard-detail-modal-box">
+                <span>Start</span>
+                <strong>{formatDate(selectedNotice.start_date)}</strong>
+              </div>
+              <div className="noticeboard-detail-modal-box">
+                <span>End</span>
+                <strong>{formatDate(selectedNotice.end_date)}</strong>
+              </div>
+              <div className="noticeboard-detail-modal-box noticeboard-detail-modal-wide">
+                <span>Attachments</span>
+                <strong>{parsedAttachments.length}</strong>
+              </div>
+            </div>
+
+            {hasImageAttachments ? (
+              <div className="noticeboard-detail-modal-block">
+                <span>Images</span>
+                <div className="noticeboard-detail-modal-images">
+                  {imageAttachments.map((item, index) => (
+                    <div key={`${item.url || item.value}-${index}`} className="noticeboard-detail-modal-image-card">
+                      <img src={item.previewUrl || item.url || item.value} alt={item.name} loading="lazy" decoding="async" />
+                      <small title={item.name}>{item.name}</small>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {hasDocumentAttachments ? (
+              <div className="noticeboard-detail-modal-block">
+                <span>Files</span>
+                <div className="noticeboard-detail-modal-files">
+                  {documentAttachments.map((item, index) => (
+                    <a
+                      key={`${item.url || item.value}-${index}`}
+                      href={item.url || item.value}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <Paperclip size={14} />
+                      <strong title={item.name}>{item.name}</strong>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
       ) : null}
 
     </section>

@@ -14,7 +14,7 @@ function LoginPage() {
   const onSubmit = async (e) => {
     e.preventDefault();
     const cleanEmail = String(email || "").trim();
-    const cleanMobile = String(mobile || "").trim();
+    const cleanMobile = String(mobile || "").replace(/\D+/g, "").slice(0, 10);
     const identifier = cleanEmail || cleanMobile;
 
     if (!identifier) {
@@ -30,7 +30,8 @@ function LoginPage() {
       navigate("/auth/verify-otp", {
         state: {
           email: cleanEmail,
-          mobile: cleanMobile
+          mobile: cleanMobile,
+          identifier
         }
       });
     } catch (err) {
@@ -78,10 +79,12 @@ function LoginPage() {
               type="tel"
               value={mobile}
               onChange={(e) => {
-                setMobile(e.target.value);
+                setMobile(String(e.target.value || "").replace(/\D+/g, "").slice(0, 10));
                 if (error) setError("");
               }}
               placeholder="9876543210"
+              inputMode="numeric"
+              pattern="[0-9]*"
             />
 
             {error && <p className="auth-error-text">{error}</p>}

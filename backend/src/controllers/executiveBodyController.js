@@ -1,10 +1,14 @@
 import { supabase } from "../config/supabaseClient.js";
+import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
+import { getUserFeaturePermissions } from "../services/permissionService.js";
 
 const REG_MEMBERS_TABLE = process.env.REG_MEMBERS_TABLE || "reg_members";
 const MEMBERS_TABLE = process.env.MEMBERS_TABLE || "Members";
 const MEMBER_ROLES_TABLE = process.env.MEMBER_ROLES_TABLE || "member_roles";
 const MEMBER_TABLE_CANDIDATES = [...new Set([MEMBERS_TABLE, "Members", "members"].filter(Boolean))];
 const QUERY_BATCH_SIZE = 100;
+const EXECUTIVE_CACHE_TTL_MS = 5 * 60 * 1000;
+const EXECUTIVE_FEATURE_KEY = process.env.EXECUTIVE_FEATURE_KEY || "executive_body";
 
 const ROLE_TYPES = new Set(["committee", "elected"]);
 
@@ -62,9 +66,19 @@ function chunkArray(values = [], size = QUERY_BATCH_SIZE) {
   return chunks;
 }
 
+async function getExecutivePermissions(userId) {
+  const cleanUserId = cleanText(userId);
+  if (!cleanUserId) {
+    return { can_view: true, can_add: true, can_edit: true, can_delete: true };
+  }
+  return getUserFeaturePermissions(cleanUserId, EXECUTIVE_FEATURE_KEY);
+}
+
 function normalizeMemberRow(row = {}) {
   return {
     members_id: row.members_id || row.member_id || row.id || null,
+    trust_id: pickFirst(row, ["trust_id", "trustId", "primary_trust_id", "Primary Trust Id", "Trust Id", "trust"]),
+    trust_name: cleanDisplayText(pickFirst(row, ["trust_name", "trustName", "trust_title", "Trust Name"])),
     name: cleanDisplayText(pickFirst(row, ["Name", "name", "member_name"])),
     membership_number: "",
     mobile: normalizeMobileValue(pickFirst(row, ["Mobile", "mobile", "contact", "phone"])) || "",
@@ -218,36 +232,52 @@ async function fetchRoleRowsByRegIds(regIds = []) {
 export async function fetchExecutiveBody(req, res) {
   try {
     const trustId = cleanText(req.query?.trustId || req.query?.trust_id);
+    const userId = cleanText(req.query?.userId || req.query?.user_id);
 
     if (!trustId) {
       return res.status(400).json({ success: false, message: "trustId is required" });
     }
+    const permissions = await getExecutivePermissions(userId);
+    if (!permissions.can_view) {
+      return res.status(403).json({ success: false, message: "You do not have view access for executive body" });
+    }
 
-    const regMembers = await fetchRegisteredMembersForTrust(trustId);
-    const regIds = regMembers.map((item) => item.id).filter(Boolean);
-    const memberIds = [...new Set(regMembers.map((item) => item.members_id).filter(Boolean))];
-    let members = [];
-    try {
-      members = await fetchMembersByIds(memberIds);
-    } catch (error) {
-      console.error("Executive body members fetch failed, falling back to reg_members only:", {
-        trustId,
-        memberIds,
-        message: error?.message,
-        stack: error?.stack
-      });
-    }
-    let roleRows = [];
-    try {
-      roleRows = await fetchRoleRowsByRegIds(regIds);
-    } catch (error) {
-      if (!isMissingTableError(error)) throw error;
-    }
+    const payload = await getOrSetServerCache(
+      `executive-body:${trustId}`,
+      async () => {
+        const regMembers = await fetchRegisteredMembersForTrust(trustId);
+        const regIds = regMembers.map((item) => item.id).filter(Boolean);
+        const memberIds = [...new Set(regMembers.map((item) => item.members_id).filter(Boolean))];
+        let members = [];
+        try {
+          members = await fetchMembersByIds(memberIds);
+        } catch (error) {
+          console.error("Executive body members fetch failed, falling back to reg_members only:", {
+            trustId,
+            memberIds,
+            message: error?.message,
+            stack: error?.stack
+          });
+        }
+        let roleRows = [];
+        try {
+          roleRows = await fetchRoleRowsByRegIds(regIds);
+        } catch (error) {
+          if (!isMissingTableError(error)) throw error;
+        }
+
+        return {
+          data: mapExecutiveRoles(roleRows, regMembers, members),
+          registeredMembers: mapRegisteredMembers(regMembers, members)
+        };
+      },
+      EXECUTIVE_CACHE_TTL_MS
+    );
 
     return res.status(200).json({
       success: true,
-      data: mapExecutiveRoles(roleRows, regMembers, members),
-      registeredMembers: mapRegisteredMembers(regMembers, members)
+      ...payload,
+      permissions
     });
   } catch (error) {
     console.error("Executive body fetch failed:", {
@@ -261,10 +291,16 @@ export async function fetchExecutiveBody(req, res) {
 
 export async function createExecutiveRole(req, res) {
   try {
+    const userId = cleanText(req.body?.userId || req.body?.user_id);
     const regId = cleanText(req.body?.reg_id || req.body?.regId);
     const roleType = normalizeRoleType(req.body?.role_type || req.body?.roleType);
     const title = cleanText(req.body?.title);
     const subtitle = nullableText(req.body?.subtitle);
+
+    const permissions = await getExecutivePermissions(userId);
+    if (!permissions.can_add) {
+      return res.status(403).json({ success: false, message: "You do not have add access for executive body" });
+    }
 
     if (!regId) {
       return res.status(400).json({ success: false, message: "reg_id is required" });
@@ -302,6 +338,8 @@ export async function createExecutiveRole(req, res) {
 
     if (error) throw new Error(error.message);
 
+    invalidateServerCache("executive-body:");
+
     return res.status(201).json({
       success: true,
       data: normalizeMemberRoleRow(data)
@@ -318,10 +356,16 @@ export async function createExecutiveRole(req, res) {
 
 export async function updateExecutiveRole(req, res) {
   try {
+    const userId = cleanText(req.body?.userId || req.body?.user_id);
     const roleId = cleanText(req.params?.id);
     const roleType = normalizeRoleType(req.body?.role_type || req.body?.roleType);
     const title = cleanText(req.body?.title);
     const subtitle = nullableText(req.body?.subtitle);
+
+    const permissions = await getExecutivePermissions(userId);
+    if (!permissions.can_edit) {
+      return res.status(403).json({ success: false, message: "You do not have edit access for executive body" });
+    }
 
     if (!roleId) {
       return res.status(400).json({ success: false, message: "role id is required" });
@@ -346,6 +390,8 @@ export async function updateExecutiveRole(req, res) {
     if (!data) {
       return res.status(404).json({ success: false, message: "Executive role not found" });
     }
+
+    invalidateServerCache("executive-body:");
 
     return res.status(200).json({
       success: true,

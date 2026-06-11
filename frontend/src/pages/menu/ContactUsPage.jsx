@@ -8,7 +8,7 @@ import {
   fetchContactTrust,
   updateContactTrust
 } from "../../services/contactTrustService";
-import { peekCachedQuery } from "../../utils/responseCache";
+import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./ContactUsPage.css";
 
 const initialForm = {
@@ -19,6 +19,7 @@ const initialForm = {
 };
 const CONTACT_NUMBER_LENGTH = 10;
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
+const CONTACT_TRUST_CACHE_TTL_MS = 15 * 60 * 1000;
 
 function getSelectedTrustId() {
   try {
@@ -76,11 +77,21 @@ function ContactUsPage() {
     }
 
     try {
-      setLoading(true);
+      if (!cachedPayload) {
+        setLoading(true);
+      }
       setError("");
       const payload = await fetchContactTrust(trustId, userId);
       setContacts(payload.data || []);
       setPermissions(payload.permissions || DEFAULT_PERMISSIONS);
+      primeCachedQuery(
+        `contact-trust:list:${trustId}:${userId}`,
+        {
+          data: payload.data || [],
+          permissions: payload.permissions || DEFAULT_PERMISSIONS
+        },
+        CONTACT_TRUST_CACHE_TTL_MS
+      );
     } catch (err) {
       setError(err.message || "Failed to load contact details");
     } finally {
@@ -248,8 +259,19 @@ function ContactUsPage() {
     try {
       setSaving(true);
       setError("");
-        await deleteContactTrust(contact.id, trustId, userId);
-      setContacts((prev) => prev.filter((item) => item.id !== contact.id));
+      await deleteContactTrust(contact.id, trustId, userId);
+      setContacts((prev) => {
+        const nextContacts = prev.filter((item) => item.id !== contact.id);
+        primeCachedQuery(
+          `contact-trust:list:${trustId}:${userId}`,
+          {
+            data: nextContacts,
+            permissions
+          },
+          CONTACT_TRUST_CACHE_TTL_MS
+        );
+        return nextContacts;
+      });
     } catch (err) {
       setError(err.message || "Failed to delete contact");
     } finally {

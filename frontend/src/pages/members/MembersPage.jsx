@@ -1,34 +1,35 @@
 import PageShell from "../../components/layout/PageShell";
 import { useNavigate } from "react-router-dom";
+import { ArrowRight, UserRound } from "lucide-react";
 import "./MembersPage.css";
-
-function getSelectedTrust() {
-  try {
-    const raw = localStorage.getItem("selectedTrust");
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
 
 function MembersPage() {
   const navigate = useNavigate();
-  const selectedTrust = getSelectedTrust();
 
   return (
     <PageShell title="Membership">
-      <section className="page-card members-card">
-        <div>
-          <h2>Membership Modules</h2>
-          <p>Open executive body records built from registered members and assigned roles.</p>
+      <section className="members-page">
+        <div className="members-head">
+          <h2>Modules</h2>
+          <p>Select a module to manage</p>
         </div>
-        <button
-          type="button"
-          className="members-open-btn"
-          onClick={() => navigate("/executive-body", { state: { trust: selectedTrust, trustId: selectedTrust?.id || "" } })}
-        >
-          Open Executive Body
-        </button>
+
+        <section className="members-module-grid">
+          <article className="members-module-card violet" onClick={() => navigate("/member-profile")}>
+            <div className="members-module-icon">
+              <UserRound size={34} />
+            </div>
+
+            <div className="members-module-copy">
+              <h3>Profile</h3>
+              <p>Open profile module</p>
+            </div>
+
+            <div className="members-module-arrow">
+              <ArrowRight size={30} />
+            </div>
+          </article>
+        </section>
       </section>
     </PageShell>
   );

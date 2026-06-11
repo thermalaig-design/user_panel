@@ -1,8 +1,10 @@
 import { supabase } from "../config/supabaseClient.js";
 import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
 import { prepareNoticeboardAttachments, serializeStoredAttachment } from "../utils/noticeboardAttachmentStorage.js";
 
 const NOTICEBOARD_TABLE = process.env.NOTICEBOARD_TABLE || "noticeboard";
+const NOTICEBOARD_CACHE_TTL_MS = 60 * 1000;
 
 function normalizeNoticeType(value) {
   const normalized = String(value || "").trim().toLowerCase();
@@ -155,12 +157,19 @@ export async function fetchNotices(req, res) {
       query = query.order("start_date", { ascending: false, nullsFirst: false });
     }
 
-    const { data, error } = await query;
-    if (error) throw new Error(error.message);
+    const data = await getOrSetServerCache(
+      `noticeboard:list:${trustId}:${search}:${sortBy}:${requestedType}:${requestedStatus}`,
+      async () => {
+        const { data, error } = await query;
+        if (error) throw new Error(error.message);
+        return data || [];
+      },
+      NOTICEBOARD_CACHE_TTL_MS
+    );
 
     return res.status(200).json({
       success: true,
-      data: (data || []).map(normalizeNotice),
+      data: data.map(normalizeNotice),
       permissions
     });
   } catch (error) {
@@ -188,18 +197,25 @@ export async function fetchNoticeById(req, res) {
       }
     }
 
-    const { data, error } = await supabase
-      .from(NOTICEBOARD_TABLE)
-      .select("*")
-      .eq("trust_id", trustId)
-      .eq("id", noticeId)
-      .maybeSingle();
+    const data = await getOrSetServerCache(
+      `noticeboard:item:${trustId}:${noticeId}`,
+      async () => {
+        const { data, error } = await supabase
+          .from(NOTICEBOARD_TABLE)
+          .select("*")
+          .eq("trust_id", trustId)
+          .eq("id", noticeId)
+          .maybeSingle();
 
-    if (error) throw new Error(error.message);
+        if (error) throw new Error(error.message);
+        return data ? normalizeNotice(data) : null;
+      },
+      NOTICEBOARD_CACHE_TTL_MS
+    );
 
     return res.status(200).json({
       success: true,
-      data: data ? normalizeNotice(data) : null
+      data
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -272,6 +288,8 @@ export async function createNotice(req, res) {
       .single();
 
     if (error) throw new Error(error.message);
+    invalidateServerCache(`noticeboard:list:${trustId}:`);
+    invalidateServerCache(`noticeboard:item:${trustId}:`);
 
     return res.status(201).json({
       success: true,
@@ -338,6 +356,8 @@ export async function updateNotice(req, res) {
       .single();
 
     if (error) throw new Error(error.message);
+    invalidateServerCache(`noticeboard:list:${trustId}:`);
+    invalidateServerCache(`noticeboard:item:${trustId}:`);
 
     return res.status(200).json({
       success: true,
@@ -378,6 +398,8 @@ export async function updateNoticeStatus(req, res) {
       .single();
 
     if (error) throw new Error(error.message);
+    invalidateServerCache(`noticeboard:list:${trustId}:`);
+    invalidateServerCache(`noticeboard:item:${trustId}:`);
 
     return res.status(200).json({
       success: true,
@@ -410,6 +432,8 @@ export async function deleteNotice(req, res) {
 
     const { error } = await supabase.from(NOTICEBOARD_TABLE).delete().eq("trust_id", trustId).eq("id", noticeId);
     if (error) throw new Error(error.message);
+    invalidateServerCache(`noticeboard:list:${trustId}:`);
+    invalidateServerCache(`noticeboard:item:${trustId}:`);
 
     return res.status(200).json({ success: true, message: "Notice deleted" });
   } catch (error) {

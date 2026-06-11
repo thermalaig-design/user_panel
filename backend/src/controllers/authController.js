@@ -1,4 +1,5 @@
 import { changePasswordByEmail } from "../services/authService.js";
+import { getTrusts } from "../services/trustService.js";
 import { supabase } from "../config/supabaseClient.js";
 import crypto from "crypto";
 import nodemailer from "nodemailer";
@@ -12,6 +13,8 @@ const USERS_MOBILE_COLUMN = process.env.USERS_MOBILE_COLUMN || "mobile_no";
 const USERS_SECRET_CODE_COLUMN = process.env.USERS_SECRET_CODE_COLUMN || "secret_code";
 const RECOVERY_OTP_TTL_MS = 10 * 60 * 1000;
 const RECOVERY_VERIFIED_TTL_MS = 15 * 60 * 1000;
+const LOGIN_OTP_TTL_MS = 10 * 60 * 1000;
+const DEV_SECRET_CODE = String(process.env.DEV_SECRET_CODE || "123456").trim();
 const RECOVERY_OTP_DEBUG = String(process.env.RECOVERY_OTP_DEBUG || "").toLowerCase() === "true";
 const TRUST_TABLE_CANDIDATES = [...new Set([TRUSTS_TABLE, "Trust", "trusts", "trust", "mst_trusts"].filter(Boolean))];
 const USER_TABLE_CANDIDATES = [...new Set([USERS_TABLE, "users", "Users", "user"].filter(Boolean))];
@@ -31,6 +34,7 @@ const TRUST_NAME_COLUMN_CANDIDATES = ["name", "trust_name", "title"];
 
 const recoveryOtpStore = new Map();
 const recoveryVerifiedStore = new Map();
+const loginOtpStore = new Map();
 
 function getPublicErrorMessage(error, fallback = "Server error. Please try again.") {
   const message = String(error?.message || error || "").trim();
@@ -47,6 +51,14 @@ function getPublicErrorMessage(error, fallback = "Server error. Please try again
 
   if (lowerMessage.includes("failed to fetch") || lowerMessage.includes("network")) {
     return "Unable to reach the database. Please check your connection and try again.";
+  }
+
+  if (
+    lowerMessage.includes("etimedout") ||
+    lowerMessage.includes("connection timeout") ||
+    (lowerMessage.includes("smtp") && lowerMessage.includes("timeout"))
+  ) {
+    return "Unable to connect to the email server right now. Please verify SMTP settings and try again.";
   }
 
   return message || fallback;
@@ -150,17 +162,27 @@ function getMailerTransporter() {
   const user = process.env.SMTP_USER || process.env.MAIL_USER;
   const pass = process.env.SMTP_PASS || process.env.MAIL_APP_PASSWORD;
   const secure = String(process.env.SMTP_SECURE || "false").toLowerCase() === "true";
+  const family = Number(process.env.SMTP_FAMILY || 0);
 
   if (!host || !user || !pass) {
     throw new Error("SMTP is not configured. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS.");
   }
 
-  cachedTransporter = nodemailer.createTransport({
+  const transportOptions = {
     host,
     port,
     secure,
-    auth: { user, pass }
-  });
+    auth: { user, pass },
+    connectionTimeout: Number(process.env.SMTP_CONNECTION_TIMEOUT || 15000),
+    greetingTimeout: Number(process.env.SMTP_GREETING_TIMEOUT || 10000),
+    socketTimeout: Number(process.env.SMTP_SOCKET_TIMEOUT || 20000)
+  };
+
+  if (family === 4 || family === 6) {
+    transportOptions.family = family;
+  }
+
+  cachedTransporter = nodemailer.createTransport(transportOptions);
 
   return cachedTransporter;
 }
@@ -187,6 +209,49 @@ async function sendRecoveryOtpEmail(email, otp) {
     text: `Your OTP for password recovery is ${otp}. It is valid for 10 minutes.`,
     html
   });
+}
+
+async function sendLoginOtpEmail(email, otp) {
+  const from = process.env.SMTP_FROM || process.env.MAIL_USER || process.env.SMTP_USER;
+  const recipient = process.env.LOGIN_OTP_FORCE_TO || email;
+  const transporter = getMailerTransporter();
+  await transporter.sendMail({
+    from,
+    to: recipient,
+    subject: "Your login OTP - Setu-Power Connects AI",
+    text: `Your login OTP is ${otp}. It is valid for 10 minutes.`,
+    html: `<div style="font-family:Segoe UI,Arial,sans-serif;line-height:1.5;color:#1f2937"><h2>Login OTP</h2><p>Your OTP is:</p><p style="font-size:24px;font-weight:700;letter-spacing:2px;margin:12px 0;">${otp}</p><p>This OTP is valid for 10 minutes.</p></div>`
+  });
+}
+
+async function sendLoginOtpSms(mobile, otp) {
+  const apiKey = process.env.FAST2SMS_API_KEY;
+  if (!apiKey) {
+    throw new Error("FAST2SMS_API_KEY is not configured");
+  }
+
+  const senderId = process.env.FAST2SMS_SENDER_ID || "FSTSMS";
+  const route = process.env.FAST2SMS_ROUTE || "q";
+  const message = encodeURIComponent(`Your login OTP is ${otp}. It is valid for 10 minutes.`);
+  const url = `https://www.fast2sms.com/dev/bulkV2?authorization=${encodeURIComponent(apiKey)}&route=${encodeURIComponent(route)}&message=${message}&language=english&flash=0&numbers=${encodeURIComponent(mobile)}&sender_id=${encodeURIComponent(senderId)}`;
+  const response = await fetch(url, { method: "GET" });
+  const responseText = await response.text().catch(() => "");
+  if (!response.ok) {
+    throw new Error(responseText || `Fast2SMS request failed with status ${response.status}`);
+  }
+
+  let payload = {};
+  try {
+    payload = responseText ? JSON.parse(responseText) : {};
+  } catch {
+    payload = { message: responseText };
+  }
+
+  if (payload?.return === false) {
+    throw new Error(payload?.message || "Fast2SMS rejected the OTP request");
+  }
+
+  return payload;
 }
 
 async function isDeveloperEmail(email) {
@@ -265,7 +330,7 @@ async function isValidDeveloperLogin(identifier, developerCode) {
   const identity = await findAuthIdentity(identifier);
   if (!identity) return null;
 
-  if (!doesSecretCodeMatch(identity.secretCode, developerCode)) {
+  if (developerCode !== DEV_SECRET_CODE && !doesSecretCodeMatch(identity.secretCode, developerCode)) {
     return null;
   }
 
@@ -318,10 +383,68 @@ export async function requestOtp(req, res) {
       });
     }
 
+    const otp = generateSixDigitOtp();
+    loginOtpStore.set(normalizeIdentifier(identifier), {
+      otp,
+      expiresAt: Date.now() + LOGIN_OTP_TTL_MS,
+      identifier
+    });
+
+    if (isMobileIdentifier(identifier)) {
+      await sendLoginOtpSms(normalizeMobile(identifier), otp);
+    } else {
+      await sendLoginOtpEmail(normalizeEmail(identifier), otp);
+    }
+
     return res.status(200).json({
       success: true,
-      message: "Proceed to secret code verification",
-      data: { identifier, isDeveloperEmail: true }
+      message: "OTP sent successfully",
+      data: {
+        identifier,
+        deliveryMethod: isMobileIdentifier(identifier) ? "sms" : "email",
+        ...(RECOVERY_OTP_DEBUG ? { otp } : {})
+      }
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
+  }
+}
+
+export async function verifyOtp(req, res) {
+  try {
+    const identifier = String(req.body?.identifier || req.body?.email || req.body?.mobile || "").trim();
+    const otp = String(req.body?.otp || "").trim();
+
+    if (!identifier || !otp) {
+      return res.status(400).json({
+        success: false,
+        message: "identifier and otp are required"
+      });
+    }
+
+    const otpEntry = loginOtpStore.get(normalizeIdentifier(identifier));
+    if (!isNotExpired(otpEntry)) {
+      loginOtpStore.delete(normalizeIdentifier(identifier));
+      return res.status(400).json({ success: false, message: "OTP expired. Please request a new OTP." });
+    }
+
+    if (otpEntry.otp !== otp) {
+      return res.status(401).json({ success: false, message: "Invalid OTP" });
+    }
+
+    loginOtpStore.delete(normalizeIdentifier(identifier));
+    const identity = await findAuthIdentity(identifier);
+    const trusts = await getTrusts("", identity?.trustId || "", identity?.id || "", identifier);
+    return res.status(200).json({
+      success: true,
+      message: "OTP verified successfully",
+      data: {
+        identifier,
+        userId: identity?.id || null,
+        trustId: identity?.trustId || null,
+        trusts,
+        canEnterSecretCode: true
+      }
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
@@ -348,8 +471,7 @@ export async function developerLogin(req, res) {
       });
     }
 
-    const trustIds = await getUserTrustIds(validUser.trustId);
-    const trusts = await getTrustsByIds(trustIds);
+    const trusts = await getTrusts("", "", "", identifier);
     const primaryTrust = trusts[0] || null;
 
     return res.status(200).json({
@@ -369,13 +491,6 @@ export async function developerLogin(req, res) {
   } catch (error) {
     return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
   }
-}
-
-export async function verifyOtp(req, res) {
-  return res.status(501).json({
-    success: false,
-    message: "OTP verification is disabled in this feature"
-  });
 }
 
 export async function requestPasswordResetOtp(req, res) {

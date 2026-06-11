@@ -1,9 +1,11 @@
 import { supabase } from "../config/supabaseClient.js";
 import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
 
 const MARQUEE_TABLE = process.env.MARQUEE_UPDATES_TABLE || "marquee_updates";
 const ACTIVE_STATUSES = new Set(["true", "1", "yes", "active"]);
 const MARQUEE_FEATURE_KEY = process.env.MARQUEE_FEATURE_KEY || "marquee_updates";
+const MARQUEE_CACHE_TTL_MS = 60 * 1000;
 
 function parseActive(value, fallback = true) {
   if (typeof value === "boolean") return value;
@@ -23,20 +25,28 @@ export async function fetchMarqueeUpdates(req, res) {
       return res.status(403).json({ success: false, message: "You do not have view access for marquee" });
     }
 
-    const { data, error } = await supabase
-      .from(MARQUEE_TABLE)
-      .select("id, trust_id, message, is_active, priority, created_by, updated_by, created_at, updated_at")
-      .eq("trust_id", trustId)
-      .order("priority", { ascending: true })
-      .order("created_at", { ascending: false });
+    const data = await getOrSetServerCache(
+      `marquee:${trustId}`,
+      async () => {
+        const { data, error } = await supabase
+          .from(MARQUEE_TABLE)
+          .select("id, trust_id, message, is_active, priority, created_by, updated_by, created_at, updated_at")
+          .eq("trust_id", trustId)
+          .order("priority", { ascending: true })
+          .order("created_at", { ascending: false });
 
-    if (error) {
-      throw new Error(error.message);
-    }
+        if (error) {
+          throw new Error(error.message);
+        }
+
+        return data || [];
+      },
+      MARQUEE_CACHE_TTL_MS
+    );
 
     return res.status(200).json({
       success: true,
-      data: data || [],
+      data,
       permissions
     });
   } catch (error) {
@@ -73,6 +83,7 @@ export async function createMarqueeUpdate(req, res) {
       .single();
 
     if (error) throw new Error(error.message);
+    invalidateServerCache(`marquee:${trustId}`);
     return res.status(201).json({ success: true, data });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -107,6 +118,7 @@ export async function updateMarqueeUpdate(req, res) {
       .single();
 
     if (error) throw new Error(error.message);
+    invalidateServerCache(`marquee:${trustId}`);
     return res.status(200).json({ success: true, data });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -136,6 +148,7 @@ export async function toggleMarqueeUpdateStatus(req, res) {
       .single();
 
     if (error) throw new Error(error.message);
+    invalidateServerCache(`marquee:${trustId}`);
     return res.status(200).json({ success: true, data });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -157,6 +170,7 @@ export async function deleteMarqueeUpdate(req, res) {
 
     const { error } = await supabase.from(MARQUEE_TABLE).delete().eq("id", id).eq("trust_id", trustId);
     if (error) throw new Error(error.message);
+    invalidateServerCache(`marquee:${trustId}`);
 
     return res.status(200).json({ success: true, message: "Marquee update deleted" });
   } catch (error) {
