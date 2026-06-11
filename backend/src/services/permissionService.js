@@ -3,7 +3,7 @@ import { supabase } from "../config/supabaseClient.js";
 const USER_ROLES_TABLE = process.env.USER_ROLES_TABLE || "user_roles";
 const FEATURES_TABLE = process.env.FEATURES_TABLE || "features";
 
-const FEATURE_LOOKUP_COLUMNS = ["key", "slug", "code", "name", "module", "route", "path"];
+const FEATURE_LOOKUP_COLUMNS = ["key", "slug", "code", "name", "subname", "module", "route", "path"];
 const featureIdCache = new Map();
 const FULL_ACCESS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 const NO_ACCESS = { can_view: false, can_add: false, can_edit: false, can_delete: false };
