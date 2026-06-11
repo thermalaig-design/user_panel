@@ -6,6 +6,7 @@ import {
   fetchMemberProfileList,
   fetchMembersDirectory,
   fetchRegisteredMembersDirectory,
+  deleteRegisteredMember,
   registerExistingMember,
   updateMemberProfile,
   updateRegisteredMember
@@ -19,6 +20,7 @@ router.get("/members-directory", fetchMembersDirectory);
 router.get("/directory", fetchRegisteredMembersDirectory);
 router.post("/create-member", createMember);
 router.put("/registered/:regId", updateRegisteredMember);
+router.delete("/registered/:regId", deleteRegisteredMember);
 router.post("/register-existing", registerExistingMember);
 router.post("/family", createFamilyMember);
 router.put("/:memberId", updateMemberProfile);

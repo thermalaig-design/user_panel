@@ -38,10 +38,23 @@ function withSuspense(PageComponent) {
   );
 }
 
+function hasAuthSession() {
+  if (typeof window === "undefined") return false;
+  return Boolean(
+    window.localStorage.getItem("sessionToken")
+    || window.localStorage.getItem("loginIdentifier")
+    || window.localStorage.getItem("userId")
+  );
+}
+
+function ProtectedRoute({ children }) {
+  return hasAuthSession() ? children : <Navigate to="/auth/login" replace />;
+}
+
 function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/home" replace />} />
+      <Route path="/" element={<Navigate to="/auth/login" replace />} />
 
       <Route path="/auth" element={<Navigate to="/auth/login" replace />} />
       <Route path="/auth/login" element={withSuspense(LoginPage)} />
@@ -49,46 +62,46 @@ function AppRoutes() {
       <Route path="/auth/secret-code" element={withSuspense(SecretCodePage)} />
       <Route path="/auth/select-trust" element={withSuspense(SelectTrustPage)} />
 
-      <Route path="/home" element={withSuspense(HomePage)} />
-      <Route path="/dashboard" element={withSuspense(DashboardPage)} />
-      <Route path="/quick-access" element={withSuspense(QuickAccessPage)} />
-      <Route path="/quick-access/noticeboard" element={withSuspense(NoticeboardPage)} />
-      <Route path="/quick-access/noticeboard/create_notice" element={withSuspense(NoticeboardPage)} />
-      <Route path="/quick-access/noticeboard/edit_details" element={withSuspense(NoticeboardPage)} />
-      <Route path="/quick-access/noticeboard/:noticeId" element={withSuspense(NoticeboardPage)} />
-      <Route path="/quick-access/events" element={withSuspense(EventsPage)} />
-      <Route path="/quick-access/events/create_event" element={withSuspense(EventsPage)} />
-      <Route path="/quick-access/events/edit_details" element={withSuspense(EventsPage)} />
-      <Route path="/quick-access/events/:eventId" element={withSuspense(EventsPage)} />
-      <Route path="/facilities" element={withSuspense(FacilitiesPage)} />
-      <Route path="/facilities/create_facility" element={withSuspense(FacilitiesPage)} />
-      <Route path="/facilities/edit_details" element={withSuspense(FacilitiesPage)} />
-      <Route path="/facilities/:facilityId" element={withSuspense(FacilitiesPage)} />
-      <Route path="/achievements" element={withSuspense(AchievementsPage)} />
-      <Route path="/achievements/create_achievement" element={withSuspense(AchievementsPage)} />
-      <Route path="/achievements/edit_details" element={withSuspense(AchievementsPage)} />
-      <Route path="/achievements/:achievementId" element={withSuspense(AchievementsPage)} />
-      <Route path="/donations" element={withSuspense(DonationsPage)} />
-      <Route path="/donations/create_donation" element={withSuspense(DonationsPage)} />
-      <Route path="/donations/edit_details" element={withSuspense(DonationsPage)} />
-      <Route path="/donations/:donationId" element={withSuspense(DonationsPage)} />
-      <Route path="/menu" element={withSuspense(MenuPage)} />
-      <Route path="/notification" element={withSuspense(NotificationPage)} />
-      <Route path="/menu/notifications" element={withSuspense(NotificationPage)} />
-      <Route path="/contact-us" element={withSuspense(ContactUsPage)} />
-      <Route path="/contact-us/create_contact" element={withSuspense(ContactUsPage)} />
-      <Route path="/contact-us/edit_details" element={withSuspense(ContactUsPage)} />
-      <Route path="/menu/contact-us" element={withSuspense(ContactUsPage)} />
-      <Route path="/members" element={withSuspense(MembersPage)} />
-      <Route path="/member-profile" element={withSuspense(MemberProfilePage)} />
-      <Route path="/member-profile/:regId" element={withSuspense(MemberProfilePage)} />
-      <Route path="/executive-body" element={withSuspense(ExecutiveBodyPage)} />
-      <Route path="/home/marquee" element={withSuspense(MarqueeUpdatesPage)} />
-      <Route path="/home/gallery" element={withSuspense(GalleryPage)} />
-      <Route path="/home/gallery/:folderId" element={withSuspense(GalleryFolderPage)} />
-      <Route path="/home/sponsor" element={withSuspense(SponsorPage)} />
-      <Route path="/home/sponsor/create_sponsor" element={withSuspense(SponsorCreatePage)} />
-      <Route path="/home/sponsor/edit_details" element={withSuspense(SponsorCreatePage)} />
+      <Route path="/home" element={<ProtectedRoute>{withSuspense(HomePage)}</ProtectedRoute>} />
+      <Route path="/dashboard" element={<ProtectedRoute>{withSuspense(DashboardPage)}</ProtectedRoute>} />
+      <Route path="/quick-access" element={<ProtectedRoute>{withSuspense(QuickAccessPage)}</ProtectedRoute>} />
+      <Route path="/quick-access/noticeboard" element={<ProtectedRoute>{withSuspense(NoticeboardPage)}</ProtectedRoute>} />
+      <Route path="/quick-access/noticeboard/create_notice" element={<ProtectedRoute>{withSuspense(NoticeboardPage)}</ProtectedRoute>} />
+      <Route path="/quick-access/noticeboard/edit_details" element={<ProtectedRoute>{withSuspense(NoticeboardPage)}</ProtectedRoute>} />
+      <Route path="/quick-access/noticeboard/:noticeId" element={<ProtectedRoute>{withSuspense(NoticeboardPage)}</ProtectedRoute>} />
+      <Route path="/quick-access/events" element={<ProtectedRoute>{withSuspense(EventsPage)}</ProtectedRoute>} />
+      <Route path="/quick-access/events/create_event" element={<ProtectedRoute>{withSuspense(EventsPage)}</ProtectedRoute>} />
+      <Route path="/quick-access/events/edit_details" element={<ProtectedRoute>{withSuspense(EventsPage)}</ProtectedRoute>} />
+      <Route path="/quick-access/events/:eventId" element={<ProtectedRoute>{withSuspense(EventsPage)}</ProtectedRoute>} />
+      <Route path="/facilities" element={<ProtectedRoute>{withSuspense(FacilitiesPage)}</ProtectedRoute>} />
+      <Route path="/facilities/create_facility" element={<ProtectedRoute>{withSuspense(FacilitiesPage)}</ProtectedRoute>} />
+      <Route path="/facilities/edit_details" element={<ProtectedRoute>{withSuspense(FacilitiesPage)}</ProtectedRoute>} />
+      <Route path="/facilities/:facilityId" element={<ProtectedRoute>{withSuspense(FacilitiesPage)}</ProtectedRoute>} />
+      <Route path="/achievements" element={<ProtectedRoute>{withSuspense(AchievementsPage)}</ProtectedRoute>} />
+      <Route path="/achievements/create_achievement" element={<ProtectedRoute>{withSuspense(AchievementsPage)}</ProtectedRoute>} />
+      <Route path="/achievements/edit_details" element={<ProtectedRoute>{withSuspense(AchievementsPage)}</ProtectedRoute>} />
+      <Route path="/achievements/:achievementId" element={<ProtectedRoute>{withSuspense(AchievementsPage)}</ProtectedRoute>} />
+      <Route path="/donations" element={<ProtectedRoute>{withSuspense(DonationsPage)}</ProtectedRoute>} />
+      <Route path="/donations/create_donation" element={<ProtectedRoute>{withSuspense(DonationsPage)}</ProtectedRoute>} />
+      <Route path="/donations/edit_details" element={<ProtectedRoute>{withSuspense(DonationsPage)}</ProtectedRoute>} />
+      <Route path="/donations/:donationId" element={<ProtectedRoute>{withSuspense(DonationsPage)}</ProtectedRoute>} />
+      <Route path="/menu" element={<ProtectedRoute>{withSuspense(MenuPage)}</ProtectedRoute>} />
+      <Route path="/notification" element={<ProtectedRoute>{withSuspense(NotificationPage)}</ProtectedRoute>} />
+      <Route path="/menu/notifications" element={<ProtectedRoute>{withSuspense(NotificationPage)}</ProtectedRoute>} />
+      <Route path="/contact-us" element={<ProtectedRoute>{withSuspense(ContactUsPage)}</ProtectedRoute>} />
+      <Route path="/contact-us/create_contact" element={<ProtectedRoute>{withSuspense(ContactUsPage)}</ProtectedRoute>} />
+      <Route path="/contact-us/edit_details" element={<ProtectedRoute>{withSuspense(ContactUsPage)}</ProtectedRoute>} />
+      <Route path="/menu/contact-us" element={<ProtectedRoute>{withSuspense(ContactUsPage)}</ProtectedRoute>} />
+      <Route path="/members" element={<ProtectedRoute>{withSuspense(MembersPage)}</ProtectedRoute>} />
+      <Route path="/member-profile" element={<ProtectedRoute>{withSuspense(MemberProfilePage)}</ProtectedRoute>} />
+      <Route path="/member-profile/:regId" element={<ProtectedRoute>{withSuspense(MemberProfilePage)}</ProtectedRoute>} />
+      <Route path="/executive-body" element={<ProtectedRoute>{withSuspense(ExecutiveBodyPage)}</ProtectedRoute>} />
+      <Route path="/home/marquee" element={<ProtectedRoute>{withSuspense(MarqueeUpdatesPage)}</ProtectedRoute>} />
+      <Route path="/home/gallery" element={<ProtectedRoute>{withSuspense(GalleryPage)}</ProtectedRoute>} />
+      <Route path="/home/gallery/:folderId" element={<ProtectedRoute>{withSuspense(GalleryFolderPage)}</ProtectedRoute>} />
+      <Route path="/home/sponsor" element={<ProtectedRoute>{withSuspense(SponsorPage)}</ProtectedRoute>} />
+      <Route path="/home/sponsor/create_sponsor" element={<ProtectedRoute>{withSuspense(SponsorCreatePage)}</ProtectedRoute>} />
+      <Route path="/home/sponsor/edit_details" element={<ProtectedRoute>{withSuspense(SponsorCreatePage)}</ProtectedRoute>} />
     </Routes>
   );
 }

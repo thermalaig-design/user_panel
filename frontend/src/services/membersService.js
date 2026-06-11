@@ -3,6 +3,10 @@ import { cachedQuery, invalidateCache, peekCachedQuery, primeCachedQuery } from 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 const MEMBER_PROFILE_CACHE_TTL_MS = 15 * 60 * 1000;
 
+function getUserId() {
+  return String(localStorage.getItem("userId") || "").trim();
+}
+
 function readPayload(res, fallbackMessage) {
   return res.json().catch(() => ({})).then((payload) => {
     if (!res.ok) {
@@ -26,6 +30,7 @@ function normalizeMembership(row = {}) {
     // My/Others fields computed by backend — preserve as-is
     member_type: row.member_type || "",
     member_original_trust_id: row.member_original_trust_id || "",
+    member_original_trust_name: row.member_original_trust_name || "",
     is_my: row.is_my === true,
     is_editable: row.is_editable === true
   };
@@ -47,6 +52,7 @@ function normalizeFamilyMember(row = {}) {
 }
 
 function normalizeMember(row = {}) {
+  const memberType = String(row.member_type || "").trim().toLowerCase();
   return {
     members_id: row.members_id || null,
     sno: row.sno || null,
@@ -60,7 +66,10 @@ function normalizeMember(row = {}) {
     office_landline: row.office_landline || "",
     mobile: row.mobile || "",
     email: row.email || "",
-    contact: row.contact || ""
+    contact: row.contact || "",
+    member_type: memberType,
+    is_my: row.is_my === true || memberType === "my",
+    is_editable: row.is_editable === true || memberType === "my"
   };
 }
 
@@ -154,12 +163,13 @@ export async function fetchRegisteredMembersDirectory(trustId = "", userId = "")
   };
 }
 
-export async function fetchMembersDirectory({ limit = 0, offset = 0, userId = "" } = {}) {
+export async function fetchMembersDirectory({ limit = 0, offset = 0, userId = "", trustId = "" } = {}) {
   const params = new URLSearchParams();
   if (Number(limit) > 0) params.set("limit", String(limit));
   if (Number(offset) > 0) params.set("offset", String(offset));
   if (userId) params.set("userId", userId);
-  const cacheKey = `members-directory:${Number(limit) || 0}:${Number(offset) || 0}`;
+  if (trustId) params.set("trustId", trustId);
+  const cacheKey = `members-directory:${Number(limit) || 0}:${Number(offset) || 0}:${trustId}`;
   const payload = await cachedQuery(
     cacheKey,
     async () => {
@@ -179,7 +189,7 @@ export async function updateMemberProfile(memberId, body = {}) {
   const res = await fetch(`${API_BASE_URL}/member-profile/${memberId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body)
+    body: JSON.stringify({ ...body, userId: getUserId() })
   });
   const payload = await readPayload(res, "Failed to update member profile");
   invalidateCache("member-profile:");
@@ -193,7 +203,7 @@ export async function updateRegisteredMember(registrationId, body = {}) {
   const res = await fetch(`${API_BASE_URL}/member-profile/registered/${registrationId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body)
+    body: JSON.stringify({ ...body, userId: getUserId() })
   });
   const payload = await readPayload(res, "Failed to update registered member");
   invalidateCache("member-profile:");
@@ -201,11 +211,23 @@ export async function updateRegisteredMember(registrationId, body = {}) {
   return payload.data ? normalizeMembership(payload.data) : null;
 }
 
+export async function deleteRegisteredMember(registrationId) {
+  const res = await fetch(`${API_BASE_URL}/member-profile/registered/${registrationId}`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId: getUserId() })
+  });
+  const payload = await readPayload(res, "Failed to delete registered member");
+  invalidateCache("member-profile:");
+  invalidateCache("members-directory:");
+  return payload.data || null;
+}
+
 export async function registerExistingMember(body = {}) {
   const res = await fetch(`${API_BASE_URL}/member-profile/register-existing`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body)
+    body: JSON.stringify({ ...body, userId: getUserId() })
   });
   const payload = await readPayload(res, "Failed to register member");
   invalidateCache("member-profile:");
@@ -217,7 +239,7 @@ export async function createFamilyMember(body = {}) {
   const res = await fetch(`${API_BASE_URL}/member-profile/family`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body)
+    body: JSON.stringify({ ...body, userId: getUserId() })
   });
   const payload = await readPayload(res, "Failed to create family member");
   invalidateCache("member-profile:");
@@ -228,7 +250,7 @@ export async function createMember(body = {}) {
   const res = await fetch(`${API_BASE_URL}/member-profile/create-member`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body)
+    body: JSON.stringify({ ...body, userId: getUserId() })
   });
   const payload = await readPayload(res, "Failed to create member");
   invalidateCache("member-profile:");

@@ -6,7 +6,8 @@ const MEMBERS_TABLE = process.env.MEMBERS_TABLE || "Members";
 const MEMBER_PROFILES_TABLE = process.env.MEMBER_PROFILES_TABLE || "member_profiles";
 const FAMILY_MEMBERS_TABLE = process.env.FAMILY_MEMBERS_TABLE || "family_members";
 const MEMBER_TABLE_CANDIDATES = [...new Set([MEMBERS_TABLE, "Members", "members"].filter(Boolean))];
-const MEMBER_FEATURE_KEY = process.env.MEMBER_FEATURE_KEY || "members";
+const MEMBER_FEATURE_KEY = process.env.MEMBER_FEATURE_KEY || "User Profile";
+const TRUST_TABLE_CANDIDATES = [...new Set([process.env.TRUSTS_TABLE, "Trust", "trusts", "trust", "mst_trusts"].filter(Boolean))];
 
 function cleanText(value) {
   return String(value || "").trim();
@@ -35,6 +36,44 @@ function pickFirst(row = {}, keys = []) {
 function isMissingTableError(error) {
   const message = String(error?.message || "").toLowerCase();
   return message.includes("could not find the table") || (message.includes("relation") && message.includes("does not exist"));
+}
+
+function isMissingColumnError(error, columnName = "") {
+  const message = String(error?.message || "").toLowerCase();
+  const normalizedColumn = String(columnName || "").toLowerCase();
+  return (
+    message.includes("could not find the column") ||
+    message.includes("column") && message.includes("does not exist") ||
+    (normalizedColumn && message.includes(normalizedColumn))
+  );
+}
+
+function normalizeTrustRow(row = {}) {
+  return {
+    id: row.id || row.trust_id || null,
+    name: cleanDisplayText(pickFirst(row, ["name", "trust_name", "title"])) || "Unnamed Trust"
+  };
+}
+
+async function fetchTrustNamesByIds(trustIds = []) {
+  const normalizedIds = [...new Set(trustIds.map((value) => cleanText(value)).filter(Boolean))];
+  if (!normalizedIds.length) return new Map();
+
+  for (const table of TRUST_TABLE_CANDIDATES) {
+    const { data, error } = await supabase.from(table).select("*").in("id", normalizedIds);
+    if (error) {
+      if (isMissingTableError(error)) continue;
+      throw new Error(error.message);
+    }
+    const map = new Map();
+    for (const row of data || []) {
+      const item = normalizeTrustRow(row);
+      if (item.id) map.set(cleanText(item.id).toLowerCase(), item.name);
+    }
+    return map;
+  }
+
+  return new Map();
 }
 
 function normalizeMemberRow(row = {}) {
@@ -193,6 +232,13 @@ async function getMemberPermissions(userId) {
   return getUserFeaturePermissions(cleanUserId, MEMBER_FEATURE_KEY);
 }
 
+function hasMemberPermission(permissions, action = "view") {
+  if (action === "add") return Boolean(permissions?.can_add);
+  if (action === "edit") return Boolean(permissions?.can_edit);
+  if (action === "delete") return Boolean(permissions?.can_delete);
+  return Boolean(permissions?.can_view);
+}
+
 export async function fetchMemberProfile(req, res) {
   try {
     const userId = cleanText(req.query?.userId || req.query?.user_id);
@@ -250,6 +296,7 @@ export async function fetchMemberProfileList(req, res) {
 export async function fetchMembersDirectory(req, res) {
   try {
     const userId = cleanText(req.query?.userId || req.query?.user_id);
+    const trustId = cleanText(req.query?.trustId || req.query?.trust_id);
     const permissions = await getMemberPermissions(userId);
     if (!permissions.can_view) {
       return res.status(403).json({ success: false, message: "You do not have view access for members" });
@@ -257,7 +304,21 @@ export async function fetchMembersDirectory(req, res) {
     const limit = Number(req.query?.limit || 0);
     const offset = Number(req.query?.offset || 0);
     const items = await fetchAllMembersDirectory(limit > 0 ? limit : null, offset);
-    return res.status(200).json({ success: true, data: items, meta: { limit: limit > 0 ? limit : null, offset }, permissions });
+    const enrichedItems = trustId
+      ? items.map((row) => {
+          const rowTrustId = cleanText(row.trust_id || row.trustId || row.primary_trust_id || row["Primary Trust Id"] || row["Trust Id"] || row.trust);
+          const memberType = rowTrustId && trustId && rowTrustId.toLowerCase() === trustId.toLowerCase()
+            ? "my"
+            : "others";
+          return {
+            ...row,
+            member_type: memberType,
+            is_my: memberType === "my",
+            is_editable: memberType === "my"
+          };
+        })
+      : items;
+    return res.status(200).json({ success: true, data: enrichedItems, meta: { limit: limit > 0 ? limit : null, offset }, permissions });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -323,6 +384,7 @@ export async function fetchRegisteredMembersDirectory(req, res) {
     // Step 3: Compute member_type by comparing Members.trust_id (text) with current trustId (uuid)
     // Both are UUID values — compare case-insensitively to handle text vs uuid type difference
     const normalizedTrustId = trustId.toLowerCase();
+    const originalTrustNames = await fetchTrustNamesByIds([...memberTrustMap.values()]);
 
     const enrichedMembers = regMembers.map((row) => {
       const originalTrustId = memberTrustMap.get(cleanText(row.members_id)) || "";
@@ -334,6 +396,7 @@ export async function fetchRegisteredMembersDirectory(req, res) {
       return {
         ...row,
         member_original_trust_id: originalTrustId,
+        member_original_trust_name: originalTrustNames.get(cleanText(originalTrustId).toLowerCase()) || "",
         member_type: memberType,
         is_my: memberType === "my",
         is_editable: memberType === "my"
@@ -351,8 +414,13 @@ export async function registerExistingMember(req, res) {
   try {
     const trustId = cleanText(req.body?.trustId || req.body?.trust_id);
     const memberId = cleanText(req.body?.memberId || req.body?.member_id || req.body?.members_id);
+    const userId = cleanText(req.body?.userId || req.body?.user_id);
+    const permissions = await getMemberPermissions(userId);
     if (!trustId) return res.status(400).json({ success: false, message: "trustId is required" });
     if (!memberId) return res.status(400).json({ success: false, message: "memberId is required" });
+    if (!hasMemberPermission(permissions, "add")) {
+      return res.status(403).json({ success: false, message: "You do not have add access for members" });
+    }
     const payload = {
       trust_id: trustId,
       members_id: memberId,
@@ -361,7 +429,18 @@ export async function registerExistingMember(req, res) {
       joined_date: req.body?.joined_date || null,
       is_active: req.body?.is_active !== false
     };
-    const { data, error } = await supabase.from(REG_MEMBERS_TABLE).upsert(payload, { onConflict: "trust_id,members_id" }).select("*").maybeSingle();
+    let result = await supabase.from(REG_MEMBERS_TABLE).upsert(payload, { onConflict: "trust_id,members_id" }).select("*").maybeSingle();
+    if (result.error && isMissingColumnError(result.error, "membership_number")) {
+      const fallbackPayload = {
+        trust_id: trustId,
+        members_id: memberId,
+        role: cleanDisplayText(req.body?.role),
+        joined_date: req.body?.joined_date || null,
+        is_active: req.body?.is_active !== false
+      };
+      result = await supabase.from(REG_MEMBERS_TABLE).upsert(fallbackPayload, { onConflict: "trust_id,members_id" }).select("*").maybeSingle();
+    }
+    const { data, error } = result;
     if (error) throw new Error(error.message);
     return res.status(200).json({ success: true, data: normalizeRegMemberRow(data || payload) });
   } catch (error) {
@@ -372,16 +451,48 @@ export async function registerExistingMember(req, res) {
 export async function updateRegisteredMember(req, res) {
   try {
     const regId = cleanText(req.params?.regId);
+    const userId = cleanText(req.body?.userId || req.body?.user_id);
+    const permissions = await getMemberPermissions(userId);
     if (!regId) return res.status(400).json({ success: false, message: "regId is required" });
+    if (!hasMemberPermission(permissions, "edit")) {
+      return res.status(403).json({ success: false, message: "You do not have edit access for members" });
+    }
     const payload = {
       membership_number: cleanDisplayText(req.body?.membership_number),
       role: cleanDisplayText(req.body?.role),
       joined_date: req.body?.joined_date || null,
       is_active: req.body?.is_active !== false
     };
-    const { data, error } = await supabase.from(REG_MEMBERS_TABLE).update(payload).eq("id", regId).select("*").maybeSingle();
+    let result = await supabase.from(REG_MEMBERS_TABLE).update(payload).eq("id", regId).select("*").maybeSingle();
+    if (result.error && isMissingColumnError(result.error, "membership_number")) {
+      const fallbackPayload = {
+        role: cleanDisplayText(req.body?.role),
+        joined_date: req.body?.joined_date || null,
+        is_active: req.body?.is_active !== false
+      };
+      result = await supabase.from(REG_MEMBERS_TABLE).update(fallbackPayload).eq("id", regId).select("*").maybeSingle();
+    }
+    const { data, error } = result;
     if (error) throw new Error(error.message);
     return res.status(200).json({ success: true, data: normalizeRegMemberRow(data || payload) });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+export async function deleteRegisteredMember(req, res) {
+  try {
+    const regId = cleanText(req.params?.regId);
+    const userId = cleanText(req.body?.userId || req.body?.user_id);
+    const permissions = await getMemberPermissions(userId);
+    if (!regId) return res.status(400).json({ success: false, message: "regId is required" });
+    if (!hasMemberPermission(permissions, "delete")) {
+      return res.status(403).json({ success: false, message: "You do not have delete access for members" });
+    }
+
+    const { error } = await supabase.from(REG_MEMBERS_TABLE).delete().eq("id", regId);
+    if (error) throw new Error(error.message);
+    return res.status(200).json({ success: true, data: { id: regId } });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -390,7 +501,12 @@ export async function updateRegisteredMember(req, res) {
 export async function createFamilyMember(req, res) {
   try {
     const memberId = cleanText(req.body?.members_id || req.body?.memberId || req.body?.member_id);
+    const userId = cleanText(req.body?.userId || req.body?.user_id);
+    const permissions = await getMemberPermissions(userId);
     if (!memberId) return res.status(400).json({ success: false, message: "members_id is required" });
+    if (!hasMemberPermission(permissions, "add")) {
+      return res.status(403).json({ success: false, message: "You do not have add access for members" });
+    }
     const payload = {
       members_id: memberId,
       name: cleanDisplayText(req.body?.name),
@@ -423,8 +539,13 @@ export async function createFamilyMember(req, res) {
 
 export async function createMember(req, res) {
   try {
+    const userId = cleanText(req.body?.userId || req.body?.user_id);
+    const permissions = await getMemberPermissions(userId);
     const memberPayload = buildMemberInsertPayload(req.body || {});
     if (!memberPayload.Name) return res.status(400).json({ success: false, message: "name is required" });
+    if (!hasMemberPermission(permissions, "add")) {
+      return res.status(403).json({ success: false, message: "You do not have add access for members" });
+    }
 
     let createdMember = null;
     let lastError = null;
@@ -456,7 +577,12 @@ export async function updateRegisteredMembership(req, res) {
 export async function updateMemberProfile(req, res) {
   try {
     const memberId = cleanText(req.params?.memberId);
+    const userId = cleanText(req.body?.userId || req.body?.user_id);
+    const permissions = await getMemberPermissions(userId);
     if (!memberId) return res.status(400).json({ success: false, message: "memberId is required" });
+    if (!hasMemberPermission(permissions, "edit")) {
+      return res.status(403).json({ success: false, message: "You do not have edit access for members" });
+    }
 
     const payload = {
       "Name": cleanDisplayText(req.body?.name),
@@ -470,6 +596,7 @@ export async function updateMemberProfile(req, res) {
       contact: cleanDisplayText(req.body?.contact)
     };
     const profilePayload = {
+      profile_photo_url: cleanDisplayText(req.body?.profile_photo_url) || null,
       gender: cleanDisplayText(req.body?.gender) || null,
       date_of_birth: req.body?.date_of_birth || null,
       blood_group: cleanDisplayText(req.body?.blood_group) || null,
