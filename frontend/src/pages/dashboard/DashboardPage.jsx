@@ -2,6 +2,7 @@ import { CalendarClock, FolderHeart, Megaphone, ShieldCheck, Users, UserSquare2 
 import { useEffect, useMemo, useState } from "react";
 import PageShell from "../../components/layout/PageShell";
 import { fetchDashboard } from "../../services/dashboardService";
+import { peekCachedQuery, peekStaleCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./DashboardPage.css";
 
 function getSelectedTrust() {
@@ -58,9 +59,13 @@ function DashboardPage() {
   const trust = useMemo(() => getSelectedTrust(), []);
   const userId = useMemo(() => getUserId(), []);
   const trustId = trust?.id || "";
+  const cacheKey = useMemo(() => (trustId ? `dashboard:${trustId}:${userId}` : ""), [trustId, userId]);
+  const cachedDashboard = useMemo(() => (cacheKey ? peekCachedQuery(cacheKey) : null), [cacheKey]);
+  const staleDashboard = useMemo(() => (cacheKey ? peekStaleCachedQuery(cacheKey) : null), [cacheKey]);
 
-  const [dashboard, setDashboard] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [dashboard, setDashboard] = useState(() => (cachedDashboard?.data || staleDashboard?.data || null));
+  const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(() => !(cachedDashboard || staleDashboard));
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -75,21 +80,24 @@ function DashboardPage() {
         return;
       }
 
-      setLoading(true);
+      setRefreshing(true);
       setError("");
 
       try {
         const payload = await fetchDashboard(trustId, userId);
         if (active) {
           setDashboard(payload.data);
+          primeCachedQuery(cacheKey, payload, 15000);
         }
       } catch (err) {
         if (active) {
-          setError(err.message || "Unable to load dashboard.");
+          if (!(cachedDashboard || staleDashboard)) {
+            setError(err.message || "Unable to load dashboard.");
+          }
         }
       } finally {
         if (active) {
-          setLoading(false);
+          setRefreshing(false);
         }
       }
     }
@@ -98,7 +106,7 @@ function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [trustId, userId]);
+  }, [cacheKey, cachedDashboard, staleDashboard, trustId, userId]);
 
   const statCards = useMemo(() => {
     const data = dashboard || {};
@@ -148,11 +156,11 @@ function DashboardPage() {
           </div>
         </div>
 
-        {loading ? <section className="dashboard-panel">Loading dashboard...</section> : null}
-        {!loading && error ? <section className="dashboard-panel error">{error}</section> : null}
+        {error ? <section className="dashboard-panel error">{error}</section> : null}
 
-        {!loading && !error ? (
+        {!error ? (
           <>
+            {refreshing ? <div className="dashboard-refresh-note">Refreshing dashboard data...</div> : null}
             <section className="dashboard-stats-grid">
               {statCards.map((item) => (
                 <StatCard key={item.label} {...item} />

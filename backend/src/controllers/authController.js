@@ -1,7 +1,7 @@
 import { changePasswordByEmail } from "../services/authService.js";
 import { getTrusts } from "../services/trustService.js";
 import { supabase } from "../config/supabaseClient.js";
-import crypto from "crypto";
+import jwt from "jsonwebtoken";
 import nodemailer from "nodemailer";
 
 const TRUSTS_TABLE = process.env.TRUSTS_TABLE || "Trust";
@@ -15,6 +15,8 @@ const RECOVERY_OTP_TTL_MS = 10 * 60 * 1000;
 const RECOVERY_VERIFIED_TTL_MS = 15 * 60 * 1000;
 const LOGIN_OTP_TTL_MS = 10 * 60 * 1000;
 const DEV_SECRET_CODE = String(process.env.DEV_SECRET_CODE || "123456").trim();
+const JWT_SECRET = String(process.env.JWT_SECRET || "").trim();
+const JWT_EXPIRES_IN = String(process.env.JWT_EXPIRES_IN || "7d").trim() || "7d";
 const RECOVERY_OTP_DEBUG = String(process.env.RECOVERY_OTP_DEBUG || "").toLowerCase() === "true";
 const TRUST_TABLE_CANDIDATES = [...new Set([TRUSTS_TABLE, "Trust", "trusts", "trust", "mst_trusts"].filter(Boolean))];
 const USER_TABLE_CANDIDATES = [...new Set([USERS_TABLE, "users", "Users", "user"].filter(Boolean))];
@@ -92,6 +94,13 @@ function normalizeIdentifier(value) {
     return digits;
   }
   return raw.toLowerCase();
+}
+
+function signAuthToken(payload) {
+  if (!JWT_SECRET) {
+    throw new Error("JWT_SECRET is not configured");
+  }
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
 }
 
 function isMobileIdentifier(value) {
@@ -435,6 +444,12 @@ export async function verifyOtp(req, res) {
     loginOtpStore.delete(normalizeIdentifier(identifier));
     const identity = await findAuthIdentity(identifier);
     const trusts = await getTrusts("", identity?.trustId || "", identity?.id || "", identifier);
+    const sessionToken = signAuthToken({
+      userId: identity?.id || null,
+      trustId: identity?.trustId || null,
+      identifier,
+      authSource: identity?.source || "user"
+    });
     return res.status(200).json({
       success: true,
       message: "OTP verified successfully",
@@ -443,7 +458,10 @@ export async function verifyOtp(req, res) {
         userId: identity?.id || null,
         trustId: identity?.trustId || null,
         trusts,
-        canEnterSecretCode: true
+        canEnterSecretCode: true,
+        sessionToken,
+        tokenType: "Bearer",
+        expiresIn: JWT_EXPIRES_IN
       }
     });
   } catch (error) {
@@ -473,6 +491,12 @@ export async function developerLogin(req, res) {
 
     const trusts = await getTrusts("", "", "", identifier);
     const primaryTrust = trusts[0] || null;
+    const sessionToken = signAuthToken({
+      userId: validUser.id,
+      trustId: primaryTrust?.id || validUser.trustId || null,
+      identifier,
+      authSource: validUser.source || "developer"
+    });
 
     return res.status(200).json({
       success: true,
@@ -483,7 +507,9 @@ export async function developerLogin(req, res) {
         userId: validUser.id,
         trustId: primaryTrust?.id || validUser.trustId || null,
         trusts,
-        sessionToken: crypto.randomBytes(24).toString("hex"),
+        sessionToken,
+        tokenType: "Bearer",
+        expiresIn: JWT_EXPIRES_IN,
         isDeveloperLogin: true,
         authSource: validUser.source
       }
