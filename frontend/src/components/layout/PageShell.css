@@ -60,7 +60,7 @@
 
 .brand-block h2 {
   margin: 0;
-  font-size: 24px;
+  font-size: 22px;
 }
 
 .brand-block p {
@@ -89,10 +89,10 @@
 .sidebar-link {
   text-decoration: none;
   color: #5f4935;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 500;
   border-radius: 14px;
-  padding: 12px 14px;
+  padding: 11px 14px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -135,12 +135,12 @@
   border: 1px solid;
   border-radius: 12px;
   background: transparent;
-  min-height: 46px;
-  padding: 10px 14px;
+  min-height: 44px;
+  padding: 10px 13px;
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -165,7 +165,7 @@
 .page-shell-header {
   background: #fffaf3;
   border-bottom: 1px solid #dfcfbb;
-  padding: 18px 28px;
+  padding: 16px 26px;
   position: sticky;
   top: 0;
   z-index: 20;
@@ -174,13 +174,13 @@
 
 .page-shell-header h1 {
   margin: 0;
-  font-size: 44px;
+  font-size: 38px;
   color: #20160f;
   font-family: Georgia, "Times New Roman", serif;
 }
 
 .page-shell-main {
-  padding: 24px;
+  padding: 20px;
   overflow-y: auto;
   min-height: 0;
 }
@@ -188,22 +188,22 @@
 .page-shell-header .module-page-header {
   width: 100%;
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) auto;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
 }
 
 .page-shell-header .module-page-back {
-  width: 64px;
-  min-width: 64px;
-  height: 64px;
-  min-height: 64px;
+  width: 58px;
+  min-width: 58px;
+  height: 58px;
+  min-height: 58px;
   border-radius: 16px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
-  font-size: 1.15rem;
+  font-size: 1rem;
   font-weight: 800;
 }
 
@@ -214,14 +214,14 @@
 .page-shell-header .module-page-copy h2 {
   margin: 0;
   color: #111a46;
-  font-size: clamp(1.9rem, 3vw, 2.55rem);
+  font-size: clamp(1.55rem, 2.4vw, 2.1rem);
   line-height: 1;
 }
 
 .page-shell-header .module-page-copy p {
-  margin: 10px 0 0;
+  margin: 8px 0 0;
   color: #8d96aa;
-  font-size: 1.05rem;
+  font-size: 0.93rem;
 }
 
 .nav-icon-svg {
@@ -276,7 +276,7 @@
   }
 
   .page-shell-header h1 {
-    font-size: 28px;
+    font-size: 26px;
   }
 
   .page-shell-header {
@@ -338,26 +338,26 @@
   }
 
   .page-shell-header .module-page-copy h2 {
-    font-size: 1.45rem;
+    font-size: 1.3rem;
   }
 
   .page-shell-header .module-page-copy p {
     margin-top: 6px;
-    font-size: 0.88rem;
+    font-size: 0.84rem;
   }
 
   .brand-block h2 {
-    font-size: 20px;
+    font-size: 19px;
   }
 
   .sidebar-link {
     padding: 10px 12px;
-    font-size: 15px;
+    font-size: 14px;
   }
 
   .action-btn {
     min-height: 42px;
-    font-size: 15px;
+    font-size: 14px;
   }
 
   .sidebar-overlay {
@@ -391,11 +391,11 @@
   }
 
   .page-shell-header .module-page-copy h2 {
-    font-size: 1.32rem;
+    font-size: 1.22rem;
   }
 
   .page-shell-header .module-page-copy p {
-    font-size: 0.84rem;
+    font-size: 0.8rem;
   }
 
   .brand-icon {
