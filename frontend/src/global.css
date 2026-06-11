@@ -23,6 +23,8 @@
   --module-arrow-size: 50px;
   --module-arrow-radius: 16px;
   --module-arrow-glyph-size: 24px;
+  --app-font-size: 15px;
+  --app-line-height: 1.45;
 }
 
 * {
@@ -41,6 +43,8 @@ body {
   font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
   background: var(--bg);
   color: var(--text);
+  font-size: var(--app-font-size);
+  line-height: var(--app-line-height);
   overflow-x: hidden;
 }
 
@@ -80,8 +84,8 @@ img {
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text);
-  padding: 10px 14px;
-  min-height: 44px;
+  padding: 9px 13px;
+  min-height: 42px;
   cursor: pointer;
 }
 
@@ -132,6 +136,13 @@ textarea:disabled,
 @media (min-width: 992px) {
   .container {
     width: min(100% - 40px, var(--container));
+  }
+}
+
+@media (min-width: 1200px) {
+  :root {
+    --app-font-size: 14px;
+    --app-line-height: 1.42;
   }
 }
 

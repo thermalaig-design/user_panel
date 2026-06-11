@@ -20,7 +20,7 @@ function loadCacheFromStorage() {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return;
     parsed.forEach(([key, entry]) => {
-      if (key && hasValidEntry(entry)) {
+      if (key && entry) {
         responseCache.set(key, entry);
       }
     });
@@ -34,7 +34,7 @@ function persistCacheToStorage() {
   try {
     const serializable = [];
     for (const [key, entry] of responseCache.entries()) {
-      if (hasValidEntry(entry)) {
+      if (entry) {
         serializable.push([key, entry]);
       }
     }
@@ -82,6 +82,13 @@ export function peekCachedQuery(key) {
   if (!key) return null;
   const cached = responseCache.get(key);
   return hasValidEntry(cached) ? cached.value : null;
+}
+
+export function peekStaleCachedQuery(key) {
+  loadCacheFromStorage();
+  if (!key) return null;
+  const cached = responseCache.get(key);
+  return cached?.value || null;
 }
 
 export function primeCachedQuery(key, value, ttlMs = 15000) {
