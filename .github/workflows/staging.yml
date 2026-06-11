@@ -1,0 +1,33 @@
+name: User Panel Staging Deploy
+
+on:
+  push:
+    branches:
+      - staging
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy User Panel Staging
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: 22
+          script: |
+            cd /var/www/user-panel/staging
+
+            GIT_SSH_COMMAND="ssh -i ~/.ssh/id_ed25519" git pull origin staging
+
+            cd frontend
+            npm install
+            npm run build
+
+            cd ../backend
+            npm install
+
+            pm2 restart user-panel-staging || pm2 start npm --name user-panel-staging -- start
+            pm2 save

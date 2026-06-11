@@ -1,0 +1,89 @@
+import cors from "cors";
+import dotenv from "dotenv";
+import express from "express";
+import path from "path";
+import { fileURLToPath } from "url";
+import authRoutes from "./routes/authRoutes.js";
+import achievementsRoutes from "./routes/achievementsRoutes.js";
+import contactTrustRoutes from "./routes/contactTrustRoutes.js";
+import donationsRoutes from "./routes/donationsRoutes.js";
+import dashboardRoutes from "./routes/dashboardRoutes.js";
+import executiveBodyRoutes from "./routes/executiveBodyRoutes.js";
+import eventsRoutes from "./routes/eventsRoutes.js";
+import facilitiesRoutes from "./routes/facilitiesRoutes.js";
+import galleryRoutes from "./routes/galleryRoutes.js";
+import marqueeRoutes from "./routes/marqueeRoutes.js";
+import memberProfileRoutes from "./routes/memberProfileRoutes.js";
+import noticeboardRoutes from "./routes/noticeboardRoutes.js";
+import notificationRoutes from "./routes/notificationRoutes.js";
+import { ensureFeatureBuckets } from "./services/storageBucketService.js";
+import sponsorRoutes from "./routes/sponsorRoutes.js";
+import trustRoutes from "./routes/trustRoutes.js";
+
+dotenv.config();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+dotenv.config({ path: path.resolve(__dirname, "../.env") });
+
+const app = express();
+const port = process.env.PORT || 5000;
+const defaultAllowedOrigins = [
+  "http://localhost:5173",
+  "http://localhost:5174",
+  "http://localhost:5175",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:5174",
+  "http://127.0.0.1:5175"
+];
+
+const configuredOrigins = String(process.env.CLIENT_ORIGIN || "")
+  .split(",")
+  .map((item) => item.trim())
+  .filter(Boolean);
+
+const allowedOrigins = [...new Set([...configuredOrigins, ...defaultAllowedOrigins])];
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+      if (allowedOrigins.includes(origin)) return callback(null, true);
+      return callback(new Error(`CORS blocked for origin: ${origin}`));
+    }
+  })
+);
+app.use(express.json({ limit: "10mb" }));
+
+app.get("/api/health", (req, res) => {
+  res.status(200).json({ success: true, message: "Backend is running" });
+});
+
+app.use("/api/trusts", trustRoutes);
+app.use("/api/auth", authRoutes);
+app.use("/api/achievements", achievementsRoutes);
+app.use("/api/contact-trust", contactTrustRoutes);
+app.use("/api/donations", donationsRoutes);
+app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/executive-body", executiveBodyRoutes);
+app.use("/api/events", eventsRoutes);
+app.use("/api/facilities", facilitiesRoutes);
+app.use("/api/marquee-updates", marqueeRoutes);
+app.use("/api/member-profile", memberProfileRoutes);
+app.use("/api/gallery", galleryRoutes);
+app.use("/api/sponsors", sponsorRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/noticeboard", noticeboardRoutes);
+
+async function startServer() {
+  try {
+    await ensureFeatureBuckets();
+    app.listen(port, () => {
+      console.log(`Server running on port ${port}`);
+    });
+  } catch (error) {
+    console.error("Failed to initialize storage buckets:", error.message);
+    process.exit(1);
+  }
+}
+
+startServer();
