@@ -18,13 +18,22 @@
   top: 0;
   height: 100dvh;
   overflow-y: auto;
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: #c7ad8c transparent;
 }
 
 .sidebar::-webkit-scrollbar {
-  width: 0;
-  height: 0;
+  width: 8px;
+  height: 8px;
+}
+
+.sidebar::-webkit-scrollbar-thumb {
+  background: #c7ad8c;
+  border-radius: 999px;
+}
+
+.sidebar::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .brand-block {
@@ -114,7 +123,7 @@
 }
 
 .sidebar-actions {
-  margin-top: 14px;
+  margin-top: auto;
   display: grid;
   gap: 10px;
   padding-top: 14px;
@@ -134,11 +143,6 @@
   font-size: 16px;
   font-weight: 600;
   cursor: pointer;
-}
-
-.trust-btn {
-  border-color: #d6bd9d;
-  color: #6f4a28;
 }
 
 .password-btn {

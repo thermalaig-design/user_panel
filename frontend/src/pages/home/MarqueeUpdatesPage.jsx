@@ -67,6 +67,7 @@ function MarqueeUpdatesPage() {
   const [formMode, setFormMode] = useState("create");
   const [formState, setFormState] = useState(initialForm);
   const cacheKey = useMemo(() => `marquee:${trustId}:${userId}`, [trustId, userId]);
+  const cachedPayload = useMemo(() => readModuleCache(cacheKey, MARQUEE_CACHE_AGE), [cacheKey]);
 
   const loadUpdates = async (silent = false) => {
     if (!trustId) {
@@ -90,18 +91,17 @@ function MarqueeUpdatesPage() {
   };
 
   useEffect(() => {
-    const cached = readModuleCache(cacheKey, MARQUEE_CACHE_AGE);
-    if (cached) {
-      setUpdates(cached.data || []);
-      setPermissions(cached.permissions || {
+    if (cachedPayload) {
+      setUpdates(cachedPayload.data || []);
+      setPermissions(cachedPayload.permissions || {
         can_view: true,
         can_add: true,
         can_edit: true,
         can_delete: true
       });
-      setLoading(false);
     }
-    loadUpdates(Boolean(cached));
+    setLoading(!cachedPayload);
+    loadUpdates(Boolean(cachedPayload));
   }, [trustId, userId, cacheKey]);
 
   const refreshInPlace = async () => {

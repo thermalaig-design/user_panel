@@ -13,6 +13,8 @@ const USER_TABLE_CANDIDATES = [
   "user"
 ].filter(Boolean);
 const USER_ID_KEYS = ["user_id", "userId", "userid", "member_id", "members_id", "id"];
+const TRUST_EMAIL_KEYS = ["support_email", "email", "email_id", "developer_email"];
+const TRUST_MOBILE_KEYS = ["support_mobile", "mobile_no", "mobile", "phone", "contact_no"];
 
 const nameKeys = ["name", "trust_name", "title"];
 const noteKeys = ["note", "description", "tagline", "about", "summary"];
@@ -52,6 +54,24 @@ function findMatchingUserRow(rows = [], userId) {
     rows.find((row) => String(row?.id || "").trim() === cleanUserId) ||
     null
   );
+}
+
+function normalizeEmail(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function normalizeMobile(value) {
+  return String(value || "").replace(/[^\d]/g, "").trim();
+}
+
+function matchesTrustAccess(row, identifier = "") {
+  const raw = String(identifier || "").trim();
+  if (!raw) return false;
+  const email = normalizeEmail(raw);
+  const mobile = normalizeMobile(raw);
+
+  return TRUST_EMAIL_KEYS.some((key) => normalizeEmail(row?.[key]) === email) ||
+    TRUST_MOBILE_KEYS.some((key) => normalizeMobile(row?.[key]) === mobile && mobile.length > 0);
 }
 
 async function getUserTrustIds(userId = "", fallbackTrustId = "") {
@@ -107,11 +127,36 @@ async function getTrustsByIds(trustIds = []) {
   return [];
 }
 
-export async function getTrusts(search = "", trustId = "", userId = "") {
+export async function getTrusts(search = "", trustId = "", userId = "", identifier = "") {
   let lastError = null;
   const normalizedSearch = String(search || "").trim().toLowerCase();
   const explicitTrustId = String(trustId || "").trim();
   const cleanUserId = String(userId || "").trim();
+  const cleanIdentifier = String(identifier || "").trim();
+
+  if (cleanIdentifier) {
+    for (const table of TRUST_TABLE_CANDIDATES) {
+      const { data, error } = await supabase.from(table).select("*").limit(500);
+      if (error) {
+        if (isMissingTableError(error)) continue;
+        throw new Error(error.message);
+      }
+
+      const matched = (data || [])
+        .filter((row) => matchesTrustAccess(row, cleanIdentifier))
+        .map(mapTrustRow);
+
+      const filtered = normalizedSearch
+        ? matched.filter(
+            (item) =>
+              item.name.toLowerCase().includes(normalizedSearch) ||
+              item.note.toLowerCase().includes(normalizedSearch)
+          )
+        : matched;
+
+      if (filtered.length) return filtered;
+    }
+  }
 
   if (cleanUserId || explicitTrustId) {
     const assignedTrustIds = await getUserTrustIds(cleanUserId, explicitTrustId);

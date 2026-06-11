@@ -1,8 +1,10 @@
 import { supabase } from "../config/supabaseClient.js";
 import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
 import { prepareEventAttachments, serializeStoredEventAttachment, uploadEventAttachment } from "../utils/eventsAttachmentStorage.js";
 
 const EVENTS_TABLE = process.env.EVENTS_TABLE || "events";
+const EVENTS_CACHE_TTL_MS = 60 * 1000;
 
 function cleanText(value) {
   return String(value || "").trim();
@@ -140,14 +142,21 @@ export async function fetchEvents(req, res) {
       }
     }
 
-    const { data, error } = await supabase
-      .from(EVENTS_TABLE)
-      .select("*")
-      .eq("trust_id", trustId);
-    if (error) throw new Error(error.message);
+    const rows = await getOrSetServerCache(
+      `events:list:${trustId}`,
+      async () => {
+        const { data, error } = await supabase
+          .from(EVENTS_TABLE)
+          .select("*")
+          .eq("trust_id", trustId);
+        if (error) throw new Error(error.message);
+        return data || [];
+      },
+      EVENTS_CACHE_TTL_MS
+    );
 
     const normalizedSearch = cleanText(search).toLowerCase();
-    const filteredRows = (data || []).filter((row) => {
+    const filteredRows = rows.filter((row) => {
       if (!normalizedSearch) return true;
       const haystack = [
         row.title,
@@ -189,15 +198,23 @@ export async function fetchEventById(req, res) {
       }
     }
 
-    const { data, error } = await supabase
-      .from(EVENTS_TABLE)
-      .select("*")
-      .eq("trust_id", trustId)
-      .eq("id", eventId)
-      .maybeSingle();
+    const data = await getOrSetServerCache(
+      `events:item:${trustId}:${eventId}`,
+      async () => {
+        const { data, error } = await supabase
+          .from(EVENTS_TABLE)
+          .select("*")
+          .eq("trust_id", trustId)
+          .eq("id", eventId)
+          .maybeSingle();
 
-    if (error) throw new Error(error.message);
-    return res.status(200).json({ success: true, data: data ? normalizeEvent(data) : null });
+        if (error) throw new Error(error.message);
+        return data ? normalizeEvent(data) : null;
+      },
+      EVENTS_CACHE_TTL_MS
+    );
+
+    return res.status(200).json({ success: true, data });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -281,6 +298,9 @@ export async function createEvent(req, res) {
 
     if (error) throw new Error(error.message);
 
+    invalidateServerCache(`events:list:${trustId}`);
+    invalidateServerCache(`events:item:${trustId}:`);
+
     return res.status(201).json({ success: true, data: normalizeEvent(data) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -337,6 +357,8 @@ export async function updateEvent(req, res) {
       .single();
 
     if (error) throw new Error(error.message);
+    invalidateServerCache(`events:list:${trustId}`);
+    invalidateServerCache(`events:item:${trustId}:`);
     return res.status(200).json({ success: true, data: normalizeEvent(data) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -370,6 +392,8 @@ export async function updateEventStatus(req, res) {
       .single();
 
     if (error) throw new Error(error.message);
+    invalidateServerCache(`events:list:${trustId}`);
+    invalidateServerCache(`events:item:${trustId}:`);
     return res.status(200).json({ success: true, data: normalizeEvent(data) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -395,6 +419,8 @@ export async function deleteEvent(req, res) {
 
     const { error } = await supabase.from(EVENTS_TABLE).delete().eq("id", eventId).eq("trust_id", trustId);
     if (error) throw new Error(error.message);
+    invalidateServerCache(`events:list:${trustId}`);
+    invalidateServerCache(`events:item:${trustId}:`);
     return res.status(200).json({ success: true });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

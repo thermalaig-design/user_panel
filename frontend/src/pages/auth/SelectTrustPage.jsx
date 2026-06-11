@@ -11,6 +11,7 @@ function SelectTrustPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const userId = localStorage.getItem("userId") || "";
+  const loginIdentifier = localStorage.getItem("loginIdentifier") || "";
 
   useEffect(() => {
     let mounted = true;
@@ -19,18 +20,7 @@ function SelectTrustPage() {
       setLoading(true);
       setError("");
       try {
-        const storedTrustsRaw = localStorage.getItem("userTrusts");
-        const storedTrusts = storedTrustsRaw ? JSON.parse(storedTrustsRaw) : [];
-        const validStoredTrusts = Array.isArray(storedTrusts)
-          ? storedTrusts.filter((item) => item && item.id)
-          : [];
-
-        if (validStoredTrusts.length > 0) {
-          if (mounted) setTrusts(validStoredTrusts);
-          return;
-        }
-
-        const data = await fetchTrusts("", "", userId);
+        const data = await fetchTrusts("", "", userId, loginIdentifier);
         if (mounted) setTrusts(data);
       } catch (err) {
         if (mounted) setError(err.message || "Unable to load trusts");
@@ -43,7 +33,7 @@ function SelectTrustPage() {
     return () => {
       mounted = false;
     };
-  }, [userId]);
+  }, [userId, loginIdentifier]);
 
   const filteredTrusts = useMemo(() => {
     const term = String(search || "").trim().toLowerCase();
