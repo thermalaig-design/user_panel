@@ -66,18 +66,18 @@ function VerifyOtpPage() {
     <div className="auth-flow-screen dark-theme">
       <section className="auth-left-panel otp-left">
         <div className="left-brand">Setu-Power Connects AI</div>
-        <h1>Enter OTP or secret code.</h1>
-        <p>Use the code sent to {masked}, or enter the developer code.</p>
+        <h1>Enter OTP</h1>
+        <p>Use the code sent to {masked}.</p>
       </section>
 
       <section className="auth-right-panel">
         <div className="auth-box">
           <h3>Enter Code</h3>
-          <p>Type the OTP received on email/mobile, or the developer code</p>
+          <p>Type the OTP received on email/mobile.</p>
           <strong className="masked-text">{masked}</strong>
 
           <div className="auth-form-stack">
-            <CodeInput id="code" label="OTP / SECRET CODE" value={code} onChange={setCode} mask />
+            <CodeInput id="code" label="OTP" value={code} onChange={setCode} mask />
             <button type="button" className="primary-btn" onClick={handleContinue} disabled={code.length !== 6 || loading}>
               <ArrowRight size={17} />
               {loading ? "Checking..." : "Next"}

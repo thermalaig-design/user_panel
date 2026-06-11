@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import PageShell from "../components/layout/PageShell";
 import { fetchExecutiveBodyByTrust } from "../services/executiveBodyService";
 import { createMember, deleteRegisteredMember, fetchMemberProfileView, fetchMembersDirectory, fetchRegisteredMembersDirectory, registerExistingMember, updateMemberProfile, updateRegisteredMember } from "../services/membersService";
-import { peekCachedQuery, primeCachedQuery } from "../utils/responseCache";
+import { peekCachedQuery, peekStaleCachedQuery, primeCachedQuery } from "../utils/responseCache";
 import "./MemberProfilePage.css";
 
 const MEMBER_PICKER_INITIAL_PAGE_SIZE = 20;
@@ -160,10 +160,12 @@ function MemberProfilePage() {
   const routeMemberId = String(routeSearchParams.get("memberId") || "").trim();
   const cacheKey = useMemo(() => `member-profile:list:${trust.id}:${userId}`, [trust.id, userId]);
   const cachedPayload = useMemo(() => peekCachedQuery(cacheKey), [cacheKey]);
+  const stalePayload = useMemo(() => peekStaleCachedQuery(cacheKey), [cacheKey]);
   const detailCacheKey = useMemo(() => `member-profile:${routeRegId || routeMemberId}`, [routeRegId, routeMemberId]);
   const cachedDetailPayload = useMemo(() => peekCachedQuery(detailCacheKey), [detailCacheKey]);
+  const staleDetailPayload = useMemo(() => peekStaleCachedQuery(detailCacheKey), [detailCacheKey]);
 
-  const [loading, setLoading] = useState(() => !cachedPayload);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [memberGroup, setMemberGroup] = useState("my");
@@ -179,10 +181,16 @@ function MemberProfilePage() {
   });
   const effectiveSelectedId = routeRegId || selectedId;
   const effectiveMemberId = routeMemberId;
-  const [payload, setPayload] = useState(() => cachedPayload || { data: [], registeredMembers: [] });
-  const [permissions, setPermissions] = useState({ can_view: false, can_add: false, can_edit: false, can_delete: false });
-  const [detail, setDetail] = useState(() => cachedDetailPayload?.data || (routeSelectedMember ? { member: routeSelectedMember, regMember: null, profile: null } : null));
-  const [detailLoading, setDetailLoading] = useState(() => !(cachedDetailPayload || routeSelectedMember));
+  const [payload, setPayload] = useState(() => cachedPayload || stalePayload || { data: [], registeredMembers: [] });
+  const [permissions, setPermissions] = useState(() => cachedPayload?.permissions || stalePayload?.permissions || {
+    can_view: false,
+    can_add: false,
+    can_edit: false,
+    can_delete: false
+  });
+  const [permissionsLoaded, setPermissionsLoaded] = useState(Boolean(cachedPayload?.permissions || stalePayload?.permissions));
+  const [detail, setDetail] = useState(() => cachedDetailPayload?.data || staleDetailPayload?.data || (routeSelectedMember ? { member: routeSelectedMember, regMember: null, profile: null } : null));
+  const [detailLoading, setDetailLoading] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formState, setFormState] = useState({});
@@ -216,6 +224,7 @@ function MemberProfilePage() {
     async function loadList() {
       try {
         if (!trust.id) throw new Error("Selected trust not found");
+        setLoading(!cachedPayload?.data && !stalePayload?.data);
         const allMembersResponse = await fetchMembersDirectory({ userId, trustId: trust.id });
         const allMembers = allMembersResponse.items || [];
         const registeredMembersResponse = await fetchRegisteredMembersDirectory(trust.id, userId);
@@ -256,6 +265,7 @@ function MemberProfilePage() {
         };
         setPayload(nextPayload);
         setPermissions(registeredMembersResponse.permissions || allMembersResponse.permissions || { can_view: true, can_add: true, can_edit: true, can_delete: true });
+        setPermissionsLoaded(true);
         primeCachedQuery(cacheKey, nextPayload, 15 * 60 * 1000);
         setError("");
         const defaultVisibleMembers = nextPayload.registeredMembers || [];
@@ -263,6 +273,10 @@ function MemberProfilePage() {
         if (defaultId && !selectedId) setSelectedId(defaultId);
       } catch (fetchError) {
         if (!active) return;
+        if (fetchError?.message === "You do not have view access for members") {
+          setPermissions({ can_view: false, can_add: false, can_edit: false, can_delete: false });
+          setPermissionsLoaded(true);
+        }
         setError(fetchError.message || "Unable to load members");
       } finally {
         if (active) setLoading(false);
@@ -329,14 +343,14 @@ function MemberProfilePage() {
       };
     }
 
-    if (!cachedDetailPayload) {
-      setDetailLoading(true);
+    if (!cachedDetailPayload && !staleDetailPayload) {
+      setDetailLoading(false);
     }
     loadDetail();
     return () => {
       active = false;
     };
-  }, [cachedDetailPayload, effectiveMemberId, effectiveSelectedId, routeSelectedMember]);
+  }, [cachedDetailPayload, effectiveMemberId, effectiveSelectedId, routeSelectedMember, staleDetailPayload]);
 
   useEffect(() => {
     if (effectiveSelectedId) {
@@ -769,13 +783,11 @@ function MemberProfilePage() {
           </aside>
 
           <section className="member-profile-main" ref={detailTopRef}>
-            {loading || detailLoading ? (
-              <div className="member-profile-panel loading">Loading members...</div>
-            ) : error ? (
+            {error ? (
               <div className="member-profile-panel loading">{error}</div>
             ) : (
               <>
-                {!canViewMembers ? (
+                {permissionsLoaded && !canViewMembers ? (
                   <div className="member-profile-panel loading">You do not have view access for members.</div>
                 ) : (
                   <>

@@ -338,7 +338,7 @@
 .member-list-avatar {
   width: 48px;
   height: 48px;
-  font-size: 1.1rem;
+  font-size: 0.95rem;
   border-radius: 14px;
 }
 
@@ -410,16 +410,17 @@
 .member-profile-avatar-lg {
   width: 92px;
   height: 92px;
-  font-size: 2rem;
+  font-size: 1.45rem;
 }
 
 .member-profile-title h2 {
   margin: 0;
-  font-size: 2rem;
+  font-size: 1.5rem;
 }
 
 .member-profile-title p {
   margin: 6px 0 0;
+  font-size: 0.9rem;
 }
 
 .member-profile-actions {
@@ -473,7 +474,7 @@
 .detail-card h4 {
   margin: 0 0 14px;
   color: #28315f;
-  font-size: 1rem;
+  font-size: 0.92rem;
 }
 
 .profile-section-group + .profile-section-group {
@@ -483,7 +484,7 @@
 .profile-section-group h5 {
   margin: 0 0 12px;
   color: #28315f;
-  font-size: 0.98rem;
+  font-size: 0.9rem;
 }
 
 .form-grid {
@@ -501,7 +502,7 @@
 }
 
 .profile-field span {
-  font-size: .78rem;
+  font-size: 0.72rem;
   color: #6f7ea8;
   font-weight: 700;
 }
@@ -514,6 +515,7 @@
   background: #fff;
   padding: 10px 14px;
   color: #26324f;
+  font-size: 0.88rem;
 }
 
 .profile-field.full {
