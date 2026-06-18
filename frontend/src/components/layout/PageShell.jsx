@@ -1,5 +1,6 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import {
+  ArrowLeftRight,
   Menu as MenuIcon,
   X,
   House,
@@ -84,6 +85,18 @@ function PageShell({ title, headerContent, children }) {
         </nav>
 
         <div className="sidebar-actions">
+          <button
+            type="button"
+            className="action-btn switch-trust-btn"
+            onClick={() => {
+              setIsMobileSidebarOpen(false);
+              navigate("/auth/select-trust");
+            }}
+          >
+            <ArrowLeftRight className="action-icon-svg" />
+            <span>Switch Trust</span>
+          </button>
+
           <button
             type="button"
             className="action-btn logout-btn"

@@ -150,6 +150,12 @@
   color: #8b5a2b;
 }
 
+.switch-trust-btn {
+  border-color: #c9b08e;
+  color: #6c4a25;
+  background: rgba(255, 250, 243, 0.55);
+}
+
 .logout-btn {
   border-color: #d9b7a5;
   color: #9b3f2e;
