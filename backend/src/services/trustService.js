@@ -1,3 +1,4 @@
+
 import { supabase } from "../config/supabaseClient.js";
 
 const TRUST_TABLE_CANDIDATES = [
@@ -13,6 +14,8 @@ const USER_TABLE_CANDIDATES = [
   "user"
 ].filter(Boolean);
 const USER_ID_KEYS = ["user_id", "userId", "userid", "member_id", "members_id", "id"];
+const USER_EMAIL_KEYS = ["email", "email_id", "support_email", "developer_email"];
+const USER_MOBILE_KEYS = ["mobile_no", "mobile", "phone", "contact_no", "contactnumber1"];
 const TRUST_EMAIL_KEYS = ["support_email", "email", "email_id", "developer_email"];
 const TRUST_MOBILE_KEYS = ["support_mobile", "mobile_no", "mobile", "phone", "contact_no"];
 
@@ -45,15 +48,29 @@ function uniqueStrings(values = []) {
   return [...new Set(values.map((item) => String(item || "").trim()).filter(Boolean))];
 }
 
-function findMatchingUserRow(rows = [], userId) {
+function findMatchingUserRows(rows = [], userId = "", identifier = "") {
   const cleanUserId = String(userId || "").trim();
-  if (!cleanUserId) return null;
+  const rawIdentifier = String(identifier || "").trim();
+  const normalizedEmail = normalizeEmail(rawIdentifier);
+  const normalizedMobile = normalizeMobile(rawIdentifier);
 
-  return (
-    rows.find((row) => USER_ID_KEYS.some((key) => String(row?.[key] || "").trim() === cleanUserId)) ||
-    rows.find((row) => String(row?.id || "").trim() === cleanUserId) ||
-    null
-  );
+  return (rows || []).filter((row) => {
+    if (cleanUserId && USER_ID_KEYS.some((key) => String(row?.[key] || "").trim() === cleanUserId)) {
+      return true;
+    }
+
+    if (rawIdentifier) {
+      if (normalizedEmail && USER_EMAIL_KEYS.some((key) => normalizeEmail(row?.[key]) === normalizedEmail)) {
+        return true;
+      }
+
+      if (normalizedMobile && USER_MOBILE_KEYS.some((key) => normalizeMobile(row?.[key]) === normalizedMobile)) {
+        return true;
+      }
+    }
+
+    return false;
+  });
 }
 
 function normalizeEmail(value) {
@@ -74,11 +91,12 @@ function matchesTrustAccess(row, identifier = "") {
     TRUST_MOBILE_KEYS.some((key) => normalizeMobile(row?.[key]) === mobile && mobile.length > 0);
 }
 
-async function getUserTrustIds(userId = "", fallbackTrustId = "") {
+async function getUserTrustIds(userId = "", fallbackTrustId = "", identifier = "") {
   const cleanUserId = String(userId || "").trim();
+  const cleanIdentifier = String(identifier || "").trim();
   const trustIds = [];
 
-  if (!cleanUserId) {
+  if (!cleanUserId && !cleanIdentifier) {
     return uniqueStrings([fallbackTrustId]);
   }
 
@@ -89,16 +107,17 @@ async function getUserTrustIds(userId = "", fallbackTrustId = "") {
       throw new Error(error.message);
     }
 
-    const row = findMatchingUserRow(data || [], cleanUserId);
-    if (!row) continue;
+    const matchedRows = findMatchingUserRows(data || [], cleanUserId, cleanIdentifier);
+    if (!matchedRows.length) continue;
 
-    trustIds.push(
-      row.trust_id,
-      row.trustId,
-      row.primary_trust_id,
-      row.primaryTrustId
-    );
-    break;
+    for (const row of matchedRows) {
+      trustIds.push(
+        row.trust_id,
+        row.trustId,
+        row.primary_trust_id,
+        row.primaryTrustId
+      );
+    }
   }
 
   return uniqueStrings([...trustIds, fallbackTrustId]);
@@ -158,8 +177,8 @@ export async function getTrusts(search = "", trustId = "", userId = "", identifi
     }
   }
 
-  if (cleanUserId || explicitTrustId) {
-    const assignedTrustIds = await getUserTrustIds(cleanUserId, explicitTrustId);
+  if (cleanUserId || explicitTrustId || cleanIdentifier) {
+    const assignedTrustIds = await getUserTrustIds(cleanUserId, explicitTrustId, cleanIdentifier);
     const assignedTrusts = await getTrustsByIds(assignedTrustIds);
 
     if (!normalizedSearch) {
@@ -209,3 +228,4 @@ export async function getTrusts(search = "", trustId = "", userId = "", identifi
 
   return [];
 }
+
