@@ -19,6 +19,16 @@ function maskIdentifier(identifier) {
   return `${digits.slice(0, 2)}***${digits.slice(-2)}`;
 }
 
+function shouldShowOtpError(error) {
+  const message = String(error?.message || "").toLowerCase();
+  return (
+    message.includes("invalid") ||
+    message.includes("otp") ||
+    message.includes("expired") ||
+    message.includes("identifier and otp are required")
+  );
+}
+
 function VerifyOtpPage() {
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
@@ -37,11 +47,21 @@ function VerifyOtpPage() {
       localStorage.setItem("loginIdentifier", otpData?.identifier || identifier);
       if (otpData?.userId) localStorage.setItem("userId", otpData.userId);
       if (otpData?.trustId) localStorage.setItem("trustId", otpData.trustId);
-      localStorage.setItem("userTrusts", JSON.stringify(Array.isArray(otpData?.trusts) ? otpData.trusts : []));
+      localStorage.removeItem("userTrusts");
       localStorage.removeItem("selectedTrust");
       navigate("/auth/select-trust", { state: { identifier: otpData?.identifier || identifier } });
       return;
     } catch (otpErr) {
+      if (identifier.includes("@")) {
+        setError(otpErr?.message || "OTP verification failed");
+        return;
+      }
+
+      if (shouldShowOtpError(otpErr)) {
+        setError(otpErr.message || "Invalid OTP");
+        return;
+      }
+
       try {
         const data = await developerLogin(identifier, code);
         localStorage.setItem("sessionToken", data.sessionToken);
@@ -50,7 +70,7 @@ function VerifyOtpPage() {
         localStorage.setItem("userId", data.userId || "");
         if (data.trustId) localStorage.setItem("trustId", data.trustId);
         localStorage.setItem("isDeveloperLogin", "true");
-        localStorage.setItem("userTrusts", JSON.stringify(Array.isArray(data.trusts) ? data.trusts : []));
+        localStorage.removeItem("userTrusts");
         localStorage.removeItem("selectedTrust");
         navigate("/auth/select-trust", { state: { identifier: data.identifier || identifier } });
         return;
