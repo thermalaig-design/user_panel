@@ -233,9 +233,28 @@
 }
 
 .executive-group-list {
-  max-height: none;
+  max-height: min(58vh, 620px);
   overflow-y: auto;
   padding-right: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: #c8d4ff transparent;
+}
+
+.executive-group-list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.executive-group-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.executive-group-list::-webkit-scrollbar-thumb {
+  background: #c8d4ff;
+  border-radius: 999px;
+}
+
+.executive-group-list::-webkit-scrollbar-thumb:hover {
+  background: #aebfff;
 }
 
 .executive-members-list {
@@ -403,6 +422,15 @@
   margin-top: 14px;
 }
 
+.executive-pagination {
+  position: sticky;
+  bottom: 0;
+  padding-top: 10px;
+  padding-bottom: 2px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, #ffffff 28%);
+  z-index: 1;
+}
+
 .executive-pagination button {
   width: 100%;
   border: 1px solid #d3dbff;
@@ -470,10 +498,23 @@
   border-radius: 24px;
   background: #ffffff;
   box-shadow: 0 28px 72px rgba(26, 37, 72, 0.24);
-  padding: 28px 20px 18px;
+  padding: 28px 24px 22px;
   display: grid;
-  gap: 14px;
+  gap: 18px;
   position: relative;
+}
+
+.executive-modal-head {
+  padding-right: 44px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #eef2ff;
+}
+
+.executive-modal-head p {
+  margin: 6px 0 0;
+  color: #73809d;
+  font-size: 0.92rem;
+  line-height: 1.45;
 }
 
 .executive-modal-close {
@@ -492,7 +533,7 @@
 
 .executive-modal-card label {
   display: grid;
-  gap: 8px;
+  gap: 9px;
   color: #44526f;
   font-weight: 700;
 }
@@ -500,12 +541,17 @@
 .executive-modal-card input,
 .executive-modal-card select {
   font-weight: 500;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
 }
 
 .executive-member-picker {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   position: relative;
+  padding: 16px;
+  border: 1px solid #e8eeff;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fbfcff 0%, #f7f9ff 100%);
 }
 
 .executive-member-count {
@@ -517,12 +563,12 @@
 
 .executive-member-trigger {
   width: 100%;
-  min-height: 38px;
+  min-height: 42px;
   border: 1px solid #d6deff;
   border-radius: 12px;
   background: #fbfcff;
   color: #1f2a44;
-  padding: 0 10px;
+  padding: 0 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -597,13 +643,29 @@
 }
 
 .executive-modal-actions {
-  justify-content: flex-end;
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding-top: 4px;
 }
 
 .executive-modal-actions .executive-soft-btn,
 .executive-modal-actions .executive-submit-btn {
   min-width: 92px;
+  min-height: 46px;
   justify-content: center;
+}
+
+.executive-modal-actions .executive-soft-btn {
+  border-radius: 14px;
+  border-color: #cfd9ff;
+  background: #f8faff;
+}
+
+.executive-modal-actions .executive-submit-btn {
+  border-radius: 16px;
+  box-shadow: 0 12px 24px rgba(84, 72, 230, 0.18);
 }
 
 @media (max-width: 980px) {
@@ -729,8 +791,11 @@
   .executive-left-head,
   .executive-detail-head,
   .executive-modal-actions {
-    flex-direction: column;
     align-items: stretch;
+  }
+
+  .executive-modal-actions {
+    grid-template-columns: 1fr;
   }
 
   .executive-type-tabs button {

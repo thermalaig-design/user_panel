@@ -95,28 +95,6 @@
   color: #b23939;
 }
 
-.notification-empty-card {
-  width: min(100%, 1024px);
-  min-height: 184px;
-  border: 1px solid #dce4ff;
-  border-radius: 28px;
-  background: #ffffff;
-  padding: 40px 34px;
-  box-shadow: 0 24px 58px rgba(58, 74, 128, 0.08);
-}
-
-.notification-empty-card h3 {
-  margin: 0;
-  color: #111247;
-  font-size: clamp(2rem, 4vw, 2.6rem);
-}
-
-.notification-empty-card p {
-  margin: 28px 0 0;
-  color: #64748b;
-  font-size: 1.45rem;
-}
-
 .notification-list {
   display: grid;
   gap: 14px;
@@ -334,6 +312,23 @@
 }
 
 @media (max-width: 640px) {
+  .notification-modal-overlay {
+    padding: 10px;
+    place-items: stretch;
+  }
+
+  .notification-modal-card {
+    width: 100%;
+    max-width: none;
+    height: auto;
+    max-height: calc(100dvh - 12px);
+    overflow: hidden;
+    border-radius: 18px;
+    padding: 14px 12px 14px;
+    align-self: stretch;
+    gap: 10px;
+  }
+
   .notification-header h2 {
     font-size: 1.45rem;
   }
@@ -400,11 +395,13 @@
   }
 
   .notification-modal-card h3 {
-    font-size: 1.45rem;
+    font-size: 1.22rem;
+    margin-bottom: 0;
   }
 
   .notification-modal-card label {
     font-size: 0.95rem;
+    gap: 6px;
   }
 
   .notification-modal-card input,
@@ -412,18 +409,35 @@
   .notification-modal-card select {
     font-size: 0.95rem;
     font-weight: 500;
+    padding: 10px 12px;
+    border-radius: 11px;
+  }
+
+  .notification-modal-card textarea {
+    min-height: 96px;
   }
 
   .notification-modal-actions {
     flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 0;
   }
 
   .notification-form-row {
     grid-template-columns: 1fr;
+    gap: 10px;
   }
 
   .notification-soft-btn,
   .notification-submit-btn {
     flex: 1 1 160px;
+    padding: 9px 12px;
+    min-height: 40px;
+    font-size: 0.88rem;
+    border-radius: 12px;
+  }
+
+  .notification-submit-btn {
+    white-space: normal;
   }
 }

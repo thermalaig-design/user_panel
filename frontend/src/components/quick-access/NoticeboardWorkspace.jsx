@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, CalendarDays, Paperclip, Pencil, Search, UploadCloud, X } from "lucide-react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   createNoticeboardEntry,
   deleteNoticeboardEntry,
@@ -258,10 +258,11 @@ function normalizeNotice(notice) {
 
 function NoticeboardWorkspace() {
   const navigate = useNavigate();
-  const { noticeId } = useParams();
+  const location = useLocation();
   const trust = useMemo(() => getSelectedTrust(), []);
   const trustId = trust?.id || "";
   const userId = useMemo(() => getUserId(), []);
+  const selectedNoticeRouteId = String(location.state?.selectedNoticeId || "").trim();
   const initialListCacheKey = `noticeboard:list:${trustId}:${userId}::name_asc`;
   const cachedList = useMemo(() => peekCachedQuery(initialListCacheKey), [initialListCacheKey]);
   const [notices, setNotices] = useState(() => (cachedList?.data || []).map(normalizeNotice).filter(Boolean));
@@ -301,9 +302,9 @@ function NoticeboardWorkspace() {
   }, []);
 
   useEffect(() => {
-    if (!isMobileLayout || !noticeId) return;
+    if (!isMobileLayout || !selectedNoticeRouteId) return;
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [isMobileLayout, noticeId]);
+  }, [isMobileLayout, selectedNoticeRouteId]);
 
   useEffect(() => {
     if (!isMobileLayout) {
@@ -319,7 +320,7 @@ function NoticeboardWorkspace() {
 
   useEffect(() => {
     setIsDetailModalOpen(false);
-  }, [noticeId]);
+  }, [selectedNoticeRouteId]);
 
   const loadNotices = async () => {
     if (!trustId) {
@@ -403,14 +404,14 @@ function NoticeboardWorkspace() {
   }, [currentPage, totalPages]);
 
   useEffect(() => {
-    if (!noticeId) return;
-    const itemIndex = visibleNotices.findIndex((item) => item.id === noticeId);
+    if (!selectedNoticeRouteId) return;
+    const itemIndex = visibleNotices.findIndex((item) => item.id === selectedNoticeRouteId);
     if (itemIndex < 0) return;
     const nextPage = Math.floor(itemIndex / ITEMS_PER_PAGE) + 1;
     if (nextPage !== currentPage) {
       setCurrentPage(nextPage);
     }
-  }, [currentPage, noticeId, visibleNotices]);
+  }, [currentPage, selectedNoticeRouteId, visibleNotices]);
 
   useEffect(() => {
     if (!visibleNotices.length) {
@@ -418,13 +419,13 @@ function NoticeboardWorkspace() {
       return;
     }
 
-    const fromList = visibleNotices.find((item) => item.id === noticeId) || notices.find((item) => item.id === noticeId);
+    const fromList = visibleNotices.find((item) => item.id === selectedNoticeRouteId) || notices.find((item) => item.id === selectedNoticeRouteId);
     if (fromList) {
       setSelectedNotice(fromList);
       return;
     }
 
-    if (!noticeId) {
+    if (!selectedNoticeRouteId) {
       setSelectedNotice(visibleNotices[0]);
       return;
     }
@@ -435,7 +436,7 @@ function NoticeboardWorkspace() {
       try {
         setDetailLoading(true);
         setDetailError("");
-        const row = await fetchNoticeById(trustId, noticeId, userId);
+        const row = await fetchNoticeById(trustId, selectedNoticeRouteId, userId);
         if (!ignore) {
           setSelectedNotice(row);
         }
@@ -454,10 +455,10 @@ function NoticeboardWorkspace() {
     return () => {
       ignore = true;
     };
-  }, [noticeId, notices, visibleNotices, trustId, userId]);
+  }, [notices, selectedNoticeRouteId, visibleNotices, trustId, userId]);
 
   const openNotice = (id) => {
-    navigate(`/quick-access/noticeboard/${id}`);
+    navigate("/quick-access/noticeboard", { state: { trustId, selectedNoticeId: id } });
   };
 
   const openNoticeDetailModal = () => {
@@ -476,7 +477,7 @@ function NoticeboardWorkspace() {
     setEditingNoticeId("");
     setOpenActionMenuId("");
     setFormState(initialForm);
-    navigate("/quick-access/noticeboard");
+    navigate("/quick-access/noticeboard", { state: { trustId } });
     setIsCreateOpen(true);
   };
 
@@ -486,7 +487,7 @@ function NoticeboardWorkspace() {
     setIsCreateOpen(false);
     setEditingNoticeId("");
     setError("");
-    navigate("/quick-access/noticeboard");
+    navigate("/quick-access/noticeboard", { state: { trustId } });
   };
 
   const startEditNotice = (notice) => {
@@ -505,7 +506,7 @@ function NoticeboardWorkspace() {
     setDetailError("");
     setOpenActionMenuId("");
     setIsCreateOpen(true);
-    navigate("/quick-access/noticeboard");
+    navigate("/quick-access/noticeboard", { state: { trustId } });
   };
 
   const appendFiles = async (files) => {
@@ -589,7 +590,7 @@ function NoticeboardWorkspace() {
       setEditingNoticeId("");
       setFormState(initialForm);
       await loadNotices();
-      navigate(`/quick-access/noticeboard/${savedNotice.id}`);
+      navigate("/quick-access/noticeboard", { state: { trustId, selectedNoticeId: savedNotice.id } });
     } catch (err) {
       setError(err.message || "Failed to create notice.");
     } finally {
@@ -608,7 +609,7 @@ function NoticeboardWorkspace() {
       const updated = await updateNoticeboardStatus(selectedNotice.id, { trustId, userId, status: nextStatus });
       setSelectedNotice(updated);
       await loadNotices();
-      navigate(`/quick-access/noticeboard/${selectedNotice.id}`);
+      navigate("/quick-access/noticeboard", { state: { trustId, selectedNoticeId: selectedNotice.id } });
     } catch (err) {
       setDetailError(err.message || "Failed to update notice status.");
     }
@@ -639,7 +640,7 @@ function NoticeboardWorkspace() {
   const imageAttachments = useMemo(() => parsedAttachments.filter((item) => item.isImage), [parsedAttachments]);
   const hasImageAttachments = imageAttachments.length > 0;
   const hasDocumentAttachments = documentAttachments.length > 0;
-  const showMobileDetailScreen = isMobileLayout && !isCreateOpen && Boolean(noticeId);
+  const showMobileDetailScreen = isMobileLayout && !isCreateOpen && Boolean(selectedNoticeRouteId);
   const showMobileWizard = isMobileLayout && !isCreateOpen && !showMobileDetailScreen && mobileGateOpen;
   const showListPane = !showMobileDetailScreen && !showMobileWizard;
   const showDetailPane = !isMobileLayout || showMobileDetailScreen;
@@ -715,7 +716,7 @@ function NoticeboardWorkspace() {
                   </div>
                 </div>
 
-                <label>
+                <label className="noticeboard-status-field">
                   <span>Status</span>
                   <select
                     value={formState.status}
@@ -726,7 +727,7 @@ function NoticeboardWorkspace() {
                   </select>
                 </label>
 
-                <label>
+                <label className="noticeboard-start-date-field">
                   <span>Start Date</span>
                   <div
                     className="noticeboard-date-input"
@@ -750,7 +751,7 @@ function NoticeboardWorkspace() {
                   </div>
                 </label>
 
-                <label>
+                <label className="noticeboard-end-date-field">
                   <span>End Date</span>
                   <div
                     className="noticeboard-date-input"
@@ -1074,6 +1075,15 @@ function NoticeboardWorkspace() {
                     Paused <strong>{tabCounts.paused}</strong>
                   </button>
                 </div>
+                <button
+                  type="button"
+                  className="noticeboard-add-btn"
+                  onClick={openCreatePanel}
+                  disabled={!permissions.can_add}
+                  title={!permissions.can_add ? "You do not have add access for noticeboard" : ""}
+                >
+                  <span>Add Notice</span>
+                </button>
               </>
             ) : null}
             <label className="noticeboard-search-box">
@@ -1194,7 +1204,7 @@ function NoticeboardWorkspace() {
                 </div>
               </div>
               <h4>Notice Details</h4>
-              <div className="noticeboard-detail-grid">
+              <div className="noticeboard-detail-grid noticeboard-attachment-summary-grid">
                 <div className="noticeboard-detail-box">
                   <span>Name</span>
                   <strong>{selectedNotice.name}</strong>
