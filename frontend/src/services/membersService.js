@@ -17,16 +17,17 @@ function readPayload(res, fallbackMessage) {
 }
 
 function normalizeMembership(row = {}) {
+  const displayName = row.name || row.Name || row.member_name || row.members_name || "";
   return {
     id: row.id || null,
     trust_id: row.trust_id || null,
-    membership_number: row.membership_number || "",
+    membership_number: row.membership_number || row["Membership number"] || "",
     role: row.role || "",
     joined_date: row.joined_date || null,
     is_active: row.is_active !== false,
     members_id: row.members_id || null,
     mobile: row.mobile || "",
-    name: row.name || "",
+    name: displayName,
     // My/Others fields computed by backend — preserve as-is
     member_type: row.member_type || "",
     member_original_trust_id: row.member_original_trust_id || "",
@@ -53,12 +54,13 @@ function normalizeFamilyMember(row = {}) {
 
 function normalizeMember(row = {}) {
   const memberType = String(row.member_type || "").trim().toLowerCase();
+  const displayName = row.name || row.Name || row.member_name || row.members_name || "";
   return {
     members_id: row.members_id || null,
     sno: row.sno || null,
     trust_id: row.trust_id || row.trustId || row.primary_trust_id || null,
     trust_name: row.trust_name || row.trustName || row.trust_title || "",
-    name: row.name || "",
+    name: displayName,
     address_home: row.address_home || "",
     address_office: row.address_office || "",
     company_name: row.company_name || "",
@@ -180,6 +182,31 @@ export async function fetchMembersDirectory({ limit = 0, offset = 0, userId = ""
   );
   return {
     items: (payload.data || []).map(normalizeMember),
+    meta: payload.meta || {},
+    permissions: payload.permissions || { can_view: true, can_add: true, can_edit: true, can_delete: true }
+  };
+}
+
+export async function searchMembersByMobile({ mobile = "", trustId = "", userId = "" } = {}) {
+  const params = new URLSearchParams();
+  if (mobile) params.set("mobile", String(mobile || "").trim());
+  if (trustId) params.set("trustId", trustId);
+  if (userId) params.set("userId", userId);
+  const res = await fetch(`${API_BASE_URL}/member-profile/search-by-mobile?${params.toString()}`, {
+    cache: "no-store"
+  });
+  const payload = await readPayload(res, "Failed to search members by mobile");
+  return {
+    items: (payload.data || []).map((item) => ({
+      ...normalizeMember(item),
+      id: item.id || item.members_id || null,
+      membership_number: item.membership_number || "",
+      role: item.role || "",
+      joined_date: item.joined_date || null,
+      is_active: item.is_active !== false,
+      is_registered: item.is_registered === true,
+      member_original_trust_name: item.member_original_trust_name || ""
+    })),
     meta: payload.meta || {},
     permissions: payload.permissions || { can_view: true, can_add: true, can_edit: true, can_delete: true }
   };
