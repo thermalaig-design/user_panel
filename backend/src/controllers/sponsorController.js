@@ -23,6 +23,41 @@ function getSponsorSelectColumns() {
   return "*";
 }
 
+function buildSponsorPayload(body = {}, isUpdate = false) {
+  return {
+    trust_id: String(body?.trustId || "").trim(),
+    name: String(body?.name || "").trim(),
+    company_name: String(body?.company_name || "").trim(),
+    ref_no: Number.isFinite(Number(body?.ref_no)) ? Number(body?.ref_no) : generateSponsorRefNo(),
+    position: String(body?.position || "").trim() || null,
+    position2: String(body?.position2 || "").trim() || null,
+    about: String(body?.about || "").trim() || null,
+    photo_url: String(body?.photo_url || "").trim() || null,
+    badge_label: String(body?.badge_label || "").trim() || "OFFICIAL SPONSOR",
+    ContactNumber1: String(body?.contactnumber1 || body?.ContactNumber1 || "").trim() || null,
+    contactNumber2: String(body?.contactnumber2 || body?.contactNumber2 || "").trim() || null,
+    contactNumber3: String(body?.contactnumber3 || body?.contactNumber3 || "").trim() || null,
+    email_id1: String(body?.email_id1 || "").trim() || null,
+    emailId2: String(body?.email_id2 || body?.emailId2 || "").trim() || null,
+    emailId3: String(body?.email_id3 || body?.emailId3 || "").trim() || null,
+    address: String(body?.address1 || body?.address || "").trim() || null,
+    address2: String(body?.address2 || "").trim() || null,
+    address3: String(body?.address3 || "").trim() || null,
+    city: String(body?.city || "").trim() || null,
+    state: String(body?.state || "").trim() || null,
+    whatsapp_number: String(body?.whatsapp_no || body?.whatsapp_number || "").trim() || null,
+    website_url: String(body?.website_url || "").trim() || null,
+    catalog_url: String(body?.catalog_url || "").trim() || null,
+    coPartner: String(body?.co_partner || body?.coPartner || "").trim() || null,
+    facebook: String(body?.facebook || "").trim() || null,
+    instagram: String(body?.instagram || "").trim() || null,
+    X: String(body?.x || body?.X || "").trim() || null,
+    linkedin: String(body?.linkedin || "").trim() || null,
+    size: Number.isFinite(Number(body?.image_size_kb)) ? Number(body?.image_size_kb) : null,
+    ...(isUpdate ? { updated_at: new Date().toISOString() } : {})
+  };
+}
+
 function getTrustName(row) {
   return String(row?.name || row?.trust_name || row?.title || "").trim();
 }
@@ -181,37 +216,7 @@ export async function createSponsor(req, res) {
       return res.status(403).json({ success: false, message: "You do not have add access for sponsors" });
     }
 
-    const payload = {
-      trust_id: trustId,
-      name,
-      company_name: companyName,
-      ref_no: Number.isFinite(Number(req.body?.ref_no)) ? Number(req.body?.ref_no) : generateSponsorRefNo(),
-      position: String(req.body?.position || "").trim() || null,
-      position2: String(req.body?.position2 || "").trim() || null,
-      about: String(req.body?.about || "").trim() || null,
-      photo_url: String(req.body?.photo_url || "").trim() || null,
-      badge_label: String(req.body?.badge_label || "").trim() || "OFFICIAL SPONSOR",
-      contactnumber1: String(req.body?.contactnumber1 || "").trim() || null,
-      contactnumber2: String(req.body?.contactnumber2 || "").trim() || null,
-      contactnumber3: String(req.body?.contactnumber3 || "").trim() || null,
-      email_id1: String(req.body?.email_id1 || "").trim() || null,
-      emailid2: String(req.body?.email_id2 || "").trim() || null,
-      emailid3: String(req.body?.email_id3 || "").trim() || null,
-      address: String(req.body?.address1 || "").trim() || null,
-      address2: String(req.body?.address2 || "").trim() || null,
-      address3: String(req.body?.address3 || "").trim() || null,
-      city: String(req.body?.city || "").trim() || null,
-      state: String(req.body?.state || "").trim() || null,
-      whatsapp_number: String(req.body?.whatsapp_no || "").trim() || null,
-      website_url: String(req.body?.website_url || "").trim() || null,
-      catalog_url: String(req.body?.catalog_url || "").trim() || null,
-      copartner: String(req.body?.co_partner || "").trim() || null,
-      facebook: String(req.body?.facebook || "").trim() || null,
-      instagram: String(req.body?.instagram || "").trim() || null,
-      x: String(req.body?.x || "").trim() || null,
-      linkedin: String(req.body?.linkedin || "").trim() || null,
-      size: Number.isFinite(Number(req.body?.image_size_kb)) ? Number(req.body?.image_size_kb) : null
-    };
+    const payload = buildSponsorPayload(req.body, false);
 
     const { data, error } = await supabase
       .from(SPONSORS_TABLE)
@@ -266,36 +271,7 @@ export async function updateSponsor(req, res) {
       return res.status(403).json({ success: false, message: "Only your sponsors can be edited" });
     }
 
-    const payload = {
-      name,
-      company_name: companyName,
-      position: String(req.body?.position || "").trim() || null,
-      position2: String(req.body?.position2 || "").trim() || null,
-      about: String(req.body?.about || "").trim() || null,
-      photo_url: String(req.body?.photo_url || "").trim() || null,
-      badge_label: String(req.body?.badge_label || "").trim() || "OFFICIAL SPONSOR",
-      contactnumber1: String(req.body?.contactnumber1 || "").trim() || null,
-      contactnumber2: String(req.body?.contactnumber2 || "").trim() || null,
-      contactnumber3: String(req.body?.contactnumber3 || "").trim() || null,
-      email_id1: String(req.body?.email_id1 || "").trim() || null,
-      emailid2: String(req.body?.email_id2 || "").trim() || null,
-      emailid3: String(req.body?.email_id3 || "").trim() || null,
-      address: String(req.body?.address1 || "").trim() || null,
-      address2: String(req.body?.address2 || "").trim() || null,
-      address3: String(req.body?.address3 || "").trim() || null,
-      city: String(req.body?.city || "").trim() || null,
-      state: String(req.body?.state || "").trim() || null,
-      whatsapp_number: String(req.body?.whatsapp_no || "").trim() || null,
-      website_url: String(req.body?.website_url || "").trim() || null,
-      catalog_url: String(req.body?.catalog_url || "").trim() || null,
-      copartner: String(req.body?.co_partner || "").trim() || null,
-      facebook: String(req.body?.facebook || "").trim() || null,
-      instagram: String(req.body?.instagram || "").trim() || null,
-      x: String(req.body?.x || "").trim() || null,
-      linkedin: String(req.body?.linkedin || "").trim() || null,
-      size: Number.isFinite(Number(req.body?.image_size_kb)) ? Number(req.body?.image_size_kb) : null,
-      updated_at: new Date().toISOString()
-    };
+    const payload = buildSponsorPayload(req.body, true);
 
     const { data, error } = await supabase
       .from(SPONSORS_TABLE)
