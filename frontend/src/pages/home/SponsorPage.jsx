@@ -44,12 +44,15 @@ function normalizeSponsorForList(item, trustId) {
   return {
     ...item,
     co_partner: item.co_partner || item.copartner || "",
-    contactnumber2: item.contactnumber2 ? String(item.contactnumber2) : "",
-    contactnumber3: item.contactnumber3 ? String(item.contactnumber3) : "",
-    email_id2: item.email_id2 || item.emailid2 || "",
-    email_id3: item.email_id3 || item.emailid3 || "",
+    contactnumber1: item.contactnumber1 || item.ContactNumber1 ? String(item.contactnumber1 || item.ContactNumber1) : "",
+    contactnumber2: item.contactnumber2 || item.contactNumber2 ? String(item.contactnumber2 || item.contactNumber2) : "",
+    contactnumber3: item.contactnumber3 || item.contactNumber3 ? String(item.contactnumber3 || item.contactNumber3) : "",
+    email_id2: item.email_id2 || item.emailId2 || item.emailid2 || "",
+    email_id3: item.email_id3 || item.emailId3 || item.emailid3 || "",
     address1: item.address1 || item.address || "",
     whatsapp_no: item.whatsapp_no || (item.whatsapp_number ? String(item.whatsapp_number) : ""),
+    coPartner: item.coPartner || item.copartner || "",
+    X: item.X || item.x || "",
     image_size_kb: item.image_size_kb ?? item.size ?? null,
     is_my: isMy,
     is_setu: Boolean(item.is_setu),
@@ -684,6 +687,8 @@ function SponsorPage() {
                 <p><strong>Email ID 1:</strong> {selected.email_id1 || "-"}</p>
                 <p><strong>Badge:</strong> {selected.badge_label || "OFFICIAL SPONSOR"}</p>
                 <p><strong>Status:</strong> {selected.flash_status || "inactive"}</p>
+                <p><strong>Start Date:</strong> {selected.start_date || "-"}</p>
+                <p><strong>End Date:</strong> {selected.end_date || "-"}</p>
                 <p><strong>Duration:</strong> {selected.duration_seconds || 5} sec</p>
                 <p><strong>Priority:</strong> {selected.flash_priority ?? "-"}</p>
               </div>
