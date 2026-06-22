@@ -3,6 +3,7 @@ import { ArrowLeft, Pencil, Plus, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../components/layout/PageShell";
 import { fetchExecutiveBodyByTrust } from "../services/executiveBodyService";
+import { fetchDashboard } from "../services/dashboardService";
 import { createMember, fetchMemberProfileView, fetchMembersDirectory, fetchRegisteredMembersDirectory, registerExistingMember, searchMembersByMobile, updateMemberProfile, updateRegisteredMember } from "../services/membersService";
 import { peekCachedQuery, peekStaleCachedQuery, primeCachedQuery } from "../utils/responseCache";
 import "./MemberProfilePage.css";
@@ -516,6 +517,7 @@ function MemberProfilePage() {
   const effectiveSelectedId = selectedId;
   const effectiveMemberId = "";
   const [payload, setPayload] = useState(() => cachedPayload || stalePayload || { data: [], registeredMembers: [] });
+  const [dashboardTotalMembers, setDashboardTotalMembers] = useState(0);
   const [permissions, setPermissions] = useState(() => cachedPayload?.permissions || stalePayload?.permissions || {
     can_view: false,
     can_add: false,
@@ -715,6 +717,26 @@ function MemberProfilePage() {
   }, [cacheKey, trust.id, userId]);
 
   useEffect(() => {
+    let active = true;
+
+    async function loadDashboardCount() {
+      try {
+        if (!trust.id) return;
+        const payload = await fetchDashboard(trust.id, userId);
+        if (!active) return;
+        setDashboardTotalMembers(Number(payload.data?.total_members || 0));
+      } catch {
+        if (active) setDashboardTotalMembers(0);
+      }
+    }
+
+    loadDashboardCount();
+    return () => {
+      active = false;
+    };
+  }, [trust.id, userId]);
+
+  useEffect(() => {
     if (!showPicker || pickerDirectoryLoaded) return undefined;
 
     let active = true;
@@ -848,15 +870,27 @@ function MemberProfilePage() {
   const isEditing = editMode;
   const currentGroupLabel = memberGroup === "my" ? "My Members" : "Others Members";
   const currentGroupCount = memberGroup === "my" ? activeMyMembers.length : activeOtherMembers.length;
-  const totalMemberCount = activeMembers.length;
+  const totalMemberCount = dashboardTotalMembers || activeMembers.length;
   const isInitialLoading = loading && !members.length && !error;
   const hasSearchQuery = Boolean(search.trim());
   const hasNoSearchResults = !isInitialLoading && hasSearchQuery && sortedMembers.length === 0;
   const showDetailView = isMobileLayout
     ? viewMode === "detail" && Boolean(detail || resolvedSelectedMember)
     : Boolean(resolvedSelectedMember || detail);
-  const displayMember = activeDetail?.member || member || resolvedSelectedMember || {};
-  const displayRegMember = activeDetail?.regMember || regMember || resolvedSelectedMember || {};
+  const hasMemberData = (value) => Boolean(value && Object.keys(value).length > 0);
+  const displayMember = hasMemberData(activeDetail?.member)
+    ? activeDetail.member
+    : (hasMemberData(member) ? member : (resolvedSelectedMember || {}));
+  const displayRegMember = hasMemberData(activeDetail?.regMember)
+    ? activeDetail.regMember
+    : (hasMemberData(regMember) ? regMember : (resolvedSelectedMember || {}));
+  const selectedDisplayName = getDisplayMemberName(displayMember) || getDisplayMemberName(displayRegMember);
+  const resolveListItemName = (item = {}) => {
+    const itemName = getDisplayMemberName(item);
+    if (itemName) return itemName;
+    if (String(item.id) === activeListMemberId) return selectedDisplayName;
+    return "";
+  };
   const canViewMembers = permissions.can_view;
   const canAddMember = permissions.can_add;
   const canEditMember = permissions.can_edit;
@@ -1172,8 +1206,7 @@ function MemberProfilePage() {
       setSaveSuccess("Member saved successfully.");
       window.setTimeout(() => {
         setSaveSuccess("");
-        setViewMode("list");
-        setDetail(null);
+        navigate("/member-profile", { replace: true });
       }, 1500);
     } catch (saveError) {
       setError(saveError.message || "Unable to save member");
@@ -1267,6 +1300,7 @@ function MemberProfilePage() {
       setSaveSuccess("Member saved successfully.");
       window.setTimeout(() => {
         setSaveSuccess("");
+        navigate("/member-profile", { replace: true });
       }, 1500);
       if (nextItem) {
         setSelectedId(String(nextItem.id || ""));
@@ -1390,6 +1424,7 @@ function MemberProfilePage() {
       setSaveSuccess("Member saved successfully.");
       window.setTimeout(() => {
         setSaveSuccess("");
+        navigate("/member-profile", { replace: true });
       }, 1500);
       setSelectedId(String(mergedRegisteredMember.id || ""));
       setDetail({
@@ -1521,9 +1556,9 @@ function MemberProfilePage() {
                     }
                   }}
                 >
-                  <div className="member-list-avatar">{initials(getDisplayMemberName(item))}</div>
+                  <div className="member-list-avatar">{initials(resolveListItemName(item) || item.role || item.company_name)}</div>
                   <div className="member-list-copy">
-                    <strong>{getDisplayMemberName(item) || "Unnamed Member"}</strong>
+                    <strong>{resolveListItemName(item) || "Unnamed Member"}</strong>
                     <span>{item.company_name || item.role || "Member"}</span>
                   </div>
                   <small>{item.is_my ? "My" : (item.member_original_trust_name || item.trust_name || item.trust_label || trust.name || "Others")}</small>
@@ -1570,9 +1605,9 @@ function MemberProfilePage() {
                       <ArrowLeft size={16} />
                       <span>Back</span>
                     </button>
-                    <div className="member-profile-avatar-lg">{initials(getDisplayMemberName(displayMember) || getDisplayMemberName(displayRegMember))}</div>
+                    <div className="member-profile-avatar-lg">{initials(selectedDisplayName || displayRegMember.role || displayMember.role)}</div>
                     <div className="member-profile-title">
-                      <h2>{getDisplayMemberName(displayMember) || getDisplayMemberName(displayRegMember) || "Unnamed Member"}</h2>
+                      <h2>{selectedDisplayName || "Unnamed Member"}</h2>
                       <p>Member Profile</p>
                     </div>
                     <div className="member-profile-actions">

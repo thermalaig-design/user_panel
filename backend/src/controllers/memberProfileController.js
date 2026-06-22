@@ -170,10 +170,7 @@ function getMemberDisplayName(row = {}) {
 function getNamePayload(body = {}) {
   const resolvedName = cleanDisplayText(body?.name);
   return {
-    Name: resolvedName,
-    name: resolvedName,
-    member_name: resolvedName,
-    members_name: resolvedName
+    Name: resolvedName
   };
 }
 
