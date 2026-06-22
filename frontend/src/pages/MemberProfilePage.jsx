@@ -515,7 +515,6 @@ function MemberProfilePage() {
   const cachedDetailPayload = useMemo(() => peekCachedQuery(detailCacheKey), [detailCacheKey]);
   const staleDetailPayload = useMemo(() => peekStaleCachedQuery(detailCacheKey), [detailCacheKey]);
   const effectiveSelectedId = selectedId;
-  const effectiveMemberId = "";
   const [payload, setPayload] = useState(() => cachedPayload || stalePayload || { data: [], registeredMembers: [] });
   const [dashboardTotalMembers, setDashboardTotalMembers] = useState(0);
   const [permissions, setPermissions] = useState(() => cachedPayload?.permissions || stalePayload?.permissions || {
@@ -570,6 +569,12 @@ function MemberProfilePage() {
   const [pickerDirectoryLoading, setPickerDirectoryLoading] = useState(false);
   const [pickerDirectoryLoaded, setPickerDirectoryLoaded] = useState(false);
   const [pickerDirectoryPage, setPickerDirectoryPage] = useState(1);
+  const effectiveMemberId = useMemo(() => {
+    const items = payload.registeredMembers || [];
+    const currentSelectedId = String(selectedId || effectiveSelectedId || "");
+    const current = items.find((item) => String(item.id) === currentSelectedId) || null;
+    return current?.members_id || items[0]?.members_id || "";
+  }, [effectiveSelectedId, payload.registeredMembers, selectedId]);
 
   function resetPickerState() {
     setPickerStage("mobile-search");

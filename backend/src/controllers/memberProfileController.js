@@ -8,6 +8,7 @@ const FAMILY_MEMBERS_TABLE = process.env.FAMILY_MEMBERS_TABLE || "family_members
 const MEMBER_TABLE_CANDIDATES = [...new Set([MEMBERS_TABLE, "Members", "members"].filter(Boolean))];
 const MEMBER_FEATURE_KEY = process.env.MEMBER_FEATURE_KEY || "User Profile";
 const TRUST_TABLE_CANDIDATES = [...new Set([process.env.TRUSTS_TABLE, "Trust", "trusts", "trust", "mst_trusts"].filter(Boolean))];
+const REG_MEMBERS_FETCH_BATCH_SIZE = 1000;
 
 function cleanText(value) {
   return String(value || "").trim();
@@ -247,9 +248,20 @@ async function fetchFamilyMembers(memberId) {
 }
 
 async function fetchAllRegisteredMembers() {
-  const { data, error } = await supabase.from(REG_MEMBERS_TABLE).select("*");
-  if (error) throw new Error(error.message);
-  return (data || []).map(normalizeRegMemberRow).sort((left, right) => cleanText(right.joined_date).localeCompare(cleanText(left.joined_date)));
+  const rows = [];
+  for (let start = 0; ; start += REG_MEMBERS_FETCH_BATCH_SIZE) {
+    const { data, error } = await supabase
+      .from(REG_MEMBERS_TABLE)
+      .select("*")
+      .order("joined_date", { ascending: false, nullsFirst: false })
+      .range(start, start + REG_MEMBERS_FETCH_BATCH_SIZE - 1);
+    if (error) throw new Error(error.message);
+    const batch = data || [];
+    rows.push(...batch);
+    if (batch.length < REG_MEMBERS_FETCH_BATCH_SIZE) break;
+  }
+
+  return rows.map(normalizeRegMemberRow).sort((left, right) => cleanText(right.joined_date).localeCompare(cleanText(left.joined_date)));
 }
 
 async function fetchAllMembersDirectory(limit = null, offset = 0) {
@@ -575,14 +587,22 @@ export async function fetchRegisteredMembersDirectory(req, res) {
       return res.status(403).json({ success: false, message: "You do not have view access for members" });
     }
 
-    // Step 1: Fetch all reg_members for this trust
+    // Step 1: Fetch all reg_members for this trust in batches to avoid row caps
     // reg_members.trust_id (uuid) = current trust's id
-    let query = supabase.from(REG_MEMBERS_TABLE).select("*").order("joined_date", { ascending: false, nullsFirst: false });
-    if (trustId) query = query.eq("trust_id", trustId);
-    const { data, error } = await query;
-    if (error) throw new Error(error.message);
-
-    const regMembers = (data || []).map(normalizeRegMemberRow);
+    const regMembers = [];
+    for (let start = 0; ; start += REG_MEMBERS_FETCH_BATCH_SIZE) {
+      let query = supabase
+        .from(REG_MEMBERS_TABLE)
+        .select("*")
+        .order("joined_date", { ascending: false, nullsFirst: false })
+        .range(start, start + REG_MEMBERS_FETCH_BATCH_SIZE - 1);
+      if (trustId) query = query.eq("trust_id", trustId);
+      const { data, error } = await query;
+      if (error) throw new Error(error.message);
+      const batch = (data || []).map(normalizeRegMemberRow);
+      regMembers.push(...batch);
+      if (batch.length < REG_MEMBERS_FETCH_BATCH_SIZE) break;
+    }
 
     // Step 2: Batch-fetch Members table — only real columns from schema:
     //   members_id (uuid), trust_id (text)
