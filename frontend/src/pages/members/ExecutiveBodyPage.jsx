@@ -138,11 +138,11 @@ function ExecutiveBodyPage() {
   const [formState, setFormState] = useState(initialForm);
   const [memberSearch, setMemberSearch] = useState("");
   const [isMemberDropdownOpen, setIsMemberDropdownOpen] = useState(false);
-  const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 640);
+  const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 980);
   const [isMobileDetailOpen, setIsMobileDetailOpen] = useState(false);
 
   useEffect(() => {
-    const handleResize = () => setIsMobileLayout(window.innerWidth <= 640);
+    const handleResize = () => setIsMobileLayout(window.innerWidth <= 980);
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
@@ -264,9 +264,10 @@ function ExecutiveBodyPage() {
   }, [groupedRows, selectedGroupKey]);
 
   useEffect(() => {
-    if (!isMobileLayout || !selectedGroupKey) return;
-    setIsMobileDetailOpen(true);
-  }, [isMobileLayout, selectedGroupKey]);
+    if (!isMobileLayout) {
+      setIsMobileDetailOpen(false);
+    }
+  }, [isMobileLayout]);
 
   const selectedGroup = useMemo(
     () => groupedRows.find((group) => group.key === selectedGroupKey) || null,
@@ -618,7 +619,12 @@ function ExecutiveBodyPage() {
               <button type="button" className="executive-modal-close" onClick={closeModal}>
                 <X size={18} />
               </button>
-              <h3>{editingRole ? "Edit Executive Member" : "Create Executive Member"}</h3>
+              <div className="executive-modal-head">
+                <div>
+                  <h3>{editingRole ? "Edit Executive Member" : "Create Executive Member"}</h3>
+                  <p>{editingRole ? "Update role details for this executive member." : "Choose a member and assign their executive role details."}</p>
+                </div>
+              </div>
 
               {!editingRole ? (
                 <div className="executive-member-picker">

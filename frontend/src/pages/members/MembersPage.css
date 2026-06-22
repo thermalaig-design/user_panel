@@ -36,6 +36,8 @@
   position: relative;
   isolation: isolate;
   max-width: 100%;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .members-module-card::before {
@@ -120,6 +122,26 @@
   background: rgba(244, 255, 239, 0.24);
   border: 1px solid rgba(237, 255, 229, 0.28);
   flex-shrink: 0;
+}
+
+.members-module-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 24px 44px rgba(92, 156, 82, 0.3);
+}
+
+.members-module-card:focus-visible {
+  outline: 3px solid rgba(169, 118, 66, 0.28);
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .members-module-card {
+    transition: none;
+  }
+
+  .members-module-card:hover {
+    transform: none;
+  }
 }
 
 @media (max-width: 900px) {

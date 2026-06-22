@@ -388,7 +388,7 @@ function ContactUsPage() {
             {loading ? <p className="contact-state">Loading contact details...</p> : null}
 
             {!loading && filteredContacts.length === 0 ? (
-              <article className="contact-empty-card">
+              <article className="contact-empty-card empty-state-card">
                 <h3>No Data</h3>
                 <p>No contact details available for this trust.</p>
               </article>
