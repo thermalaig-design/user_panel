@@ -2,6 +2,7 @@ import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
 import { createClient } from "@supabase/supabase-js";
+import { LongPoll } from "@supabase/phoenix";
 
 dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
@@ -20,4 +21,11 @@ if (!supabaseUrl || !supabaseKey) {
   );
 }
 
-export const supabase = createClient(supabaseUrl, supabaseKey);
+const realtimeTransport =
+  typeof globalThis.WebSocket === "function" ? globalThis.WebSocket : LongPoll;
+
+export const supabase = createClient(supabaseUrl, supabaseKey, {
+  realtime: {
+    transport: realtimeTransport
+  }
+});
