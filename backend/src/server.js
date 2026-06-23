@@ -43,15 +43,35 @@ const configuredOrigins = String(process.env.CLIENT_ORIGIN || "")
 
 const allowedOrigins = [...new Set([...configuredOrigins, ...defaultAllowedOrigins])];
 
-app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin) return callback(null, true);
-      if (allowedOrigins.includes(origin)) return callback(null, true);
-      return callback(new Error(`CORS blocked for origin: ${origin}`));
-    }
-  })
-);
+const corsOptions = {
+  origin(origin, callback) {
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error(`CORS blocked for origin: ${origin}`));
+  },
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization", "Accept", "Origin", "X-Requested-With"],
+  optionsSuccessStatus: 204
+};
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && allowedOrigins.includes(origin)) {
+    res.header("Access-Control-Allow-Origin", origin);
+    res.header("Vary", "Origin");
+    res.header("Access-Control-Allow-Credentials", "true");
+  }
+  res.header("Access-Control-Allow-Methods", corsOptions.methods.join(", "));
+  res.header("Access-Control-Allow-Headers", corsOptions.allowedHeaders.join(", "));
+
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(204);
+  }
+
+  next();
+});
+
+app.use(cors(corsOptions));
 app.use(express.json({ limit: "10mb" }));
 
 app.get("/api/health", (req, res) => {
@@ -77,13 +97,13 @@ app.use("/api/noticeboard", noticeboardRoutes);
 async function startServer() {
   try {
     await ensureFeatureBuckets();
-    app.listen(port, () => {
-      console.log(`Server running on port ${port}`);
-    });
   } catch (error) {
-    console.error("Failed to initialize storage buckets:", error.message);
-    process.exit(1);
+    console.warn("Storage bucket initialization warning:", error.message);
   }
+
+  app.listen(port, () => {
+    console.log(`Server running on port ${port}`);
+  });
 }
 
 startServer();
