@@ -1,7 +1,7 @@
 import { ArrowLeft, Pencil, Search, UploadCloud, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   createAchievementEntry,
   deleteAchievementEntry,
@@ -148,13 +148,13 @@ function getStatusTone(status) {
 export default function AchievementsWorkspace({ trustId: providedTrustId = "" }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { achievementId } = useParams();
   const trustId = useMemo(() => String(providedTrustId || getTrustIdFromLocation(location)).trim(), [location, providedTrustId]);
   const userId = useMemo(() => getUserId(), []);
   const isCreateRoute = location.pathname === "/achievements/create_achievement";
   const isEditRoute = location.pathname === "/achievements/edit_details";
   const isFormRoute = isCreateRoute || isEditRoute;
   const routeEditAchievementId = new URLSearchParams(location.search).get("id") || "";
+  const selectedAchievementId = String(location.state?.selectedAchievementId || "").trim();
   const initialListCacheKey = `achievements:list:${trustId}:${userId}::date_latest:all:all`;
   const cachedList = useMemo(() => peekCachedQuery(initialListCacheKey), [initialListCacheKey]);
 
@@ -202,9 +202,9 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
   }, []);
 
   useEffect(() => {
-    if (!isMobileLayout || !achievementId || isFormRoute) return;
+    if (!isMobileLayout || !selectedAchievementId || isFormRoute) return;
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [achievementId, isFormRoute, isMobileLayout]);
+  }, [selectedAchievementId, isFormRoute, isMobileLayout]);
 
   useEffect(() => {
     if (!isMobileLayout) {
@@ -219,10 +219,10 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
 
   useEffect(() => {
     if (!isMobileLayout || isFormRoute) return;
-    if (achievementId) {
+    if (selectedAchievementId) {
       setMobileGateOpen(false);
     }
-  }, [achievementId, isFormRoute, isMobileLayout]);
+  }, [selectedAchievementId, isFormRoute, isMobileLayout]);
 
   useEffect(() => {
     if (!trustId) {
@@ -269,7 +269,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
 
   const counts = useMemo(() => buildCounts(achievements), [achievements]);
   const showMobileWizard = isMobileLayout && !isFormRoute && mobileGateOpen;
-  const showMobileListScreen = isMobileLayout && !isFormRoute && !mobileGateOpen && !achievementId;
+  const showMobileListScreen = isMobileLayout && !isFormRoute && !mobileGateOpen && !selectedAchievementId;
   const totalPages = Math.max(1, Math.ceil(achievements.length / ITEMS_PER_PAGE));
   const paginatedAchievements = useMemo(() => {
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -297,7 +297,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
   useEffect(() => {
     if (isFormRoute || loading) return;
 
-    const fromList = achievements.find((item) => item.id === achievementId);
+    const fromList = achievements.find((item) => item.id === selectedAchievementId);
     if (fromList) {
       setSelectedAchievement(fromList);
       setDetailError("");
@@ -305,13 +305,12 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
       return;
     }
 
-    if (!achievementId && achievements[0]?.id && !isMobileLayout) {
+    if (!selectedAchievementId && achievements[0]?.id && !isMobileLayout) {
       setSelectedAchievement(achievements[0]);
-      navigate(`/achievements/${achievements[0].id}`, { replace: true, state: routeState });
       return;
     }
 
-    if (!achievementId) {
+    if (!selectedAchievementId) {
       setSelectedAchievement(null);
       setDetailError("");
       setDetailLoading(false);
@@ -323,7 +322,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
       try {
         setDetailLoading(true);
         setDetailError("");
-        const row = await fetchAchievementById(trustId, achievementId, userId);
+        const row = await fetchAchievementById(trustId, selectedAchievementId, userId);
         if (!ignore) {
           setSelectedAchievement(row);
           setDetailError(row ? "" : "Achievement details not found.");
@@ -338,7 +337,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
     return () => {
       ignore = true;
     };
-  }, [achievements, achievementId, isFormRoute, isMobileLayout, loading, navigate, routeState, trustId, userId]);
+  }, [achievements, selectedAchievementId, isFormRoute, isMobileLayout, loading, trustId, userId]);
 
   useEffect(() => {
     if (!isFormRoute) return;
@@ -350,7 +349,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
       return;
     }
 
-    const targetId = routeEditAchievementId || achievementId || selectedAchievement?.id || "";
+    const targetId = routeEditAchievementId || selectedAchievementId || selectedAchievement?.id || "";
     const achievement = achievements.find((item) => item.id === targetId) || selectedAchievement;
     if (!achievement) return;
 
@@ -363,7 +362,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
     });
     setEditingAchievementId(achievement.id);
     setError("");
-  }, [achievements, achievementId, isCreateRoute, isFormRoute, routeEditAchievementId, selectedAchievement]);
+  }, [achievements, selectedAchievementId, isCreateRoute, isFormRoute, routeEditAchievementId, selectedAchievement]);
 
   const appendFiles = async (files) => {
     const selectedFiles = Array.from(files || []);
@@ -432,7 +431,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
       await loadAchievements();
       setForm(initialForm);
       setEditingAchievementId("");
-      navigate(`/achievements/${saved.id}`, { state: routeState });
+      navigate("/achievements", { state: { ...routeState, selectedAchievementId: saved.id } });
     } catch (err) {
       setError(err.message || "Failed to save achievement.");
     } finally {
@@ -491,7 +490,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
     () => previewAttachments.filter((item) => Boolean(item?.isImage || item?.isDataUrl || String(item?.mimeType || "").startsWith("image/"))),
     [previewAttachments]
   );
-  const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(achievementId);
+  const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(selectedAchievementId);
   const showMobilePreviewScreen = isMobileLayout && Boolean(previewAchievement);
   const showListPane = !showMobileDetailScreen;
   const showDetailPane = (!isMobileLayout || showMobileDetailScreen) && !previewAchievement;
@@ -717,7 +716,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                       key={achievement.id}
                       type="button"
                       className={selectedAchievement?.id === achievement.id ? "noticeboard-list-card facilities-list-card active" : "noticeboard-list-card facilities-list-card"}
-                      onClick={() => navigate(`/achievements/${achievement.id}`, { state: routeState })}
+                      onClick={() => navigate("/achievements", { state: { ...routeState, selectedAchievementId: achievement.id } })}
                     >
                       <div className="noticeboard-list-icon facilities-list-icon">{String(achievement.name || "A").slice(0, 1).toUpperCase()}</div>
                       <div className="noticeboard-list-copy">
@@ -779,7 +778,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                 </div>
               </div>
               <h4 className="noticeboard-section-title">Achievement Details</h4>
-              <div className="noticeboard-detail-grid">
+              <div className="noticeboard-detail-grid noticeboard-attachment-summary-grid">
                 <div className="noticeboard-detail-box">
                   <span>Name</span>
                   <strong>{selectedAchievement.name}</strong>
@@ -886,7 +885,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                       key={achievement.id}
                       type="button"
                       className={selectedAchievement?.id === achievement.id ? "noticeboard-list-card facilities-list-card active" : "noticeboard-list-card facilities-list-card"}
-                      onClick={() => navigate(`/achievements/${achievement.id}`, { state: routeState })}
+                      onClick={() => navigate("/achievements", { state: { ...routeState, selectedAchievementId: achievement.id } })}
                     >
                       <div className="noticeboard-list-icon facilities-list-icon">{String(achievement.name || "A").slice(0, 1).toUpperCase()}</div>
                       <div className="noticeboard-list-copy">
@@ -950,7 +949,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                 </div>
 
                 <h4 className="noticeboard-section-title">Achievement Details</h4>
-                <div className="noticeboard-detail-grid">
+                <div className="noticeboard-detail-grid noticeboard-attachment-summary-grid">
                   <div className="noticeboard-detail-box">
                     <span>Name</span>
                     <strong>{selectedAchievement.name}</strong>

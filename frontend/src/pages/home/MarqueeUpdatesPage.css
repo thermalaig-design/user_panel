@@ -17,8 +17,9 @@
   border: none;
   background: transparent;
   padding: 0;
-  grid-template-columns: 120px 1fr auto;
-  gap: 12px;
+  grid-template-columns: 86px auto 1fr auto;
+  gap: 10px;
+  align-items: center;
 }
 
 .marquee-topbar h2 {
@@ -43,6 +44,11 @@
   gap: 6px;
   cursor: pointer;
   font-weight: 700;
+  justify-self: start;
+}
+
+.marquee-topbar.in-header > div:first-of-type {
+  min-width: 0;
 }
 
 .create-btn {

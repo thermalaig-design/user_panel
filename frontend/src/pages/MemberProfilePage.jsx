@@ -1,14 +1,254 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Pencil, Plus, Search } from "lucide-react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import PageShell from "../components/layout/PageShell";
 import { fetchExecutiveBodyByTrust } from "../services/executiveBodyService";
+import { fetchDashboard } from "../services/dashboardService";
 import { createMember, fetchMemberProfileView, fetchMembersDirectory, fetchRegisteredMembersDirectory, registerExistingMember, searchMembersByMobile, updateMemberProfile, updateRegisteredMember } from "../services/membersService";
-import { invalidateCache, peekCachedQuery, peekStaleCachedQuery, primeCachedQuery } from "../utils/responseCache";
+import { peekCachedQuery, peekStaleCachedQuery, primeCachedQuery } from "../utils/responseCache";
 import "./MemberProfilePage.css";
 
 const MEMBER_PICKER_INITIAL_PAGE_SIZE = 20;
 const MEMBER_PICKER_PAGE_SIZE = 10;
+const GENDER_OPTIONS = [
+  { label: "Male", value: "male" },
+  { label: "Female", value: "female" },
+  { label: "Other", value: "other" }
+];
+const BLOOD_GROUP_OPTIONS = [
+  { label: "Select", value: "" },
+  { label: "A+", value: "A+" },
+  { label: "A-", value: "A-" },
+  { label: "B+", value: "B+" },
+  { label: "B-", value: "B-" },
+  { label: "AB+", value: "AB+" },
+  { label: "AB-", value: "AB-" },
+  { label: "O+", value: "O+" },
+  { label: "O-", value: "O-" }
+];
+const ROLE_OPTIONS = [
+  { label: "Select role", value: "" },
+  { label: "app", value: "app" },
+  { label: "MEMBER", value: "MEMBER" },
+  { label: "+ Create New Role", value: "+ Create New Role" }
+];
+const MARITAL_STATUS_OPTIONS = [
+  { label: "Select", value: "" },
+  { label: "Single", value: "single" },
+  { label: "Married", value: "married" },
+  { label: "Divorced", value: "divorced" },
+  { label: "Widowed", value: "widowed" }
+];
+const NATIONALITY_OPTIONS = [
+  { label: "Select", value: "" },
+  { label: "Afghanistan", value: "Afghanistan" },
+  { label: "Albania", value: "Albania" },
+  { label: "Algeria", value: "Algeria" },
+  { label: "Andorra", value: "Andorra" },
+  { label: "Angola", value: "Angola" },
+  { label: "Antigua and Barbuda", value: "Antigua and Barbuda" },
+  { label: "Argentina", value: "Argentina" },
+  { label: "Armenia", value: "Armenia" },
+  { label: "Australia", value: "Australia" },
+  { label: "Austria", value: "Austria" },
+  { label: "Azerbaijan", value: "Azerbaijan" },
+  { label: "Bahamas", value: "Bahamas" },
+  { label: "Bahrain", value: "Bahrain" },
+  { label: "Bangladesh", value: "Bangladesh" },
+  { label: "Barbados", value: "Barbados" },
+  { label: "Belarus", value: "Belarus" },
+  { label: "Belgium", value: "Belgium" },
+  { label: "Belize", value: "Belize" },
+  { label: "Benin", value: "Benin" },
+  { label: "Bhutan", value: "Bhutan" },
+  { label: "Bolivia", value: "Bolivia" },
+  { label: "Bosnia and Herzegovina", value: "Bosnia and Herzegovina" },
+  { label: "Botswana", value: "Botswana" },
+  { label: "Brazil", value: "Brazil" },
+  { label: "Brunei", value: "Brunei" },
+  { label: "Bulgaria", value: "Bulgaria" },
+  { label: "Burkina Faso", value: "Burkina Faso" },
+  { label: "Burundi", value: "Burundi" },
+  { label: "Cabo Verde", value: "Cabo Verde" },
+  { label: "Cambodia", value: "Cambodia" },
+  { label: "Cameroon", value: "Cameroon" },
+  { label: "Canada", value: "Canada" },
+  { label: "Central African Republic", value: "Central African Republic" },
+  { label: "Chad", value: "Chad" },
+  { label: "Chile", value: "Chile" },
+  { label: "China", value: "China" },
+  { label: "Colombia", value: "Colombia" },
+  { label: "Comoros", value: "Comoros" },
+  { label: "Congo", value: "Congo" },
+  { label: "Costa Rica", value: "Costa Rica" },
+  { label: "Croatia", value: "Croatia" },
+  { label: "Cuba", value: "Cuba" },
+  { label: "Cyprus", value: "Cyprus" },
+  { label: "Czech Republic", value: "Czech Republic" },
+  { label: "Democratic Republic of the Congo", value: "Democratic Republic of the Congo" },
+  { label: "Denmark", value: "Denmark" },
+  { label: "Djibouti", value: "Djibouti" },
+  { label: "Dominica", value: "Dominica" },
+  { label: "Dominican Republic", value: "Dominican Republic" },
+  { label: "Ecuador", value: "Ecuador" },
+  { label: "Egypt", value: "Egypt" },
+  { label: "El Salvador", value: "El Salvador" },
+  { label: "Equatorial Guinea", value: "Equatorial Guinea" },
+  { label: "Eritrea", value: "Eritrea" },
+  { label: "Estonia", value: "Estonia" },
+  { label: "Eswatini", value: "Eswatini" },
+  { label: "Ethiopia", value: "Ethiopia" },
+  { label: "Fiji", value: "Fiji" },
+  { label: "Finland", value: "Finland" },
+  { label: "France", value: "France" },
+  { label: "Gabon", value: "Gabon" },
+  { label: "Gambia", value: "Gambia" },
+  { label: "Georgia", value: "Georgia" },
+  { label: "Germany", value: "Germany" },
+  { label: "Ghana", value: "Ghana" },
+  { label: "Greece", value: "Greece" },
+  { label: "Grenada", value: "Grenada" },
+  { label: "Guatemala", value: "Guatemala" },
+  { label: "Guinea", value: "Guinea" },
+  { label: "Guinea-Bissau", value: "Guinea-Bissau" },
+  { label: "Guyana", value: "Guyana" },
+  { label: "Haiti", value: "Haiti" },
+  { label: "Honduras", value: "Honduras" },
+  { label: "Hungary", value: "Hungary" },
+  { label: "Iceland", value: "Iceland" },
+  { label: "India", value: "India" },
+  { label: "Indonesia", value: "Indonesia" },
+  { label: "Iran", value: "Iran" },
+  { label: "Iraq", value: "Iraq" },
+  { label: "Ireland", value: "Ireland" },
+  { label: "Israel", value: "Israel" },
+  { label: "Italy", value: "Italy" },
+  { label: "Jamaica", value: "Jamaica" },
+  { label: "Japan", value: "Japan" },
+  { label: "Jordan", value: "Jordan" },
+  { label: "Kazakhstan", value: "Kazakhstan" },
+  { label: "Kenya", value: "Kenya" },
+  { label: "Kiribati", value: "Kiribati" },
+  { label: "Korea, North", value: "Korea, North" },
+  { label: "Korea, South", value: "Korea, South" },
+  { label: "Kuwait", value: "Kuwait" },
+  { label: "Kyrgyzstan", value: "Kyrgyzstan" },
+  { label: "Laos", value: "Laos" },
+  { label: "Latvia", value: "Latvia" },
+  { label: "Lebanon", value: "Lebanon" },
+  { label: "Lesotho", value: "Lesotho" },
+  { label: "Liberia", value: "Liberia" },
+  { label: "Libya", value: "Libya" },
+  { label: "Liechtenstein", value: "Liechtenstein" },
+  { label: "Lithuania", value: "Lithuania" },
+  { label: "Luxembourg", value: "Luxembourg" },
+  { label: "Madagascar", value: "Madagascar" },
+  { label: "Malawi", value: "Malawi" },
+  { label: "Malaysia", value: "Malaysia" },
+  { label: "Maldives", value: "Maldives" },
+  { label: "Mali", value: "Mali" },
+  { label: "Malta", value: "Malta" },
+  { label: "Marshall Islands", value: "Marshall Islands" },
+  { label: "Mauritania", value: "Mauritania" },
+  { label: "Mauritius", value: "Mauritius" },
+  { label: "Mexico", value: "Mexico" },
+  { label: "Micronesia", value: "Micronesia" },
+  { label: "Moldova", value: "Moldova" },
+  { label: "Monaco", value: "Monaco" },
+  { label: "Mongolia", value: "Mongolia" },
+  { label: "Montenegro", value: "Montenegro" },
+  { label: "Morocco", value: "Morocco" },
+  { label: "Mozambique", value: "Mozambique" },
+  { label: "Myanmar", value: "Myanmar" },
+  { label: "Namibia", value: "Namibia" },
+  { label: "Nauru", value: "Nauru" },
+  { label: "Nepal", value: "Nepal" },
+  { label: "Netherlands", value: "Netherlands" },
+  { label: "New Zealand", value: "New Zealand" },
+  { label: "Nicaragua", value: "Nicaragua" },
+  { label: "Niger", value: "Niger" },
+  { label: "Nigeria", value: "Nigeria" },
+  { label: "North Macedonia", value: "North Macedonia" },
+  { label: "Norway", value: "Norway" },
+  { label: "Oman", value: "Oman" },
+  { label: "Pakistan", value: "Pakistan" },
+  { label: "Palau", value: "Palau" },
+  { label: "Panama", value: "Panama" },
+  { label: "Papua New Guinea", value: "Papua New Guinea" },
+  { label: "Paraguay", value: "Paraguay" },
+  { label: "Peru", value: "Peru" },
+  { label: "Philippines", value: "Philippines" },
+  { label: "Poland", value: "Poland" },
+  { label: "Portugal", value: "Portugal" },
+  { label: "Qatar", value: "Qatar" },
+  { label: "Romania", value: "Romania" },
+  { label: "Russia", value: "Russia" },
+  { label: "Rwanda", value: "Rwanda" },
+  { label: "Saint Kitts and Nevis", value: "Saint Kitts and Nevis" },
+  { label: "Saint Lucia", value: "Saint Lucia" },
+  { label: "Saint Vincent and the Grenadines", value: "Saint Vincent and the Grenadines" },
+  { label: "Samoa", value: "Samoa" },
+  { label: "San Marino", value: "San Marino" },
+  { label: "Sao Tome and Principe", value: "Sao Tome and Principe" },
+  { label: "Saudi Arabia", value: "Saudi Arabia" },
+  { label: "Senegal", value: "Senegal" },
+  { label: "Serbia", value: "Serbia" },
+  { label: "Seychelles", value: "Seychelles" },
+  { label: "Sierra Leone", value: "Sierra Leone" },
+  { label: "Singapore", value: "Singapore" },
+  { label: "Slovakia", value: "Slovakia" },
+  { label: "Slovenia", value: "Slovenia" },
+  { label: "Solomon Islands", value: "Solomon Islands" },
+  { label: "Somalia", value: "Somalia" },
+  { label: "South Africa", value: "South Africa" },
+  { label: "South Sudan", value: "South Sudan" },
+  { label: "Spain", value: "Spain" },
+  { label: "Sri Lanka", value: "Sri Lanka" },
+  { label: "Sudan", value: "Sudan" },
+  { label: "Suriname", value: "Suriname" },
+  { label: "Sweden", value: "Sweden" },
+  { label: "Switzerland", value: "Switzerland" },
+  { label: "Syria", value: "Syria" },
+  { label: "Taiwan", value: "Taiwan" },
+  { label: "Tajikistan", value: "Tajikistan" },
+  { label: "Tanzania", value: "Tanzania" },
+  { label: "Thailand", value: "Thailand" },
+  { label: "Timor-Leste", value: "Timor-Leste" },
+  { label: "Togo", value: "Togo" },
+  { label: "Tonga", value: "Tonga" },
+  { label: "Trinidad and Tobago", value: "Trinidad and Tobago" },
+  { label: "Tunisia", value: "Tunisia" },
+  { label: "Turkey", value: "Turkey" },
+  { label: "Turkmenistan", value: "Turkmenistan" },
+  { label: "Tuvalu", value: "Tuvalu" },
+  { label: "Uganda", value: "Uganda" },
+  { label: "Ukraine", value: "Ukraine" },
+  { label: "United Arab Emirates", value: "United Arab Emirates" },
+  { label: "United Kingdom", value: "United Kingdom" },
+  { label: "United States", value: "United States" },
+  { label: "Uruguay", value: "Uruguay" },
+  { label: "Uzbekistan", value: "Uzbekistan" },
+  { label: "Vanuatu", value: "Vanuatu" },
+  { label: "Vatican City", value: "Vatican City" },
+  { label: "Venezuela", value: "Venezuela" },
+  { label: "Vietnam", value: "Vietnam" },
+  { label: "Yemen", value: "Yemen" },
+  { label: "Zambia", value: "Zambia" },
+  { label: "Zimbabwe", value: "Zimbabwe" }
+];
+const CHILDREN_COUNT_OPTIONS = [
+  { label: "Select", value: "" },
+  { label: "1", value: "1" },
+  { label: "2", value: "2" },
+  { label: "3", value: "3" },
+  { label: "4", value: "4" },
+  { label: "5", value: "5" },
+  { label: "6", value: "6" },
+  { label: "7", value: "7" },
+  { label: "8", value: "8" },
+  { label: "9", value: "9" },
+  { label: "10", value: "10" }
+];
 
 function getSelectedTrust() {
   try {
@@ -55,12 +295,38 @@ function formatDate(value) {
   return date.toLocaleDateString("en-GB");
 }
 
+function getTodayISODate() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function normalizeDateInput(value) {
+  if (!value) return "";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(value);
+  if (!Number.isNaN(date.getTime())) return date.toISOString().slice(0, 10);
+  const parts = String(value).split(/[/-]/).map((part) => part.trim()).filter(Boolean);
+  if (parts.length === 3) {
+    const [a, b, c] = parts;
+    if (a.length === 4) return `${a.padStart(4, "0")}-${b.padStart(2, "0")}-${c.padStart(2, "0")}`;
+    return `${c.padStart(4, "0")}-${a.padStart(2, "0")}-${b.padStart(2, "0")}`;
+  }
+  return getTodayISODate();
+}
+
 function normalizeId(value) {
   return String(value || "").trim();
 }
 
 function normalizeMobileValue(value) {
   return String(value || "").replace(/\D+/g, "").trim();
+}
+
+function normalizePhoneInput(value) {
+  return String(value || "").replace(/\D+/g, "").slice(0, 10);
+}
+
+function isValidTenDigitPhone(value) {
+  return /^\d{10}$/.test(normalizePhoneInput(value));
 }
 
 function normalizeEmailValue(value) {
@@ -149,21 +415,26 @@ function buildResolvedProfile(detail = {}) {
 }
 
 function getDisplayMemberName(row = {}) {
-  return (
-    row?.name ||
-    row?.Name ||
-    row?.member_name ||
-    row?.members_name ||
-    row?.membership_name ||
-    row?.full_name ||
-    row?.display_name ||
-    row?.Name ||
-    row?.membersName ||
-    row?.memberName ||
-    row?.first_name ||
-    row?.last_name ||
-    ""
-  );
+  const parts = [
+    row?.name,
+    row?.Name,
+    row?.member_name,
+    row?.members_name,
+    row?.membership_name,
+    row?.full_name,
+    row?.display_name,
+    row?.membersName,
+    row?.memberName,
+    row?.first_name,
+    row?.last_name
+  ];
+  const resolved = parts.map((value) => String(value || "").trim()).find(Boolean) || "";
+  if (resolved) return resolved;
+  const fallbackFromMember = String(row?.member?.name || row?.member?.member_name || row?.member?.full_name || "").trim();
+  if (fallbackFromMember) return fallbackFromMember;
+  const fallbackFromReg = String(row?.regMember?.name || row?.regMember?.member_name || row?.regMember?.full_name || "").trim();
+  if (fallbackFromReg) return fallbackFromReg;
+  return "";
 }
 
 function compareMembers(left = {}, right = {}, sortBy = "name_asc") {
@@ -214,28 +485,19 @@ function ModuleHeader() {
 }
 
 function MemberProfilePage() {
-  const location = useLocation();
   const navigate = useNavigate();
-  const params = useParams();
   const detailTopRef = useRef(null);
   const isMobileLayout = useMemo(() => {
     if (typeof window === "undefined") return false;
     return window.innerWidth <= 720;
   }, []);
-  const routeSelectedMember = location.state?.member || null;
-  const routeSearchParams = useMemo(() => new URLSearchParams(location.search || ""), [location.search]);
   const trust = useMemo(() => getSelectedTrust(), []);
   const userId = useMemo(() => getUserId(), []);
-  const routeRegId = String(params.regId || "").trim();
-  const routeMemberId = String(routeSearchParams.get("memberId") || "").trim();
   const cacheKey = useMemo(() => `member-profile:list:${trust.id}:${userId}`, [trust.id, userId]);
   const cachedPayload = useMemo(() => peekCachedQuery(cacheKey), [cacheKey]);
   const stalePayload = useMemo(() => peekStaleCachedQuery(cacheKey), [cacheKey]);
-  const detailCacheKey = useMemo(() => `member-profile:${routeRegId || routeMemberId}`, [routeRegId, routeMemberId]);
-  const cachedDetailPayload = useMemo(() => peekCachedQuery(detailCacheKey), [detailCacheKey]);
-  const staleDetailPayload = useMemo(() => peekStaleCachedQuery(detailCacheKey), [detailCacheKey]);
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => !(cachedPayload?.registeredMembers?.length || stalePayload?.registeredMembers?.length));
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [memberGroup, setMemberGroup] = useState("my");
@@ -244,14 +506,17 @@ function MemberProfilePage() {
   const [viewMode, setViewMode] = useState(() => (isMobileLayout ? "list" : "list"));
   const [selectedId, setSelectedId] = useState(() => {
     if (isMobileLayout) return "";
-    const persistedSelection = routeRegId || readSelection(["selected_reg_id", "member_reg_id", "reg_id"]);
+    const persistedSelection = readSelection(["selected_reg_id", "member_reg_id", "reg_id"]);
     if (persistedSelection) return persistedSelection;
     const cachedItems = cachedPayload?.registeredMembers || [];
     return String(cachedItems[cachedItems.length - 1]?.id || "");
   });
-  const effectiveSelectedId = routeRegId || selectedId;
-  const effectiveMemberId = routeMemberId;
+  const detailCacheKey = useMemo(() => `member-profile:${selectedId || ""}`, [selectedId]);
+  const cachedDetailPayload = useMemo(() => peekCachedQuery(detailCacheKey), [detailCacheKey]);
+  const staleDetailPayload = useMemo(() => peekStaleCachedQuery(detailCacheKey), [detailCacheKey]);
+  const effectiveSelectedId = selectedId;
   const [payload, setPayload] = useState(() => cachedPayload || stalePayload || { data: [], registeredMembers: [] });
+  const [dashboardTotalMembers, setDashboardTotalMembers] = useState(0);
   const [permissions, setPermissions] = useState(() => cachedPayload?.permissions || stalePayload?.permissions || {
     can_view: false,
     can_add: false,
@@ -261,9 +526,7 @@ function MemberProfilePage() {
   const [permissionsLoaded, setPermissionsLoaded] = useState(Boolean(cachedPayload?.permissions || stalePayload?.permissions));
   const [detail, setDetail] = useState(() => {
     const cachedDetail = cachedDetailPayload?.data || staleDetailPayload?.data || null;
-    if (!cachedDetail) {
-      return routeSelectedMember ? { member: routeSelectedMember, regMember: null, profile: null } : null;
-    }
+    if (!cachedDetail) return null;
     return {
       ...cachedDetail,
       regMember: cachedDetail.regMember ? normalizeDetailRegMember(cachedDetail.regMember) : null
@@ -272,6 +535,7 @@ function MemberProfilePage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState("");
   const [formState, setFormState] = useState({});
   const [showPicker, setShowPicker] = useState(false);
   const [pickerStage, setPickerStage] = useState("mobile-search");
@@ -285,7 +549,7 @@ function MemberProfilePage() {
   const [mobileSearchMeta, setMobileSearchMeta] = useState({ count: 0, registeredCount: 0 });
   const [registerCandidate, setRegisterCandidate] = useState(null);
   const [memberCreateMode, setMemberCreateMode] = useState("create-new");
-  const [registerForm, setRegisterForm] = useState({ membership_number: "", role: "", joined_date: "", is_active: true });
+  const [registerForm, setRegisterForm] = useState({ membership_number: "", role: "", joined_date: getTodayISODate(), is_active: true });
   const [newMemberForm, setNewMemberForm] = useState({
     name: "",
     mobile: "",
@@ -294,18 +558,23 @@ function MemberProfilePage() {
     address_home: "",
     address_office: "",
     resident_landline: "",
-    office_landline: ""
+    office_landline: "",
+    facebook: "",
+    twitter: "",
+    instagram: "",
+    linkedin: ""
   });
   const [pickerDirectory, setPickerDirectory] = useState([]);
   const [pickerDirectoryHasMore, setPickerDirectoryHasMore] = useState(true);
   const [pickerDirectoryLoading, setPickerDirectoryLoading] = useState(false);
   const [pickerDirectoryLoaded, setPickerDirectoryLoaded] = useState(false);
   const [pickerDirectoryPage, setPickerDirectoryPage] = useState(1);
-
-  useEffect(() => {
-    invalidateCache("member-profile:");
-    invalidateCache("members-directory:");
-  }, [trust.id, userId]);
+  const effectiveMemberId = useMemo(() => {
+    const items = payload.registeredMembers || [];
+    const currentSelectedId = String(selectedId || effectiveSelectedId || "");
+    const current = items.find((item) => String(item.id) === currentSelectedId) || null;
+    return current?.members_id || items[0]?.members_id || "";
+  }, [effectiveSelectedId, payload.registeredMembers, selectedId]);
 
   function resetPickerState() {
     setPickerStage("mobile-search");
@@ -329,7 +598,11 @@ function MemberProfilePage() {
       address_home: "",
       address_office: "",
       resident_landline: "",
-      office_landline: ""
+      office_landline: "",
+      facebook: "",
+      twitter: "",
+      instagram: "",
+      linkedin: ""
     });
   }
 
@@ -349,11 +622,6 @@ function MemberProfilePage() {
     async function loadList() {
       try {
         if (!trust.id) throw new Error("Selected trust not found");
-        invalidateCache(`member-profile:list:${trust.id}:${userId}`);
-        invalidateCache(`member-profile:directory:${trust.id}:${userId}`);
-        if (routeRegId || routeMemberId) {
-          invalidateCache(`member-profile:${routeRegId || routeMemberId}`);
-        }
         setLoading(!cachedPayload?.data && !stalePayload?.data);
         const allMembersResponse = await fetchMembersDirectory({ userId, trustId: trust.id });
         const allMembers = allMembersResponse.items || [];
@@ -454,6 +722,26 @@ function MemberProfilePage() {
   }, [cacheKey, trust.id, userId]);
 
   useEffect(() => {
+    let active = true;
+
+    async function loadDashboardCount() {
+      try {
+        if (!trust.id) return;
+        const payload = await fetchDashboard(trust.id, userId);
+        if (!active) return;
+        setDashboardTotalMembers(Number(payload.data?.total_members || 0));
+      } catch {
+        if (active) setDashboardTotalMembers(0);
+      }
+    }
+
+    loadDashboardCount();
+    return () => {
+      active = false;
+    };
+  }, [trust.id, userId]);
+
+  useEffect(() => {
     if (!showPicker || pickerDirectoryLoaded) return undefined;
 
     let active = true;
@@ -485,9 +773,7 @@ function MemberProfilePage() {
 
     async function loadDetail() {
       try {
-        if (effectiveSelectedId || effectiveMemberId) {
-          invalidateCache(`member-profile:${effectiveSelectedId || effectiveMemberId}`);
-        }
+        setDetailLoading(true);
         const nextDetail = await fetchMemberProfileView({ regId: effectiveSelectedId, memberId: effectiveMemberId || effectiveSelectedId });
         if (!active) return;
         setDetail({
@@ -506,7 +792,7 @@ function MemberProfilePage() {
     }
 
     if (!effectiveSelectedId) {
-      setDetail(routeSelectedMember ? { member: routeSelectedMember, regMember: null, profile: null } : null);
+      setDetail(null);
       setDetailLoading(false);
       return () => {
         active = false;
@@ -520,7 +806,7 @@ function MemberProfilePage() {
     return () => {
       active = false;
     };
-  }, [cachedDetailPayload, effectiveMemberId, effectiveSelectedId, routeSelectedMember, staleDetailPayload]);
+  }, [cachedDetailPayload, effectiveMemberId, effectiveSelectedId, staleDetailPayload]);
 
   useEffect(() => {
     if (effectiveSelectedId) {
@@ -531,13 +817,6 @@ function MemberProfilePage() {
       });
     }
   }, [effectiveSelectedId]);
-
-  useEffect(() => {
-    if (routeRegId && routeRegId !== selectedId) {
-      setSelectedId(routeRegId);
-      setViewMode("detail");
-    }
-  }, [routeRegId, selectedId]);
 
   const members = useMemo(() => {
     const items = payload.registeredMembers || [];
@@ -566,6 +845,9 @@ function MemberProfilePage() {
   }), [members, trust.id]);
   const myMembers = useMemo(() => members.filter((item) => item.is_my), [members]);
   const otherMembers = useMemo(() => members.filter((item) => !item.is_my), [members]);
+  const activeMembers = useMemo(() => members.filter((item) => item.is_active !== false), [members]);
+  const activeMyMembers = useMemo(() => activeMembers.filter((item) => item.is_my), [activeMembers]);
+  const activeOtherMembers = useMemo(() => activeMembers.filter((item) => !item.is_my), [activeMembers]);
   const visibleMembers = useMemo(() => {
     if (memberGroup === "my") return myMembers;
     if (memberGroup === "others") return otherMembers;
@@ -580,17 +862,40 @@ function MemberProfilePage() {
   const totalPages = Math.max(1, Math.ceil(sortedMembers.length / pageSize));
   const safePage = Math.min(listPage, totalPages);
   const pagedMembers = sortedMembers.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const activeListMemberId = search.trim() ? "" : String(selectedId || effectiveSelectedId || "");
 
-  const selectedMember = sortedMembers.find((item) => String(item.id) === String(effectiveSelectedId)) || null;
+  const selectedMember = sortedMembers.find((item) => String(item.id) === activeListMemberId) || null;
   const resolvedSelectedMember = selectedMember || sortedMembers[0] || null;
-  const regMember = detail?.regMember || resolvedSelectedMember || {};
-  const member = detail?.member || {};
-  const profile = buildResolvedProfile(detail);
+  const detailRegId = normalizeId(detail?.regMember?.id || detail?.regMember?.registration_id || detail?.id);
+  const isDetailForCurrentSelection = !detailRegId || detailRegId === normalizeId(effectiveSelectedId);
+  const activeDetail = isDetailForCurrentSelection ? detail : null;
+  const regMember = activeDetail?.regMember || resolvedSelectedMember || {};
+  const member = activeDetail?.member || {};
+  const profile = buildResolvedProfile(activeDetail || {});
   const isEditing = editMode;
   const currentGroupLabel = memberGroup === "my" ? "My Members" : "Others Members";
-  const currentGroupCount = memberGroup === "my" ? myMembers.length : otherMembers.length;
-  const totalMemberCount = myMembers.length + otherMembers.length;
-  const showDetailView = viewMode === "detail" && Boolean(resolvedSelectedMember);
+  const currentGroupCount = memberGroup === "my" ? activeMyMembers.length : activeOtherMembers.length;
+  const totalMemberCount = dashboardTotalMembers || activeMembers.length;
+  const isInitialLoading = loading && !members.length && !error;
+  const hasSearchQuery = Boolean(search.trim());
+  const hasNoSearchResults = !isInitialLoading && hasSearchQuery && sortedMembers.length === 0;
+  const showDetailView = isMobileLayout
+    ? viewMode === "detail" && Boolean(detail || resolvedSelectedMember)
+    : Boolean(resolvedSelectedMember || detail);
+  const hasMemberData = (value) => Boolean(value && Object.keys(value).length > 0);
+  const displayMember = hasMemberData(activeDetail?.member)
+    ? activeDetail.member
+    : (hasMemberData(member) ? member : (resolvedSelectedMember || {}));
+  const displayRegMember = hasMemberData(activeDetail?.regMember)
+    ? activeDetail.regMember
+    : (hasMemberData(regMember) ? regMember : (resolvedSelectedMember || {}));
+  const selectedDisplayName = getDisplayMemberName(displayMember) || getDisplayMemberName(displayRegMember);
+  const resolveListItemName = (item = {}) => {
+    const itemName = getDisplayMemberName(item);
+    if (itemName) return itemName;
+    if (String(item.id) === activeListMemberId) return selectedDisplayName;
+    return "";
+  };
   const canViewMembers = permissions.can_view;
   const canAddMember = permissions.can_add;
   const canEditMember = permissions.can_edit;
@@ -598,33 +903,65 @@ function MemberProfilePage() {
   const canEditPersonalDetails = canEditMember && memberGroup === "my";
   const canDeleteMember = permissions.can_delete;
 
+  function showMemberDetailImmediately(nextMember) {
+    if (!nextMember) return;
+    const optimisticDetail = {
+      member: nextMember,
+      regMember: normalizeDetailRegMember(nextMember),
+      profile: null
+    };
+    setDetail(optimisticDetail);
+    hydrateEditForm(optimisticDetail);
+    setEditMode(false);
+    setViewMode("detail");
+  }
+
   useEffect(() => {
     if (sortedMembers.length === 0) {
-      if (effectiveSelectedId) setSelectedId("");
+      if (search.trim()) {
+        setSelectedId("");
+        setViewMode("list");
+      } else if (effectiveSelectedId) {
+        setSelectedId("");
+      }
       setDetail(null);
       setEditMode(false);
       return;
     }
 
-    const hasValidSelection = sortedMembers.some((item) => String(item.id) === String(effectiveSelectedId));
+    if (isMobileLayout && !selectedId && !search.trim()) {
+      setDetail(null);
+      setEditMode(false);
+      setViewMode("list");
+      return;
+    }
+
+    const currentSelectedId = String(selectedId || effectiveSelectedId || "");
+    const hasValidSelection = sortedMembers.some((item) => String(item.id) === currentSelectedId);
     if (!hasValidSelection) {
+      if (search.trim()) {
+        setSelectedId("");
+        setViewMode("list");
+        return;
+      }
       const nextSelectedId = String(sortedMembers[0]?.id || "");
       if (nextSelectedId) {
+        showMemberDetailImmediately(sortedMembers[0]);
         setSelectedId(nextSelectedId);
         window.localStorage.setItem("selected_reg_id", nextSelectedId);
         setViewMode("detail");
       }
     }
-  }, [effectiveSelectedId, sortedMembers]);
+  }, [effectiveSelectedId, search, selectedId, sortedMembers]);
 
   function hydrateEditForm(sourceDetail = detail) {
     const nextDetail = sourceDetail || {};
     const nextProfile = buildResolvedProfile(nextDetail);
-    const memberSource = nextDetail.member || nextDetail.regMember || routeSelectedMember || {};
+    const memberSource = nextDetail.member || nextDetail.regMember || {};
     setFormState({
       membership_number: nextDetail.regMember?.membership_number || memberSource.membership_number || "",
       role: nextDetail.regMember?.role || memberSource.role || "",
-      joined_date: nextDetail.regMember?.joined_date || memberSource.joined_date || "",
+      joined_date: normalizeDateInput(nextDetail.regMember?.joined_date || memberSource.joined_date || getTodayISODate()),
       is_active: nextDetail.regMember?.is_active !== false,
       name: nextDetail.member?.name || nextDetail.regMember?.name || memberSource.name || "",
       mobile: nextDetail.member?.mobile || nextDetail.regMember?.mobile || memberSource.mobile || "",
@@ -719,18 +1056,22 @@ function MemberProfilePage() {
     setMemberCreateMode("use-existing");
     setNewMemberForm({
       name: item.name || "",
+      company_name: item.company_name || "",
       mobile: item.mobile || "",
       email: item.email || "",
-      company_name: item.company_name || "",
       address_home: item.address_home || "",
       address_office: item.address_office || "",
       resident_landline: item.resident_landline || "",
-      office_landline: item.office_landline || ""
+      office_landline: item.office_landline || "",
+      facebook: item.facebook || "",
+      twitter: item.twitter || "",
+      instagram: item.instagram || "",
+      linkedin: item.linkedin || ""
     });
     setRegisterForm({
-      membership_number: item.membership_number || "",
-      role: item.role || "",
-      joined_date: item.joined_date || "",
+      membership_number: "",
+      role: "",
+      joined_date: "",
       is_active: item.is_active !== false
     });
     setPickerStage("create-form");
@@ -753,24 +1094,11 @@ function MemberProfilePage() {
     setRegisterForm({
       membership_number: "",
       role: "",
-      joined_date: "",
+      joined_date: getTodayISODate(),
       is_active: true
     });
     setPickerStage("create-form");
   }
-
-  useEffect(() => {
-    if (!sortedMembers.length) {
-      if (selectedId) setSelectedId("");
-      setDetail(null);
-      return;
-    }
-    const stillVisible = sortedMembers.some((item) => String(item.id) === String(selectedId));
-    if (!stillVisible) {
-      setSelectedId(sortedMembers[sortedMembers.length - 1]?.id || "");
-      setError("");
-    }
-  }, [selectedId, sortedMembers]);
 
   useEffect(() => {
     if (!visibleMembers.length) {
@@ -794,6 +1122,18 @@ function MemberProfilePage() {
 
   async function handleSave() {
     if (!selectedMember?.members_id && !regMember?.id) return;
+    if (canEditPersonalDetails) {
+      const residentLandline = String(formState.resident_landline || "").trim();
+      const officeLandline = String(formState.office_landline || "").trim();
+      if (residentLandline && !isValidTenDigitPhone(residentLandline)) {
+        setError("Resident Landline must be exactly 10 digits.");
+        return;
+      }
+      if (officeLandline && !isValidTenDigitPhone(officeLandline)) {
+        setError("Office Landline must be exactly 10 digits.");
+        return;
+      }
+    }
     setSaving(true);
     try {
       const [memberUpdated, registrationUpdated] = await Promise.all([
@@ -811,11 +1151,68 @@ function MemberProfilePage() {
       ]);
       setDetail((current) => ({
         ...(current || {}),
-        member: memberUpdated?.member ? { ...(current?.member || {}), ...memberUpdated.member } : (current?.member || {}),
+        member: memberUpdated?.member
+          ? {
+              ...(current?.member || {}),
+              ...memberUpdated.member,
+              name: memberUpdated?.member?.name || formState.name || current?.member?.name || "",
+              Name: memberUpdated?.member?.name || formState.name || current?.member?.Name || "",
+              member_name: memberUpdated?.member?.name || formState.name || current?.member?.member_name || "",
+              members_name: memberUpdated?.member?.name || formState.name || current?.member?.members_name || "",
+              full_name: memberUpdated?.member?.name || formState.name || current?.member?.full_name || "",
+              display_name: memberUpdated?.member?.name || formState.name || current?.member?.display_name || "",
+              memberName: memberUpdated?.member?.name || formState.name || current?.member?.memberName || "",
+              membersName: memberUpdated?.member?.name || formState.name || current?.member?.membersName || ""
+            }
+          : (current?.member || {}),
         profile: memberUpdated?.profile ? { ...(current?.profile || {}), ...memberUpdated.profile } : (current?.profile || {}),
         regMember: registrationUpdated ? { ...(current?.regMember || {}), ...registrationUpdated } : (current?.regMember || {})
       }));
+      setPayload((current) => {
+        if (!registrationUpdated?.id) return current;
+        const nextRegisteredMembers = (current?.registeredMembers || []).map((item) => {
+          const itemId = String(item?.id || "");
+          const updatedId = String(registrationUpdated.id || "");
+          if (itemId !== updatedId) return item;
+          const resolvedName = String(
+            memberUpdated?.member?.name ||
+            memberUpdated?.member?.Name ||
+            memberUpdated?.member?.member_name ||
+            memberUpdated?.member?.members_name ||
+            formState.name ||
+            item?.name ||
+            item?.Name ||
+            item?.member_name ||
+            item?.members_name ||
+            ""
+          ).trim();
+          return {
+            ...(item || {}),
+            ...registrationUpdated,
+            name: resolvedName,
+            Name: resolvedName,
+            member_name: resolvedName,
+            members_name: resolvedName,
+            full_name: resolvedName,
+            display_name: resolvedName,
+            memberName: resolvedName,
+            membersName: resolvedName,
+            is_active: registrationUpdated.is_active !== false
+          };
+        });
+        const nextPayload = {
+          ...(current || {}),
+          registeredMembers: nextRegisteredMembers
+        };
+        primeCachedQuery(cacheKey, nextPayload, 15 * 60 * 1000);
+        return nextPayload;
+      });
       setEditMode(false);
+      setSaveSuccess("Member saved successfully.");
+      window.setTimeout(() => {
+        setSaveSuccess("");
+        navigate("/member-profile", { replace: true });
+      }, 1500);
     } catch (saveError) {
       setError(saveError.message || "Unable to save member");
     } finally {
@@ -839,6 +1236,15 @@ function MemberProfilePage() {
     if (!targetMemberId) return;
     setSaving(true);
     try {
+      const resolvedName = String(
+        registerCandidate?.name ||
+        registerCandidate?.Name ||
+        registerCandidate?.member_name ||
+        registerCandidate?.members_name ||
+        registerCandidate?.display_name ||
+        registerCandidate?.full_name ||
+        ""
+      ).trim();
       const updated = await registerExistingMember({
         trustId: trust.id,
         memberId: targetMemberId,
@@ -847,8 +1253,9 @@ function MemberProfilePage() {
         joined_date: registerForm.joined_date,
         is_active: registerForm.is_active
       });
+      let nextItem = null;
       setPayload((current) => {
-        const nextItem = {
+        nextItem = {
           ...(registerCandidate || {}),
           ...(updated || {}),
           id: updated?.id || registerCandidate?.registration_id || registerCandidate?.id || "",
@@ -860,7 +1267,14 @@ function MemberProfilePage() {
           is_active: updated?.is_active !== false,
           is_registered: true,
           mobile: registerCandidate?.mobile || "",
-          name: registerCandidate?.name || "",
+          name: resolvedName,
+          Name: resolvedName,
+          member_name: resolvedName,
+          members_name: resolvedName,
+          full_name: resolvedName,
+          display_name: resolvedName,
+          memberName: resolvedName,
+          membersName: resolvedName,
           company_name: registerCandidate?.company_name || "",
           email: registerCandidate?.email || "",
           address_home: registerCandidate?.address_home || "",
@@ -882,10 +1296,25 @@ function MemberProfilePage() {
         };
       });
       setRegisterCandidate(null);
-      setMobileSearch(String(registerCandidate?.mobile || "").replace(/\D+/g, "").slice(0, 10));
-      setMobileSearchRequested(true);
+      setMobileSearch("");
+      setMobileSearchRequested(false);
+      setMobileSearchApiResults([]);
+      setMobileSearchMeta({ count: 0, registeredCount: 0 });
       setPickerStage("mobile-search");
-      setDetail((current) => (current ? { ...current, regMember: updated } : current));
+      setShowPicker(false);
+      setSaveSuccess("Member saved successfully.");
+      window.setTimeout(() => {
+        setSaveSuccess("");
+        navigate("/member-profile", { replace: true });
+      }, 1500);
+      if (nextItem) {
+        setSelectedId(String(nextItem.id || ""));
+        setDetail({
+          member: nextItem,
+          regMember: nextItem,
+          profile: null
+        });
+      }
     } catch (saveError) {
       setError(saveError.message || "Unable to register member");
     } finally {
@@ -907,6 +1336,16 @@ function MemberProfilePage() {
     setSaving(true);
     try {
       const existingMemberId = registerCandidate?.members_id || registerCandidate?.id || "";
+      const resolvedName = String(
+        newMemberForm.name ||
+        registerCandidate?.name ||
+        registerCandidate?.Name ||
+        registerCandidate?.member_name ||
+        registerCandidate?.members_name ||
+        registerCandidate?.display_name ||
+        registerCandidate?.full_name ||
+        ""
+      ).trim();
       const created = registerCandidate
         ? {
             ...registerCandidate,
@@ -935,7 +1374,14 @@ function MemberProfilePage() {
         registration_id: registered?.id || created?.registration_id || created?.id || "",
         members_id: registered?.members_id || created?.members_id || "",
         mobile: created.mobile || newMemberForm.mobile || "",
-        name: created.name || newMemberForm.name || "",
+        name: resolvedName,
+        Name: resolvedName,
+        member_name: resolvedName,
+        members_name: resolvedName,
+        full_name: resolvedName,
+        display_name: resolvedName,
+        memberName: resolvedName,
+        membersName: resolvedName,
         company_name: created.company_name || newMemberForm.company_name || "",
         address_home: created.address_home || newMemberForm.address_home || "",
         address_office: created.address_office || newMemberForm.address_office || "",
@@ -946,18 +1392,51 @@ function MemberProfilePage() {
         member_type: "my",
         is_editable: true
       };
-      setPayload((current) => ({
-        ...(current || {}),
-        registeredMembers: [
-          mergedRegisteredMember,
-          ...((current?.registeredMembers || []).filter((item) => getRegisteredMemberKey(item) !== getRegisteredMemberKey(mergedRegisteredMember)))
-        ]
-      }));
+      setPayload((current) => {
+        const nextPayload = {
+          ...(current || {}),
+          registeredMembers: [
+            mergedRegisteredMember,
+            ...((current?.registeredMembers || []).filter((item) => getRegisteredMemberKey(item) !== getRegisteredMemberKey(mergedRegisteredMember)))
+          ]
+        };
+        primeCachedQuery(cacheKey, nextPayload, 15 * 60 * 1000);
+        return nextPayload;
+      });
       setRegisterCandidate(null);
-      setMobileSearch(createdMobile);
-      setMobileSearchRequested(Boolean(createdMobile));
+      setMemberCreateMode("create-new");
+      setMobileSearch("");
+      setMobileSearchRequested(false);
+      setMobileSearchApiResults([]);
+      setMobileSearchMeta({ count: 0, registeredCount: 0 });
+      setRegisterForm({ membership_number: "", role: "", joined_date: getTodayISODate(), is_active: true });
+      setNewMemberForm({
+        name: "",
+        mobile: "",
+        email: "",
+        company_name: "",
+        address_home: "",
+        address_office: "",
+        resident_landline: "",
+        office_landline: "",
+        facebook: "",
+        twitter: "",
+        instagram: "",
+        linkedin: ""
+      });
       setPickerStage("mobile-search");
-      setSelectedId(registered?.id || "");
+      setShowPicker(false);
+      setSaveSuccess("Member saved successfully.");
+      window.setTimeout(() => {
+        setSaveSuccess("");
+        navigate("/member-profile", { replace: true });
+      }, 1500);
+      setSelectedId(String(mergedRegisteredMember.id || ""));
+      setDetail({
+        member: mergedRegisteredMember,
+        regMember: mergedRegisteredMember,
+        profile: null
+      });
     } catch (saveError) {
       setError(saveError.message || "Unable to create member");
     } finally {
@@ -968,54 +1447,67 @@ function MemberProfilePage() {
   return (
     <PageShell title="Member Profile" headerContent={<ModuleHeader />}>
       <section className="member-profile-page">
-        <div className={`member-profile-grid ${routeRegId ? "detail-route" : ""} ${showDetailView ? "mobile-detail" : ""} ${viewMode === "list" ? "mobile-list" : ""}`}>
+        {saveSuccess ? (
+          <div className="member-save-toast" role="status" aria-live="polite">
+            <strong>{saveSuccess}</strong>
+          </div>
+        ) : null}
+        <div className={`member-profile-grid ${showDetailView ? "mobile-detail" : ""} ${viewMode === "list" ? "mobile-list" : ""}`}>
           <aside className="member-profile-sidebar">
             <div className="member-profile-sidebar-head">
               <h2>{currentGroupLabel}</h2>
-              <span>{totalMemberCount}</span>
+              <span>{isInitialLoading ? "..." : totalMemberCount}</span>
             </div>
             <div className="member-profile-stats">
               <button
                 type="button"
                 className={`member-stat-chip my ${memberGroup === "my" ? "active" : ""}`}
+                disabled={isInitialLoading}
                 onClick={() => {
                   setMemberGroup("my");
                   setListPage(1);
-                  const nextMember = myMembers[0] || null;
+                  if (isMobileLayout) {
+                    setSelectedId("");
+                    setDetail(null);
+                    setEditMode(false);
+                    setViewMode("list");
+                    return;
+                  }
+                  const nextMember = activeMyMembers[0] || null;
                   if (nextMember) {
+                    showMemberDetailImmediately(nextMember);
                     setSelectedId(nextMember.id);
-                    setViewMode("detail");
                     window.localStorage.setItem("selected_reg_id", String(nextMember.id));
-                    navigate(`/member-profile/${nextMember.id}?memberId=${encodeURIComponent(nextMember.members_id || nextMember.member_id || nextMember.id || "")}`, {
-                      replace: true,
-                      state: { member: nextMember }
-                    });
                   }
                 }}
               >
                 <strong>My</strong>
-                <span>{myMembers.length}</span>
+                <span>{isInitialLoading ? "..." : activeMyMembers.length}</span>
               </button>
               <button
                 type="button"
                 className={`member-stat-chip others ${memberGroup === "others" ? "active" : ""}`}
+                disabled={isInitialLoading}
                 onClick={() => {
                   setMemberGroup("others");
                   setListPage(1);
-                  const nextMember = otherMembers[0] || null;
+                  if (isMobileLayout) {
+                    setSelectedId("");
+                    setDetail(null);
+                    setEditMode(false);
+                    setViewMode("list");
+                    return;
+                  }
+                  const nextMember = activeOtherMembers[0] || null;
                   if (nextMember) {
+                    showMemberDetailImmediately(nextMember);
                     setSelectedId(nextMember.id);
-                    setViewMode("detail");
                     window.localStorage.setItem("selected_reg_id", String(nextMember.id));
-                    navigate(`/member-profile/${nextMember.id}?memberId=${encodeURIComponent(nextMember.members_id || nextMember.member_id || nextMember.id || "")}`, {
-                      replace: true,
-                      state: { member: nextMember }
-                    });
                   }
                 }}
               >
                 <strong>Others</strong>
-                <span>{otherMembers.length}</span>
+                <span>{isInitialLoading ? "..." : activeOtherMembers.length}</span>
               </button>
             </div>
 
@@ -1051,23 +1543,27 @@ function MemberProfilePage() {
             </label>
 
             <div className="member-profile-list">
-              {pagedMembers.map((item) => (
+              {isInitialLoading ? (
+                <div className="member-profile-panel loading">Loading members...</div>
+              ) : hasNoSearchResults ? (
+                <div className="member-profile-panel member-profile-panel-empty">No members found.</div>
+              ) : pagedMembers.map((item) => (
                 <button
                   type="button"
                   key={item.id}
-                  className={`member-list-item ${String(item.id) === String(selectedId) ? "active" : ""}`}
+                  className={`member-list-item ${String(item.id) === activeListMemberId ? "active" : ""}`}
                   onClick={() => {
+                    showMemberDetailImmediately(item);
                     setSelectedId(item.id);
                     window.localStorage.setItem("selected_reg_id", String(item.id));
-                    navigate(`/member-profile/${item.id}?memberId=${encodeURIComponent(item.members_id || item.member_id || item.id || "")}`, {
-                      replace: true,
-                      state: { member: item }
-                    });
+                    if (isMobileLayout) {
+                      setViewMode("detail");
+                    }
                   }}
                 >
-                  <div className="member-list-avatar">{initials(getDisplayMemberName(item))}</div>
+                  <div className="member-list-avatar">{initials(resolveListItemName(item) || item.role || item.company_name)}</div>
                   <div className="member-list-copy">
-                    <strong>{getDisplayMemberName(item) || "Unnamed Member"}</strong>
+                    <strong>{resolveListItemName(item) || "Unnamed Member"}</strong>
                     <span>{item.company_name || item.role || "Member"}</span>
                   </div>
                   <small>{item.is_my ? "My" : (item.member_original_trust_name || item.trust_name || item.trust_label || trust.name || "Others")}</small>
@@ -1076,9 +1572,9 @@ function MemberProfilePage() {
             </div>
 
             <div className="member-profile-pagination">
-              <button type="button" onClick={() => setListPage((value) => Math.max(1, value - 1))} disabled={safePage <= 1}>Prev</button>
-              <span>Page {safePage} / {totalPages}</span>
-              <button type="button" onClick={() => setListPage((value) => Math.min(totalPages, value + 1))} disabled={safePage >= totalPages}>Next</button>
+              <button type="button" onClick={() => setListPage((value) => Math.max(1, value - 1))} disabled={isInitialLoading || hasNoSearchResults || safePage <= 1}>Prev</button>
+              <span>{isInitialLoading ? "Loading..." : hasNoSearchResults ? "No results" : `Page ${safePage} / ${totalPages}`}</span>
+              <button type="button" onClick={() => setListPage((value) => Math.min(totalPages, value + 1))} disabled={isInitialLoading || hasNoSearchResults || safePage >= totalPages}>Next</button>
             </div>
           </aside>
 
@@ -1089,6 +1585,8 @@ function MemberProfilePage() {
               <>
                 {permissionsLoaded && !canViewMembers ? (
                   <div className="member-profile-panel loading">You do not have view access for members.</div>
+                ) : hasNoSearchResults ? (
+                  <div className="member-profile-panel member-profile-panel-empty">No member matches your search.</div>
                 ) : (
                   <>
                 {showDetailView ? (
@@ -1104,19 +1602,21 @@ function MemberProfilePage() {
                         if (!isMobileLayout) {
                           setSelectedId("");
                           navigate("/member-profile", { replace: true, state: null });
+                        } else {
+                          setDetail(null);
                         }
                       }}
                     >
                       <ArrowLeft size={16} />
                       <span>Back</span>
                     </button>
-                    <div className="member-profile-avatar-lg">{initials(getDisplayMemberName(member) || getDisplayMemberName(regMember) || getDisplayMemberName(routeSelectedMember))}</div>
+                    <div className="member-profile-avatar-lg">{initials(selectedDisplayName || displayRegMember.role || displayMember.role)}</div>
                     <div className="member-profile-title">
-                      <h2>{getDisplayMemberName(member) || getDisplayMemberName(regMember) || getDisplayMemberName(routeSelectedMember) || "Unnamed Member"}</h2>
+                      <h2>{selectedDisplayName || "Unnamed Member"}</h2>
                       <p>Member Profile</p>
                     </div>
                     <div className="member-profile-actions">
-                      <span className={`status-chip ${regMember.is_active === false ? "inactive" : "active"}`}>{regMember.is_active === false ? "Inactive" : "Active"}</span>
+                      <span className={`status-chip ${displayRegMember.is_active === false ? "inactive" : "active"}`}>{displayRegMember.is_active === false ? "Inactive" : "Active"}</span>
                     </div>
                   </div>
                 </div>
@@ -1200,7 +1700,7 @@ function MemberProfilePage() {
                       {isEditing && canEditRegistration ? (
                         <>
                           <InputField label="Membership Number" value={formState.membership_number || ""} onChange={(value) => setFormState((current) => ({ ...current, membership_number: value }))} />
-                          <InputField label="Role" value={formState.role || ""} onChange={(value) => setFormState((current) => ({ ...current, role: value }))} />
+                          <InputField label="Role" type="select" options={ROLE_OPTIONS} value={formState.role || ""} onChange={(value) => setFormState((current) => ({ ...current, role: value }))} />
                           <InputField
                             label="Joined Date"
                             type="date"
@@ -1211,7 +1711,7 @@ function MemberProfilePage() {
                           <InputField
                             label="Profile Status"
                             type="select"
-                            value={regMember.is_active === false ? "inactive" : "active"}
+                            value={formState.is_active ? "active" : "inactive"}
                             options={[
                               { label: "Active", value: "active" },
                               { label: "Inactive", value: "inactive" }
@@ -1246,14 +1746,14 @@ function MemberProfilePage() {
                         </>
                       ) : (
                         <>
-                          <Field label="Name" value={member.name || regMember.name || routeSelectedMember?.name} />
-                          <Field label="Mobile" value={member.mobile || regMember.mobile || routeSelectedMember?.mobile} />
-                          <Field label="Email" value={member.email || routeSelectedMember?.email} />
-                          <Field label="Resident Landline" value={member.resident_landline || routeSelectedMember?.resident_landline} />
-                          <Field label="Office Landline" value={member.office_landline || routeSelectedMember?.office_landline} />
-                          <Field label="Home Address" value={member.address_home || routeSelectedMember?.address_home} full />
-                          <Field label="Office Address" value={member.address_office || routeSelectedMember?.address_office} full />
-                          <Field label="Company Name" value={member.company_name || routeSelectedMember?.company_name} />
+                          <Field label="Name" value={member.name || regMember.name} />
+                          <Field label="Mobile" value={member.mobile || regMember.mobile} />
+                          <Field label="Email" value={member.email} />
+                          <Field label="Resident Landline" value={member.resident_landline} />
+                          <Field label="Office Landline" value={member.office_landline} />
+                          <Field label="Home Address" value={member.address_home} full />
+                          <Field label="Office Address" value={member.address_office} full />
+                          <Field label="Company Name" value={member.company_name} />
                         </>
                       )}
                     </div>
@@ -1266,11 +1766,11 @@ function MemberProfilePage() {
                       <div className="form-grid two-col">
                       {isEditing && canEditPersonalDetails ? (
                         <>
-                          <InputField label="Gender" value={formState.gender || ""} onChange={(value) => setFormState((current) => ({ ...current, gender: value }))} />
-                            <InputField label="Date of Birth" value={formState.date_of_birth || ""} onChange={(value) => setFormState((current) => ({ ...current, date_of_birth: value }))} />
-                            <InputField label="Blood Group" value={formState.blood_group || ""} onChange={(value) => setFormState((current) => ({ ...current, blood_group: value }))} />
-                            <InputField label="Marital Status" value={formState.marital_status || ""} onChange={(value) => setFormState((current) => ({ ...current, marital_status: value }))} />
-                            <InputField label="Nationality" value={formState.nationality || ""} onChange={(value) => setFormState((current) => ({ ...current, nationality: value }))} />
+                          <InputField label="Gender" type="radio" options={GENDER_OPTIONS} value={formState.gender || ""} onChange={(value) => setFormState((current) => ({ ...current, gender: value }))} />
+                            <InputField label="Date of Birth" type="date" value={formState.date_of_birth || ""} onOpenPicker={(input) => input?.showPicker?.()} onChange={(value) => setFormState((current) => ({ ...current, date_of_birth: value }))} />
+                            <InputField label="Blood Group" type="select" options={BLOOD_GROUP_OPTIONS} value={formState.blood_group || ""} onChange={(value) => setFormState((current) => ({ ...current, blood_group: value }))} />
+                            <InputField label="Marital Status" type="select" options={MARITAL_STATUS_OPTIONS} value={formState.marital_status || ""} onChange={(value) => setFormState((current) => ({ ...current, marital_status: value }))} />
+                            <InputField label="Nationality" type="select" options={NATIONALITY_OPTIONS} value={formState.nationality || ""} onChange={(value) => setFormState((current) => ({ ...current, nationality: value }))} />
                           </>
                         ) : (
                           <>
@@ -1310,7 +1810,7 @@ function MemberProfilePage() {
                         <>
                           <InputField label="Spouse Name" value={formState.spouse_name || ""} onChange={(value) => setFormState((current) => ({ ...current, spouse_name: value }))} />
                             <InputField label="Spouse Contact" value={formState.spouse_contact || ""} onChange={(value) => setFormState((current) => ({ ...current, spouse_contact: value }))} />
-                            <InputField label="No. of Children" value={formState.no_of_children || "0"} onChange={(value) => setFormState((current) => ({ ...current, no_of_children: value }))} />
+                            <InputField label="No. of Children" type="select" options={CHILDREN_COUNT_OPTIONS} value={formState.no_of_children || ""} onChange={(value) => setFormState((current) => ({ ...current, no_of_children: value }))} />
                             <InputField label="Aadhaar ID" value={formState.aadhaar_id || ""} onChange={(value) => setFormState((current) => ({ ...current, aadhaar_id: value }))} />
                           </>
                         ) : (
@@ -1321,6 +1821,27 @@ function MemberProfilePage() {
                             <Field label="Aadhaar ID" value={profile.aadhaar_id} />
                           </>
                         )}
+                      </div>
+                    </div>
+
+                    <div className="profile-section-group">
+                      <h5>Social Media Details</h5>
+                      <div className="form-grid two-col">
+                      {isEditing && canEditPersonalDetails ? (
+                        <>
+                          <InputField label="Facebook" value={formState.facebook || ""} onChange={(value) => setFormState((current) => ({ ...current, facebook: value }))} />
+                          <InputField label="Twitter" value={formState.twitter || ""} onChange={(value) => setFormState((current) => ({ ...current, twitter: value }))} />
+                          <InputField label="Instagram" value={formState.instagram || ""} onChange={(value) => setFormState((current) => ({ ...current, instagram: value }))} />
+                          <InputField label="LinkedIn" value={formState.linkedin || ""} onChange={(value) => setFormState((current) => ({ ...current, linkedin: value }))} />
+                        </>
+                      ) : (
+                        <>
+                          <Field label="Facebook" value={profile.facebook} />
+                          <Field label="Twitter" value={profile.twitter} />
+                          <Field label="Instagram" value={profile.instagram} />
+                          <Field label="LinkedIn" value={profile.linkedin} />
+                        </>
+                      )}
                       </div>
                     </div>
                   </div>
@@ -1367,11 +1888,11 @@ function MemberProfilePage() {
                       <div className="member-mobile-search-actions">
                         <button
                           type="button"
-                          className="member-picker-create-btn compact"
+                          className="member-picker-create-btn member-picker-create-btn-green compact"
                           onClick={handleMobileMemberCheck}
                           disabled={mobileSearchLoading}
                         >
-                          {mobileSearchLoading ? "Searching..." : "Create Member/Search Member"}
+                          {mobileSearchLoading ? "Searching..." : "Search Member"}
                         </button>
                       </div>
                     ) : null}
@@ -1414,7 +1935,7 @@ function MemberProfilePage() {
                             <p>No exact registered member found for this 10-digit mobile number.</p>
                             <button
                               type="button"
-                              className="member-picker-create-btn compact"
+                              className="member-picker-create-btn member-picker-create-btn-blue compact"
                               onClick={() => {
                                 setNewMemberForm((current) => ({
                                   ...current,
@@ -1464,7 +1985,7 @@ function MemberProfilePage() {
                   </div>
                   <div className="member-picker-actions">
                     <button type="button" className="member-picker-mobile-back" onClick={() => setPickerStage("mobile-search")}>Cancel</button>
-                    <button type="button" className="member-picker-create-btn compact" onClick={handleRegisterExisting} disabled={saving}>{saving ? "Saving..." : "Save to Trust"}</button>
+                      <button type="button" className="member-picker-create-btn member-picker-create-btn-green compact" onClick={handleRegisterExisting} disabled={saving}>{saving ? "Saving..." : "Save to Trust"}</button>
                   </div>
                 </>
               ) : (
@@ -1506,11 +2027,11 @@ function MemberProfilePage() {
                         </label>
                         <label className="member-create-field">
                           <span>Resident Landline</span>
-                          <input value={newMemberForm.resident_landline} onChange={(event) => setNewMemberForm((current) => ({ ...current, resident_landline: event.target.value }))} placeholder="" disabled={memberCreateMode === "use-existing"} />
+                          <input value={newMemberForm.resident_landline} onChange={(event) => setNewMemberForm((current) => ({ ...current, resident_landline: normalizePhoneInput(event.target.value) }))} placeholder="" inputMode="numeric" maxLength={10} disabled={memberCreateMode === "use-existing"} />
                         </label>
                         <label className="member-create-field">
                           <span>Office Landline</span>
-                          <input value={newMemberForm.office_landline} onChange={(event) => setNewMemberForm((current) => ({ ...current, office_landline: event.target.value }))} placeholder="" disabled={memberCreateMode === "use-existing"} />
+                          <input value={newMemberForm.office_landline} onChange={(event) => setNewMemberForm((current) => ({ ...current, office_landline: normalizePhoneInput(event.target.value) }))} placeholder="" inputMode="numeric" maxLength={10} disabled={memberCreateMode === "use-existing"} />
                         </label>
                         <label className="member-create-field full">
                           <span>Home Address</span>
@@ -1519,6 +2040,23 @@ function MemberProfilePage() {
                         <label className="member-create-field full">
                           <span>Office Address</span>
                           <input value={newMemberForm.address_office} onChange={(event) => setNewMemberForm((current) => ({ ...current, address_office: event.target.value }))} placeholder="" disabled={memberCreateMode === "use-existing"} />
+                        </label>
+                        <div className="member-create-section-title full">Social Media Details</div>
+                        <label className="member-create-field">
+                          <span>Facebook</span>
+                          <input value={newMemberForm.facebook} onChange={(event) => setNewMemberForm((current) => ({ ...current, facebook: event.target.value }))} placeholder="" disabled={memberCreateMode === "use-existing"} />
+                        </label>
+                        <label className="member-create-field">
+                          <span>Twitter</span>
+                          <input value={newMemberForm.twitter} onChange={(event) => setNewMemberForm((current) => ({ ...current, twitter: event.target.value }))} placeholder="" disabled={memberCreateMode === "use-existing"} />
+                        </label>
+                        <label className="member-create-field">
+                          <span>Instagram</span>
+                          <input value={newMemberForm.instagram} onChange={(event) => setNewMemberForm((current) => ({ ...current, instagram: event.target.value }))} placeholder="" disabled={memberCreateMode === "use-existing"} />
+                        </label>
+                        <label className="member-create-field">
+                          <span>LinkedIn</span>
+                          <input value={newMemberForm.linkedin} onChange={(event) => setNewMemberForm((current) => ({ ...current, linkedin: event.target.value }))} placeholder="" disabled={memberCreateMode === "use-existing"} />
                         </label>
                       </div>
                     </section>
@@ -1540,10 +2078,11 @@ function MemberProfilePage() {
                             value={registerForm.role}
                             onChange={(event) => setRegisterForm((current) => ({ ...current, role: event.target.value }))}
                           >
-                            <option value="">Select role</option>
-                            <option value="app">app</option>
-                            <option value="MEMBER">MEMBER</option>
-                            <option value="+ Create New Role">+ Create New Role</option>
+                            {ROLE_OPTIONS.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
                           </select>
                         </label>
                         <label className="member-create-field">
@@ -1572,7 +2111,7 @@ function MemberProfilePage() {
 
                     <div className="member-create-actions">
                       <button type="button" className="member-picker-mobile-back" onClick={() => setPickerStage("mobile-search")}>Back</button>
-                      <button type="button" className="member-picker-create-btn compact" onClick={handleCreateMember} disabled={saving}>{saving ? "Saving..." : "Save Member"}</button>
+                      <button type="button" className="member-picker-create-btn member-picker-create-btn-green compact" onClick={handleCreateMember} disabled={saving}>{saving ? "Saving..." : "Save Member"}</button>
                     </div>
                   </div>
                 </>
@@ -1595,6 +2134,16 @@ function Field({ label, value, full = false }) {
 }
 
 function InputField({ label, value, full = false, onChange, type = "text", options = [], onOpenPicker }) {
+  const isPhoneField = [
+    "Mobile",
+    "Contact",
+    "WhatsApp",
+    "Emergency Contact Number",
+    "Spouse Contact",
+    "Resident Landline",
+    "Office Landline"
+  ].includes(label);
+
   return (
     <label className={`profile-field ${full ? "full" : ""}`}>
       <span>{label}</span>
@@ -1606,17 +2155,45 @@ function InputField({ label, value, full = false, onChange, type = "text", optio
             </option>
           ))}
         </select>
+      ) : type === "radio" ? (
+        <div className="profile-radio-group">
+          {options.map((option) => (
+            <label
+              key={option.value}
+              className={`profile-radio-option ${String(value || "").toLowerCase() === String(option.value).toLowerCase() ? "active" : ""}`}
+              onClick={() => onChange?.(option.value)}
+            >
+              <input
+                type="radio"
+                name={label}
+                value={option.value}
+                checked={String(value || "").toLowerCase() === String(option.value).toLowerCase()}
+                onChange={(event) => onChange?.(event.target.value)}
+              />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </div>
       ) : (
         <input
-          type={type}
+          type={isPhoneField ? "tel" : type}
           value={value || ""}
+          inputMode={isPhoneField ? "numeric" : undefined}
+          maxLength={isPhoneField ? 10 : undefined}
           onClick={(event) => {
             if (type === "date") onOpenPicker?.(event.currentTarget);
           }}
           onFocus={(event) => {
             if (type === "date") onOpenPicker?.(event.currentTarget);
           }}
-          onChange={(event) => onChange?.(event.target.value)}
+          onChange={(event) => onChange?.(isPhoneField ? normalizePhoneInput(event.target.value) : event.target.value)}
+          onBlur={(event) => {
+            if (!isPhoneField) return;
+            const nextValue = normalizePhoneInput(event.target.value);
+            if (nextValue !== event.target.value) {
+              onChange?.(nextValue);
+            }
+          }}
         />
       )}
     </label>
@@ -1624,3 +2201,5 @@ function InputField({ label, value, full = false, onChange, type = "text", optio
 }
 
 export default MemberProfilePage;
+
+
