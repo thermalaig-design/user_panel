@@ -1,6 +1,6 @@
 import { ArrowLeft, Pencil, Search, UploadCloud, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   createDonationEntry,
   deleteDonationEntry,
@@ -146,9 +146,9 @@ const initialForm = {
 export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { donationId } = useParams();
   const trustId = useMemo(() => String(providedTrustId || getTrustIdFromLocation(location)).trim(), [location, providedTrustId]);
   const userId = useMemo(() => getUserId(), []);
+  const selectedDonationRouteId = String(location.state?.selectedDonationId || "").trim();
   const isCreateRoute = location.pathname === "/donations/create_donation";
   const isEditRoute = location.pathname === "/donations/edit_details";
   const isFormRoute = isCreateRoute || isEditRoute;
@@ -199,9 +199,9 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
   }, []);
 
   useEffect(() => {
-    if (!isMobileLayout || !donationId || isFormRoute) return;
+    if (!isMobileLayout || !selectedDonationRouteId || isFormRoute) return;
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [donationId, isFormRoute, isMobileLayout]);
+  }, [isFormRoute, isMobileLayout, selectedDonationRouteId]);
 
   useEffect(() => {
     if (!isMobileLayout) {
@@ -215,10 +215,10 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
 
   useEffect(() => {
     if (!isMobileLayout || isFormRoute) return;
-    if (donationId) {
+    if (selectedDonationRouteId) {
       setMobileGateOpen(false);
     }
-  }, [donationId, isFormRoute, isMobileLayout]);
+  }, [isFormRoute, isMobileLayout, selectedDonationRouteId]);
 
   useEffect(() => {
     if (!trustId) {
@@ -256,7 +256,7 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
   }, [trustId, userId, deferredSearch, sortBy, statusFilter]);
 
   const counts = useMemo(() => buildStatusCounts(donations), [donations]);
-  const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(donationId);
+  const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(selectedDonationRouteId);
   const showMobileWizard = isMobileLayout && !isFormRoute && mobileGateOpen;
   const showMobileListScreen = isMobileLayout && !isFormRoute && !showMobileWizard && !showMobileDetailScreen;
   const totalPages = Math.max(1, Math.ceil(donations.length / ITEMS_PER_PAGE));
@@ -286,7 +286,7 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
   useEffect(() => {
     if (isFormRoute || loading) return;
 
-    const fromList = donations.find((item) => item.id === donationId);
+    const fromList = donations.find((item) => item.id === selectedDonationRouteId);
     if (fromList) {
       setSelectedDonation(fromList);
       setDetailError("");
@@ -294,13 +294,13 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
       return;
     }
 
-    if (!donationId && donations[0]?.id && !isMobileLayout) {
+    if (!selectedDonationRouteId && donations[0]?.id && !isMobileLayout) {
       setSelectedDonation(donations[0]);
-      navigate(`/donations/${donations[0].id}`, { replace: true, state: routeState });
+      navigate("/donations", { replace: true, state: { ...routeState, selectedDonationId: donations[0].id } });
       return;
     }
 
-    if (!donationId) {
+    if (!selectedDonationRouteId) {
       setSelectedDonation(null);
       setDetailError("");
       setDetailLoading(false);
@@ -312,7 +312,7 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
       try {
         setDetailLoading(true);
         setDetailError("");
-        const row = await fetchDonationById(trustId, donationId, userId);
+        const row = await fetchDonationById(trustId, selectedDonationRouteId, userId);
         if (!ignore) {
           setSelectedDonation(row);
           setDetailError(row ? "" : "Donation details not found.");
@@ -327,7 +327,7 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
     return () => {
       ignore = true;
     };
-  }, [donations, donationId, isFormRoute, isMobileLayout, loading, navigate, routeState, trustId, userId]);
+  }, [donations, isFormRoute, isMobileLayout, loading, navigate, routeState, selectedDonationRouteId, trustId, userId]);
 
   useEffect(() => {
     if (!isFormRoute) return;
@@ -340,7 +340,7 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
       return;
     }
 
-    const targetId = routeEditDonationId || donationId || selectedDonation?.id || "";
+    const targetId = routeEditDonationId || selectedDonationRouteId || selectedDonation?.id || "";
     const donation = donations.find((item) => item.id === targetId) || selectedDonation;
     if (!donation) return;
 
@@ -356,7 +356,7 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
     setEditingDonationId(donation.id);
     setError("");
     setAmountWarning("");
-  }, [donations, donationId, isCreateRoute, isFormRoute, routeEditDonationId, selectedDonation]);
+  }, [donations, isCreateRoute, isFormRoute, routeEditDonationId, selectedDonation, selectedDonationRouteId]);
 
   const handleAmountChange = (rawValue) => {
     const value = String(rawValue || "").trim();
@@ -453,7 +453,7 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
       await loadDonations();
       setForm(initialForm);
       setEditingDonationId("");
-      navigate(`/donations/${saved.id}`, { state: routeState });
+      navigate("/donations", { state: { ...routeState, selectedDonationId: saved.id } });
     } catch (err) {
       setError(err.message || "Failed to save donation.");
     } finally {
@@ -692,7 +692,7 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
                       key={donation.id}
                       type="button"
                       className={selectedDonation?.id === donation.id ? "noticeboard-list-card facilities-list-card active" : "noticeboard-list-card facilities-list-card"}
-                      onClick={() => navigate(`/donations/${donation.id}`, { state: routeState })}
+                      onClick={() => navigate("/donations", { state: { ...routeState, selectedDonationId: donation.id } })}
                     >
                       <div className="noticeboard-list-icon facilities-list-icon">{String(donation.name || "D").slice(0, 1).toUpperCase()}</div>
                       <div className="noticeboard-list-copy">
@@ -832,7 +832,7 @@ export default function DonationsWorkspace({ trustId: providedTrustId = "" }) {
                       key={donation.id}
                       type="button"
                       className={selectedDonation?.id === donation.id ? "noticeboard-list-card facilities-list-card active" : "noticeboard-list-card facilities-list-card"}
-                      onClick={() => navigate(`/donations/${donation.id}`, { state: routeState })}
+                      onClick={() => navigate("/donations", { state: { ...routeState, selectedDonationId: donation.id } })}
                     >
                       <div className="noticeboard-list-icon facilities-list-icon">{String(donation.name || "D").slice(0, 1).toUpperCase()}</div>
                       <div className="noticeboard-list-copy">
