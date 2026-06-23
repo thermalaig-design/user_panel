@@ -105,6 +105,14 @@ function normalizeRegMemberRow(row = {}) {
 }
 
 function normalizeMemberRoleRow(row = {}) {
+  const rawPriority = row.priority;
+  const normalizedPriority =
+    rawPriority === null || rawPriority === undefined || String(rawPriority).trim() === ""
+      ? null
+      : Number.isFinite(Number(rawPriority))
+        ? Number(rawPriority)
+        : null;
+
   return {
     id: row.id || null,
     reg_id: row.reg_id || null,
@@ -113,6 +121,9 @@ function normalizeMemberRoleRow(row = {}) {
     subtitle: row.subtitle || "",
     name: cleanDisplayText(row.name),
     mobile: normalizeMobileValue(row.mobile || row.Mobile || "") || "",
+    priority: normalizedPriority,
+    privacy: Boolean(row.privacy),
+    status: cleanText(row.status).toLowerCase() || "active",
     created_at: row.created_at || null,
     updated_at: row.updated_at || null
   };
@@ -296,6 +307,10 @@ export async function createExecutiveRole(req, res) {
     const roleType = normalizeRoleType(req.body?.role_type || req.body?.roleType);
     const title = cleanText(req.body?.title);
     const subtitle = nullableText(req.body?.subtitle);
+    const rawPriority = String(req.body?.priority ?? "").trim();
+    const priorityValue = rawPriority === "" ? null : Number(rawPriority);
+    const privacyValue = req.body?.privacy;
+    const statusValue = cleanText(req.body?.status).toLowerCase();
 
     const permissions = await getExecutivePermissions(userId);
     if (!permissions.can_add) {
@@ -307,6 +322,15 @@ export async function createExecutiveRole(req, res) {
     }
     if (!title) {
       return res.status(400).json({ success: false, message: "title is required" });
+    }
+    if (priorityValue !== null && (!Number.isInteger(priorityValue) || priorityValue < 1)) {
+      return res.status(400).json({ success: false, message: "priority must be 1 or above" });
+    }
+    if (typeof privacyValue !== "boolean") {
+      return res.status(400).json({ success: false, message: "privacy must be true or false" });
+    }
+    if (!["active", "inactive"].includes(statusValue)) {
+      return res.status(400).json({ success: false, message: "status must be active or inactive" });
     }
 
     const { data: regMemberRow, error: regMemberError } = await supabase
@@ -328,6 +352,9 @@ export async function createExecutiveRole(req, res) {
           role_type: roleType,
           title,
           subtitle,
+          priority: priorityValue,
+          privacy: privacyValue,
+          status: statusValue,
           name: cleanDisplayText(pickFirst(regMemberRow, ["Name", "name", "member_name"])) || null,
           Mobile: normalizeMobileValue(pickFirst(regMemberRow, ["Mobile", "mobile", "contact", "phone"])),
           updated_at: new Date().toISOString()
@@ -361,6 +388,10 @@ export async function updateExecutiveRole(req, res) {
     const roleType = normalizeRoleType(req.body?.role_type || req.body?.roleType);
     const title = cleanText(req.body?.title);
     const subtitle = nullableText(req.body?.subtitle);
+    const rawPriority = String(req.body?.priority ?? "").trim();
+    const priorityValue = rawPriority === "" ? null : Number(rawPriority);
+    const privacyValue = req.body?.privacy;
+    const statusValue = cleanText(req.body?.status).toLowerCase();
 
     const permissions = await getExecutivePermissions(userId);
     if (!permissions.can_edit) {
@@ -373,6 +404,15 @@ export async function updateExecutiveRole(req, res) {
     if (!title) {
       return res.status(400).json({ success: false, message: "title is required" });
     }
+    if (priorityValue !== null && (!Number.isInteger(priorityValue) || priorityValue < 1)) {
+      return res.status(400).json({ success: false, message: "priority must be 1 or above" });
+    }
+    if (typeof privacyValue !== "boolean") {
+      return res.status(400).json({ success: false, message: "privacy must be true or false" });
+    }
+    if (!["active", "inactive"].includes(statusValue)) {
+      return res.status(400).json({ success: false, message: "status must be active or inactive" });
+    }
 
     const { data, error } = await supabase
       .from(MEMBER_ROLES_TABLE)
@@ -380,6 +420,9 @@ export async function updateExecutiveRole(req, res) {
         role_type: roleType,
         title,
         subtitle,
+        priority: priorityValue,
+        privacy: privacyValue,
+        status: statusValue,
         updated_at: new Date().toISOString()
       })
       .eq("id", roleId)

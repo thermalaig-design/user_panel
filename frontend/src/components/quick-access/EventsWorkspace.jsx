@@ -1073,7 +1073,7 @@ export default function EventsWorkspace() {
         </section>
       ) : null}
 
-      {!isFormRoute && !loading && events.length > 0 && !isMobileLayout ? (
+      {!isFormRoute && !loading && !isMobileLayout ? (
         <section className="ev-profile-layout">
           {showListPane ? (
           <aside className="ev-left-panel">
@@ -1125,12 +1125,20 @@ export default function EventsWorkspace() {
                 <option value="name">Name</option>
               </select>
             </label>
-            <button className="ev-add-btn ev-inline-add-btn" type="button" onClick={() => navigate("/quick-access/events/create_event")} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for events" : ""}>
+            <button
+              type="button"
+              className="ev-add-btn ev-inline-add-btn"
+              onClick={() => navigate("/quick-access/events/create_event", { state: routeState })}
+              disabled={!permissions.can_add}
+              title={!permissions.can_add ? "You do not have add access for events" : ""}
+            >
               Add Event
             </button>
 
             <div className="ev-left-list">
-              {filteredEvents.length === 0 ? <div className="ev-empty">No event matched your filters.</div> : null}
+              {filteredEvents.length === 0 ? (
+                <div className="ev-empty">No event found for this trust.</div>
+              ) : null}
               {paginatedEvents.map((event) => (
                 <button
                   key={event.id}

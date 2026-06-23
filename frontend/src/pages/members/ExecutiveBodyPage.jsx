@@ -23,7 +23,10 @@ const initialForm = {
   reg_id: "",
   role_type: "committee",
   title: "",
-  subtitle: ""
+  subtitle: "",
+  priority: "",
+  privacy: "true",
+  status: "active"
 };
 
 function getSelectedTrust() {
@@ -328,7 +331,10 @@ function ExecutiveBodyPage() {
       reg_id: roleItem.reg_id || "",
       role_type: roleItem.role_type || "committee",
       title: roleItem.title || "",
-      subtitle: roleItem.subtitle || ""
+      subtitle: roleItem.subtitle || "",
+      priority: roleItem.priority === null || roleItem.priority === undefined ? "" : String(roleItem.priority),
+      privacy: String(roleItem.privacy ?? true),
+      status: roleItem.status || "active"
     });
     setError("");
     setIsModalOpen(true);
@@ -372,6 +378,20 @@ function ExecutiveBodyPage() {
       setError("Title is required.");
       return;
     }
+    if (!["true", "false"].includes(String(formState.privacy))) {
+      setError("Privacy must be true or false.");
+      return;
+    }
+    const statusValue = String(formState.status || "").trim().toLowerCase();
+    if (!["active", "inactive"].includes(statusValue)) {
+      setError("Status must be active or inactive.");
+      return;
+    }
+    const priorityValue = String(formState.priority || "").trim() === "" ? null : Number(formState.priority);
+    if (priorityValue !== null && (!Number.isInteger(priorityValue) || priorityValue < 1)) {
+      setError("Priority must be 1 or above.");
+      return;
+    }
 
     try {
       setSaving(true);
@@ -381,7 +401,10 @@ function ExecutiveBodyPage() {
         const updatedRole = await updateExecutiveRole(editingRole.id, {
           role_type: formState.role_type,
           title,
-          subtitle: formState.subtitle
+          subtitle: formState.subtitle,
+          priority: priorityValue,
+          privacy: String(formState.privacy) === "true",
+          status: statusValue
         });
         const nextRows = rows.map((item) =>
           item.id === editingRole.id
@@ -390,6 +413,9 @@ function ExecutiveBodyPage() {
                 role_type: updatedRole.role_type,
                 title: updatedRole.title,
                 subtitle: updatedRole.subtitle,
+                priority: updatedRole.priority,
+                privacy: updatedRole.privacy,
+                status: updatedRole.status,
                 updated_at: updatedRole.updated_at
               }
             : item
@@ -401,7 +427,10 @@ function ExecutiveBodyPage() {
           reg_id: formState.reg_id,
           role_type: formState.role_type,
           title,
-          subtitle: formState.subtitle
+          subtitle: formState.subtitle,
+          priority: priorityValue,
+          privacy: String(formState.privacy) === "true",
+          status: statusValue
         });
         const member = registeredMembers.find((item) => item.id === formState.reg_id) || null;
         const nextRows = [
@@ -535,7 +564,12 @@ function ExecutiveBodyPage() {
                     <div className="executive-group-icon">{getInitials(group.title)}</div>
                     <div className="executive-group-copy">
                       <strong>{group.title}{group.count > 1 ? ` (${group.count})` : ""}</strong>
-                      <span>{group.role_type}</span>
+                      <span>
+                        {group.role_type}
+                        {group.members[0]
+                          ? ` • P${group.members[0].priority ?? 1} • ${group.members[0].privacy ? "T" : "F"} • ${group.members[0].status || "active"}`
+                          : ""}
+                      </span>
                     </div>
                     <b>{group.count}</b>
                   </button>
@@ -579,6 +613,11 @@ function ExecutiveBodyPage() {
                   </div>
                   <div className="executive-detail-actions">
                     <span className={`executive-role-pill ${selectedGroup.role_type}`}>{selectedGroup.role_type}</span>
+                    <span className="executive-role-pill meta">P{selectedGroup.members[0]?.priority ?? 1}</span>
+                    <span className="executive-role-pill meta">{selectedGroup.members[0]?.privacy ? "T" : "F"}</span>
+                    <span className={`executive-role-pill ${String(selectedGroup.members[0]?.status || "active").toLowerCase() === "inactive" ? "inactive" : "active"}`}>
+                      {selectedGroup.members[0]?.status || "active"}
+                    </span>
                   </div>
                 </div>
 
@@ -594,7 +633,10 @@ function ExecutiveBodyPage() {
                     <article key={item.id} className="executive-member-row">
                       <div className="executive-member-main executive-member-name">
                         <strong>{item.member?.name || "-"}</strong>
-                        <span>{item.subtitle || "-"}</span>
+                        <span>
+                          {item.subtitle || "-"}
+                          {` • P${item.priority ?? 1} • ${item.privacy ? "T" : "F"} • ${item.status || "active"}`}
+                        </span>
                       </div>
                       <span className="executive-member-cell">{item.member?.role || "-"}</span>
                       <span className="executive-member-cell">{item.member?.membership_number || "-"}</span>
@@ -711,6 +753,79 @@ function ExecutiveBodyPage() {
                   value={formState.subtitle}
                   onChange={(event) => setFormState((prev) => ({ ...prev, subtitle: event.target.value }))}
                 />
+              </label>
+
+              <label>
+                <span>Priority</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="optional"
+                  value={formState.priority}
+                  onKeyDown={(event) => {
+                    if (["e", "E", "+", "-"].includes(event.key)) {
+                      event.preventDefault();
+                    }
+                  }}
+                  onChange={(event) =>
+                    setFormState((prev) => ({
+                      ...prev,
+                      priority: event.target.value.replace(/[^\d]/g, "").slice(0, 9)
+                    }))
+                  }
+                />
+              </label>
+
+              <label>
+                <span>Privacy</span>
+                <div className="executive-radio-group" role="radiogroup" aria-label="Privacy">
+                  <label className={formState.privacy === "true" ? "executive-radio-chip active" : "executive-radio-chip"}>
+                    <span>true</span>
+                    <input
+                      type="radio"
+                      name="privacy"
+                      value="true"
+                      checked={formState.privacy === "true"}
+                      onChange={(event) => setFormState((prev) => ({ ...prev, privacy: event.target.value }))}
+                    />
+                  </label>
+                  <label className={formState.privacy === "false" ? "executive-radio-chip active" : "executive-radio-chip"}>
+                    <span>false</span>
+                    <input
+                      type="radio"
+                      name="privacy"
+                      value="false"
+                      checked={formState.privacy === "false"}
+                      onChange={(event) => setFormState((prev) => ({ ...prev, privacy: event.target.value }))}
+                    />
+                  </label>
+                </div>
+              </label>
+
+              <label>
+                <span>Status</span>
+                <div className="executive-radio-group" role="radiogroup" aria-label="Status">
+                  <label className={formState.status === "active" ? "executive-radio-chip active" : "executive-radio-chip"}>
+                    <span>active</span>
+                    <input
+                      type="radio"
+                      name="status"
+                      value="active"
+                      checked={formState.status === "active"}
+                      onChange={(event) => setFormState((prev) => ({ ...prev, status: event.target.value }))}
+                    />
+                  </label>
+                  <label className={formState.status === "inactive" ? "executive-radio-chip active" : "executive-radio-chip"}>
+                    <span>inactive</span>
+                    <input
+                      type="radio"
+                      name="status"
+                      value="inactive"
+                      checked={formState.status === "inactive"}
+                      onChange={(event) => setFormState((prev) => ({ ...prev, status: event.target.value }))}
+                    />
+                  </label>
+                </div>
               </label>
 
               {error ? <p className="executive-state error">{error}</p> : null}
