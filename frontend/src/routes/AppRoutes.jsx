@@ -22,6 +22,8 @@ const DonationsPage = lazyPage(() => import("../pages/quick-access/DonationsPage
 const MenuPage = lazyPage(() => import("../pages/menu/MenuPage"));
 const NotificationPage = lazyPage(() => import("../pages/menu/NotificationPage"));
 const ContactUsPage = lazyPage(() => import("../pages/menu/ContactUsPage"));
+const SettingPage = lazyPage(() => import("../pages/setting/SettingPage"));
+const ThemePage = lazyPage(() => import("../pages/setting/ThemePage"));
 const MembersPage = lazyPage(() => import("../pages/members/MembersPage"));
 const MemberProfilePage = lazyPage(() => import("../pages/MemberProfilePage"));
 const ExecutiveBodyPage = lazyPage(() => import("../pages/members/ExecutiveBodyPage"));
@@ -92,6 +94,8 @@ function AppRoutes() {
       <Route path="/contact-us/create_contact" element={<ProtectedRoute>{withSuspense(ContactUsPage)}</ProtectedRoute>} />
       <Route path="/contact-us/edit_details" element={<ProtectedRoute>{withSuspense(ContactUsPage)}</ProtectedRoute>} />
       <Route path="/menu/contact-us" element={<ProtectedRoute>{withSuspense(ContactUsPage)}</ProtectedRoute>} />
+      <Route path="/setting" element={<ProtectedRoute>{withSuspense(SettingPage)}</ProtectedRoute>} />
+      <Route path="/setting/theme" element={<ProtectedRoute>{withSuspense(ThemePage)}</ProtectedRoute>} />
       <Route path="/members" element={<ProtectedRoute>{withSuspense(MembersPage)}</ProtectedRoute>} />
       <Route path="/member-profile" element={<ProtectedRoute>{withSuspense(MemberProfilePage)}</ProtectedRoute>} />
       <Route path="/member-profile/:regId" element={<ProtectedRoute>{withSuspense(MemberProfilePage)}</ProtectedRoute>} />

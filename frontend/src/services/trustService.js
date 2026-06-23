@@ -23,3 +23,28 @@ export async function fetchTrusts(search = "", trustId = "", userId = "", identi
   );
   return payload.data || [];
 }
+
+export async function fetchTrustDetails(trustId) {
+  const normalizedTrustId = String(trustId || "").trim();
+  if (!normalizedTrustId) {
+    throw new Error("Trust id is required");
+  }
+
+  try {
+    const trusts = await fetchTrusts("", normalizedTrustId);
+    const found = trusts.find((item) => String(item?.id || "") === normalizedTrustId);
+    if (found) return found;
+  } catch {
+    // fall through to local storage fallback
+  }
+
+  const raw = typeof window !== "undefined" ? window.localStorage.getItem("selectedTrust") : "";
+  if (!raw) throw new Error("Unable to load trust details");
+
+  const parsed = JSON.parse(raw);
+  if (String(parsed?.id || "") !== normalizedTrustId) {
+    throw new Error("Unable to load trust details");
+  }
+
+  return parsed;
+}

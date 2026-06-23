@@ -1,0 +1,149 @@
+.setting-page-header h1 {
+  margin: 0;
+  color: #20160f;
+  font-family: "Segoe UI", sans-serif;
+  font-size: clamp(2rem, 3.2vw, 2.7rem);
+  line-height: 1.05;
+}
+
+.setting-shell {
+  display: grid;
+  gap: 14px;
+  width: min(100%, 440px);
+  max-width: 440px;
+}
+
+.setting-head {
+  display: grid;
+  gap: 4px;
+}
+
+.setting-head h2 {
+  margin: 0;
+  color: #20160f;
+  font-size: clamp(1.45rem, 2.1vw, 1.85rem);
+  line-height: 1;
+}
+
+.setting-head p {
+  margin: 0;
+  color: #8b6f55;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.setting-module-card {
+  min-height: 128px;
+  border: 1px solid rgba(168, 138, 102, 0.22);
+  border-radius: 22px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  position: relative;
+  isolation: isolate;
+  box-shadow: 0 16px 32px rgba(92, 156, 82, 0.14);
+  color: #f3ffed;
+  background: linear-gradient(135deg, #f3a2ce 0%, #fa6a4b 56%, #ff7a1a 100%);
+}
+
+.setting-module-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 18% 20%, rgba(255, 255, 255, 0.34), transparent 26%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.16), transparent 44%);
+  pointer-events: none;
+}
+
+.setting-module-card::after {
+  content: "";
+  position: absolute;
+  right: -8%;
+  bottom: -54%;
+  width: 170px;
+  height: 170px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.24), transparent 70%);
+  pointer-events: none;
+}
+
+.setting-module-icon-wrap,
+.setting-module-arrow,
+.setting-module-copy {
+  position: relative;
+  z-index: 1;
+}
+
+.setting-module-icon-wrap {
+  width: 58px;
+  height: 58px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.setting-module-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.setting-module-copy {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.setting-module-title {
+  font-size: 1.06rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.setting-module-desc {
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.setting-module-arrow {
+  width: 50px;
+  height: 50px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.setting-module-arrow-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.setting-module-card:focus-visible {
+  outline: 3px solid rgba(169, 118, 66, 0.28);
+  outline-offset: 4px;
+}
+
+@media (max-width: 640px) {
+  .setting-shell {
+    gap: 16px;
+  }
+
+  .setting-module-card {
+    min-height: 118px;
+    padding: 14px 15px;
+    gap: 12px;
+  }
+}
