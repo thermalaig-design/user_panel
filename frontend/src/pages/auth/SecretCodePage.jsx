@@ -23,7 +23,7 @@ function SecretCodePage() {
       localStorage.setItem("loginIdentifier", data.identifier || identifier);
       localStorage.setItem("userId", data.userId || "");
       localStorage.setItem("isDeveloperLogin", "true");
-      localStorage.setItem("userTrusts", JSON.stringify(Array.isArray(data.trusts) ? data.trusts : []));
+      localStorage.removeItem("userTrusts");
       localStorage.removeItem("selectedTrust");
       localStorage.removeItem("trustId");
       navigate("/auth/select-trust", { state: { identifier: data.identifier || identifier } });

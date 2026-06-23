@@ -20,7 +20,9 @@ jobs:
           script: |
             cd /var/www/user-panel/staging
 
-            GIT_SSH_COMMAND="ssh -i ~/.ssh/id_ed25519" git pull origin staging
+            git remote set-url origin github-user-panel:thermalaig-design/user_panel.git
+            git fetch origin
+            git reset --hard origin/staging
 
             cd frontend
             npm install
@@ -28,6 +30,8 @@ jobs:
 
             cd ../backend
             npm install
+            node --check src/controllers/authController.js
+            node --check src/server.js
 
-            pm2 restart user-panel-staging || pm2 start npm --name user-panel-staging -- start
+            pm2 restart userpanel-staging --update-env || pm2 start src/server.js --name userpanel-staging
             pm2 save
