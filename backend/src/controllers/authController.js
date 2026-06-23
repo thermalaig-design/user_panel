@@ -356,7 +356,7 @@ async function findUserAuthByIdentifier(identifier) {
     identifier,
     isMobile ? normalizeMobile : normalizeEmail
   );
-
+ 
   if (!record) return null;
 
   const { row, mapped } = record;
@@ -497,7 +497,13 @@ export async function verifyOtp(req, res) {
 
     loginOtpStore.delete(normalizeIdentifier(identifier));
     const identity = await findAuthIdentity(identifier);
-    const trusts = await getTrusts("", identity?.trustId || "", identity?.id || "", identifier);
+    let trusts = [];
+    try {
+      trusts = await getTrusts("", identity?.trustId || "", identity?.id || "", identifier);
+    } catch (trustError) {
+      console.error("Trust lookup failed after OTP verification:", trustError?.message || trustError);
+    }
+
     const sessionToken = signAuthToken({
       userId: identity?.id || null,
       trustId: identity?.trustId || null,
