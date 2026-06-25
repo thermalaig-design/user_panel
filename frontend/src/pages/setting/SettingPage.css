@@ -9,8 +9,8 @@
 .setting-shell {
   display: grid;
   gap: 14px;
-  width: min(100%, 440px);
-  max-width: 440px;
+  width: min(100%, 1160px);
+  max-width: 1160px;
 }
 
 .setting-head {
@@ -33,13 +33,14 @@
 }
 
 .setting-module-card {
-  min-height: 128px;
+  width: min(100%, 376px);
+  min-height: var(--module-card-min-height);
   border: 1px solid rgba(168, 138, 102, 0.22);
-  border-radius: 22px;
+  border-radius: var(--module-card-radius);
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 16px 18px;
+  gap: var(--module-card-gap);
+  padding: var(--module-card-padding);
   text-align: left;
   cursor: pointer;
   overflow: hidden;
@@ -80,9 +81,9 @@
 }
 
 .setting-module-icon-wrap {
-  width: 58px;
-  height: 58px;
-  border-radius: 18px;
+  width: var(--module-icon-size);
+  height: var(--module-icon-size);
+  border-radius: var(--module-icon-radius);
   background: rgba(255, 255, 255, 0.18);
   border: 1px solid rgba(255, 255, 255, 0.24);
   display: grid;
@@ -91,8 +92,8 @@
 }
 
 .setting-module-icon {
-  width: 28px;
-  height: 28px;
+  width: var(--module-icon-glyph-size);
+  height: var(--module-icon-glyph-size);
 }
 
 .setting-module-copy {
@@ -103,22 +104,23 @@
 }
 
 .setting-module-title {
-  font-size: 1.06rem;
-  font-weight: 700;
+  font-size: 1.22rem;
+  font-weight: 600;
   line-height: 1.1;
 }
 
 .setting-module-desc {
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1.2;
   color: rgba(255, 255, 255, 0.92);
+  min-height: 2.16rem;
 }
 
 .setting-module-arrow {
-  width: 50px;
-  height: 50px;
-  border-radius: 16px;
+  width: var(--module-arrow-size);
+  height: var(--module-arrow-size);
+  border-radius: var(--module-arrow-radius);
   background: rgba(255, 255, 255, 0.18);
   border: 1px solid rgba(255, 255, 255, 0.24);
   display: grid;
@@ -127,8 +129,8 @@
 }
 
 .setting-module-arrow-icon {
-  width: 22px;
-  height: 22px;
+  width: var(--module-arrow-glyph-size);
+  height: var(--module-arrow-glyph-size);
 }
 
 .setting-module-card:focus-visible {
@@ -139,11 +141,10 @@
 @media (max-width: 640px) {
   .setting-shell {
     gap: 16px;
+    width: 100%;
   }
 
   .setting-module-card {
-    min-height: 118px;
-    padding: 14px 15px;
-    gap: 12px;
+    width: 100%;
   }
 }
