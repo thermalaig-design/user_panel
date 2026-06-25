@@ -119,6 +119,16 @@ function getInitials(value) {
   return letters || "EB";
 }
 
+function formatPriorityLabel(value) {
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue)) return "Priority-1";
+  return `Priority-${Math.max(1, Math.floor(numericValue))}`;
+}
+
+function formatPrivacyLabel(value) {
+  return value ? "Priority-On" : "Priority-Off";
+}
+
 function ExecutiveBodyPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -266,18 +276,14 @@ function ExecutiveBodyPage() {
     }
   }, [groupedRows, selectedGroupKey]);
 
-  useEffect(() => {
-    if (!isMobileLayout || !selectedGroupKey) return;
-    setIsMobileDetailOpen(true);
-  }, [isMobileLayout, selectedGroupKey]);
-
   const selectedGroup = useMemo(
     () => groupedRows.find((group) => group.key === selectedGroupKey) || null,
     [groupedRows, selectedGroupKey]
   );
-  const showDetailScreen = Boolean(selectedGroupKey) && (isMobileLayout ? isMobileDetailOpen : true);
-  const showListPane = !showDetailScreen || !isMobileLayout;
-  const showDetailPane = showDetailScreen || !isMobileLayout;
+  const showMobileListScreen = isMobileLayout && !isModalOpen && !isMobileDetailOpen;
+  const showMobileDetailScreen = isMobileLayout && !isModalOpen && isMobileDetailOpen && Boolean(selectedGroup);
+  const showListPane = !isMobileLayout || showMobileListScreen;
+  const showDetailPane = !isMobileLayout || showMobileDetailScreen;
 
   const filteredRegisteredMembers = useMemo(() => {
     const query = memberSearch.trim().toLowerCase();
@@ -387,8 +393,12 @@ function ExecutiveBodyPage() {
       setError("Status must be active or inactive.");
       return;
     }
-    const priorityValue = String(formState.priority || "").trim() === "" ? null : Number(formState.priority);
-    if (priorityValue !== null && (!Number.isInteger(priorityValue) || priorityValue < 1)) {
+  const priorityValue = String(formState.priority || "").trim() === "" ? null : Number(formState.priority);
+    if (priorityValue === null) {
+      setError("Priority is required.");
+      return;
+    }
+    if (!Number.isInteger(priorityValue) || priorityValue < 1) {
       setError("Priority must be 1 or above.");
       return;
     }
@@ -557,7 +567,13 @@ function ExecutiveBodyPage() {
                     className={selectedGroupKey === group.key ? "executive-group-card active" : "executive-group-card"}
                     onClick={() => {
                       setSelectedGroupKey(group.key);
-                      setIsMobileDetailOpen(true);
+                      if (isMobileLayout) {
+                        setIsMobileDetailOpen(true);
+                        window.requestAnimationFrame(() => {
+                          const detailElement = document.querySelector(".executive-right-card");
+                          detailElement?.scrollIntoView({ behavior: "smooth", block: "start" });
+                        });
+                      }
                       window.scrollTo({ top: 0, behavior: "smooth" });
                     }}
                   >
@@ -567,7 +583,7 @@ function ExecutiveBodyPage() {
                       <span>
                         {group.role_type}
                         {group.members[0]
-                          ? ` • P${group.members[0].priority ?? 1} • ${group.members[0].privacy ? "T" : "F"} • ${group.members[0].status || "active"}`
+                          ? ` • ${formatPriorityLabel(group.members[0].priority ?? 1)} • ${formatPrivacyLabel(group.members[0].privacy)} • ${group.members[0].status || "active"}`
                           : ""}
                       </span>
                     </div>
@@ -593,7 +609,7 @@ function ExecutiveBodyPage() {
 
           {showDetailPane ? (
           <section className={isMobileLayout ? "executive-right-card executive-mobile-detail-card" : "executive-right-card"}>
-            {showDetailScreen ? (
+            {isMobileLayout ? (
               <button type="button" className="executive-mobile-back" onClick={() => setIsMobileDetailOpen(false)}>
                 <ArrowLeft size={16} />
                 <span>Back to groups</span>
@@ -613,8 +629,8 @@ function ExecutiveBodyPage() {
                   </div>
                   <div className="executive-detail-actions">
                     <span className={`executive-role-pill ${selectedGroup.role_type}`}>{selectedGroup.role_type}</span>
-                    <span className="executive-role-pill meta">P{selectedGroup.members[0]?.priority ?? 1}</span>
-                    <span className="executive-role-pill meta">{selectedGroup.members[0]?.privacy ? "T" : "F"}</span>
+                    <span className="executive-role-pill meta">{formatPriorityLabel(selectedGroup.members[0]?.priority ?? 1)}</span>
+                    <span className="executive-role-pill meta">{formatPrivacyLabel(selectedGroup.members[0]?.privacy)}</span>
                     <span className={`executive-role-pill ${String(selectedGroup.members[0]?.status || "active").toLowerCase() === "inactive" ? "inactive" : "active"}`}>
                       {selectedGroup.members[0]?.status || "active"}
                     </span>
@@ -635,7 +651,7 @@ function ExecutiveBodyPage() {
                         <strong>{item.member?.name || "-"}</strong>
                         <span>
                           {item.subtitle || "-"}
-                          {` • P${item.priority ?? 1} • ${item.privacy ? "T" : "F"} • ${item.status || "active"}`}
+                          {` • ${formatPriorityLabel(item.priority ?? 1)} • ${formatPrivacyLabel(item.privacy)} • ${item.status || "active"}`}
                         </span>
                       </div>
                       <span className="executive-member-cell">{item.member?.role || "-"}</span>
@@ -758,21 +774,24 @@ function ExecutiveBodyPage() {
               <label>
                 <span>Priority</span>
                 <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="optional"
+                  type="number"
+                  min="1"
+                  step="1"
+                  placeholder="set your priority"
                   value={formState.priority}
-                  onKeyDown={(event) => {
-                    if (["e", "E", "+", "-"].includes(event.key)) {
-                      event.preventDefault();
-                    }
-                  }}
                   onChange={(event) =>
-                    setFormState((prev) => ({
-                      ...prev,
-                      priority: event.target.value.replace(/[^\d]/g, "").slice(0, 9)
-                    }))
+                    setFormState((prev) => {
+                      const rawValue = event.target.value.trim();
+                      if (rawValue === "") {
+                        return { ...prev, priority: "" };
+                      }
+                      if (!/^\d+$/.test(rawValue)) {
+                        return prev;
+                      }
+                      return { ...prev, priority: String(Math.max(1, Number(rawValue))) };
+                    })
                   }
+                  required
                 />
               </label>
 

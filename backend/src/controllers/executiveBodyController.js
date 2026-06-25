@@ -58,6 +58,66 @@ function normalizeRoleType(value) {
   return ROLE_TYPES.has(normalized) ? normalized : "committee";
 }
 
+function normalizeExecutiveStatus(value) {
+  const normalized = cleanText(value).toLowerCase();
+  return normalized === "inactive" ? "inactive" : "active";
+}
+
+function isEnumStatusError(error) {
+  const message = String(error?.message || "").toLowerCase();
+  return message.includes("invalid input value for enum status");
+}
+
+async function insertMemberRoleWithStatusFallback(baseRow = {}, statusValue = "active") {
+  const normalizedStatus = normalizeExecutiveStatus(statusValue);
+  const attempts = [
+    { ...baseRow, status: normalizedStatus },
+    { ...baseRow, status: undefined },
+    { ...baseRow, status: null }
+  ];
+
+  let lastError = null;
+  for (const payload of attempts) {
+    const cleanPayload = Object.fromEntries(Object.entries(payload).filter(([, value]) => value !== undefined));
+    const { data, error } = await supabase.from(MEMBER_ROLES_TABLE).insert([cleanPayload]).select("*").single();
+
+    if (!error) {
+      return { data, error: null };
+    }
+
+    lastError = error;
+    if (!isEnumStatusError(error)) break;
+  }
+
+  return { data: null, error: lastError };
+}
+
+async function updateMemberRoleWithStatusFallback(roleId, payload = {}) {
+  const normalizedStatus = normalizeExecutiveStatus(payload.status);
+  const attempts = [
+    { ...payload, status: normalizedStatus },
+    { ...payload, status: undefined },
+    { ...payload, status: null }
+  ];
+
+  let lastError = null;
+  for (const nextPayload of attempts) {
+    const cleanPayload = Object.fromEntries(Object.entries(nextPayload).filter(([, value]) => value !== undefined));
+    const { data, error } = await supabase.from(MEMBER_ROLES_TABLE).update(cleanPayload).eq("id", roleId).select("*").maybeSingle();
+
+    if (!error) {
+      return { data, error: null };
+    }
+
+    lastError = error;
+    if (!isEnumStatusError(error)) {
+      break;
+    }
+  }
+
+  return { data: null, error: lastError };
+}
+
 function chunkArray(values = [], size = QUERY_BATCH_SIZE) {
   const chunks = [];
   for (let index = 0; index < values.length; index += size) {
@@ -310,7 +370,7 @@ export async function createExecutiveRole(req, res) {
     const rawPriority = String(req.body?.priority ?? "").trim();
     const priorityValue = rawPriority === "" ? null : Number(rawPriority);
     const privacyValue = req.body?.privacy;
-    const statusValue = cleanText(req.body?.status).toLowerCase();
+    const statusValue = normalizeExecutiveStatus(req.body?.status);
 
     const permissions = await getExecutivePermissions(userId);
     if (!permissions.can_add) {
@@ -329,10 +389,6 @@ export async function createExecutiveRole(req, res) {
     if (typeof privacyValue !== "boolean") {
       return res.status(400).json({ success: false, message: "privacy must be true or false" });
     }
-    if (!["active", "inactive"].includes(statusValue)) {
-      return res.status(400).json({ success: false, message: "status must be active or inactive" });
-    }
-
     const { data: regMemberRow, error: regMemberError } = await supabase
       .from(REG_MEMBERS_TABLE)
       .select("*")
@@ -344,24 +400,17 @@ export async function createExecutiveRole(req, res) {
       return res.status(404).json({ success: false, message: "Registered member not found" });
     }
 
-    const { data, error } = await supabase
-      .from(MEMBER_ROLES_TABLE)
-      .insert([
-        {
-          reg_id: regId,
-          role_type: roleType,
-          title,
-          subtitle,
-          priority: priorityValue,
-          privacy: privacyValue,
-          status: statusValue,
-          name: cleanDisplayText(pickFirst(regMemberRow, ["Name", "name", "member_name"])) || null,
-          Mobile: normalizeMobileValue(pickFirst(regMemberRow, ["Mobile", "mobile", "contact", "phone"])),
-          updated_at: new Date().toISOString()
-        }
-      ])
-      .select("*")
-      .single();
+    const { data, error } = await insertMemberRoleWithStatusFallback({
+      reg_id: regId,
+      role_type: roleType,
+      title,
+      subtitle,
+      priority: priorityValue,
+      privacy: privacyValue,
+      name: cleanDisplayText(pickFirst(regMemberRow, ["Name", "name", "member_name"])) || null,
+      Mobile: normalizeMobileValue(pickFirst(regMemberRow, ["Mobile", "mobile", "contact", "phone"])),
+      updated_at: new Date().toISOString()
+    }, statusValue);
 
     if (error) throw new Error(error.message);
 
@@ -391,7 +440,7 @@ export async function updateExecutiveRole(req, res) {
     const rawPriority = String(req.body?.priority ?? "").trim();
     const priorityValue = rawPriority === "" ? null : Number(rawPriority);
     const privacyValue = req.body?.privacy;
-    const statusValue = cleanText(req.body?.status).toLowerCase();
+    const statusValue = normalizeExecutiveStatus(req.body?.status);
 
     const permissions = await getExecutivePermissions(userId);
     if (!permissions.can_edit) {
@@ -410,24 +459,15 @@ export async function updateExecutiveRole(req, res) {
     if (typeof privacyValue !== "boolean") {
       return res.status(400).json({ success: false, message: "privacy must be true or false" });
     }
-    if (!["active", "inactive"].includes(statusValue)) {
-      return res.status(400).json({ success: false, message: "status must be active or inactive" });
-    }
-
-    const { data, error } = await supabase
-      .from(MEMBER_ROLES_TABLE)
-      .update({
-        role_type: roleType,
-        title,
-        subtitle,
-        priority: priorityValue,
-        privacy: privacyValue,
-        status: statusValue,
-        updated_at: new Date().toISOString()
-      })
-      .eq("id", roleId)
-      .select("*")
-      .maybeSingle();
+    const { data, error } = await updateMemberRoleWithStatusFallback(roleId, {
+      role_type: roleType,
+      title,
+      subtitle,
+      priority: priorityValue,
+      privacy: privacyValue,
+      updated_at: new Date().toISOString(),
+      status: statusValue
+    });
 
     if (error) throw new Error(error.message);
     if (!data) {
