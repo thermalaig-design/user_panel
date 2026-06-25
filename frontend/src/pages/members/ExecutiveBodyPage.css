@@ -154,7 +154,7 @@
   background: #f6f8ff;
   color: #4255cf;
   padding: 0 12px;
-  display: inline-flex;
+  display: none;
   align-items: center;
   gap: 7px;
   font-weight: 700;
@@ -748,6 +748,7 @@
   .executive-mobile-back {
     width: 100%;
     justify-content: center;
+    display: inline-flex;
   }
 
   .executive-mobile-detail-card .executive-detail-head {

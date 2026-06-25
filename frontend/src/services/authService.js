@@ -1,5 +1,10 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
+function getSessionToken() {
+  if (typeof window === "undefined") return "";
+  return String(window.localStorage.getItem("sessionToken") || "").trim();
+}
+
 function cleanErrorMessage(message, fallback) {
   const rawMessage = String(message || "").trim();
   const lowerMessage = rawMessage.toLowerCase();
@@ -85,6 +90,21 @@ export async function developerLogin(identifier, developerCode) {
   });
 
   const payload = await parseResponse(res, "Developer login failed");
+  return payload.data;
+}
+
+export async function activateTrust(trustId) {
+  const token = getSessionToken();
+  const res = await fetch(`${API_BASE_URL}/auth/activate-trust`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    },
+    body: JSON.stringify({ trustId })
+  });
+
+  const payload = await parseResponse(res, "Failed to activate trust");
   return payload.data;
 }
 

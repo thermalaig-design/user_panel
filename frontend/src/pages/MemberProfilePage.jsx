@@ -200,10 +200,10 @@ function matchesMemberSearch(member = {}, term = "") {
     .some((value) => String(value).toLowerCase().includes(query));
 }
 
-function ModuleHeader() {
+function ModuleHeader({ onBack }) {
   return (
     <div className="module-page-header">
-      <button type="button" className="member-profile-back module-page-back" onClick={() => window.history.back()} aria-label="Go back">
+      <button type="button" className="member-profile-back module-page-back" onClick={onBack} aria-label="Go back">
         <ArrowLeft size={24} />
       </button>
       <div className="module-page-copy">
@@ -343,6 +343,18 @@ function MemberProfilePage() {
     resetPickerState();
   }
 
+  function handleModuleBack() {
+    if (isMobileLayout && showDetailView) {
+      setSelectedId("");
+      setDetail(null);
+      setEditMode(false);
+      setViewMode("list");
+      navigate("/member-profile", { replace: true, state: null });
+      return;
+    }
+    navigate(-1);
+  }
+
   useEffect(() => {
     let active = true;
 
@@ -433,8 +445,10 @@ function MemberProfilePage() {
         primeCachedQuery(cacheKey, nextPayload, 15 * 60 * 1000);
         setError("");
         const defaultVisibleMembers = nextPayload.registeredMembers || [];
-        const defaultId = selectedId || defaultVisibleMembers[defaultVisibleMembers.length - 1]?.id || "";
-        if (defaultId && !selectedId) setSelectedId(defaultId);
+        if (!isMobileLayout) {
+          const defaultId = selectedId || defaultVisibleMembers[defaultVisibleMembers.length - 1]?.id || "";
+          if (defaultId && !selectedId) setSelectedId(defaultId);
+        }
       } catch (fetchError) {
         if (!active) return;
         if (fetchError?.message === "You do not have view access for members") {
@@ -451,7 +465,7 @@ function MemberProfilePage() {
     return () => {
       active = false;
     };
-  }, [cacheKey, trust.id, userId]);
+  }, [cacheKey, isMobileLayout, selectedId, trust.id, userId]);
 
   useEffect(() => {
     if (!showPicker || pickerDirectoryLoaded) return undefined;
@@ -523,6 +537,11 @@ function MemberProfilePage() {
   }, [cachedDetailPayload, effectiveMemberId, effectiveSelectedId, routeSelectedMember, staleDetailPayload]);
 
   useEffect(() => {
+    if (isMobileLayout && !routeRegId && !routeMemberId && !selectedId) {
+      setViewMode("list");
+      setDetail(null);
+      return;
+    }
     if (effectiveSelectedId) {
       setViewMode("detail");
       window.localStorage.setItem("selected_reg_id", String(effectiveSelectedId));
@@ -530,7 +549,7 @@ function MemberProfilePage() {
         detailTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     }
-  }, [effectiveSelectedId]);
+  }, [effectiveSelectedId, isMobileLayout, routeMemberId, routeRegId, selectedId]);
 
   useEffect(() => {
     if (routeRegId && routeRegId !== selectedId) {
@@ -590,7 +609,7 @@ function MemberProfilePage() {
   const currentGroupLabel = memberGroup === "my" ? "My Members" : "Others Members";
   const currentGroupCount = memberGroup === "my" ? myMembers.length : otherMembers.length;
   const totalMemberCount = myMembers.length + otherMembers.length;
-  const showDetailView = viewMode === "detail" && Boolean(resolvedSelectedMember);
+  const showDetailView = viewMode === "detail" && Boolean(resolvedSelectedMember) && (!isMobileLayout || Boolean(effectiveSelectedId));
   const canViewMembers = permissions.can_view;
   const canAddMember = permissions.can_add;
   const canEditMember = permissions.can_edit;
@@ -608,6 +627,11 @@ function MemberProfilePage() {
 
     const hasValidSelection = sortedMembers.some((item) => String(item.id) === String(effectiveSelectedId));
     if (!hasValidSelection) {
+      if (isMobileLayout && !routeRegId && !routeMemberId) {
+        setViewMode("list");
+        setDetail(null);
+        return;
+      }
       const nextSelectedId = String(sortedMembers[0]?.id || "");
       if (nextSelectedId) {
         setSelectedId(nextSelectedId);
@@ -615,7 +639,7 @@ function MemberProfilePage() {
         setViewMode("detail");
       }
     }
-  }, [effectiveSelectedId, sortedMembers]);
+  }, [effectiveSelectedId, isMobileLayout, routeMemberId, routeRegId, sortedMembers]);
 
   function hydrateEditForm(sourceDetail = detail) {
     const nextDetail = sourceDetail || {};
@@ -767,10 +791,16 @@ function MemberProfilePage() {
     }
     const stillVisible = sortedMembers.some((item) => String(item.id) === String(selectedId));
     if (!stillVisible) {
-      setSelectedId(sortedMembers[sortedMembers.length - 1]?.id || "");
+      if (isMobileLayout && !routeRegId && !routeMemberId) {
+        setSelectedId("");
+        setDetail(null);
+        setViewMode("list");
+      } else {
+        setSelectedId(sortedMembers[sortedMembers.length - 1]?.id || "");
+      }
       setError("");
     }
-  }, [selectedId, sortedMembers]);
+  }, [isMobileLayout, routeMemberId, routeRegId, selectedId, sortedMembers]);
 
   useEffect(() => {
     if (!visibleMembers.length) {
@@ -966,7 +996,7 @@ function MemberProfilePage() {
   }
 
   return (
-    <PageShell title="Member Profile" headerContent={<ModuleHeader />}>
+    <PageShell title="Member Profile" headerContent={<ModuleHeader onBack={handleModuleBack} />}>
       <section className="member-profile-page">
         <div className={`member-profile-grid ${routeRegId ? "detail-route" : ""} ${showDetailView ? "mobile-detail" : ""} ${viewMode === "list" ? "mobile-list" : ""}`}>
           <aside className="member-profile-sidebar">
@@ -1096,17 +1126,15 @@ function MemberProfilePage() {
                   <div className="member-profile-card-top">
                     <button
                       type="button"
-                      className="member-detail-back-btn member-card-back-btn"
-                      onClick={() => {
-                        setViewMode("list");
-                        setEditMode(false);
-                        setDetail(null);
-                        if (!isMobileLayout) {
-                          setSelectedId("");
-                          navigate("/member-profile", { replace: true, state: null });
-                        }
-                      }}
-                    >
+                    className="member-detail-back-btn member-card-back-btn"
+                    onClick={() => {
+                      setSelectedId("");
+                      setViewMode("list");
+                      setEditMode(false);
+                      setDetail(null);
+                      navigate("/member-profile", { replace: true, state: null });
+                    }}
+                  >
                       <ArrowLeft size={16} />
                       <span>Back</span>
                     </button>
