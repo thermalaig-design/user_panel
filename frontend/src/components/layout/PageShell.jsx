@@ -43,6 +43,23 @@ function getSelectedTrustName() {
   }
 }
 
+function clearAuthSession() {
+  const keys = [
+    "sessionToken",
+    "selectedTrust",
+    "trustId",
+    "userId",
+    "userEmail",
+    "loginIdentifier",
+    "userTrusts",
+    "isDeveloperLogin"
+  ];
+
+  for (const key of keys) {
+    localStorage.removeItem(key);
+  }
+}
+
 function PageShell({ title, headerContent, children }) {
   const navigate = useNavigate();
   const trustName = getSelectedTrustName();
@@ -105,6 +122,7 @@ function PageShell({ title, headerContent, children }) {
             className="action-btn logout-btn"
             onClick={() => {
               setIsMobileSidebarOpen(false);
+              clearAuthSession();
               navigate("/auth/login");
             }}
           >

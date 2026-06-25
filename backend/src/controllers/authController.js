@@ -113,6 +113,18 @@ function signAuthToken(payload) {
   return jwt.sign(payload, JWT_SECRET);
 }
 
+function getTokenPayloadFromHeader(req) {
+  const header = String(req.headers.authorization || "").trim();
+  if (!header) return null;
+  const [scheme, token] = header.split(/\s+/);
+  if (String(scheme || "").toLowerCase() !== "bearer" || !token) return null;
+  try {
+    return jwt.verify(token.trim(), JWT_SECRET);
+  } catch {
+    return null;
+  }
+}
+
 function isMobileIdentifier(value) {
   const raw = String(value || "").trim();
   const digits = normalizeMobile(raw);
@@ -570,6 +582,47 @@ export async function developerLogin(req, res) {
         tokenType: "Bearer",
         isDeveloperLogin: true,
         authSource: validUser.source
+      }
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
+  }
+}
+
+export async function activateSelectedTrust(req, res) {
+  try {
+    const payload = getTokenPayloadFromHeader(req);
+    const trustId = String(req.body?.trustId || req.body?.trust_id || "").trim();
+
+    if (!payload?.identifier) {
+      return res.status(401).json({ success: false, message: "Authentication required" });
+    }
+
+    if (!trustId) {
+      return res.status(400).json({ success: false, message: "trustId is required" });
+    }
+
+    const trusts = await getTrusts("", "", payload.userId || "", payload.identifier);
+    const selectedTrust = trusts.find((item) => String(item?.id || "").trim() === trustId) || null;
+
+    if (!selectedTrust) {
+      return res.status(403).json({ success: false, message: "Selected trust is not allowed for this account" });
+    }
+
+    const sessionToken = signAuthToken({
+      userId: payload.userId || null,
+      trustId: selectedTrust.id,
+      identifier: payload.identifier,
+      authSource: payload.authSource || "user"
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        trustId: selectedTrust.id,
+        trust: selectedTrust,
+        sessionToken,
+        tokenType: "Bearer"
       }
     });
   } catch (error) {

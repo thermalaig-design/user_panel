@@ -1,6 +1,7 @@
 import { ArrowRight, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { activateTrust } from "../../services/authService";
 import { fetchTrusts } from "../../services/trustService";
 import "./SelectTrustPage.css";
 
@@ -9,6 +10,7 @@ function SelectTrustPage() {
   const [search, setSearch] = useState("");
   const [trusts, setTrusts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [activatingTrustId, setActivatingTrustId] = useState("");
   const [error, setError] = useState("");
   const userId = localStorage.getItem("userId") || "";
   const loginIdentifier = localStorage.getItem("loginIdentifier") || "";
@@ -47,10 +49,26 @@ function SelectTrustPage() {
 
   const hasTrusts = useMemo(() => filteredTrusts.length > 0, [filteredTrusts]);
 
-  const handleTrustSelect = (trust) => {
-    localStorage.setItem("selectedTrust", JSON.stringify(trust));
-    localStorage.setItem("trustId", trust.id || "");
-    navigate("/dashboard", { state: { trust } });
+  const handleTrustSelect = async (trust) => {
+    const nextTrustId = String(trust?.id || "").trim();
+    if (!nextTrustId) return;
+
+    setActivatingTrustId(nextTrustId);
+    setError("");
+
+    try {
+      const payload = await activateTrust(nextTrustId);
+      if (payload?.sessionToken) {
+        localStorage.setItem("sessionToken", payload.sessionToken);
+      }
+      localStorage.setItem("selectedTrust", JSON.stringify(payload?.trust || trust));
+      localStorage.setItem("trustId", payload?.trustId || nextTrustId);
+      navigate("/dashboard", { state: { trust: payload?.trust || trust } });
+    } catch (err) {
+      setError(err.message || "Unable to activate trust");
+    } finally {
+      setActivatingTrustId("");
+    }
   };
 
   return (
@@ -89,6 +107,7 @@ function SelectTrustPage() {
                   key={trust.id}
                   type="button"
                   className="trust-item"
+                  disabled={loading || activatingTrustId === trust.id}
                   onClick={() => handleTrustSelect(trust)}
                 >
                   <div>
