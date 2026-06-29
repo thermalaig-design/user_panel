@@ -1044,6 +1044,16 @@
 }
 
 @media (max-width: 720px) {
+  .member-profile-grid {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .member-profile-sidebar,
+  .member-profile-main {
+    transition: opacity 180ms ease, transform 180ms ease;
+  }
+
   .member-profile-grid.mobile-list .member-profile-main {
     display: none;
   }
@@ -1068,6 +1078,11 @@
   .member-profile-grid.detail-route .member-profile-main {
     display: block;
     grid-column: 1 / -1;
+    animation: memberProfileSlideIn 180ms ease-out;
+  }
+
+  .member-profile-grid.mobile-list .member-profile-sidebar {
+    animation: memberProfileSlideIn 180ms ease-out;
   }
 
   .form-grid.two-col {
@@ -1103,5 +1118,16 @@
     flex-direction: column;
     align-items: stretch;
   }
+}
 
+@keyframes memberProfileSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }

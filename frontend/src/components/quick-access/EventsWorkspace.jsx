@@ -194,6 +194,7 @@ export default function EventsWorkspace() {
   const { eventId } = useParams();
   const trust = useMemo(() => getSelectedTrust(), []);
   const trustId = trust?.id || "";
+  const routeState = useMemo(() => ({ trustId }), [trustId]);
   const userId = useMemo(() => getUserId(), []);
   const isCreateRoute = location.pathname === "/quick-access/events/create_event";
   const isEditRoute = location.pathname === "/quick-access/events/edit_details";
@@ -724,6 +725,10 @@ export default function EventsWorkspace() {
   );
 
   const selectedAttachmentMeta = useMemo(() => buildAttachmentMeta(selectedEvent?.attachments || []), [selectedEvent]);
+  const formImageAttachments = useMemo(
+    () => form.attachments.map((item, index) => parseAttachmentItem(item, index)).filter((item) => item?.isImage),
+    [form.attachments]
+  );
   const showDetailScreen = !isFormRoute && Boolean(eventId);
   const showMobileWizard = isMobileLayout && !isFormRoute && !showDetailScreen && mobileGateOpen;
   const showMobileListScreen = isMobileLayout && !isFormRoute && !showMobileWizard && !showDetailScreen;
@@ -815,14 +820,34 @@ export default function EventsWorkspace() {
               </label>
               {attachmentWarning ? <div className="ev-warning-inline">{attachmentWarning}</div> : null}
               {form.attachments.length > 0 ? (
-                <div className="ev-attachment-pill-list">
-                  {form.attachments.map((item, index) => (
-                    <div key={`${item.name}-${index}`} className="ev-attachment-pill">
-                      <span className="ev-attachment-pill-name">{item.name}</span>
-                      <button type="button" onClick={() => removeAttachment(index)}>Remove</button>
+                <>
+                  {formImageAttachments.length > 0 ? (
+                    <div className="ev-form-preview-block">
+                      <span className="ev-form-preview-title">Image Preview</span>
+                      <div className="ev-form-preview-list">
+                        {formImageAttachments.map((item, index) => (
+                          <button
+                            type="button"
+                            key={`${item.name}-${index}`}
+                            className="ev-form-preview-btn"
+                            onClick={() => setPreviewImage({ src: item.previewUrl || item.url || item.value, alt: item.name })}
+                            aria-label={`Preview ${item.name}`}
+                          >
+                            <img src={item.previewUrl || item.url || item.value} alt={item.name} className="ev-form-preview-thumb" />
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  ))}
-                </div>
+                  ) : null}
+                  <div className="ev-attachment-pill-list">
+                    {form.attachments.map((item, index) => (
+                      <div key={`${item.name}-${index}`} className="ev-attachment-pill">
+                        <span className="ev-attachment-pill-name">{item.name}</span>
+                        <button type="button" onClick={() => removeAttachment(index)}>Remove</button>
+                      </div>
+                    ))}
+                  </div>
+                </>
               ) : null}
             </section>
           </div>
@@ -1073,7 +1098,7 @@ export default function EventsWorkspace() {
         </section>
       ) : null}
 
-      {!isFormRoute && !loading && events.length > 0 && !isMobileLayout ? (
+      {!isFormRoute && !loading && !isMobileLayout ? (
         <section className="ev-profile-layout">
           {showListPane ? (
           <aside className="ev-left-panel">
@@ -1125,12 +1150,20 @@ export default function EventsWorkspace() {
                 <option value="name">Name</option>
               </select>
             </label>
-            <button className="ev-add-btn ev-inline-add-btn" type="button" onClick={() => navigate("/quick-access/events/create_event")} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for events" : ""}>
+            <button
+              type="button"
+              className="ev-add-btn ev-inline-add-btn"
+              onClick={() => navigate("/quick-access/events/create_event", { state: routeState })}
+              disabled={!permissions.can_add}
+              title={!permissions.can_add ? "You do not have add access for events" : ""}
+            >
               Add Event
             </button>
 
             <div className="ev-left-list">
-              {filteredEvents.length === 0 ? <div className="ev-empty">No event matched your filters.</div> : null}
+              {filteredEvents.length === 0 ? (
+                <div className="ev-empty">No event found for this trust.</div>
+              ) : null}
               {paginatedEvents.map((event) => (
                 <button
                   key={event.id}

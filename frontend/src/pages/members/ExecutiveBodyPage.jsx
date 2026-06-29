@@ -23,7 +23,10 @@ const initialForm = {
   reg_id: "",
   role_type: "committee",
   title: "",
-  subtitle: ""
+  subtitle: "",
+  priority: "",
+  privacy: "true",
+  status: "active"
 };
 
 function getSelectedTrust() {
@@ -114,6 +117,16 @@ function getInitials(value) {
     .map((item) => item[0]?.toUpperCase() || "")
     .join("");
   return letters || "EB";
+}
+
+function formatPriorityLabel(value) {
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue)) return "Priority-1";
+  return `Priority-${Math.max(1, Math.floor(numericValue))}`;
+}
+
+function formatPrivacyLabel(value) {
+  return value ? "Priority-On" : "Priority-Off";
 }
 
 function ExecutiveBodyPage() {
@@ -263,18 +276,14 @@ function ExecutiveBodyPage() {
     }
   }, [groupedRows, selectedGroupKey]);
 
-  useEffect(() => {
-    if (!isMobileLayout || !selectedGroupKey) return;
-    setIsMobileDetailOpen(true);
-  }, [isMobileLayout, selectedGroupKey]);
-
   const selectedGroup = useMemo(
     () => groupedRows.find((group) => group.key === selectedGroupKey) || null,
     [groupedRows, selectedGroupKey]
   );
-  const showDetailScreen = Boolean(selectedGroupKey) && (isMobileLayout ? isMobileDetailOpen : true);
-  const showListPane = !showDetailScreen || !isMobileLayout;
-  const showDetailPane = showDetailScreen || !isMobileLayout;
+  const showMobileListScreen = isMobileLayout && !isModalOpen && !isMobileDetailOpen;
+  const showMobileDetailScreen = isMobileLayout && !isModalOpen && isMobileDetailOpen && Boolean(selectedGroup);
+  const showListPane = !isMobileLayout || showMobileListScreen;
+  const showDetailPane = !isMobileLayout || showMobileDetailScreen;
 
   const filteredRegisteredMembers = useMemo(() => {
     const query = memberSearch.trim().toLowerCase();
@@ -328,7 +337,10 @@ function ExecutiveBodyPage() {
       reg_id: roleItem.reg_id || "",
       role_type: roleItem.role_type || "committee",
       title: roleItem.title || "",
-      subtitle: roleItem.subtitle || ""
+      subtitle: roleItem.subtitle || "",
+      priority: roleItem.priority === null || roleItem.priority === undefined ? "" : String(roleItem.priority),
+      privacy: String(roleItem.privacy ?? true),
+      status: roleItem.status || "active"
     });
     setError("");
     setIsModalOpen(true);
@@ -372,6 +384,24 @@ function ExecutiveBodyPage() {
       setError("Title is required.");
       return;
     }
+    if (!["true", "false"].includes(String(formState.privacy))) {
+      setError("Privacy must be true or false.");
+      return;
+    }
+    const statusValue = String(formState.status || "").trim().toLowerCase();
+    if (!["active", "inactive"].includes(statusValue)) {
+      setError("Status must be active or inactive.");
+      return;
+    }
+  const priorityValue = String(formState.priority || "").trim() === "" ? null : Number(formState.priority);
+    if (priorityValue === null) {
+      setError("Priority is required.");
+      return;
+    }
+    if (!Number.isInteger(priorityValue) || priorityValue < 1) {
+      setError("Priority must be 1 or above.");
+      return;
+    }
 
     try {
       setSaving(true);
@@ -381,7 +411,10 @@ function ExecutiveBodyPage() {
         const updatedRole = await updateExecutiveRole(editingRole.id, {
           role_type: formState.role_type,
           title,
-          subtitle: formState.subtitle
+          subtitle: formState.subtitle,
+          priority: priorityValue,
+          privacy: String(formState.privacy) === "true",
+          status: statusValue
         });
         const nextRows = rows.map((item) =>
           item.id === editingRole.id
@@ -390,6 +423,9 @@ function ExecutiveBodyPage() {
                 role_type: updatedRole.role_type,
                 title: updatedRole.title,
                 subtitle: updatedRole.subtitle,
+                priority: updatedRole.priority,
+                privacy: updatedRole.privacy,
+                status: updatedRole.status,
                 updated_at: updatedRole.updated_at
               }
             : item
@@ -401,7 +437,10 @@ function ExecutiveBodyPage() {
           reg_id: formState.reg_id,
           role_type: formState.role_type,
           title,
-          subtitle: formState.subtitle
+          subtitle: formState.subtitle,
+          priority: priorityValue,
+          privacy: String(formState.privacy) === "true",
+          status: statusValue
         });
         const member = registeredMembers.find((item) => item.id === formState.reg_id) || null;
         const nextRows = [
@@ -528,14 +567,25 @@ function ExecutiveBodyPage() {
                     className={selectedGroupKey === group.key ? "executive-group-card active" : "executive-group-card"}
                     onClick={() => {
                       setSelectedGroupKey(group.key);
-                      setIsMobileDetailOpen(true);
+                      if (isMobileLayout) {
+                        setIsMobileDetailOpen(true);
+                        window.requestAnimationFrame(() => {
+                          const detailElement = document.querySelector(".executive-right-card");
+                          detailElement?.scrollIntoView({ behavior: "smooth", block: "start" });
+                        });
+                      }
                       window.scrollTo({ top: 0, behavior: "smooth" });
                     }}
                   >
                     <div className="executive-group-icon">{getInitials(group.title)}</div>
                     <div className="executive-group-copy">
                       <strong>{group.title}{group.count > 1 ? ` (${group.count})` : ""}</strong>
-                      <span>{group.role_type}</span>
+                      <span>
+                        {group.role_type}
+                        {group.members[0]
+                          ? ` • ${formatPriorityLabel(group.members[0].priority ?? 1)} • ${formatPrivacyLabel(group.members[0].privacy)} • ${group.members[0].status || "active"}`
+                          : ""}
+                      </span>
                     </div>
                     <b>{group.count}</b>
                   </button>
@@ -559,7 +609,7 @@ function ExecutiveBodyPage() {
 
           {showDetailPane ? (
           <section className={isMobileLayout ? "executive-right-card executive-mobile-detail-card" : "executive-right-card"}>
-            {showDetailScreen ? (
+            {isMobileLayout ? (
               <button type="button" className="executive-mobile-back" onClick={() => setIsMobileDetailOpen(false)}>
                 <ArrowLeft size={16} />
                 <span>Back to groups</span>
@@ -579,6 +629,11 @@ function ExecutiveBodyPage() {
                   </div>
                   <div className="executive-detail-actions">
                     <span className={`executive-role-pill ${selectedGroup.role_type}`}>{selectedGroup.role_type}</span>
+                    <span className="executive-role-pill meta">{formatPriorityLabel(selectedGroup.members[0]?.priority ?? 1)}</span>
+                    <span className="executive-role-pill meta">{formatPrivacyLabel(selectedGroup.members[0]?.privacy)}</span>
+                    <span className={`executive-role-pill ${String(selectedGroup.members[0]?.status || "active").toLowerCase() === "inactive" ? "inactive" : "active"}`}>
+                      {selectedGroup.members[0]?.status || "active"}
+                    </span>
                   </div>
                 </div>
 
@@ -594,7 +649,10 @@ function ExecutiveBodyPage() {
                     <article key={item.id} className="executive-member-row">
                       <div className="executive-member-main executive-member-name">
                         <strong>{item.member?.name || "-"}</strong>
-                        <span>{item.subtitle || "-"}</span>
+                        <span>
+                          {item.subtitle || "-"}
+                          {` • ${formatPriorityLabel(item.priority ?? 1)} • ${formatPrivacyLabel(item.privacy)} • ${item.status || "active"}`}
+                        </span>
                       </div>
                       <span className="executive-member-cell">{item.member?.role || "-"}</span>
                       <span className="executive-member-cell">{item.member?.membership_number || "-"}</span>
@@ -711,6 +769,82 @@ function ExecutiveBodyPage() {
                   value={formState.subtitle}
                   onChange={(event) => setFormState((prev) => ({ ...prev, subtitle: event.target.value }))}
                 />
+              </label>
+
+              <label>
+                <span>Priority</span>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  placeholder="set your priority"
+                  value={formState.priority}
+                  onChange={(event) =>
+                    setFormState((prev) => {
+                      const rawValue = event.target.value.trim();
+                      if (rawValue === "") {
+                        return { ...prev, priority: "" };
+                      }
+                      if (!/^\d+$/.test(rawValue)) {
+                        return prev;
+                      }
+                      return { ...prev, priority: String(Math.max(1, Number(rawValue))) };
+                    })
+                  }
+                  required
+                />
+              </label>
+
+              <label>
+                <span>Privacy</span>
+                <div className="executive-radio-group" role="radiogroup" aria-label="Privacy">
+                  <label className={formState.privacy === "true" ? "executive-radio-chip active" : "executive-radio-chip"}>
+                    <span>true</span>
+                    <input
+                      type="radio"
+                      name="privacy"
+                      value="true"
+                      checked={formState.privacy === "true"}
+                      onChange={(event) => setFormState((prev) => ({ ...prev, privacy: event.target.value }))}
+                    />
+                  </label>
+                  <label className={formState.privacy === "false" ? "executive-radio-chip active" : "executive-radio-chip"}>
+                    <span>false</span>
+                    <input
+                      type="radio"
+                      name="privacy"
+                      value="false"
+                      checked={formState.privacy === "false"}
+                      onChange={(event) => setFormState((prev) => ({ ...prev, privacy: event.target.value }))}
+                    />
+                  </label>
+                </div>
+              </label>
+
+              <label>
+                <span>Status</span>
+                <div className="executive-radio-group" role="radiogroup" aria-label="Status">
+                  <label className={formState.status === "active" ? "executive-radio-chip active" : "executive-radio-chip"}>
+                    <span>active</span>
+                    <input
+                      type="radio"
+                      name="status"
+                      value="active"
+                      checked={formState.status === "active"}
+                      onChange={(event) => setFormState((prev) => ({ ...prev, status: event.target.value }))}
+                    />
+                  </label>
+                  <label className={formState.status === "inactive" ? "executive-radio-chip active" : "executive-radio-chip"}>
+                    <span>inactive</span>
+                    <input
+                      type="radio"
+                      name="status"
+                      value="inactive"
+                      checked={formState.status === "inactive"}
+                      onChange={(event) => setFormState((prev) => ({ ...prev, status: event.target.value }))}
+                    />
+                  </label>
+                </div>
               </label>
 
               {error ? <p className="executive-state error">{error}</p> : null}
