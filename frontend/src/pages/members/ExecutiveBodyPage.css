@@ -154,7 +154,7 @@
   background: #f6f8ff;
   color: #4255cf;
   padding: 0 12px;
-  display: inline-flex;
+  display: none;
   align-items: center;
   gap: 7px;
   font-weight: 700;
@@ -350,6 +350,61 @@
 .executive-role-pill.elected {
   background: #edf8ee;
   color: #1d8a47;
+}
+
+.executive-role-pill.meta {
+  background: #f3f6ff;
+  color: #4453b8;
+}
+
+.executive-role-pill.inactive {
+  background: #f2f4f8;
+  color: #5d6678;
+}
+
+.executive-radio-group {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.executive-radio-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 86px;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #43516f;
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.executive-radio-chip input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: #2741bf;
+  flex: 0 0 auto;
+}
+
+.executive-radio-chip.active {
+  color: #2741bf;
+}
+
+.executive-radio-chip span {
+  line-height: 1;
+  text-transform: capitalize;
+  order: 0;
+}
+
+.executive-radio-chip input {
+  order: 1;
 }
 
 .executive-member-row {
@@ -755,6 +810,7 @@
   .executive-mobile-back {
     width: 100%;
     justify-content: center;
+    display: inline-flex;
   }
 
   .executive-mobile-detail-card .executive-detail-head {

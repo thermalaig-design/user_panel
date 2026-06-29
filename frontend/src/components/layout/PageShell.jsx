@@ -8,7 +8,8 @@ import {
   LogOut,
   Menu,
   Users,
-  Zap
+  Zap,
+  Settings2
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import "./PageShell.css";
@@ -18,7 +19,8 @@ const navItems = [
   { to: "/menu", label: "Menu", icon: "menu" },
   { to: "/home", label: "Home", icon: "home" },
   { to: "/quick-access", label: "Quick Actions", icon: "bolt" },
-  { to: "/members", label: "Membership", icon: "users" }
+  { to: "/members", label: "Membership", icon: "users" },
+  { to: "/setting", label: "Setting", icon: "setting" }
 ];
 
 function Icon({ type }) {
@@ -26,6 +28,7 @@ function Icon({ type }) {
   if (type === "menu") return <Menu className="nav-icon-svg" />;
   if (type === "home") return <House className="nav-icon-svg" />;
   if (type === "bolt") return <Zap className="nav-icon-svg" />;
+  if (type === "setting") return <Settings2 className="nav-icon-svg" />;
   return <Users className="nav-icon-svg" />;
 }
 
@@ -37,6 +40,23 @@ function getSelectedTrustName() {
     return trust?.name || "Main Menu";
   } catch {
     return "Main Menu";
+  }
+}
+
+function clearAuthSession() {
+  const keys = [
+    "sessionToken",
+    "selectedTrust",
+    "trustId",
+    "userId",
+    "userEmail",
+    "loginIdentifier",
+    "userTrusts",
+    "isDeveloperLogin"
+  ];
+
+  for (const key of keys) {
+    localStorage.removeItem(key);
   }
 }
 
@@ -102,6 +122,7 @@ function PageShell({ title, headerContent, children }) {
             className="action-btn logout-btn"
             onClick={() => {
               setIsMobileSidebarOpen(false);
+              clearAuthSession();
               navigate("/auth/login");
             }}
           >

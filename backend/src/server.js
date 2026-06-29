@@ -18,6 +18,7 @@ import noticeboardRoutes from "./routes/noticeboardRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import { ensureFeatureBuckets } from "./services/storageBucketService.js";
 import sponsorRoutes from "./routes/sponsorRoutes.js";
+import themeRoutes from "./routes/themeRoutes.js";
 import trustRoutes from "./routes/trustRoutes.js";
 
 dotenv.config();
@@ -91,6 +92,7 @@ app.use("/api/marquee-updates", marqueeRoutes);
 app.use("/api/member-profile", memberProfileRoutes);
 app.use("/api/gallery", galleryRoutes);
 app.use("/api/sponsors", sponsorRoutes);
+app.use("/api/themes", themeRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/noticeboard", noticeboardRoutes);
 

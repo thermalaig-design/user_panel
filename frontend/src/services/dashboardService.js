@@ -1,4 +1,5 @@
 import { cachedQuery, invalidateCache } from "../utils/responseCache";
+import { getAuthHeaders } from "./authHeaders";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
@@ -50,4 +51,27 @@ export async function fetchDashboard(trustId, userId = "") {
 export function invalidateDashboardCache(trustId = "", userId = "") {
   invalidateCache(`dashboard:${trustId}:${userId}`);
   invalidateCache("dashboard:");
+}
+
+export async function fetchAppDownloadsSummary() {
+  const res = await fetch(`${API_BASE_URL}/dashboard/app-downloads`, {
+    headers: getAuthHeaders()
+  });
+  return parseResponse(res, "Failed to fetch app downloads");
+}
+
+export async function downloadAppDownloadsCsv(group) {
+  const params = new URLSearchParams();
+  params.set("group", group);
+
+  const res = await fetch(`${API_BASE_URL}/dashboard/app-downloads/export?${params.toString()}`, {
+    headers: getAuthHeaders()
+  });
+
+  if (!res.ok) {
+    const payload = await res.json().catch(() => ({}));
+    throw new Error(payload.message || "Failed to download CSV");
+  }
+
+  return res.blob();
 }

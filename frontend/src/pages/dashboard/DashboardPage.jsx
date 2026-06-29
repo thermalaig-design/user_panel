@@ -1,7 +1,7 @@
 import { CalendarClock, FolderHeart, Megaphone, ShieldCheck, Users, UserSquare2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import PageShell from "../../components/layout/PageShell";
-import { fetchDashboard } from "../../services/dashboardService";
+import { downloadAppDownloadsCsv, fetchAppDownloadsSummary, fetchDashboard } from "../../services/dashboardService";
 import { peekCachedQuery, peekStaleCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./DashboardPage.css";
 
@@ -55,6 +55,40 @@ function InsightCard({ icon: Icon, tone, label, value, helper }) {
   );
 }
 
+function DownloadsCard({ stats, onDownload, loading }) {
+  return (
+    <article className="dashboard-stat-card dashboard-downloads-card">
+      <div className="dashboard-downloads-head">
+        <div>
+          <p className="dashboard-downloads-title">App downloads</p>
+          <span className="dashboard-downloads-helper">Member app status</span>
+        </div>
+        <div className="dashboard-stat-icon dashboard-downloads-icon">
+          <FolderHeart size={20} />
+        </div>
+      </div>
+
+      <div className="dashboard-downloads-grid">
+        <div className="dashboard-downloads-block downloaded">
+          <span>Downloaded</span>
+          <strong>{stats.downloaded_count}</strong>
+          <button type="button" onClick={() => onDownload("downloaded")} disabled={loading}>
+            Download
+          </button>
+        </div>
+
+        <div className="dashboard-downloads-block not-downloaded">
+          <span>Not downloaded</span>
+          <strong>{stats.not_downloaded_count}</strong>
+          <button type="button" onClick={() => onDownload("not_downloaded")} disabled={loading}>
+            Download
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 function DashboardPage() {
   const trust = useMemo(() => getSelectedTrust(), []);
   const userId = useMemo(() => getUserId(), []);
@@ -64,8 +98,10 @@ function DashboardPage() {
   const staleDashboard = useMemo(() => (cacheKey ? peekStaleCachedQuery(cacheKey) : null), [cacheKey]);
 
   const [dashboard, setDashboard] = useState(() => (cachedDashboard?.data || staleDashboard?.data || null));
+  const [appDownloads, setAppDownloads] = useState({ downloaded_count: 0, not_downloaded_count: 0 });
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(() => !(cachedDashboard || staleDashboard));
+  const [downloadsLoading, setDownloadsLoading] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -107,6 +143,50 @@ function DashboardPage() {
       active = false;
     };
   }, [cacheKey, cachedDashboard, staleDashboard, trustId, userId]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadDownloads() {
+      if (!trustId) return;
+      setDownloadsLoading(true);
+      try {
+        const payload = await fetchAppDownloadsSummary();
+        if (active) {
+          setAppDownloads({
+            downloaded_count: Number(payload.data?.downloaded_count || 0),
+            not_downloaded_count: Number(payload.data?.not_downloaded_count || 0)
+          });
+        }
+      } catch {
+        if (active) {
+          setAppDownloads({ downloaded_count: 0, not_downloaded_count: 0 });
+        }
+      } finally {
+        if (active) setDownloadsLoading(false);
+      }
+    }
+
+    loadDownloads();
+    return () => {
+      active = false;
+    };
+  }, [trustId]);
+
+  const handleDownload = async (group) => {
+    try {
+      const blob = await downloadAppDownloadsCsv(group);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = group === "downloaded" ? "downloaded_members.csv" : "not_downloaded_members.csv";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err.message || "Unable to download CSV.");
+    }
+  };
 
   const statCards = useMemo(() => {
     const data = dashboard || {};
@@ -165,6 +245,7 @@ function DashboardPage() {
               {statCards.map((item) => (
                 <StatCard key={item.label} {...item} />
               ))}
+              <DownloadsCard stats={appDownloads} onDownload={handleDownload} loading={downloadsLoading} />
             </section>
 
             <section className="dashboard-main-grid">
