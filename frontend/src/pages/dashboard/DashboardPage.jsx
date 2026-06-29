@@ -226,7 +226,7 @@ function DashboardPage() {
       <section className="dashboard-page">
         <div className="dashboard-hero">
           <div>
-            <span className="dashboard-chip">Trust Overview</span>
+            <span className="dashboard-chip">Overview</span>
             <h2>{trust?.name || "Selected Trust"} dashboard</h2>
             <p>All dashboard values are coming live from database queries for this trust.</p>
           </div>

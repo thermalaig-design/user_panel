@@ -15,7 +15,18 @@ function MembersPage() {
         </div>
 
         <section className="members-module-grid">
-          <article className="members-module-card violet" onClick={() => navigate("/member-profile")}>
+          <article
+            className="members-module-card violet"
+            onClick={() => navigate("/member-profile")}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                navigate("/member-profile");
+              }
+            }}
+          >
             <div className="members-module-icon">
               <UserRound size={34} />
             </div>

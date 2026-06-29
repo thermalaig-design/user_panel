@@ -96,28 +96,6 @@
   color: #b23939;
 }
 
-.contact-empty-card {
-  width: min(100%, 1024px);
-  min-height: 184px;
-  border: 1px solid #d2edf5;
-  border-radius: 28px;
-  background: #ffffff;
-  padding: 40px 34px;
-  box-shadow: 0 24px 58px rgba(58, 74, 128, 0.08);
-}
-
-.contact-empty-card h3 {
-  margin: 0;
-  color: #111247;
-  font-size: clamp(2rem, 4vw, 2.6rem);
-}
-
-.contact-empty-card p {
-  margin: 28px 0 0;
-  color: #64748b;
-  font-size: 1.45rem;
-}
-
 .contact-list {
   display: grid;
   gap: 14px;
