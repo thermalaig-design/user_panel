@@ -2,6 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { developerLogin } from "../../services/authService";
+import { safeSetItem } from "../../utils/safeStorage";
 import CodeInput from "./CodeInput";
 import "./VerifyOtpPage.css";
 
@@ -18,11 +19,11 @@ function SecretCodePage() {
     setError("");
     try {
       const data = await developerLogin(identifier, developerCode);
-      localStorage.setItem("sessionToken", data.sessionToken);
-      localStorage.setItem("userEmail", data.email || "");
-      localStorage.setItem("loginIdentifier", data.identifier || identifier);
-      localStorage.setItem("userId", data.userId || "");
-      localStorage.setItem("isDeveloperLogin", "true");
+      safeSetItem("sessionToken", data.sessionToken);
+      safeSetItem("userEmail", data.email || "");
+      safeSetItem("loginIdentifier", data.identifier || identifier);
+      safeSetItem("userId", data.userId || "");
+      safeSetItem("isDeveloperLogin", "true");
       localStorage.removeItem("userTrusts");
       localStorage.removeItem("selectedTrust");
       localStorage.removeItem("trustId");
