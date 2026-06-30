@@ -2,7 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
-import { createSponsor, updateSponsor } from "../../services/sponsorService";
+import { createSponsor, updateSponsor, uploadSponsorImage } from "../../services/sponsorService";
 import "./SponsorPage.css";
 
 function getSelectedTrust() {
@@ -252,15 +252,21 @@ function SponsorCreatePage() {
           processedDataUrl = await readFileAsDataUrl(file);
         }
 
+        const uploaded = await uploadSponsorImage(processedDataUrl, {
+          trustId: trust.id,
+          userId,
+          name: file.name
+        });
+
         setForm((prev) => ({
           ...prev,
-          photo_url: processedDataUrl,
-          image_size_kb: String(sizeKb)
+          photo_url: uploaded?.url || processedDataUrl,
+          image_size_kb: String(uploaded?.sizeKb ?? sizeKb)
         }));
         setPhotoName(file.name);
         setError("");
       } catch (uploadError) {
-        setError(uploadError.message || "Failed to process image.");
+        setError(uploadError.message || "Failed to upload image.");
       } finally {
         setPhotoLoading(false);
       }

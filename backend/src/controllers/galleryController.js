@@ -1,6 +1,7 @@
 import { supabase } from "../config/supabaseClient.js";
 import { getUserFeaturePermissions } from "../services/permissionService.js";
 import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
+import { deleteGalleryImageFromBucket, uploadGalleryImageToBucket } from "../utils/galleryImageStorage.js";
 
 const FOLDERS_TABLE = process.env.GALLERY_FOLDERS_TABLE || "gallery_folders";
 const PHOTOS_TABLE = process.env.GALLERY_PHOTOS_TABLE || "gallery_photos";
@@ -51,7 +52,7 @@ export async function fetchGalleryFolders(req, res) {
         if (folderIds.length > 0) {
           const { data: photosData, error: photosError } = await supabase
             .from(PHOTOS_TABLE)
-            .select("id, folder_id, public_url, created_at")
+            .select("id, folder_id, public_url, created_at, size")
             .in("folder_id", folderIds);
           if (photosError) throw new Error(photosError.message);
           photos = photosData || [];
@@ -60,6 +61,13 @@ export async function fetchGalleryFolders(req, res) {
         const photoCountByFolder = photos.reduce((acc, photo) => {
           const key = photo.folder_id;
           acc[key] = (acc[key] || 0) + 1;
+          return acc;
+        }, {});
+
+        const photoSizeByFolder = photos.reduce((acc, photo) => {
+          const key = photo.folder_id;
+          const size = Number(photo.size || 0);
+          acc[key] = (acc[key] || 0) + size;
           return acc;
         }, {});
 
@@ -81,6 +89,7 @@ export async function fetchGalleryFolders(req, res) {
         return (folders || []).map((folder) => ({
           ...folder,
           photos_count: photoCountByFolder[folder.id] || 0,
+          photos_size_kb: Number(photoSizeByFolder[folder.id] || 0),
           cover_url: coverByFolder[folder.id]?.public_url || null
         }));
       },
@@ -202,6 +211,37 @@ export async function createGalleryPhoto(req, res) {
   }
 }
 
+export async function uploadGalleryPhoto(req, res) {
+  try {
+    const trustId = String(req.body?.trustId || "").trim();
+    const folderId = String(req.body?.folderId || "").trim();
+    const userId = String(req.body?.userId || "").trim();
+    const value = String(req.body?.value || "").trim();
+    const name = String(req.body?.name || req.body?.fileName || "").trim();
+
+    if (!trustId || !folderId || !value) {
+      return res.status(400).json({
+        success: false,
+        message: "trustId, folderId and value are required"
+      });
+    }
+
+    const permissions = await getGalleryPermissions(userId);
+    if (!permissions.can_add) {
+      return res.status(403).json({ success: false, message: "You do not have add access for gallery" });
+    }
+
+    const uploaded = await uploadGalleryImageToBucket({ value, trustId, folderId, name });
+
+    return res.status(200).json({
+      success: true,
+      data: uploaded
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
 export async function updateGalleryFolder(req, res) {
   try {
     const id = String(req.params?.id || "").trim();
@@ -240,6 +280,16 @@ export async function deleteGalleryFolder(req, res) {
       return res.status(403).json({ success: false, message: "You do not have delete access for gallery" });
     }
 
+    const { data: existingPhotos, error: existingPhotosError } = await supabase
+      .from(PHOTOS_TABLE)
+      .select("storage_path")
+      .eq("folder_id", id);
+    if (existingPhotosError) throw new Error(existingPhotosError.message);
+
+    for (const photo of existingPhotos || []) {
+      await deleteGalleryImageFromBucket(photo?.storage_path);
+    }
+
     const { error: photosErr } = await supabase.from(PHOTOS_TABLE).delete().eq("folder_id", id);
     if (photosErr) throw new Error(photosErr.message);
 
@@ -265,10 +315,12 @@ export async function deleteGalleryPhoto(req, res) {
 
     const { data: existingPhoto, error: existingPhotoError } = await supabase
       .from(PHOTOS_TABLE)
-      .select("folder_id")
+      .select("folder_id, storage_path")
       .eq("id", id)
       .maybeSingle();
     if (existingPhotoError) throw new Error(existingPhotoError.message);
+
+    await deleteGalleryImageFromBucket(existingPhoto?.storage_path);
 
     const { error } = await supabase.from(PHOTOS_TABLE).delete().eq("id", id);
     if (error) throw new Error(error.message);

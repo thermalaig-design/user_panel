@@ -1,11 +1,13 @@
 import { supabase } from "../config/supabaseClient.js";
 import { getUserFeaturePermissions } from "../services/permissionService.js";
 import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
+import { uploadSponsorImageToBucket } from "../utils/sponsorImageStorage.js";
 
 const SPONSORS_TABLE = process.env.SPONSORS_TABLE || "sponsors";
 const SPONSOR_FLASH_TABLE = process.env.SPONSOR_FLASH_TABLE || "sponsor_flash";
 const TRUSTS_TABLE = process.env.TRUSTS_TABLE || "trusts";
 const SETU_TRUST_ID = process.env.SETU_TRUST_ID || "";
+const REMOVED_SPONSOR_TRUST_ID = "39d43f73-19f6-4f02-8950-f9f81c7706ce";
 const SPONSOR_FEATURE_KEYS = [
   process.env.SPONSOR_FEATURE_KEY,
   "sponsors",
@@ -65,6 +67,27 @@ function getTrustName(row) {
 function isSetuTrust(row) {
   const name = getTrustName(row).toLowerCase();
   return /\bsetu\b/.test(name);
+}
+
+function normalizeDateValue(value) {
+  const normalized = String(value || "").trim();
+  if (!normalized) return null;
+  const parsed = new Date(normalized);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function getEffectiveFlashStatus(flash) {
+  const baseStatus = String(flash?.status || "inactive").toLowerCase();
+  if (baseStatus !== "active") return "inactive";
+
+  const start = normalizeDateValue(flash?.start_date);
+  const end = normalizeDateValue(flash?.end_date);
+  if (!start || !end || start > end) return "inactive";
+
+  const now = new Date();
+  if (now < start || now > end) return "inactive";
+
+  return "active";
 }
 
 async function getSetuTrustId() {
@@ -149,6 +172,7 @@ export async function fetchSponsors(req, res) {
         const rows = (sponsors || [])
           .map((sponsor) => {
             const flash = flashBySponsor.get(sponsor.id) || null;
+            const effectiveStatus = getEffectiveFlashStatus(flash);
             const sponsorTrustId = String(sponsor.trust_id || "");
             const isMy = sponsorTrustId === trustId;
             const isSetu = Boolean(setuTrustId && sponsorTrustId === setuTrustId);
@@ -166,7 +190,7 @@ export async function fetchSponsors(req, res) {
               is_my: isMy,
               is_setu: isSetu,
               flash_id: flash?.id || null,
-              flash_status: flash?.status || "inactive",
+              flash_status: effectiveStatus,
               flash_priority: flash?.priority ?? null,
               duration_seconds: flash?.duration_seconds ?? 5,
               start_date: flash?.start_date || null,
@@ -190,6 +214,32 @@ export async function fetchSponsors(req, res) {
     );
 
     return res.status(200).json({ success: true, ...payload, permissions });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+export async function uploadSponsorImage(req, res) {
+  try {
+    const trustId = String(req.body?.trustId || "").trim();
+    const userId = String(req.body?.userId || "").trim();
+    const value = String(req.body?.value || req.body?.photo_url || "").trim();
+    const name = String(req.body?.name || req.body?.fileName || "").trim();
+
+    if (!trustId) {
+      return res.status(400).json({ success: false, message: "trustId is required" });
+    }
+    if (!value) {
+      return res.status(400).json({ success: false, message: "image value is required" });
+    }
+
+    const permissions = await getSponsorPermissions(userId);
+    if (!permissions.can_add && !permissions.can_edit) {
+      return res.status(403).json({ success: false, message: "You do not have access to upload sponsor images" });
+    }
+
+    const uploaded = await uploadSponsorImageToBucket({ value, trustId, name });
+    return res.status(200).json({ success: true, data: uploaded });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -342,12 +392,34 @@ export async function updateSponsorFlash(req, res) {
     const payload = {
       trust_id: trustId,
       sponsor_id: sponsorId,
-      status,
       priority: Number.isFinite(Number(priorityValue)) ? Number(priorityValue) : existingFlash?.priority ?? null,
       duration_seconds: Number.isFinite(durationSeconds) ? durationSeconds : existingFlash?.duration_seconds ?? 5,
       start_date: hasStartDate ? req.body.start_date || null : existingFlash?.start_date || null,
       end_date: hasEndDate ? req.body.end_date || null : existingFlash?.end_date || null
     };
+
+    const startDate = normalizeDateValue(payload.start_date);
+    const endDate = normalizeDateValue(payload.end_date);
+    const hasValidDateRange = Boolean(startDate && endDate && startDate <= endDate);
+
+    if (status === "active") {
+      if (!hasValidDateRange) {
+        return res.status(400).json({
+          success: false,
+          message: "Please schedule valid start and end dates before activating sponsor"
+        });
+      }
+
+      const now = new Date();
+      if (now < startDate || now > endDate) {
+        return res.status(400).json({
+          success: false,
+          message: "Sponsor can be activated only within the scheduled date range"
+        });
+      }
+    }
+
+    payload.status = status === "active" && hasValidDateRange ? "active" : "inactive";
 
     let data;
     let error;
@@ -408,6 +480,18 @@ export async function removeSponsorFlash(req, res) {
       return res.status(403).json({ success: false, message: "Only visible sponsors can be removed from flash" });
     }
 
+    const { data: updatedSponsor, error: sponsorUpdateError } = await supabase
+      .from(SPONSORS_TABLE)
+      .update({
+        trust_id: REMOVED_SPONSOR_TRUST_ID,
+        updated_at: new Date().toISOString()
+      })
+      .eq("id", sponsorId)
+      .select(getSponsorSelectColumns())
+      .single();
+
+    if (sponsorUpdateError) throw new Error(sponsorUpdateError.message);
+
     const { error } = await supabase
       .from(SPONSOR_FLASH_TABLE)
       .delete()
@@ -416,7 +500,14 @@ export async function removeSponsorFlash(req, res) {
 
     if (error) throw new Error(error.message);
     invalidateServerCache("sponsors:");
-    return res.status(200).json({ success: true, data: { sponsor_id: sponsorId, removed: true } });
+    return res.status(200).json({
+      success: true,
+      data: {
+        sponsor: updatedSponsor || { id: sponsorId, trust_id: trustId },
+        sponsor_id: sponsorId,
+        removed: true
+      }
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
