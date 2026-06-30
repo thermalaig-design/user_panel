@@ -23,6 +23,17 @@ export async function fetchSponsors(trustId, userId) {
   };
 }
 
+export async function uploadSponsorImage(value, { trustId, userId, name = "" } = {}) {
+  const res = await fetch(`${API_BASE_URL}/sponsors/upload`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ value, trustId, userId, name })
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(payload.message || "Failed to upload sponsor image");
+  return payload.data;
+}
+
 export async function createSponsor(sponsor) {
   const res = await fetch(`${API_BASE_URL}/sponsors`, {
     method: "POST",

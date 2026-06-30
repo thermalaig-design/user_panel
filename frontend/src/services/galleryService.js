@@ -59,6 +59,16 @@ export async function createPhoto(input) {
   return payload;
 }
 
+export async function uploadGalleryPhoto(value, { trustId, folderId, userId, name = "" } = {}) {
+  const res = await fetch(`${API_BASE_URL}/gallery/photos/upload`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ value, trustId, folderId, userId, name })
+  });
+  const payload = await parse(res, "Failed to upload gallery image");
+  return payload.data;
+}
+
 export async function updateFolder(folderId, input) {
   const res = await fetch(`${API_BASE_URL}/gallery/folders/${folderId}`, {
     method: "PUT",

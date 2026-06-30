@@ -5,13 +5,21 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000
 function normalizeAchievement(row = {}) {
   const normalizedStatus = String(row.status || "active").trim().toLowerCase();
   const normalizedType = String(row.type || "general").trim().toLowerCase();
+  let attachments = row.attachments || [];
+  if (typeof attachments === "string") {
+    try {
+      attachments = JSON.parse(attachments);
+    } catch {
+      attachments = [attachments];
+    }
+  }
   return {
     id: row.id || null,
     trust_id: row.trust_id || null,
     type: normalizedType === "vip" ? "vip" : "general",
     name: row.name || "",
     description: row.description || "",
-    attachments: Array.isArray(row.attachments) ? row.attachments : [],
+    attachments: Array.isArray(attachments) ? attachments : [],
     status: normalizedStatus === "inactive" ? "paused" : normalizedStatus,
     created_by: row.created_by || null,
     created_at: row.created_at || null,

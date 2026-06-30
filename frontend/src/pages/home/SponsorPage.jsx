@@ -41,6 +41,14 @@ function clearCachedCreatedSponsor() {
 function normalizeSponsorForList(item, trustId) {
   if (!item) return null;
   const isMy = String(item.trust_id || "").trim() === String(trustId || "").trim();
+  const startDate = item.start_date ? new Date(item.start_date) : null;
+  const endDate = item.end_date ? new Date(item.end_date) : null;
+  const isValidDateRange =
+    Boolean(startDate && !Number.isNaN(startDate.getTime()) && endDate && !Number.isNaN(endDate.getTime())) &&
+    startDate <= endDate;
+  const now = new Date();
+  const isLiveWindow = isValidDateRange && now >= startDate && now <= endDate;
+  const effectiveFlashStatus = item.flash_status === "active" && isLiveWindow ? "active" : "inactive";
   return {
     ...item,
     co_partner: item.co_partner || item.copartner || "",
@@ -57,7 +65,7 @@ function normalizeSponsorForList(item, trustId) {
     is_my: isMy,
     is_setu: Boolean(item.is_setu),
     flash_id: item.flash_id || null,
-    flash_status: item.flash_status || "inactive",
+    flash_status: effectiveFlashStatus,
     flash_priority: item.flash_priority ?? null,
     duration_seconds: item.duration_seconds ?? 5,
     start_date: item.start_date || null,
@@ -91,7 +99,7 @@ function formatPreviewTag(label, value, fallback) {
 }
 
 function isSponsorLaunched(sponsor) {
-  return Boolean(sponsor?.flash_id || sponsor?.flash_status === "active");
+  return Boolean(sponsor?.flash_id && sponsor?.flash_status === "active");
 }
 
 const PAGE_SIZE = 10;
@@ -298,6 +306,27 @@ function SponsorPage() {
     try {
       setActionBusy(`status-${sponsor.id}`);
       setActionError("");
+      if (nextStatus === "active") {
+        const hasStart = Boolean(sponsor.start_date);
+        const hasEnd = Boolean(sponsor.end_date);
+        const startDate = hasStart ? new Date(sponsor.start_date) : null;
+        const endDate = hasEnd ? new Date(sponsor.end_date) : null;
+        const isValidRange =
+          Boolean(startDate && !Number.isNaN(startDate.getTime()) && endDate && !Number.isNaN(endDate.getTime())) &&
+          startDate <= endDate;
+        const now = new Date();
+
+        if (!isValidRange || now < startDate || now > endDate) {
+          const message = "Please schedule valid start and end dates before activating sponsor.";
+          setActionError(message);
+          setIsLaunchOpen(false);
+          setSelectedId(sponsor.id);
+          setLaunchForm(createLaunchForm(sponsor));
+          setIsDetailsOpen(false);
+          setIsMobileDetailOpen(false);
+          return;
+        }
+      }
       const flash = await updateSponsorFlash(sponsor.id, {
         trustId: trust.id,
         userId,
@@ -328,15 +357,33 @@ function SponsorPage() {
     try {
       setActionBusy(`remove-${sponsor.id}`);
       setActionError("");
-      await removeSponsorFlash(sponsor.id, trust.id, userId);
-      applyRowUpdate(sponsor.id, (item) => ({
-        ...item,
-        flash_id: null,
-        flash_status: "inactive",
-        flash_priority: null,
-        start_date: null,
-        end_date: null
-      }));
+      const response = await removeSponsorFlash(sponsor.id, trust.id, userId);
+      const updatedSponsor = response?.sponsor || null;
+      setRows((prev) => {
+        const nextRows = prev
+          .map((item) =>
+            item.id === sponsor.id
+              ? {
+                  ...item,
+                  ...(updatedSponsor || {}),
+                  is_my: false,
+                  is_setu: false,
+                  flash_id: null,
+                  flash_status: "inactive",
+                  flash_priority: null,
+                  start_date: null,
+                  end_date: null
+                }
+              : item
+          )
+          .filter((item) => String(item.trust_id || "").trim() === String(trust.id || "").trim() || item.id !== sponsor.id);
+
+        setSummary(buildSummary(nextRows));
+        syncSponsorCache(nextRows);
+        return nextRows;
+      });
+
+      setSelectedId((prev) => (prev === sponsor.id ? "" : prev));
     } catch (error) {
       setActionError(error.message || "Failed to remove sponsor from flash");
     } finally {
@@ -385,6 +432,7 @@ function SponsorPage() {
       setIsDetailsOpen(false);
     } catch (error) {
       setActionError(error.message || "Failed to save launch advertisement");
+      setIsLaunchOpen(false);
     } finally {
       setActionBusy("");
     }
@@ -734,6 +782,7 @@ function SponsorPage() {
               <h3>Activate Sponsor</h3>
               <p>Set schedule, duration, and priority.</p>
             </div>
+            {actionError ? <p className="form-error sponsor-inline-error">{actionError}</p> : null}
             <div className="launch-form-grid">
               <label>
                 <span>Start Date</span>

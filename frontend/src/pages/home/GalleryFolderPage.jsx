@@ -8,6 +8,7 @@ import {
   deletePhoto,
   fetchFolders,
   fetchPhotos,
+  uploadGalleryPhoto,
   updateFolder
 } from "../../services/galleryService";
 import { readModuleCache, writeModuleCache } from "../../utils/moduleCache";
@@ -50,17 +51,17 @@ function GalleryFolderPage() {
   });
   const [permissions, setPermissions] = useState(initialPermissions);
   const [editMode, setEditMode] = useState(false);
-  const [form, setForm] = useState({
-    storage_path_prefix: "gallery"
-  });
   const [uploading, setUploading] = useState(false);
   const [uploadNote, setUploadNote] = useState("");
 
-  const MAX_BYTES = 25 * 1024;
-  const MAX_FILES = 10;
+  const MAX_BYTES = 100 * 1024;
+  const MAX_FILES = 5;
 
   const load = async () => {
-    const [foldersPayload, photosPayload] = await Promise.all([fetchFolders(trust.id, userId), fetchPhotos(folderId, userId)]);
+    const [foldersPayload, photosPayload] = await Promise.all([
+      fetchFolders(trust.id, userId),
+      fetchPhotos(folderId, userId)
+    ]);
     const folderRows = foldersPayload.data || [];
     const photoRows = photosPayload.data || [];
     setFolder(folderRows.find((f) => f.id === folderId) || null);
@@ -80,6 +81,7 @@ function GalleryFolderPage() {
     }
     if (location.state?.folder) setFolder(location.state.folder);
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [folderId, photosCacheKey, userId]);
 
   const doRename = async () => {
@@ -200,27 +202,28 @@ function GalleryFolderPage() {
     setUploading(true);
     setUploadNote("Uploading...");
     try {
-      for (let idx = 0; idx < files.length; idx += 1) {
-        const file = files[idx];
+      for (let index = 0; index < files.length; index += 1) {
+        const file = files[index];
         const compressed = await compressToRange(file);
         const dataUrl = await blobToDataUrl(compressed.blob);
-
-        const ext = "jpg";
-        const storagePath =
-          `${form.storage_path_prefix}/${folderId}/${Date.now()}_${idx}.${ext}`;
         const aspect =
-          compressed.width && compressed.height
-            ? `${compressed.width}:${compressed.height}`
-            : null;
+          compressed.width && compressed.height ? `${compressed.width}:${compressed.height}` : null;
+
+        const uploaded = await uploadGalleryPhoto(dataUrl, {
+          trustId: trust.id,
+          folderId,
+          userId,
+          name: file.name
+        });
 
         await createPhoto({
-          storage_path: storagePath,
-          public_url: dataUrl,
+          storage_path: uploaded.storagePath,
+          public_url: uploaded.url,
           userId,
           uploaded_by: null,
           folder_id: folderId,
           aspect_ratio: aspect,
-          size: Number((compressed.blob.size / 1024).toFixed(2))
+          size: uploaded.sizeKb
         });
       }
 
@@ -254,13 +257,23 @@ function GalleryFolderPage() {
   };
 
   const coverPhoto = photos.length > 0 ? photos[photos.length - 1] : null;
+  const totalFolderSizeKb = photos.reduce((sum, photo) => sum + Number(photo.size || 0), 0);
+  const totalFolderSizeLabel =
+    totalFolderSizeKb > 1024
+      ? `${(totalFolderSizeKb / 1024).toFixed(1)} MB`
+      : `${totalFolderSizeKb.toFixed(0)} KB`;
 
   return (
     <PageShell
       title="Gallery"
       headerContent={
         <div className="gallery-topbar module-page-header">
-          <button type="button" className="gallery-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/home/gallery")}>
+          <button
+            type="button"
+            className="gallery-back-btn module-page-back"
+            aria-label="Go back"
+            onClick={() => navigate("/home/gallery")}
+          >
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
@@ -275,7 +288,10 @@ function GalleryFolderPage() {
           <div className="albums-head">
             <div>
               <h4>{folder?.name || "Folder"}</h4>
-              <p>{folder?.description || "Album overview"}</p>
+              <p>
+                {folder?.description || "Album overview"}
+                <span className="folder-size-meta"> · {photos.length} photos · {totalFolderSizeLabel}</span>
+              </p>
             </div>
             <div className="folder-head-actions">
               <button
@@ -355,9 +371,7 @@ function GalleryFolderPage() {
                 {permissions.can_add ? "or click to upload multiple images" : "You do not have add access for gallery"}
               </span>
             </label>
-            <p className="upload-help">
-              Max {MAX_FILES} images | 25KB each | JPG/JPEG/PNG
-            </p>
+            <p className="upload-help">Max {MAX_FILES} images | 100KB each | JPG/JPEG/PNG</p>
             {uploadNote ? <p className="upload-note">{uploadNote}</p> : null}
             {uploading ? <p className="upload-note">Please wait, processing images...</p> : null}
           </div>
@@ -367,7 +381,10 @@ function GalleryFolderPage() {
           <div className="photos-head">
             <div>
               <h4>Photo cards</h4>
-              <p>{folder?.name || "-"}</p>
+              <p>
+                {folder?.name || "-"}
+                <span className="folder-size-meta"> · {totalFolderSizeLabel}</span>
+              </p>
             </div>
             <span className="count-pill soft">{photos.length}</span>
           </div>
@@ -377,6 +394,11 @@ function GalleryFolderPage() {
               <article key={photo.id} className="photo-card">
                 <div className="photo-preview">
                   <span className="photo-index">{String(idx + 1).padStart(2, "0")}</span>
+                  <span className="photo-size-badge">
+                    {Number(photo.size || 0) > 1024
+                      ? `${(Number(photo.size || 0) / 1024).toFixed(1)} MB`
+                      : `${Number(photo.size || 0).toFixed(0)} KB`}
+                  </span>
                   {photo.public_url ? (
                     <img src={photo.public_url} alt={`photo-${idx + 1}`} />
                   ) : (
