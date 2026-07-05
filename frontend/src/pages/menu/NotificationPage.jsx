@@ -256,7 +256,7 @@ function NotificationPage() {
         {loading ? <p className="notification-state">Loading notifications...</p> : null}
 
         {!loading && filteredNotifications.length === 0 ? (
-          <article className="notification-empty-card">
+          <article className="notification-empty-card empty-state-card">
             <h3>No Data</h3>
             <p>No notifications data available.</p>
           </article>

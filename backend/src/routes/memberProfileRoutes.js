@@ -6,6 +6,7 @@ import {
   fetchMemberProfileList,
   fetchMembersDirectory,
   fetchRegisteredMembersDirectory,
+  searchMembersByMobile,
   deleteRegisteredMember,
   registerExistingMember,
   updateMemberProfile,
@@ -18,6 +19,7 @@ router.get("/", fetchMemberProfile);
 router.get("/list", fetchMemberProfileList);
 router.get("/members-directory", fetchMembersDirectory);
 router.get("/directory", fetchRegisteredMembersDirectory);
+router.get("/search-by-mobile", searchMembersByMobile);
 router.post("/create-member", createMember);
 router.put("/registered/:regId", updateRegisteredMember);
 router.delete("/registered/:regId", deleteRegisteredMember);

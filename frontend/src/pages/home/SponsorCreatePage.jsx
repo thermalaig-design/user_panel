@@ -2,7 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
-import { createSponsor, updateSponsor } from "../../services/sponsorService";
+import { createSponsor, updateSponsor, uploadSponsorImage } from "../../services/sponsorService";
 import "./SponsorPage.css";
 
 function getSelectedTrust() {
@@ -55,19 +55,19 @@ function normalizeSponsorForm(sponsor) {
     company_name: sponsor.company_name || "",
     position: sponsor.position || "",
     position2: sponsor.position2 || "",
-    co_partner: sponsor.co_partner || sponsor.copartner || "",
+    co_partner: sponsor.co_partner || sponsor.coPartner || sponsor.copartner || "",
     about: sponsor.about || "",
     badge_label: sponsor.badge_label || "OFFICIAL SPONSOR",
     website_url: sponsor.website_url || "",
     catalog_url: sponsor.catalog_url || "",
     photo_url: sponsor.photo_url || "",
     image_size_kb: sponsor.image_size_kb || sponsor.size || "",
-    contactnumber1: sponsor.contactnumber1 ? String(sponsor.contactnumber1) : "",
-    contactnumber2: sponsor.contactnumber2 ? String(sponsor.contactnumber2) : "",
-    contactnumber3: sponsor.contactnumber3 ? String(sponsor.contactnumber3) : "",
+    contactnumber1: sponsor.contactnumber1 || sponsor.ContactNumber1 ? String(sponsor.contactnumber1 || sponsor.ContactNumber1) : "",
+    contactnumber2: sponsor.contactnumber2 || sponsor.contactNumber2 ? String(sponsor.contactnumber2 || sponsor.contactNumber2) : "",
+    contactnumber3: sponsor.contactnumber3 || sponsor.contactNumber3 ? String(sponsor.contactnumber3 || sponsor.contactNumber3) : "",
     email_id1: sponsor.email_id1 || "",
-    email_id2: sponsor.email_id2 || sponsor.emailid2 || "",
-    email_id3: sponsor.email_id3 || sponsor.emailid3 || "",
+    email_id2: sponsor.email_id2 || sponsor.emailId2 || sponsor.emailid2 || "",
+    email_id3: sponsor.email_id3 || sponsor.emailId3 || sponsor.emailid3 || "",
     address1: sponsor.address1 || sponsor.address || "",
     address2: sponsor.address2 || "",
     address3: sponsor.address3 || "",
@@ -77,7 +77,7 @@ function normalizeSponsorForm(sponsor) {
     instagram: sponsor.instagram || "",
     linkedin: sponsor.linkedin || "",
     facebook: sponsor.facebook || "",
-    x: sponsor.x || ""
+    x: sponsor.x || sponsor.X || ""
   };
 }
 
@@ -252,15 +252,21 @@ function SponsorCreatePage() {
           processedDataUrl = await readFileAsDataUrl(file);
         }
 
+        const uploaded = await uploadSponsorImage(processedDataUrl, {
+          trustId: trust.id,
+          userId,
+          name: file.name
+        });
+
         setForm((prev) => ({
           ...prev,
-          photo_url: processedDataUrl,
-          image_size_kb: String(sizeKb)
+          photo_url: uploaded?.url || processedDataUrl,
+          image_size_kb: String(uploaded?.sizeKb ?? sizeKb)
         }));
         setPhotoName(file.name);
         setError("");
       } catch (uploadError) {
-        setError(uploadError.message || "Failed to process image.");
+        setError(uploadError.message || "Failed to upload image.");
       } finally {
         setPhotoLoading(false);
       }

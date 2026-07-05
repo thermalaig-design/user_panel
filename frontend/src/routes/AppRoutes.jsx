@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { lazyPage } from "../utils/lazyPage";
+import { MODULE_FLAGS } from "../config/moduleFlags";
 
 const LoginPage = lazyPage(() => import("../pages/auth/LoginPage"));
 const SelectTrustPage = lazyPage(() => import("../pages/auth/SelectTrustPage"));
@@ -22,7 +23,10 @@ const DonationsPage = lazyPage(() => import("../pages/quick-access/DonationsPage
 const MenuPage = lazyPage(() => import("../pages/menu/MenuPage"));
 const NotificationPage = lazyPage(() => import("../pages/menu/NotificationPage"));
 const ContactUsPage = lazyPage(() => import("../pages/menu/ContactUsPage"));
+const SettingPage = lazyPage(() => import("../pages/setting/SettingPage"));
+const ThemePage = lazyPage(() => import("../pages/setting/ThemePage"));
 const MembersPage = lazyPage(() => import("../pages/members/MembersPage"));
+const MemberDetailsPage = lazyPage(() => import("../pages/members/MemberDetailsPage"));
 const MemberProfilePage = lazyPage(() => import("../pages/MemberProfilePage"));
 const ExecutiveBodyPage = lazyPage(() => import("../pages/members/ExecutiveBodyPage"));
 
@@ -51,6 +55,10 @@ function ProtectedRoute({ children }) {
   return hasAuthSession() ? children : <Navigate to="/auth/login" replace />;
 }
 
+function ProfileModuleRoute({ children }) {
+  return MODULE_FLAGS.memberProfile ? children : <Navigate to="/members" replace />;
+}
+
 function AppRoutes() {
   return (
     <Routes>
@@ -68,7 +76,7 @@ function AppRoutes() {
       <Route path="/quick-access/noticeboard" element={<ProtectedRoute>{withSuspense(NoticeboardPage)}</ProtectedRoute>} />
       <Route path="/quick-access/noticeboard/create_notice" element={<ProtectedRoute>{withSuspense(NoticeboardPage)}</ProtectedRoute>} />
       <Route path="/quick-access/noticeboard/edit_details" element={<ProtectedRoute>{withSuspense(NoticeboardPage)}</ProtectedRoute>} />
-      <Route path="/quick-access/noticeboard/:noticeId" element={<ProtectedRoute>{withSuspense(NoticeboardPage)}</ProtectedRoute>} />
+      <Route path="/quick-access/noticeboard/:noticeId" element={<Navigate to="/quick-access/noticeboard" replace />} />
       <Route path="/quick-access/events" element={<ProtectedRoute>{withSuspense(EventsPage)}</ProtectedRoute>} />
       <Route path="/quick-access/events/create_event" element={<ProtectedRoute>{withSuspense(EventsPage)}</ProtectedRoute>} />
       <Route path="/quick-access/events/edit_details" element={<ProtectedRoute>{withSuspense(EventsPage)}</ProtectedRoute>} />
@@ -76,15 +84,15 @@ function AppRoutes() {
       <Route path="/facilities" element={<ProtectedRoute>{withSuspense(FacilitiesPage)}</ProtectedRoute>} />
       <Route path="/facilities/create_facility" element={<ProtectedRoute>{withSuspense(FacilitiesPage)}</ProtectedRoute>} />
       <Route path="/facilities/edit_details" element={<ProtectedRoute>{withSuspense(FacilitiesPage)}</ProtectedRoute>} />
-      <Route path="/facilities/:facilityId" element={<ProtectedRoute>{withSuspense(FacilitiesPage)}</ProtectedRoute>} />
+      <Route path="/facilities/:facilityId" element={<Navigate to="/facilities" replace />} />
       <Route path="/achievements" element={<ProtectedRoute>{withSuspense(AchievementsPage)}</ProtectedRoute>} />
       <Route path="/achievements/create_achievement" element={<ProtectedRoute>{withSuspense(AchievementsPage)}</ProtectedRoute>} />
       <Route path="/achievements/edit_details" element={<ProtectedRoute>{withSuspense(AchievementsPage)}</ProtectedRoute>} />
-      <Route path="/achievements/:achievementId" element={<ProtectedRoute>{withSuspense(AchievementsPage)}</ProtectedRoute>} />
+      <Route path="/achievements/:achievementId" element={<Navigate to="/achievements" replace />} />
       <Route path="/donations" element={<ProtectedRoute>{withSuspense(DonationsPage)}</ProtectedRoute>} />
       <Route path="/donations/create_donation" element={<ProtectedRoute>{withSuspense(DonationsPage)}</ProtectedRoute>} />
       <Route path="/donations/edit_details" element={<ProtectedRoute>{withSuspense(DonationsPage)}</ProtectedRoute>} />
-      <Route path="/donations/:donationId" element={<ProtectedRoute>{withSuspense(DonationsPage)}</ProtectedRoute>} />
+      <Route path="/donations/:donationId" element={<Navigate to="/donations" replace />} />
       <Route path="/menu" element={<ProtectedRoute>{withSuspense(MenuPage)}</ProtectedRoute>} />
       <Route path="/notification" element={<ProtectedRoute>{withSuspense(NotificationPage)}</ProtectedRoute>} />
       <Route path="/menu/notifications" element={<ProtectedRoute>{withSuspense(NotificationPage)}</ProtectedRoute>} />
@@ -92,9 +100,12 @@ function AppRoutes() {
       <Route path="/contact-us/create_contact" element={<ProtectedRoute>{withSuspense(ContactUsPage)}</ProtectedRoute>} />
       <Route path="/contact-us/edit_details" element={<ProtectedRoute>{withSuspense(ContactUsPage)}</ProtectedRoute>} />
       <Route path="/menu/contact-us" element={<ProtectedRoute>{withSuspense(ContactUsPage)}</ProtectedRoute>} />
+      <Route path="/setting" element={<ProtectedRoute>{withSuspense(SettingPage)}</ProtectedRoute>} />
+      <Route path="/setting/theme" element={<ProtectedRoute>{withSuspense(ThemePage)}</ProtectedRoute>} />
       <Route path="/members" element={<ProtectedRoute>{withSuspense(MembersPage)}</ProtectedRoute>} />
-      <Route path="/member-profile" element={<ProtectedRoute>{withSuspense(MemberProfilePage)}</ProtectedRoute>} />
-      <Route path="/member-profile/:regId" element={<ProtectedRoute>{withSuspense(MemberProfilePage)}</ProtectedRoute>} />
+      <Route path="/member-details" element={<ProtectedRoute>{withSuspense(MemberDetailsPage)}</ProtectedRoute>} />
+      <Route path="/member-profile" element={<ProtectedRoute><ProfileModuleRoute>{withSuspense(MemberProfilePage)}</ProfileModuleRoute></ProtectedRoute>} />
+      <Route path="/member-profile/:regId" element={<Navigate to="/member-profile" replace />} />
       <Route path="/executive-body" element={<ProtectedRoute>{withSuspense(ExecutiveBodyPage)}</ProtectedRoute>} />
       <Route path="/home/marquee" element={<ProtectedRoute>{withSuspense(MarqueeUpdatesPage)}</ProtectedRoute>} />
       <Route path="/home/gallery" element={<ProtectedRoute>{withSuspense(GalleryPage)}</ProtectedRoute>} />

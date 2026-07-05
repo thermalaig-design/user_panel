@@ -113,12 +113,5 @@ export async function prepareAchievementAttachments({ attachments = [], trustId 
 }
 
 export function serializeStoredAchievementAttachment(item = {}) {
-  return JSON.stringify({
-    name: item.name || "Attachment",
-    url: item.url || "",
-    mimeType: item.mimeType || "",
-    isImage: Boolean(item.isImage),
-    sizeKb: Number.isFinite(Number(item.sizeKb)) ? Number(item.sizeKb) : null,
-    storagePath: item.storagePath || null
-  });
+  return String(item.url || "").trim();
 }

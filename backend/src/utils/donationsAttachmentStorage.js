@@ -110,12 +110,5 @@ export async function prepareDonationAttachments({ attachments = [], trustId = "
 }
 
 export function serializeStoredDonationAttachment(item = {}) {
-  return JSON.stringify({
-    name: item.name || "Attachment",
-    url: item.url || "",
-    mimeType: item.mimeType || "",
-    isImage: Boolean(item.isImage),
-    sizeKb: Number.isFinite(Number(item.sizeKb)) ? Number(item.sizeKb) : null,
-    storagePath: item.storagePath || null
-  });
+  return String(item.url || item.publicUrl || "").trim();
 }

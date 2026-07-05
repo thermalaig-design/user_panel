@@ -1,7 +1,7 @@
 .page-shell {
   height: 100dvh;
   display: grid;
-  grid-template-columns: 320px 1fr;
+  grid-template-columns: 280px 1fr;
   font-family: "Segoe UI", sans-serif;
   background: #f3eadc;
   color: #20160f;
@@ -11,7 +11,7 @@
 .sidebar {
   background: linear-gradient(165deg, #fffaf3, #f7efe4 48%, #efe3d2);
   border-right: 1px solid #dfcfbb;
-  padding: 18px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
   position: sticky;
@@ -39,39 +39,39 @@
 .brand-block {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 20px;
+  gap: 8px;
+  margin-bottom: 14px;
   padding: 6px 8px;
   position: relative;
   z-index: 1;
 }
 
 .brand-icon {
-  width: 50px;
-  height: 50px;
-  border-radius: 14px;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
   background: linear-gradient(135deg, #b9854f, #8b5a2b);
   color: #fffaf3;
   display: grid;
   place-items: center;
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 700;
 }
 
 .brand-block h2 {
   margin: 0;
-  font-size: 22px;
+  font-size: 16px;
 }
 
 .brand-block p {
   margin: 2px 0 0;
-  font-size: 14px;
+  font-size: 11px;
   color: #8b6f55;
 }
 
 .menu-label {
-  margin: 8px 12px 14px;
-  font-size: 12px;
+  margin: 6px 10px 10px;
+  font-size: 11px;
   letter-spacing: 1.2px;
   color: #b1885f;
   font-weight: 700;
@@ -81,7 +81,7 @@
 
 .sidebar-nav {
   display: grid;
-  gap: 8px;
+  gap: 4px;
   position: relative;
   z-index: 1;
 }
@@ -89,19 +89,19 @@
 .sidebar-link {
   text-decoration: none;
   color: #5f4935;
-  font-size: 15px;
+  font-size: 12px;
   font-weight: 500;
   border-radius: 14px;
-  padding: 11px 14px;
+  padding: 9px 11px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 9px;
 }
 
 .nav-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
   display: grid;
   place-items: center;
   color: #9c7852;
@@ -125,8 +125,8 @@
 .sidebar-actions {
   margin-top: auto;
   display: grid;
-  gap: 10px;
-  padding-top: 14px;
+  gap: 7px;
+  padding-top: 10px;
   position: relative;
   z-index: 1;
 }
@@ -135,12 +135,12 @@
   border: 1px solid;
   border-radius: 12px;
   background: transparent;
-  min-height: 44px;
-  padding: 10px 13px;
+  min-height: 40px;
+  padding: 8px 11px;
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 15px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -148,6 +148,12 @@
 .password-btn {
   border-color: #d6bd9d;
   color: #8b5a2b;
+}
+
+.switch-trust-btn {
+  border-color: #c9b08e;
+  color: #6c4a25;
+  background: rgba(255, 250, 243, 0.55);
 }
 
 .logout-btn {
@@ -165,7 +171,7 @@
 .page-shell-header {
   background: #fffaf3;
   border-bottom: 1px solid #dfcfbb;
-  padding: 16px 26px;
+  padding: 12px 18px;
   position: sticky;
   top: 0;
   z-index: 20;
@@ -174,13 +180,13 @@
 
 .page-shell-header h1 {
   margin: 0;
-  font-size: 38px;
+  font-size: 28px;
   color: #20160f;
   font-family: Georgia, "Times New Roman", serif;
 }
 
 .page-shell-main {
-  padding: 20px;
+  padding: 14px;
   overflow-y: auto;
   min-height: 0;
 }
@@ -188,17 +194,17 @@
 .page-shell-header .module-page-header {
   width: 100%;
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) auto;
+  grid-template-columns: 50px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
 }
 
 .page-shell-header .module-page-back {
-  width: 58px;
-  min-width: 58px;
-  height: 58px;
-  min-height: 58px;
-  border-radius: 16px;
+  width: 46px;
+  min-width: 46px;
+  height: 46px;
+  min-height: 46px;
+  border-radius: 13px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -214,25 +220,25 @@
 .page-shell-header .module-page-copy h2 {
   margin: 0;
   color: #111a46;
-  font-size: clamp(1.55rem, 2.4vw, 2.1rem);
+  font-size: clamp(1.2rem, 1.8vw, 1.65rem);
   line-height: 1;
 }
 
 .page-shell-header .module-page-copy p {
   margin: 8px 0 0;
   color: #8d96aa;
-  font-size: 0.93rem;
+  font-size: 0.8rem;
 }
 
 .nav-icon-svg {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   stroke-width: 2.2;
 }
 
 .action-icon-svg {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   stroke-width: 2.25;
 }
 

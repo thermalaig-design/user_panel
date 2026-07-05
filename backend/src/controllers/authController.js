@@ -11,12 +11,12 @@ const USERS_TABLE = process.env.USERS_TABLE || "users";
 const USERS_EMAIL_COLUMN = process.env.USERS_EMAIL_COLUMN || "email";
 const USERS_MOBILE_COLUMN = process.env.USERS_MOBILE_COLUMN || "mobile_no";
 const USERS_SECRET_CODE_COLUMN = process.env.USERS_SECRET_CODE_COLUMN || "secret_code";
-const RECOVERY_OTP_TTL_MS = 10 * 60 * 1000;
+const OTP_EXPIRY_MINUTES = Number(process.env.OTP_EXPIRY_MINUTES || 10);
+const RECOVERY_OTP_TTL_MS = OTP_EXPIRY_MINUTES * 60 * 1000;
 const RECOVERY_VERIFIED_TTL_MS = 15 * 60 * 1000;
-const LOGIN_OTP_TTL_MS = 10 * 60 * 1000;
+const LOGIN_OTP_TTL_MS = OTP_EXPIRY_MINUTES * 60 * 1000;
 const DEV_SECRET_CODE = String(process.env.DEV_SECRET_CODE || "123456").trim();
 const JWT_SECRET = String(process.env.JWT_SECRET || "").trim();
-const JWT_EXPIRES_IN = String(process.env.JWT_EXPIRES_IN || "7d").trim() || "7d";
 const RECOVERY_OTP_DEBUG = String(process.env.RECOVERY_OTP_DEBUG || "").toLowerCase() === "true";
 const TRUST_TABLE_CANDIDATES = [...new Set([TRUSTS_TABLE, "Trust", "trusts", "trust", "mst_trusts"].filter(Boolean))];
 const USER_TABLE_CANDIDATES = [...new Set([USERS_TABLE, "users", "Users", "user"].filter(Boolean))];
@@ -66,8 +66,18 @@ function getPublicErrorMessage(error, fallback = "Server error. Please try again
   return message || fallback;
 }
 
+function getHttpStatusFromError(error) {
+  const status = Number(error?.statusCode || error?.status || 0);
+  if (status >= 400 && status < 600) return status;
+  return 500;
+}
+
 function generateSixDigitOtp() {
   return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+function getOtpValidityText() {
+  return `${OTP_EXPIRY_MINUTES} minute${OTP_EXPIRY_MINUTES === 1 ? "" : "s"}`;
 }
 
 function isNotExpired(entry) {
@@ -100,7 +110,7 @@ function signAuthToken(payload) {
   if (!JWT_SECRET) {
     throw new Error("JWT_SECRET is not configured");
   }
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+  return jwt.sign(payload, JWT_SECRET);
 }
 
 function isMobileIdentifier(value) {
@@ -215,7 +225,7 @@ async function sendRecoveryOtpEmail(email, otp) {
     from,
     to: recipient,
     subject: "Your Recovery OTP - Setu-Power Connects AI",
-    text: `Your OTP for password recovery is ${otp}. It is valid for 10 minutes.`,
+    text: `Your OTP for password recovery is ${otp}. It is valid for ${getOtpValidityText()}.`,
     html
   });
 }
@@ -228,8 +238,8 @@ async function sendLoginOtpEmail(email, otp) {
     from,
     to: recipient,
     subject: "Your login OTP - Setu-Power Connects AI",
-    text: `Your login OTP is ${otp}. It is valid for 10 minutes.`,
-    html: `<div style="font-family:Segoe UI,Arial,sans-serif;line-height:1.5;color:#1f2937"><h2>Login OTP</h2><p>Your OTP is:</p><p style="font-size:24px;font-weight:700;letter-spacing:2px;margin:12px 0;">${otp}</p><p>This OTP is valid for 10 minutes.</p></div>`
+    text: `Your login OTP is ${otp}. It is valid for ${getOtpValidityText()}.`,
+    html: `<div style="font-family:Segoe UI,Arial,sans-serif;line-height:1.5;color:#1f2937"><h2>Login OTP</h2><p>Your OTP is:</p><p style="font-size:24px;font-weight:700;letter-spacing:2px;margin:12px 0;">${otp}</p><p>This OTP is valid for ${getOtpValidityText()}.</p></div>`
   });
 }
 
@@ -240,13 +250,45 @@ async function sendLoginOtpSms(mobile, otp) {
   }
 
   const senderId = process.env.FAST2SMS_SENDER_ID || "FSTSMS";
-  const route = process.env.FAST2SMS_ROUTE || "q";
-  const message = encodeURIComponent(`Your login OTP is ${otp}. It is valid for 10 minutes.`);
-  const url = `https://www.fast2sms.com/dev/bulkV2?authorization=${encodeURIComponent(apiKey)}&route=${encodeURIComponent(route)}&message=${message}&language=english&flash=0&numbers=${encodeURIComponent(mobile)}&sender_id=${encodeURIComponent(senderId)}`;
-  const response = await fetch(url, { method: "GET" });
+  const route = String(process.env.FAST2SMS_ROUTE || "dlt").trim().toLowerCase();
+  const entityId = String(process.env.FAST2SMS_ENTITY_ID || "").trim();
+  const messageId = String(process.env.FAST2SMS_MESSAGE_ID || "").trim();
+  const requestBody = new URLSearchParams({
+    route,
+    sender_id: senderId,
+    entity_id: entityId,
+    message: messageId,
+    variables_values: `${otp}|${OTP_EXPIRY_MINUTES}|`,
+    flash: "0",
+    numbers: mobile
+  });
+
+  if (route === "dlt") {
+    if (!entityId) {
+      throw new Error("FAST2SMS_ENTITY_ID is required for DLT SMS");
+    }
+    if (!messageId) {
+      throw new Error("FAST2SMS_MESSAGE_ID is required for DLT SMS");
+    }
+  }
+
+  console.log("Fast2SMS OTP request config:", {
+    route,
+    senderId,
+    mobile,
+    entityId,
+    messageId,
+    hasApiKey: Boolean(apiKey),
+    requestBody: Object.fromEntries(requestBody.entries())
+  });
+
+  const requestUrl = `https://www.fast2sms.com/dev/bulkV2?authorization=${encodeURIComponent(apiKey)}&${requestBody.toString()}`;
+  const response = await fetch(requestUrl, { method: "GET" });
   const responseText = await response.text().catch(() => "");
   if (!response.ok) {
-    throw new Error(responseText || `Fast2SMS request failed with status ${response.status}`);
+    const error = new Error(responseText || `Fast2SMS request failed with status ${response.status}`);
+    error.statusCode = response.status;
+    throw error;
   }
 
   let payload = {};
@@ -256,8 +298,19 @@ async function sendLoginOtpSms(mobile, otp) {
     payload = { message: responseText };
   }
 
-  if (payload?.return === false) {
-    throw new Error(payload?.message || "Fast2SMS rejected the OTP request");
+  console.log("Fast2SMS OTP response:", payload);
+
+  if (payload?.return !== true) {
+    if (Number(payload?.status_code) === 424) {
+      const error = new Error(
+        "Fast2SMS DLT mapping invalid hai. `FAST2SMS_SENDER_ID`, `FAST2SMS_ENTITY_ID`, aur `FAST2SMS_MESSAGE_ID` ko approved DLT template ke exact values se match karein."
+      );
+      error.statusCode = 424;
+      throw error;
+    }
+    const error = new Error(payload?.message || "Fast2SMS rejected the OTP request");
+    error.statusCode = Number(payload?.status_code || 502) || 502;
+    throw error;
   }
 
   return payload;
@@ -303,7 +356,7 @@ async function findUserAuthByIdentifier(identifier) {
     identifier,
     isMobile ? normalizeMobile : normalizeEmail
   );
-
+ 
   if (!record) return null;
 
   const { row, mapped } = record;
@@ -393,17 +446,18 @@ export async function requestOtp(req, res) {
     }
 
     const otp = generateSixDigitOtp();
-    loginOtpStore.set(normalizeIdentifier(identifier), {
-      otp,
-      expiresAt: Date.now() + LOGIN_OTP_TTL_MS,
-      identifier
-    });
 
     if (isMobileIdentifier(identifier)) {
       await sendLoginOtpSms(normalizeMobile(identifier), otp);
     } else {
       await sendLoginOtpEmail(normalizeEmail(identifier), otp);
     }
+
+    loginOtpStore.set(normalizeIdentifier(identifier), {
+      otp,
+      expiresAt: Date.now() + LOGIN_OTP_TTL_MS,
+      identifier
+    });
 
     return res.status(200).json({
       success: true,
@@ -415,7 +469,7 @@ export async function requestOtp(req, res) {
       }
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
+    return res.status(getHttpStatusFromError(error)).json({ success: false, message: getPublicErrorMessage(error) });
   }
 }
 
@@ -443,7 +497,13 @@ export async function verifyOtp(req, res) {
 
     loginOtpStore.delete(normalizeIdentifier(identifier));
     const identity = await findAuthIdentity(identifier);
-    const trusts = await getTrusts("", identity?.trustId || "", identity?.id || "", identifier);
+    let trusts = [];
+    try {
+      trusts = await getTrusts("", identity?.trustId || "", identity?.id || "", identifier);
+    } catch (trustError) {
+      console.error("Trust lookup failed after OTP verification:", trustError?.message || trustError);
+    }
+
     const sessionToken = signAuthToken({
       userId: identity?.id || null,
       trustId: identity?.trustId || null,
@@ -460,8 +520,7 @@ export async function verifyOtp(req, res) {
         trusts,
         canEnterSecretCode: true,
         sessionToken,
-        tokenType: "Bearer",
-        expiresIn: JWT_EXPIRES_IN
+        tokenType: "Bearer"
       }
     });
   } catch (error) {
@@ -509,7 +568,6 @@ export async function developerLogin(req, res) {
         trusts,
         sessionToken,
         tokenType: "Bearer",
-        expiresIn: JWT_EXPIRES_IN,
         isDeveloperLogin: true,
         authSource: validUser.source
       }

@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Paperclip, Pencil, Search, UploadCloud, X } from "lucide-react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   createFacilityEntry,
   deleteFacilityEntry,
@@ -140,9 +140,9 @@ function getStatusTone(status) {
 function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { facilityId } = useParams();
   const trustId = useMemo(() => String(providedTrustId || getTrustIdFromLocation(location)).trim(), [location, providedTrustId]);
   const userId = useMemo(() => getUserId(), []);
+  const selectedFacilityRouteId = String(location.state?.selectedFacilityId || "").trim();
   const isCreateRoute = location.pathname === "/facilities/create_facility";
   const isEditRoute = location.pathname === "/facilities/edit_details";
   const isFormRoute = isCreateRoute || isEditRoute;
@@ -193,9 +193,9 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
   }, []);
 
   useEffect(() => {
-    if (!isMobileLayout || !facilityId || isFormRoute) return;
+    if (!isMobileLayout || !selectedFacilityRouteId || isFormRoute) return;
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [facilityId, isFormRoute, isMobileLayout]);
+  }, [isFormRoute, isMobileLayout, selectedFacilityRouteId]);
 
   useEffect(() => {
     if (!isMobileLayout) {
@@ -210,10 +210,10 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
 
   useEffect(() => {
     if (!isMobileLayout || isFormRoute) return;
-    if (facilityId) {
+    if (selectedFacilityRouteId) {
       setMobileGateOpen(false);
     }
-  }, [facilityId, isFormRoute, isMobileLayout]);
+  }, [isFormRoute, isMobileLayout, selectedFacilityRouteId]);
 
   useEffect(() => {
     if (!trustId) {
@@ -264,7 +264,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
     return facilities.slice(startIndex, startIndex + ITEMS_PER_PAGE);
   }, [currentPage, facilities]);
-  const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(facilityId);
+  const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(selectedFacilityRouteId);
   const showMobileWizard = isMobileLayout && !isFormRoute && mobileGateOpen;
   const showMobileListScreen = isMobileLayout && !isFormRoute && !showMobileWizard && !showMobileDetailScreen;
 
@@ -289,7 +289,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
   useEffect(() => {
     if (isFormRoute || loading) return;
 
-    const fromList = facilities.find((item) => item.id === facilityId);
+    const fromList = facilities.find((item) => item.id === selectedFacilityRouteId);
     if (fromList) {
       setSelectedFacility(fromList);
       setDetailError("");
@@ -297,13 +297,13 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
       return;
     }
 
-    if (!facilityId && facilities[0]?.id && !isMobileLayout) {
+    if (!selectedFacilityRouteId && facilities[0]?.id && !isMobileLayout) {
       setSelectedFacility(facilities[0]);
-      navigate(`/facilities/${facilities[0].id}`, { replace: true, state: routeState });
+      navigate("/facilities", { replace: true, state: { ...routeState, selectedFacilityId: facilities[0].id } });
       return;
     }
 
-    if (!facilityId) {
+    if (!selectedFacilityRouteId) {
       setSelectedFacility(null);
       setDetailError("");
       setDetailLoading(false);
@@ -315,7 +315,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
       try {
         setDetailLoading(true);
         setDetailError("");
-        const row = await fetchFacilityById(trustId, facilityId, userId);
+        const row = await fetchFacilityById(trustId, selectedFacilityRouteId, userId);
         if (!ignore) {
           setSelectedFacility(row);
           setDetailError(row ? "" : "Facility details not found.");
@@ -330,7 +330,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
     return () => {
       ignore = true;
     };
-  }, [facilities, facilityId, isFormRoute, isMobileLayout, loading, navigate, routeState, trustId, userId]);
+  }, [facilities, isFormRoute, isMobileLayout, loading, navigate, routeState, selectedFacilityRouteId, trustId, userId]);
 
   useEffect(() => {
     if (!isFormRoute) return;
@@ -342,7 +342,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
       return;
     }
 
-    const targetId = routeEditFacilityId || facilityId || selectedFacility?.id || "";
+    const targetId = routeEditFacilityId || selectedFacilityRouteId || selectedFacility?.id || "";
     const facility = facilities.find((item) => item.id === targetId) || selectedFacility;
     if (!facility) return;
 
@@ -355,7 +355,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
     });
     setEditingFacilityId(facility.id);
     setError("");
-  }, [facilities, facilityId, isCreateRoute, isFormRoute, routeEditFacilityId, selectedFacility]);
+  }, [facilities, isCreateRoute, isFormRoute, routeEditFacilityId, selectedFacility, selectedFacilityRouteId]);
 
   const appendFiles = async (files) => {
     const selectedFiles = Array.from(files || []);
@@ -435,7 +435,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
       await loadFacilities();
       setForm(initialForm);
       setEditingFacilityId("");
-      navigate(`/facilities/${saved.id}`, { state: routeState });
+      navigate("/facilities", { state: { ...routeState, selectedFacilityId: saved.id } });
     } catch (err) {
       setError(err.message || "Failed to save facility.");
     } finally {
@@ -726,7 +726,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
                       key={facility.id}
                       type="button"
                       className={selectedFacility?.id === facility.id ? "noticeboard-list-card facilities-list-card active" : "noticeboard-list-card facilities-list-card"}
-                      onClick={() => navigate(`/facilities/${facility.id}`, { state: routeState })}
+                      onClick={() => navigate("/facilities", { state: { ...routeState, selectedFacilityId: facility.id } })}
                     >
                       <div className="noticeboard-list-icon facilities-list-icon">{String(facility.name || "F").slice(0, 1).toUpperCase()}</div>
                       <div className="noticeboard-list-copy">
@@ -892,7 +892,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
                       key={facility.id}
                       type="button"
                       className={selectedFacility?.id === facility.id ? "noticeboard-list-card facilities-list-card active" : "noticeboard-list-card facilities-list-card"}
-                      onClick={() => navigate(`/facilities/${facility.id}`, { state: routeState })}
+                      onClick={() => navigate("/facilities", { state: { ...routeState, selectedFacilityId: facility.id } })}
                     >
                       <div className="noticeboard-list-icon facilities-list-icon">{String(facility.name || "F").slice(0, 1).toUpperCase()}</div>
                       <div className="noticeboard-list-copy">

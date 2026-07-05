@@ -4,13 +4,21 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000
 
 function normalizeNotice(row = {}) {
   const normalizedStatus = String(row.status || "active").trim().toLowerCase();
+  let attachments = row.attachments || [];
+  if (typeof attachments === "string") {
+    try {
+      attachments = JSON.parse(attachments);
+    } catch {
+      attachments = [attachments];
+    }
+  }
   return {
     id: row.id || null,
     trust_id: row.trust_id || null,
     type: String(row.type || "general").trim().toLowerCase() === "gen" ? "general" : String(row.type || "general").trim().toLowerCase(),
     name: row.name || "",
     description: row.description || "",
-    attachments: Array.isArray(row.attachments) ? row.attachments : [],
+    attachments: Array.isArray(attachments) ? attachments : [],
     start_date: row.start_date || null,
     end_date: row.end_date || null,
     status: normalizedStatus === "inactive" ? "paused" : normalizedStatus,

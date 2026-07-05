@@ -6,6 +6,7 @@ import {
   deleteGalleryPhoto,
   fetchGalleryFolders,
   fetchGalleryPhotos,
+  uploadGalleryPhoto,
   updateGalleryFolder
 } from "../controllers/galleryController.js";
 
@@ -16,6 +17,7 @@ router.post("/folders", createGalleryFolder);
 router.put("/folders/:id", updateGalleryFolder);
 router.delete("/folders/:id", deleteGalleryFolder);
 router.get("/photos", fetchGalleryPhotos);
+router.post("/photos/upload", uploadGalleryPhoto);
 router.post("/photos", createGalleryPhoto);
 router.delete("/photos/:id", deleteGalleryPhoto);
 

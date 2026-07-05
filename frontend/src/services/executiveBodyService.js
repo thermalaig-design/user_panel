@@ -19,6 +19,9 @@ function normalizeExecutiveRow(row = {}) {
     role_type: row.role_type || "committee",
     title: row.title || "",
     subtitle: row.subtitle || "",
+    priority: row.priority ?? 1,
+    privacy: row.privacy !== false,
+    status: row.status || "active",
     created_at: row.created_at || null,
     updated_at: row.updated_at || null,
     member: {

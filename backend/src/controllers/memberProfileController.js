@@ -8,6 +8,7 @@ const FAMILY_MEMBERS_TABLE = process.env.FAMILY_MEMBERS_TABLE || "family_members
 const MEMBER_TABLE_CANDIDATES = [...new Set([MEMBERS_TABLE, "Members", "members"].filter(Boolean))];
 const MEMBER_FEATURE_KEY = process.env.MEMBER_FEATURE_KEY || "User Profile";
 const TRUST_TABLE_CANDIDATES = [...new Set([process.env.TRUSTS_TABLE, "Trust", "trusts", "trust", "mst_trusts"].filter(Boolean))];
+const REG_MEMBERS_FETCH_BATCH_SIZE = 1000;
 
 function cleanText(value) {
   return String(value || "").trim();
@@ -31,6 +32,14 @@ function pickFirst(row = {}, keys = []) {
     if (row?.[key] !== undefined && row?.[key] !== null && String(row[key]).trim() !== "") return row[key];
   }
   return "";
+}
+
+function rowMatchesIdentifier(row = {}, identifier = "") {
+  const cleanIdentifier = cleanText(identifier).toLowerCase();
+  if (!cleanIdentifier) return false;
+  return [row?.members_id, row?.member_id, row?.memberId, row?.id]
+    .map((value) => cleanText(value).toLowerCase())
+    .some((value) => value === cleanIdentifier);
 }
 
 function isMissingTableError(error) {
@@ -77,6 +86,16 @@ async function fetchTrustNamesByIds(trustIds = []) {
 }
 
 function normalizeMemberRow(row = {}) {
+  const mobile = normalizeMobileValue(pickFirst(row, [
+    "Mobile",
+    "mobile",
+    "mobile_no",
+    "mobile_number",
+    "contact",
+    "phone",
+    "contact_no",
+    "contactnumber1"
+  ]));
   return {
     members_id: row.members_id || row.member_id || row.id || null,
     sno: row["S.No."] ?? row.sno ?? null,
@@ -88,7 +107,7 @@ function normalizeMemberRow(row = {}) {
     company_name: cleanDisplayText(pickFirst(row, ["Company Name", "company_name", "company"])),
     resident_landline: cleanDisplayText(pickFirst(row, ["Resident Landline", "resident_landline"])),
     office_landline: cleanDisplayText(pickFirst(row, ["Office Landline", "office_landline"])),
-    mobile: normalizeMobileValue(pickFirst(row, ["Mobile", "mobile", "contact", "phone"])),
+    mobile,
     email: cleanDisplayText(pickFirst(row, ["Email", "email", "email_id"])),
     contact: cleanDisplayText(pickFirst(row, ["contact", "Contact"]))
   };
@@ -122,16 +141,53 @@ function normalizeMemberProfileRow(row = {}) {
 }
 
 function normalizeRegMemberRow(row = {}) {
+  const mobile = normalizeMobileValue(pickFirst(row, [
+    "Mobile",
+    "mobile",
+    "mobile_no",
+    "mobile_number",
+    "contact",
+    "phone",
+    "contact_no",
+    "contactnumber1"
+  ]));
   return {
     id: row.id || null,
     trust_id: row.trust_id || null,
-    membership_number: cleanDisplayText(pickFirst(row, ["Membership number", "membership_number", "membershipNo", "member_no"])),
+    membership_number: cleanDisplayText(pickFirst(row, ["membership_number", "Membership number", "membershipNo", "membership_no"])),
     role: cleanDisplayText(pickFirst(row, ["role", "member_role"])),
     joined_date: row.joined_date || null,
     is_active: row.is_active !== false,
     members_id: row.members_id || null,
-    mobile: normalizeMobileValue(pickFirst(row, ["Mobile", "mobile", "contact", "phone"])),
-    name: cleanDisplayText(pickFirst(row, ["Name", "name", "member_name"]))
+    mobile,
+    name: cleanDisplayText(pickFirst(row, ["Name", "name", "member_name", "members_name"]))
+  };
+}
+
+function getMemberDisplayName(row = {}) {
+  return cleanDisplayText(row.Name ?? row.name ?? row.member_name ?? row.members_name ?? "");
+}
+
+function getNamePayload(body = {}) {
+  const resolvedName = cleanDisplayText(body?.name);
+  return {
+    Name: resolvedName
+  };
+}
+
+function dumpMemberMobileColumns(row = {}) {
+  return {
+    id: row.id || null,
+    members_id: row.members_id || row.member_id || null,
+    Name: row.Name ?? row.name ?? row.member_name ?? null,
+    mobile: row.mobile ?? null,
+    Mobile: row.Mobile ?? null,
+    mobile_no: row.mobile_no ?? null,
+    mobile_number: row.mobile_number ?? null,
+    contact: row.contact ?? null,
+    phone: row.phone ?? null,
+    contact_no: row.contact_no ?? null,
+    contactnumber1: row.contactnumber1 ?? null
   };
 }
 
@@ -157,9 +213,10 @@ async function fetchRegMemberById(regId) {
 }
 
 async function fetchMemberProfileByMemberId(memberId) {
-  const { data, error } = await supabase.from(MEMBER_PROFILES_TABLE).select("*").eq("members_id", memberId).maybeSingle();
+  const { data, error } = await supabase.from(MEMBER_PROFILES_TABLE).select("*");
   if (error) throw new Error(error.message);
-  return data ? normalizeMemberProfileRow(data) : null;
+  const row = (data || []).find((item) => rowMatchesIdentifier(item, memberId));
+  return row ? normalizeMemberProfileRow(row) : null;
 }
 
 async function fetchOtherMemberships(memberId, currentRegId = "") {
@@ -191,9 +248,20 @@ async function fetchFamilyMembers(memberId) {
 }
 
 async function fetchAllRegisteredMembers() {
-  const { data, error } = await supabase.from(REG_MEMBERS_TABLE).select("*");
-  if (error) throw new Error(error.message);
-  return (data || []).map(normalizeRegMemberRow).sort((left, right) => cleanText(right.joined_date).localeCompare(cleanText(left.joined_date)));
+  const rows = [];
+  for (let start = 0; ; start += REG_MEMBERS_FETCH_BATCH_SIZE) {
+    const { data, error } = await supabase
+      .from(REG_MEMBERS_TABLE)
+      .select("*")
+      .order("joined_date", { ascending: false, nullsFirst: false })
+      .range(start, start + REG_MEMBERS_FETCH_BATCH_SIZE - 1);
+    if (error) throw new Error(error.message);
+    const batch = data || [];
+    rows.push(...batch);
+    if (batch.length < REG_MEMBERS_FETCH_BATCH_SIZE) break;
+  }
+
+  return rows.map(normalizeRegMemberRow).sort((left, right) => cleanText(right.joined_date).localeCompare(cleanText(left.joined_date)));
 }
 
 async function fetchAllMembersDirectory(limit = null, offset = 0) {
@@ -210,8 +278,168 @@ async function fetchAllMembersDirectory(limit = null, offset = 0) {
   return [];
 }
 
+async function fetchMembersByExactMobile(mobileDigits = "", trustId = "") {
+  const digits = normalizeMobileValue(mobileDigits);
+  if (!digits) return [];
+
+  const matches = [];
+  for (const table of MEMBER_TABLE_CANDIDATES) {
+    const numericMobile = Number(digits);
+    const { data, error } = await supabase
+      .from(table)
+      .select("*")
+      .eq("Mobile", numericMobile);
+    if (error) {
+      if (isMissingTableError(error)) continue;
+      throw new Error(error.message);
+    }
+
+    for (const row of data || []) {
+      const normalized = normalizeMemberRow(row);
+      if (normalizeMobileValue(normalized.mobile) !== digits) continue;
+      const memberType = trustId && cleanText(normalized.trust_id).toLowerCase() === cleanText(trustId).toLowerCase()
+        ? "my"
+        : "others";
+      matches.push({
+        ...normalized,
+        member_type: memberType,
+        is_my: memberType === "my",
+        is_editable: memberType === "my"
+      });
+    }
+
+    console.log("[searchMembersByMobile] members table exact query", { table, rows: (data || []).length, mobile: digits });
+  }
+
+  return matches;
+}
+
+async function fetchMembersByIds(memberIds = []) {
+  const normalizedIds = [...new Set((memberIds || []).map((value) => cleanText(value)).filter(Boolean))];
+  if (!normalizedIds.length) return [];
+
+  const matches = [];
+  for (const table of MEMBER_TABLE_CANDIDATES) {
+    const { data, error } = await supabase.from(table).select("*").in("members_id", normalizedIds);
+    if (error) {
+      if (isMissingTableError(error)) continue;
+      throw new Error(error.message);
+    }
+    for (const row of data || []) {
+      matches.push(normalizeMemberRow(row));
+    }
+    if (matches.length) break;
+  }
+  return matches;
+}
+
+async function fetchRegisteredMembersByExactMobile(mobileDigits = "", trustId = "") {
+  const digits = normalizeMobileValue(mobileDigits);
+  if (!digits) return [];
+
+  const matches = [];
+  const numericMobile = Number(digits);
+  const { data, error } = await supabase
+    .from(REG_MEMBERS_TABLE)
+    .select("*")
+    .eq("Mobile", numericMobile);
+  if (error) {
+    if (isMissingTableError(error)) return [];
+    throw new Error(error.message);
+  }
+
+  for (const row of data || []) {
+    const normalized = normalizeRegMemberRow(row);
+    if (normalizeMobileValue(normalized.mobile) !== digits) continue;
+    const memberType = trustId && cleanText(normalized.trust_id).toLowerCase() === cleanText(trustId).toLowerCase()
+      ? "my"
+      : "others";
+    matches.push({
+      ...normalized,
+      member_type: memberType,
+      is_my: memberType === "my",
+      is_editable: memberType === "my",
+      is_registered: true
+    });
+  }
+  console.log("[searchMembersByMobile] reg_members exact query", { rows: (data || []).length, mobile: digits });
+
+  return matches;
+}
+
+async function fetchRegisteredMembersByMobileFirst(mobileDigits = "", trustId = "") {
+  const digits = normalizeMobileValue(mobileDigits);
+  if (!digits) return [];
+
+  const matches = [];
+  const numericMobile = Number(digits);
+  const { data, error } = await supabase
+    .from(REG_MEMBERS_TABLE)
+    .select("*")
+    .eq("Mobile", numericMobile);
+  if (error) {
+    if (isMissingTableError(error)) return [];
+    throw new Error(error.message);
+  }
+
+  for (const row of data || []) {
+    const normalized = normalizeRegMemberRow(row);
+    if (normalizeMobileValue(normalized.mobile) !== digits) continue;
+    const memberType = trustId && cleanText(normalized.trust_id).toLowerCase() === cleanText(trustId).toLowerCase()
+      ? "my"
+      : "others";
+    matches.push({
+      ...normalized,
+      member_type: memberType,
+      is_my: memberType === "my",
+      is_editable: memberType === "my",
+      is_registered: true
+    });
+  }
+  console.log("[searchMembersByMobile] reg_members first exact query", { rows: (data || []).length, mobile: digits });
+
+  return matches;
+}
+
+function buildSearchItemFromRegistration(registration, member = null, trustId = "") {
+  const normalizedMember = member ? normalizeMemberRow(member) : null;
+  const mobile = cleanText(registration?.mobile || normalizedMember?.mobile || "");
+  const name = cleanDisplayText(registration?.name || normalizedMember?.name || "");
+  const item = {
+    ...(normalizedMember || {}),
+    ...(registration || {}),
+    id: registration?.id || normalizedMember?.members_id || normalizedMember?.sno || null,
+    members_id: registration?.members_id || normalizedMember?.members_id || null,
+    name,
+    mobile,
+    email: cleanDisplayText(normalizedMember?.email || ""),
+    address_home: normalizedMember?.address_home || "",
+    address_office: normalizedMember?.address_office || "",
+    company_name: normalizedMember?.company_name || "",
+    resident_landline: normalizedMember?.resident_landline || "",
+    office_landline: normalizedMember?.office_landline || "",
+    contact: normalizedMember?.contact || "",
+    membership_number: registration?.membership_number || "",
+    role: registration?.role || "",
+    joined_date: registration?.joined_date || null,
+    is_active: registration?.is_active !== false,
+    is_registered: true
+  };
+
+  const rowTrustId = cleanText(registration?.trust_id || normalizedMember?.trust_id || "");
+  const memberType = trustId && rowTrustId && rowTrustId.toLowerCase() === cleanText(trustId).toLowerCase() ? "my" : "others";
+
+  return {
+    ...item,
+    member_type: memberType,
+    is_my: memberType === "my",
+    is_editable: memberType === "my"
+  };
+}
+
 function buildMemberInsertPayload(body = {}) {
   return {
+    trust_id: cleanText(body?.trustId || body?.trust_id) || null,
     Name: cleanDisplayText(body?.name),
     "Address Home": cleanDisplayText(body?.address_home),
     "Address Office": cleanDisplayText(body?.address_office),
@@ -221,6 +449,32 @@ function buildMemberInsertPayload(body = {}) {
     Mobile: cleanText(body?.mobile) || null,
     Email: cleanDisplayText(body?.email),
     contact: cleanDisplayText(body?.contact)
+  };
+}
+
+function buildMembershipNumberPayload(membershipNumber, basePayload = {}) {
+  const value = cleanDisplayText(membershipNumber);
+  if (!value) return { ...basePayload };
+
+  return {
+    ...basePayload,
+    "Membership number": value
+  };
+}
+
+function buildMemberNamePayload(body = {}) {
+  const resolvedName = cleanDisplayText(body?.name);
+  return {
+    Name: resolvedName
+  };
+}
+
+function buildLowercaseMemberNamePayload(body = {}) {
+  const resolvedName = cleanDisplayText(body?.name);
+  return {
+    name: resolvedName,
+    member_name: resolvedName,
+    members_name: resolvedName
   };
 }
 
@@ -333,20 +587,29 @@ export async function fetchRegisteredMembersDirectory(req, res) {
       return res.status(403).json({ success: false, message: "You do not have view access for members" });
     }
 
-    // Step 1: Fetch all reg_members for this trust
+    // Step 1: Fetch all reg_members for this trust in batches to avoid row caps
     // reg_members.trust_id (uuid) = current trust's id
-    let query = supabase.from(REG_MEMBERS_TABLE).select("*").order("joined_date", { ascending: false, nullsFirst: false });
-    if (trustId) query = query.eq("trust_id", trustId);
-    const { data, error } = await query;
-    if (error) throw new Error(error.message);
-
-    const regMembers = (data || []).map(normalizeRegMemberRow);
+    const regMembers = [];
+    for (let start = 0; ; start += REG_MEMBERS_FETCH_BATCH_SIZE) {
+      let query = supabase
+        .from(REG_MEMBERS_TABLE)
+        .select("*")
+        .order("joined_date", { ascending: false, nullsFirst: false })
+        .range(start, start + REG_MEMBERS_FETCH_BATCH_SIZE - 1);
+      if (trustId) query = query.eq("trust_id", trustId);
+      const { data, error } = await query;
+      if (error) throw new Error(error.message);
+      const batch = (data || []).map(normalizeRegMemberRow);
+      regMembers.push(...batch);
+      if (batch.length < REG_MEMBERS_FETCH_BATCH_SIZE) break;
+    }
 
     // Step 2: Batch-fetch Members table — only real columns from schema:
     //   members_id (uuid), trust_id (text)
     // Members.trust_id (text) stores the trust UUID as a string — tells us member's original trust
     const memberIds = [...new Set(regMembers.map((r) => cleanText(r.members_id)).filter(Boolean))];
-    const memberTrustMap = new Map(); // members_id → Members.trust_id (text)
+    const memberTrustMap = new Map();
+    const memberNameMap = new Map();
 
     if (memberIds.length > 0 && trustId) {
       for (const table of MEMBER_TABLE_CANDIDATES) {
@@ -361,7 +624,7 @@ export async function fetchRegisteredMembersDirectory(req, res) {
           
           const { data: membersData, error: membersError } = await supabase
             .from(table)
-            .select("members_id, trust_id")
+            .select("*")
             .in("members_id", chunk);
 
           if (membersError) {
@@ -375,6 +638,9 @@ export async function fetchRegisteredMembersDirectory(req, res) {
             if (mId && !memberTrustMap.has(mId)) {
               memberTrustMap.set(mId, mTrustId);
             }
+            if (mId && !memberNameMap.has(mId)) {
+              memberNameMap.set(mId, getMemberDisplayName(row));
+            }
           }
         }
         break; // Successfully processed the correct table, no need to try others
@@ -387,7 +653,9 @@ export async function fetchRegisteredMembersDirectory(req, res) {
     const originalTrustNames = await fetchTrustNamesByIds([...memberTrustMap.values()]);
 
     const enrichedMembers = regMembers.map((row) => {
-      const originalTrustId = memberTrustMap.get(cleanText(row.members_id)) || "";
+      const memberKey = cleanText(row.members_id);
+      const originalTrustId = memberTrustMap.get(memberKey) || "";
+      const resolvedName = cleanDisplayText(row.name || memberNameMap.get(memberKey) || "");
       // "my"     → Members.trust_id == current trust  (member originally belongs here)
       // "others" → Members.trust_id != current trust  (member from another trust, registered here)
       const memberType = normalizedTrustId && originalTrustId && originalTrustId === normalizedTrustId
@@ -395,6 +663,10 @@ export async function fetchRegisteredMembersDirectory(req, res) {
         : "others";
       return {
         ...row,
+        name: resolvedName,
+        Name: resolvedName,
+        member_name: resolvedName,
+        members_name: resolvedName,
         member_original_trust_id: originalTrustId,
         member_original_trust_name: originalTrustNames.get(cleanText(originalTrustId).toLowerCase()) || "",
         member_type: memberType,
@@ -404,6 +676,90 @@ export async function fetchRegisteredMembersDirectory(req, res) {
     });
 
     return res.status(200).json({ success: true, data: enrichedMembers, permissions });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+export async function searchMembersByMobile(req, res) {
+  try {
+    const trustId = cleanText(req.query?.trustId || req.query?.trust_id);
+    const userId = cleanText(req.query?.userId || req.query?.user_id);
+    const mobile = normalizeMobileValue(req.query?.mobile || "");
+    const permissions = await getMemberPermissions(userId);
+
+    if (!permissions.can_view) {
+      return res.status(403).json({ success: false, message: "You do not have view access for members" });
+    }
+
+    if (!mobile || mobile.length !== 10) {
+      return res.status(400).json({ success: false, message: "A valid 10-digit mobile number is required" });
+    }
+
+    const registeredMobileMatches = await fetchRegisteredMembersByMobileFirst(mobile, trustId);
+    const memberMatches = await fetchMembersByExactMobile(mobile, trustId);
+    console.log("[searchMembersByMobile] trace", {
+      mobile,
+      trustId,
+      memberMatches: memberMatches.length,
+      registeredMobileMatches: registeredMobileMatches.length
+    });
+    const memberIds = [...new Set(registeredMobileMatches.map((item) => cleanText(item.members_id)).filter(Boolean))];
+    const linkedMembers = memberIds.length ? await fetchMembersByIds(memberIds) : [];
+    const memberById = new Map(linkedMembers.map((item) => [cleanText(item.members_id), item]));
+    const memberByMobile = new Map(memberMatches.map((item) => [cleanText(item.mobile), item]));
+
+    const registeredItems = registeredMobileMatches.map((registration) => {
+      const member =
+        memberById.get(cleanText(registration.members_id)) ||
+        memberByMobile.get(cleanText(registration.mobile)) ||
+        null;
+      return buildSearchItemFromRegistration(registration, member, trustId);
+    });
+
+    const standaloneMemberItems = memberMatches
+      .filter((member) => !registeredMobileMatches.some((registration) => cleanText(registration.members_id) === cleanText(member.members_id)))
+      .map((member) => ({
+        ...member,
+        id: member.members_id || member.sno || null,
+        members_id: member.members_id || null,
+        membership_number: "",
+        role: "",
+        joined_date: null,
+        is_active: true,
+        is_registered: false,
+        member_type: trustId && cleanText(member.trust_id).toLowerCase() === cleanText(trustId).toLowerCase() ? "my" : "others",
+        is_my: trustId && cleanText(member.trust_id).toLowerCase() === cleanText(trustId).toLowerCase(),
+        is_editable: trustId && cleanText(member.trust_id).toLowerCase() === cleanText(trustId).toLowerCase()
+      }));
+
+    const items = [...registeredItems, ...standaloneMemberItems];
+
+    const uniqueItems = [];
+    const seenKeys = new Set();
+    for (const item of items) {
+      const key = cleanText(item.members_id || item.id || item.mobile);
+      if (!key || seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      uniqueItems.push(item);
+    }
+    console.log("[searchMembersByMobile] uniqueItems", uniqueItems.length, uniqueItems.map((item) => ({
+      id: item.id || null,
+      members_id: item.members_id || null,
+      name: item.name || "",
+      mobile: item.mobile || ""
+    })));
+
+    return res.status(200).json({
+      success: true,
+      data: uniqueItems,
+      meta: {
+        mobile,
+        count: uniqueItems.length,
+        registeredCount: uniqueItems.filter((item) => item.is_registered).length
+      },
+      permissions
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -421,24 +777,47 @@ export async function registerExistingMember(req, res) {
     if (!hasMemberPermission(permissions, "add")) {
       return res.status(403).json({ success: false, message: "You do not have add access for members" });
     }
-    const payload = {
+    const payload = buildMembershipNumberPayload(req.body?.membership_number, {
       trust_id: trustId,
       members_id: memberId,
-      membership_number: cleanDisplayText(req.body?.membership_number),
+      ...getNamePayload(req.body),
       role: cleanDisplayText(req.body?.role),
       joined_date: req.body?.joined_date || null,
       is_active: req.body?.is_active !== false
-    };
-    let result = await supabase.from(REG_MEMBERS_TABLE).upsert(payload, { onConflict: "trust_id,members_id" }).select("*").maybeSingle();
-    if (result.error && isMissingColumnError(result.error, "membership_number")) {
-      const fallbackPayload = {
-        trust_id: trustId,
-        members_id: memberId,
-        role: cleanDisplayText(req.body?.role),
-        joined_date: req.body?.joined_date || null,
-        is_active: req.body?.is_active !== false
-      };
-      result = await supabase.from(REG_MEMBERS_TABLE).upsert(fallbackPayload, { onConflict: "trust_id,members_id" }).select("*").maybeSingle();
+    });
+    const { data: existingRow, error: existingError } = await supabase
+      .from(REG_MEMBERS_TABLE)
+      .select("*")
+      .eq("trust_id", trustId)
+      .eq("members_id", memberId)
+      .maybeSingle();
+    if (existingError) throw new Error(existingError.message);
+
+    let result;
+    if (existingRow?.id) {
+      result = await supabase.from(REG_MEMBERS_TABLE).update(payload).eq("id", existingRow.id).select("*").maybeSingle();
+      if (result.error && isMissingColumnError(result.error, "Membership number")) {
+        const fallbackPayload = {
+          ...getNamePayload(req.body),
+          role: cleanDisplayText(req.body?.role),
+          joined_date: req.body?.joined_date || null,
+          is_active: req.body?.is_active !== false
+        };
+        result = await supabase.from(REG_MEMBERS_TABLE).update(fallbackPayload).eq("id", existingRow.id).select("*").maybeSingle();
+      }
+    } else {
+      result = await supabase.from(REG_MEMBERS_TABLE).insert([payload]).select("*").maybeSingle();
+      if (result.error && isMissingColumnError(result.error, "Membership number")) {
+        const fallbackPayload = {
+          trust_id: trustId,
+          members_id: memberId,
+          ...getNamePayload(req.body),
+          role: cleanDisplayText(req.body?.role),
+          joined_date: req.body?.joined_date || null,
+          is_active: req.body?.is_active !== false
+        };
+        result = await supabase.from(REG_MEMBERS_TABLE).insert([fallbackPayload]).select("*").maybeSingle();
+      }
     }
     const { data, error } = result;
     if (error) throw new Error(error.message);
@@ -457,15 +836,25 @@ export async function updateRegisteredMember(req, res) {
     if (!hasMemberPermission(permissions, "edit")) {
       return res.status(403).json({ success: false, message: "You do not have edit access for members" });
     }
-    const payload = {
-      membership_number: cleanDisplayText(req.body?.membership_number),
+    const payload = buildMembershipNumberPayload(req.body?.membership_number, {
+      ...getNamePayload(req.body),
       role: cleanDisplayText(req.body?.role),
       joined_date: req.body?.joined_date || null,
       is_active: req.body?.is_active !== false
-    };
+    });
     let result = await supabase.from(REG_MEMBERS_TABLE).update(payload).eq("id", regId).select("*").maybeSingle();
-    if (result.error && isMissingColumnError(result.error, "membership_number")) {
+    if (result.error && (isMissingColumnError(result.error, "Name") || isMissingColumnError(result.error, "name"))) {
+      const fallbackPayload = buildMembershipNumberPayload(req.body?.membership_number, {
+        ...buildLowercaseMemberNamePayload(req.body),
+        role: cleanDisplayText(req.body?.role),
+        joined_date: req.body?.joined_date || null,
+        is_active: req.body?.is_active !== false
+      });
+      result = await supabase.from(REG_MEMBERS_TABLE).update(fallbackPayload).eq("id", regId).select("*").maybeSingle();
+    }
+    if (result.error && isMissingColumnError(result.error, "Membership number")) {
       const fallbackPayload = {
+        ...buildLowercaseMemberNamePayload(req.body),
         role: cleanDisplayText(req.body?.role),
         joined_date: req.body?.joined_date || null,
         is_active: req.body?.is_active !== false
@@ -550,7 +939,12 @@ export async function createMember(req, res) {
     let createdMember = null;
     let lastError = null;
     for (const table of MEMBER_TABLE_CANDIDATES) {
-      const { data, error } = await supabase.from(table).insert([memberPayload]).select("*").maybeSingle();
+      let result = await supabase.from(table).insert([memberPayload]).select("*").maybeSingle();
+      if (result.error && isMissingColumnError(result.error, "trust_id")) {
+        const { trust_id, ...fallbackPayload } = memberPayload;
+        result = await supabase.from(table).insert([fallbackPayload]).select("*").maybeSingle();
+      }
+      const { data, error } = result;
       if (error) {
         lastError = error;
         if (isMissingTableError(error)) continue;
@@ -585,7 +979,7 @@ export async function updateMemberProfile(req, res) {
     }
 
     const payload = {
-      "Name": cleanDisplayText(req.body?.name),
+      ...buildMemberNamePayload(req.body),
       "Address Home": cleanDisplayText(req.body?.address_home),
       "Company Name": cleanDisplayText(req.body?.company_name),
       "Address Office": cleanDisplayText(req.body?.address_office),
@@ -622,6 +1016,29 @@ export async function updateMemberProfile(req, res) {
       const { data, error } = await supabase.from(table).update(payload).eq("members_id", memberId).select("*").maybeSingle();
       if (error) {
         lastError = error;
+        if (isMissingColumnError(error, "Name") || isMissingColumnError(error, "name")) {
+          const fallbackResult = await supabase.from(table).update({
+            ...buildLowercaseMemberNamePayload(req.body),
+            "Address Home": cleanDisplayText(req.body?.address_home),
+            "Company Name": cleanDisplayText(req.body?.company_name),
+            "Address Office": cleanDisplayText(req.body?.address_office),
+            "Resident Landline": cleanDisplayText(req.body?.resident_landline),
+            "Office Landline": cleanDisplayText(req.body?.office_landline),
+            "Mobile": cleanText(req.body?.mobile) || null,
+            "Email": cleanDisplayText(req.body?.email),
+            contact: cleanDisplayText(req.body?.contact)
+          }).eq("members_id", memberId).select("*").maybeSingle();
+          if (fallbackResult.error) {
+            lastError = fallbackResult.error;
+            if (isMissingTableError(fallbackResult.error)) continue;
+            throw new Error(fallbackResult.error.message);
+          }
+          if (fallbackResult.data) {
+            updated = normalizeMemberRow(fallbackResult.data);
+            break;
+          }
+          continue;
+        }
         if (isMissingTableError(error)) continue;
         throw new Error(error.message);
       }

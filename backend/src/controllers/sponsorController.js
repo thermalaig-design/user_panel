@@ -1,11 +1,13 @@
 import { supabase } from "../config/supabaseClient.js";
 import { getUserFeaturePermissions } from "../services/permissionService.js";
 import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
+import { uploadSponsorImageToBucket } from "../utils/sponsorImageStorage.js";
 
 const SPONSORS_TABLE = process.env.SPONSORS_TABLE || "sponsors";
 const SPONSOR_FLASH_TABLE = process.env.SPONSOR_FLASH_TABLE || "sponsor_flash";
 const TRUSTS_TABLE = process.env.TRUSTS_TABLE || "trusts";
 const SETU_TRUST_ID = process.env.SETU_TRUST_ID || "";
+const REMOVED_SPONSOR_TRUST_ID = "39d43f73-19f6-4f02-8950-f9f81c7706ce";
 const SPONSOR_FEATURE_KEYS = [
   process.env.SPONSOR_FEATURE_KEY,
   "sponsors",
@@ -23,6 +25,41 @@ function getSponsorSelectColumns() {
   return "*";
 }
 
+function buildSponsorPayload(body = {}, isUpdate = false) {
+  return {
+    trust_id: String(body?.trustId || "").trim(),
+    name: String(body?.name || "").trim(),
+    company_name: String(body?.company_name || "").trim(),
+    ref_no: Number.isFinite(Number(body?.ref_no)) ? Number(body?.ref_no) : generateSponsorRefNo(),
+    position: String(body?.position || "").trim() || null,
+    position2: String(body?.position2 || "").trim() || null,
+    about: String(body?.about || "").trim() || null,
+    photo_url: String(body?.photo_url || "").trim() || null,
+    badge_label: String(body?.badge_label || "").trim() || "OFFICIAL SPONSOR",
+    ContactNumber1: String(body?.contactnumber1 || body?.ContactNumber1 || "").trim() || null,
+    contactNumber2: String(body?.contactnumber2 || body?.contactNumber2 || "").trim() || null,
+    contactNumber3: String(body?.contactnumber3 || body?.contactNumber3 || "").trim() || null,
+    email_id1: String(body?.email_id1 || "").trim() || null,
+    emailId2: String(body?.email_id2 || body?.emailId2 || "").trim() || null,
+    emailId3: String(body?.email_id3 || body?.emailId3 || "").trim() || null,
+    address: String(body?.address1 || body?.address || "").trim() || null,
+    address2: String(body?.address2 || "").trim() || null,
+    address3: String(body?.address3 || "").trim() || null,
+    city: String(body?.city || "").trim() || null,
+    state: String(body?.state || "").trim() || null,
+    whatsapp_number: String(body?.whatsapp_no || body?.whatsapp_number || "").trim() || null,
+    website_url: String(body?.website_url || "").trim() || null,
+    catalog_url: String(body?.catalog_url || "").trim() || null,
+    coPartner: String(body?.co_partner || body?.coPartner || "").trim() || null,
+    facebook: String(body?.facebook || "").trim() || null,
+    instagram: String(body?.instagram || "").trim() || null,
+    X: String(body?.x || body?.X || "").trim() || null,
+    linkedin: String(body?.linkedin || "").trim() || null,
+    size: Number.isFinite(Number(body?.image_size_kb)) ? Number(body?.image_size_kb) : null,
+    ...(isUpdate ? { updated_at: new Date().toISOString() } : {})
+  };
+}
+
 function getTrustName(row) {
   return String(row?.name || row?.trust_name || row?.title || "").trim();
 }
@@ -30,6 +67,27 @@ function getTrustName(row) {
 function isSetuTrust(row) {
   const name = getTrustName(row).toLowerCase();
   return /\bsetu\b/.test(name);
+}
+
+function normalizeDateValue(value) {
+  const normalized = String(value || "").trim();
+  if (!normalized) return null;
+  const parsed = new Date(normalized);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function getEffectiveFlashStatus(flash) {
+  const baseStatus = String(flash?.status || "inactive").toLowerCase();
+  if (baseStatus !== "active") return "inactive";
+
+  const start = normalizeDateValue(flash?.start_date);
+  const end = normalizeDateValue(flash?.end_date);
+  if (!start || !end || start > end) return "inactive";
+
+  const now = new Date();
+  if (now < start || now > end) return "inactive";
+
+  return "active";
 }
 
 async function getSetuTrustId() {
@@ -114,6 +172,7 @@ export async function fetchSponsors(req, res) {
         const rows = (sponsors || [])
           .map((sponsor) => {
             const flash = flashBySponsor.get(sponsor.id) || null;
+            const effectiveStatus = getEffectiveFlashStatus(flash);
             const sponsorTrustId = String(sponsor.trust_id || "");
             const isMy = sponsorTrustId === trustId;
             const isSetu = Boolean(setuTrustId && sponsorTrustId === setuTrustId);
@@ -131,7 +190,7 @@ export async function fetchSponsors(req, res) {
               is_my: isMy,
               is_setu: isSetu,
               flash_id: flash?.id || null,
-              flash_status: flash?.status || "inactive",
+              flash_status: effectiveStatus,
               flash_priority: flash?.priority ?? null,
               duration_seconds: flash?.duration_seconds ?? 5,
               start_date: flash?.start_date || null,
@@ -160,6 +219,32 @@ export async function fetchSponsors(req, res) {
   }
 }
 
+export async function uploadSponsorImage(req, res) {
+  try {
+    const trustId = String(req.body?.trustId || "").trim();
+    const userId = String(req.body?.userId || "").trim();
+    const value = String(req.body?.value || req.body?.photo_url || "").trim();
+    const name = String(req.body?.name || req.body?.fileName || "").trim();
+
+    if (!trustId) {
+      return res.status(400).json({ success: false, message: "trustId is required" });
+    }
+    if (!value) {
+      return res.status(400).json({ success: false, message: "image value is required" });
+    }
+
+    const permissions = await getSponsorPermissions(userId);
+    if (!permissions.can_add && !permissions.can_edit) {
+      return res.status(403).json({ success: false, message: "You do not have access to upload sponsor images" });
+    }
+
+    const uploaded = await uploadSponsorImageToBucket({ value, trustId, name });
+    return res.status(200).json({ success: true, data: uploaded });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
 export async function createSponsor(req, res) {
   try {
     const trustId = String(req.body?.trustId || "").trim();
@@ -181,37 +266,7 @@ export async function createSponsor(req, res) {
       return res.status(403).json({ success: false, message: "You do not have add access for sponsors" });
     }
 
-    const payload = {
-      trust_id: trustId,
-      name,
-      company_name: companyName,
-      ref_no: Number.isFinite(Number(req.body?.ref_no)) ? Number(req.body?.ref_no) : generateSponsorRefNo(),
-      position: String(req.body?.position || "").trim() || null,
-      position2: String(req.body?.position2 || "").trim() || null,
-      about: String(req.body?.about || "").trim() || null,
-      photo_url: String(req.body?.photo_url || "").trim() || null,
-      badge_label: String(req.body?.badge_label || "").trim() || "OFFICIAL SPONSOR",
-      contactnumber1: String(req.body?.contactnumber1 || "").trim() || null,
-      contactnumber2: String(req.body?.contactnumber2 || "").trim() || null,
-      contactnumber3: String(req.body?.contactnumber3 || "").trim() || null,
-      email_id1: String(req.body?.email_id1 || "").trim() || null,
-      emailid2: String(req.body?.email_id2 || "").trim() || null,
-      emailid3: String(req.body?.email_id3 || "").trim() || null,
-      address: String(req.body?.address1 || "").trim() || null,
-      address2: String(req.body?.address2 || "").trim() || null,
-      address3: String(req.body?.address3 || "").trim() || null,
-      city: String(req.body?.city || "").trim() || null,
-      state: String(req.body?.state || "").trim() || null,
-      whatsapp_number: String(req.body?.whatsapp_no || "").trim() || null,
-      website_url: String(req.body?.website_url || "").trim() || null,
-      catalog_url: String(req.body?.catalog_url || "").trim() || null,
-      copartner: String(req.body?.co_partner || "").trim() || null,
-      facebook: String(req.body?.facebook || "").trim() || null,
-      instagram: String(req.body?.instagram || "").trim() || null,
-      x: String(req.body?.x || "").trim() || null,
-      linkedin: String(req.body?.linkedin || "").trim() || null,
-      size: Number.isFinite(Number(req.body?.image_size_kb)) ? Number(req.body?.image_size_kb) : null
-    };
+    const payload = buildSponsorPayload(req.body, false);
 
     const { data, error } = await supabase
       .from(SPONSORS_TABLE)
@@ -266,36 +321,7 @@ export async function updateSponsor(req, res) {
       return res.status(403).json({ success: false, message: "Only your sponsors can be edited" });
     }
 
-    const payload = {
-      name,
-      company_name: companyName,
-      position: String(req.body?.position || "").trim() || null,
-      position2: String(req.body?.position2 || "").trim() || null,
-      about: String(req.body?.about || "").trim() || null,
-      photo_url: String(req.body?.photo_url || "").trim() || null,
-      badge_label: String(req.body?.badge_label || "").trim() || "OFFICIAL SPONSOR",
-      contactnumber1: String(req.body?.contactnumber1 || "").trim() || null,
-      contactnumber2: String(req.body?.contactnumber2 || "").trim() || null,
-      contactnumber3: String(req.body?.contactnumber3 || "").trim() || null,
-      email_id1: String(req.body?.email_id1 || "").trim() || null,
-      emailid2: String(req.body?.email_id2 || "").trim() || null,
-      emailid3: String(req.body?.email_id3 || "").trim() || null,
-      address: String(req.body?.address1 || "").trim() || null,
-      address2: String(req.body?.address2 || "").trim() || null,
-      address3: String(req.body?.address3 || "").trim() || null,
-      city: String(req.body?.city || "").trim() || null,
-      state: String(req.body?.state || "").trim() || null,
-      whatsapp_number: String(req.body?.whatsapp_no || "").trim() || null,
-      website_url: String(req.body?.website_url || "").trim() || null,
-      catalog_url: String(req.body?.catalog_url || "").trim() || null,
-      copartner: String(req.body?.co_partner || "").trim() || null,
-      facebook: String(req.body?.facebook || "").trim() || null,
-      instagram: String(req.body?.instagram || "").trim() || null,
-      x: String(req.body?.x || "").trim() || null,
-      linkedin: String(req.body?.linkedin || "").trim() || null,
-      size: Number.isFinite(Number(req.body?.image_size_kb)) ? Number(req.body?.image_size_kb) : null,
-      updated_at: new Date().toISOString()
-    };
+    const payload = buildSponsorPayload(req.body, true);
 
     const { data, error } = await supabase
       .from(SPONSORS_TABLE)
@@ -366,12 +392,34 @@ export async function updateSponsorFlash(req, res) {
     const payload = {
       trust_id: trustId,
       sponsor_id: sponsorId,
-      status,
       priority: Number.isFinite(Number(priorityValue)) ? Number(priorityValue) : existingFlash?.priority ?? null,
       duration_seconds: Number.isFinite(durationSeconds) ? durationSeconds : existingFlash?.duration_seconds ?? 5,
       start_date: hasStartDate ? req.body.start_date || null : existingFlash?.start_date || null,
       end_date: hasEndDate ? req.body.end_date || null : existingFlash?.end_date || null
     };
+
+    const startDate = normalizeDateValue(payload.start_date);
+    const endDate = normalizeDateValue(payload.end_date);
+    const hasValidDateRange = Boolean(startDate && endDate && startDate <= endDate);
+
+    if (status === "active") {
+      if (!hasValidDateRange) {
+        return res.status(400).json({
+          success: false,
+          message: "Please schedule valid start and end dates before activating sponsor"
+        });
+      }
+
+      const now = new Date();
+      if (now < startDate || now > endDate) {
+        return res.status(400).json({
+          success: false,
+          message: "Sponsor can be activated only within the scheduled date range"
+        });
+      }
+    }
+
+    payload.status = status === "active" && hasValidDateRange ? "active" : "inactive";
 
     let data;
     let error;
@@ -432,6 +480,18 @@ export async function removeSponsorFlash(req, res) {
       return res.status(403).json({ success: false, message: "Only visible sponsors can be removed from flash" });
     }
 
+    const { data: updatedSponsor, error: sponsorUpdateError } = await supabase
+      .from(SPONSORS_TABLE)
+      .update({
+        trust_id: REMOVED_SPONSOR_TRUST_ID,
+        updated_at: new Date().toISOString()
+      })
+      .eq("id", sponsorId)
+      .select(getSponsorSelectColumns())
+      .single();
+
+    if (sponsorUpdateError) throw new Error(sponsorUpdateError.message);
+
     const { error } = await supabase
       .from(SPONSOR_FLASH_TABLE)
       .delete()
@@ -440,7 +500,14 @@ export async function removeSponsorFlash(req, res) {
 
     if (error) throw new Error(error.message);
     invalidateServerCache("sponsors:");
-    return res.status(200).json({ success: true, data: { sponsor_id: sponsorId, removed: true } });
+    return res.status(200).json({
+      success: true,
+      data: {
+        sponsor: updatedSponsor || { id: sponsorId, trust_id: trustId },
+        sponsor_id: sponsorId,
+        removed: true
+      }
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

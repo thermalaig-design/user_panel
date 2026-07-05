@@ -194,6 +194,7 @@ export default function EventsWorkspace() {
   const { eventId } = useParams();
   const trust = useMemo(() => getSelectedTrust(), []);
   const trustId = trust?.id || "";
+  const routeState = useMemo(() => ({ trustId }), [trustId]);
   const userId = useMemo(() => getUserId(), []);
   const isCreateRoute = location.pathname === "/quick-access/events/create_event";
   const isEditRoute = location.pathname === "/quick-access/events/edit_details";
@@ -236,6 +237,7 @@ export default function EventsWorkspace() {
   const startTimeInputRef = useRef(null);
   const endTimeInputRef = useRef(null);
   const [nowTimestamp, setNowTimestamp] = useState(() => Date.now());
+  const routeSelectedEventId = String(location.state?.selectedEventId || "").trim();
 
   const persistEventList = (nextEvents, nextPermissions = permissions) => {
     primeCachedQuery(
@@ -255,9 +257,17 @@ export default function EventsWorkspace() {
   }, []);
 
   useEffect(() => {
-    if (!isMobileLayout || !eventId || isFormRoute) return;
+    if (!eventId) return;
+    navigate("/quick-access/events", {
+      replace: true,
+      state: { selectedEventId: eventId, trustId }
+    });
+  }, [eventId, navigate, trustId]);
+
+  useEffect(() => {
+    if (!isMobileLayout || (!eventId && !routeSelectedEventId) || isFormRoute) return;
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [eventId, isFormRoute, isMobileLayout]);
+  }, [eventId, routeSelectedEventId, isFormRoute, isMobileLayout]);
 
   useEffect(() => {
     if (!isMobileLayout) {
@@ -270,10 +280,16 @@ export default function EventsWorkspace() {
 
   useEffect(() => {
     if (!isMobileLayout || isFormRoute) return;
-    if (eventId) {
+    if (eventId || routeSelectedEventId) {
       setMobileGateOpen(false);
     }
-  }, [eventId, isFormRoute, isMobileLayout]);
+  }, [eventId, routeSelectedEventId, isFormRoute, isMobileLayout]);
+
+  useEffect(() => {
+    if (routeSelectedEventId) {
+      setSelectedEventId(routeSelectedEventId);
+    }
+  }, [routeSelectedEventId]);
 
   const goToEventsList = () => {
     navigate("/quick-access/events", { replace: true });
@@ -463,20 +479,13 @@ export default function EventsWorkspace() {
   }, [isEditRoute, navigate, permissions.can_edit, trustId]);
 
   useEffect(() => {
-    const preferredId = eventId || selectedEventId;
+    const preferredId = routeSelectedEventId || eventId || selectedEventId;
     if (loading || isFormRoute) return;
 
     if (!preferredId) {
-      if (!isMobileLayout && events[0]?.id) {
-        setSelectedEventId(events[0].id);
-        setSelectedEvent(events[0]);
-        setDetailError("");
-        setDetailLoading(false);
-        navigate(`/quick-access/events/${events[0].id}`, { replace: true });
-        return;
-      }
       setSelectedEvent(null);
       setDetailError("");
+      setDetailLoading(false);
       return;
     }
 
@@ -505,7 +514,7 @@ export default function EventsWorkspace() {
     return () => {
       ignore = true;
     };
-  }, [eventId, events, filteredEvents, isFormRoute, loading, selectedEventId, trustId, userId]);
+  }, [eventId, events, filteredEvents, isFormRoute, loading, routeSelectedEventId, selectedEventId, trustId, userId]);
 
   useEffect(() => {
     if (!isFormRoute) return;
@@ -565,8 +574,11 @@ export default function EventsWorkspace() {
         status: form.status
       };
 
+      let savedEvent = null;
+
       if (editingEventId) {
         const { data } = await updateEvent(editingEventId, payload, trustId);
+        savedEvent = data;
         setEvents((prev) => {
           const nextEvents = prev.map((item) => (item.id === editingEventId ? data : item));
           persistEventList(nextEvents);
@@ -574,6 +586,7 @@ export default function EventsWorkspace() {
         });
       } else {
         const { data } = await createEvent(payload);
+        savedEvent = data;
         setEvents((prev) => {
           const nextEvents = [data, ...prev];
           persistEventList(nextEvents);
@@ -582,7 +595,10 @@ export default function EventsWorkspace() {
       }
 
       resetEventForm();
-      goToEventsList();
+      navigate("/quick-access/events", {
+        replace: true,
+        state: { ...routeState, selectedEventId: savedEvent?.id || editingEventId || "" }
+      });
     } catch (saveError) {
       setFormError(saveError.message || "Unable to save event.");
     } finally {
@@ -724,12 +740,16 @@ export default function EventsWorkspace() {
   );
 
   const selectedAttachmentMeta = useMemo(() => buildAttachmentMeta(selectedEvent?.attachments || []), [selectedEvent]);
-  const showDetailScreen = !isFormRoute && Boolean(eventId);
+  const formImageAttachments = useMemo(
+    () => form.attachments.map((item, index) => parseAttachmentItem(item, index)).filter((item) => item?.isImage),
+    [form.attachments]
+  );
+  const showDetailScreen = !isFormRoute && Boolean(routeSelectedEventId || selectedEventId);
   const showMobileWizard = isMobileLayout && !isFormRoute && !showDetailScreen && mobileGateOpen;
   const showMobileListScreen = isMobileLayout && !isFormRoute && !showMobileWizard && !showDetailScreen;
   const showListPane = !isMobileLayout || (!showDetailScreen && !showMobileWizard);
   const showDetailPane = !isMobileLayout || showDetailScreen;
-  const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(eventId);
+  const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(routeSelectedEventId || selectedEventId);
 
   return (
     <section className="ev-content">
@@ -815,14 +835,34 @@ export default function EventsWorkspace() {
               </label>
               {attachmentWarning ? <div className="ev-warning-inline">{attachmentWarning}</div> : null}
               {form.attachments.length > 0 ? (
-                <div className="ev-attachment-pill-list">
-                  {form.attachments.map((item, index) => (
-                    <div key={`${item.name}-${index}`} className="ev-attachment-pill">
-                      <span className="ev-attachment-pill-name">{item.name}</span>
-                      <button type="button" onClick={() => removeAttachment(index)}>Remove</button>
+                <>
+                  {formImageAttachments.length > 0 ? (
+                    <div className="ev-form-preview-block">
+                      <span className="ev-form-preview-title">Image Preview</span>
+                      <div className="ev-form-preview-list">
+                        {formImageAttachments.map((item, index) => (
+                          <button
+                            type="button"
+                            key={`${item.name}-${index}`}
+                            className="ev-form-preview-btn"
+                            onClick={() => setPreviewImage({ src: item.previewUrl || item.url || item.value, alt: item.name })}
+                            aria-label={`Preview ${item.name}`}
+                          >
+                            <img src={item.previewUrl || item.url || item.value} alt={item.name} className="ev-form-preview-thumb" />
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  ))}
-                </div>
+                  ) : null}
+                  <div className="ev-attachment-pill-list">
+                    {form.attachments.map((item, index) => (
+                      <div key={`${item.name}-${index}`} className="ev-attachment-pill">
+                        <span className="ev-attachment-pill-name">{item.name}</span>
+                        <button type="button" onClick={() => removeAttachment(index)}>Remove</button>
+                      </div>
+                    ))}
+                  </div>
+                </>
               ) : null}
             </section>
           </div>
@@ -969,10 +1009,13 @@ export default function EventsWorkspace() {
                 <button
                   key={event.id}
                   type="button"
-                  className={`noticeboard-list-card ${(eventId || selectedEventId) === event.id ? "active" : ""}`}
+                  className={`noticeboard-list-card ${(routeSelectedEventId || eventId || selectedEventId) === event.id ? "active" : ""}`}
                   onClick={() => {
                     setSelectedEventId(event.id);
-                    navigate(`/quick-access/events/${event.id}`);
+                    navigate("/quick-access/events", {
+                      replace: true,
+                      state: { selectedEventId: event.id, trustId }
+                    });
                   }}
                 >
                   <div className="noticeboard-list-icon">{String(event?.title || "E").trim().charAt(0).toUpperCase()}</div>
@@ -1073,7 +1116,7 @@ export default function EventsWorkspace() {
         </section>
       ) : null}
 
-      {!isFormRoute && !loading && events.length > 0 && !isMobileLayout ? (
+      {!isFormRoute && !loading && !isMobileLayout ? (
         <section className="ev-profile-layout">
           {showListPane ? (
           <aside className="ev-left-panel">
@@ -1125,19 +1168,30 @@ export default function EventsWorkspace() {
                 <option value="name">Name</option>
               </select>
             </label>
-            <button className="ev-add-btn ev-inline-add-btn" type="button" onClick={() => navigate("/quick-access/events/create_event")} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for events" : ""}>
+            <button
+              type="button"
+              className="ev-add-btn ev-inline-add-btn"
+              onClick={() => navigate("/quick-access/events/create_event", { state: routeState })}
+              disabled={!permissions.can_add}
+              title={!permissions.can_add ? "You do not have add access for events" : ""}
+            >
               Add Event
             </button>
 
             <div className="ev-left-list">
-              {filteredEvents.length === 0 ? <div className="ev-empty">No event matched your filters.</div> : null}
+              {filteredEvents.length === 0 ? (
+                <div className="ev-empty">No event found for this trust.</div>
+              ) : null}
               {paginatedEvents.map((event) => (
                 <button
                   key={event.id}
-                  className={`ev-left-item ${(eventId || selectedEventId) === event.id ? "active" : ""}`}
+                  className={`ev-left-item ${(routeSelectedEventId || eventId || selectedEventId) === event.id ? "active" : ""}`}
                   onClick={() => {
                     setSelectedEventId(event.id);
-                    navigate(`/quick-access/events/${event.id}`);
+                    navigate("/quick-access/events", {
+                      replace: true,
+                      state: { selectedEventId: event.id, trustId }
+                    });
                   }}
                   type="button"
                 >

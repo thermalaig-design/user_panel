@@ -122,15 +122,22 @@ function GalleryPage() {
       description: folder.description || null,
       size: folder.size || null
     });
+    setOpenMenuId("");
     await loadFolders();
   };
 
   const removeFolder = async (folderId) => {
     await deleteFolder(folderId, userId);
+    setOpenMenuId("");
     await loadFolders();
   };
 
   const totalPhotos = folders.reduce((sum, f) => sum + Number(f.photos_count || 0), 0);
+  const totalSpaceKb = folders.reduce((sum, f) => sum + Number(f.photos_size_kb || 0), 0);
+  const totalSpaceLabel =
+    totalSpaceKb > 1024
+      ? `${(totalSpaceKb / 1024).toFixed(1)} MB`
+      : `${totalSpaceKb.toFixed(0)} KB`;
 
   return (
     <PageShell
@@ -161,6 +168,10 @@ function GalleryPage() {
             <article>
               <p>Photos</p>
               <strong>{totalPhotos}</strong>
+            </article>
+            <article className="gallery-space-card">
+              <p>Total Space</p>
+              <strong>{totalSpaceLabel}</strong>
             </article>
           </div>
         </div>
