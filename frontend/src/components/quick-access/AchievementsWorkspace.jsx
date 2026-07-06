@@ -5,7 +5,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   createAchievementEntry,
   deleteAchievementEntry,
-  fetchAchievementById,
   fetchAchievementsByTrust,
   updateAchievementEntry,
   updateAchievementStatusEntry
@@ -18,13 +17,13 @@ import "./NoticeboardWorkspace.css";
 const initialForm = {
   name: "",
   description: "",
-  type: "general",
+  type: "vip",
   status: "active",
   attachments: []
 };
 
 const MAX_ATTACHMENTS = 3;
-const MAX_IMAGE_BYTES = 25 * 1024;
+const MAX_IMAGE_BYTES = 100 * 1024;
 const ITEMS_PER_PAGE = 10;
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 const ACHIEVEMENTS_CACHE_TTL_MS = 15 * 60 * 1000;
@@ -155,23 +154,24 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
   const isFormRoute = isCreateRoute || isEditRoute;
   const routeEditAchievementId = new URLSearchParams(location.search).get("id") || "";
   const selectedAchievementId = String(location.state?.selectedAchievementId || "").trim();
-  const initialListCacheKey = `achievements:list:${trustId}:${userId}::date_latest:all:all`;
-  const cachedList = useMemo(() => peekCachedQuery(initialListCacheKey), [initialListCacheKey]);
-
-  const [achievements, setAchievements] = useState(() => cachedList?.data || []);
+  const [achievements, setAchievements] = useState([]);
+  const [summaryAchievements, setSummaryAchievements] = useState([]);
   const [selectedAchievement, setSelectedAchievement] = useState(null);
   const [statusFilter, setStatusFilter] = useState("all");
-  const [typeFilter, setTypeFilter] = useState("all");
   const [sortBy, setSortBy] = useState("date_latest");
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
+  const summaryCacheKey = `achievements:summary:${trustId}:${userId}`;
+  const listCacheKey = `achievements:list:${trustId}:${userId}:${deferredSearch}:${sortBy}:${statusFilter}`;
+  const cachedSummaryList = useMemo(() => peekCachedQuery(summaryCacheKey), [summaryCacheKey]);
+  const cachedFilteredList = useMemo(() => peekCachedQuery(listCacheKey), [listCacheKey]);
   const [currentPage, setCurrentPage] = useState(1);
-  const [loading, setLoading] = useState(() => !cachedList);
+  const [loading, setLoading] = useState(() => !cachedFilteredList);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
-  const [permissions, setPermissions] = useState(() => cachedList?.permissions || DEFAULT_PERMISSIONS);
+  const [permissions, setPermissions] = useState(() => cachedFilteredList?.permissions || DEFAULT_PERMISSIONS);
   const [form, setForm] = useState(initialForm);
   const [editingAchievementId, setEditingAchievementId] = useState("");
   const [isDragActive, setIsDragActive] = useState(false);
@@ -182,11 +182,21 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
   const [mobileStep, setMobileStep] = useState(1);
   const [mobileGateOpen, setMobileGateOpen] = useState(true);
   const [mobileDraftStatus, setMobileDraftStatus] = useState("");
-  const [mobileDraftType, setMobileDraftType] = useState("");
 
-  const persistAchievementList = (nextAchievements, nextPermissions = permissions) => {
+  const persistSummaryList = (nextAchievements, nextPermissions = permissions) => {
     primeCachedQuery(
-      initialListCacheKey,
+      summaryCacheKey,
+      {
+        data: nextAchievements,
+        permissions: nextPermissions
+      },
+      ACHIEVEMENTS_CACHE_TTL_MS
+    );
+  };
+
+  const persistFilteredList = (nextAchievements, nextPermissions = permissions) => {
+    primeCachedQuery(
+      listCacheKey,
       {
         data: nextAchievements,
         permissions: nextPermissions
@@ -214,7 +224,6 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
     setMobileGateOpen(true);
     setMobileStep(1);
     setMobileDraftStatus("");
-    setMobileDraftType("");
   }, [isMobileLayout]);
 
   useEffect(() => {
@@ -236,22 +245,37 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
     if (!trustId) return;
 
     try {
-      if (!cachedList) {
+      if (!cachedFilteredList) {
         setLoading(true);
       }
       setError("");
+      const summaryPayload = await fetchAchievementsByTrust({
+        trustId,
+        userId,
+        search: "",
+        sortBy: "date_latest",
+        status: "all",
+        type: "all",
+        bypassCache: true
+      });
+
+      const nextSummaryAchievements = summaryPayload.data || [];
+      setSummaryAchievements(nextSummaryAchievements);
+      persistSummaryList(nextSummaryAchievements, summaryPayload.permissions || DEFAULT_PERMISSIONS);
+
       const payload = await fetchAchievementsByTrust({
         trustId,
         userId,
         search: deferredSearch,
         sortBy,
         status: statusFilter,
-        type: typeFilter
+        type: "all"
       });
+
       const nextAchievements = payload.data || [];
       setAchievements(nextAchievements);
       setPermissions(payload.permissions || DEFAULT_PERMISSIONS);
-      persistAchievementList(nextAchievements, payload.permissions || DEFAULT_PERMISSIONS);
+      persistFilteredList(nextAchievements, payload.permissions || DEFAULT_PERMISSIONS);
     } catch (err) {
       setError(err.message || "Failed to load achievements");
     } finally {
@@ -260,14 +284,21 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
   };
 
   useEffect(() => {
-    if (cachedList?.data) {
-      setAchievements(cachedList.data || []);
-      setPermissions(cachedList.permissions || DEFAULT_PERMISSIONS);
+    if (cachedSummaryList?.data) {
+      setSummaryAchievements(cachedSummaryList.data || []);
+    }
+    if (cachedFilteredList?.data) {
+      setAchievements(cachedFilteredList.data || []);
+      setPermissions(cachedFilteredList.permissions || DEFAULT_PERMISSIONS);
     }
     loadAchievements();
-  }, [trustId, userId, deferredSearch, sortBy, statusFilter, typeFilter]);
+  }, [cachedFilteredList, cachedSummaryList, deferredSearch, sortBy, statusFilter, trustId, userId]);
 
-  const counts = useMemo(() => buildCounts(achievements), [achievements]);
+  const counts = useMemo(() => buildCounts(summaryAchievements), [summaryAchievements]);
+  const totalSizeKb = useMemo(
+    () => summaryAchievements.reduce((sum, item) => sum + (Number(item?.size) || 0), 0),
+    [summaryAchievements]
+  );
   const showMobileWizard = isMobileLayout && !isFormRoute && mobileGateOpen;
   const showMobileListScreen = isMobileLayout && !isFormRoute && !mobileGateOpen && !selectedAchievementId;
   const totalPages = Math.max(1, Math.ceil(achievements.length / ITEMS_PER_PAGE));
@@ -278,7 +309,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [deferredSearch, sortBy, statusFilter, typeFilter]);
+  }, [deferredSearch, sortBy, statusFilter]);
 
   useEffect(() => {
     if (currentPage > totalPages) setCurrentPage(totalPages);
@@ -305,38 +336,21 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
       return;
     }
 
-    if (!selectedAchievementId && achievements[0]?.id && !isMobileLayout) {
-      setSelectedAchievement(achievements[0]);
-      return;
-    }
-
-    if (!selectedAchievementId) {
+    if (selectedAchievementId) {
       setSelectedAchievement(null);
       setDetailError("");
       setDetailLoading(false);
       return;
     }
 
-    let ignore = false;
-    const loadDetail = async () => {
-      try {
-        setDetailLoading(true);
-        setDetailError("");
-        const row = await fetchAchievementById(trustId, selectedAchievementId, userId);
-        if (!ignore) {
-          setSelectedAchievement(row);
-          setDetailError(row ? "" : "Achievement details not found.");
-        }
-      } catch (err) {
-        if (!ignore) setDetailError(err.message || "Unable to load achievement details.");
-      } finally {
-        if (!ignore) setDetailLoading(false);
-      }
-    };
-    loadDetail();
-    return () => {
-      ignore = true;
-    };
+    if (!selectedAchievementId && achievements[0]?.id) {
+      setSelectedAchievement(achievements[0]);
+      return;
+    }
+
+    setSelectedAchievement(null);
+    setDetailError("");
+    setDetailLoading(false);
   }, [achievements, selectedAchievementId, isFormRoute, isMobileLayout, loading, trustId, userId]);
 
   useEffect(() => {
@@ -428,7 +442,9 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
         ? await updateAchievementEntry(editingAchievementId, payload)
         : await createAchievementEntry(payload);
 
-      await loadAchievements();
+      void loadAchievements().catch((refreshErr) => {
+        console.warn("Achievement list refresh skipped after save:", refreshErr);
+      });
       setForm(initialForm);
       setEditingAchievementId("");
       navigate("/achievements", { state: { ...routeState, selectedAchievementId: saved.id } });
@@ -490,6 +506,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
     () => previewAttachments.filter((item) => Boolean(item?.isImage || item?.isDataUrl || String(item?.mimeType || "").startsWith("image/"))),
     [previewAttachments]
   );
+  const selectedAchievementTotalSizeKb = Number(selectedAchievement?.size) || 0;
   const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(selectedAchievementId);
   const showMobilePreviewScreen = isMobileLayout && Boolean(previewAchievement);
   const showListPane = !showMobileDetailScreen;
@@ -522,22 +539,12 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
 
                 <div className="noticeboard-type-field">
                   <span>Type</span>
-                  <div className="noticeboard-radio-row">
-                    {["general", "vip"].map((type) => (
-                      <label key={type} className={form.type === type ? "noticeboard-radio active" : "noticeboard-radio"}>
-                        <input type="radio" name="achievementType" checked={form.type === type} onChange={() => setForm((prev) => ({ ...prev, type }))} />
-                        <span>{type === "vip" ? "VIP" : "General"}</span>
-                      </label>
-                    ))}
-                  </div>
+                  <input type="text" value="vip" readOnly />
                 </div>
 
                 <label>
                   <span>Status</span>
-                  <select value={form.status} onChange={(event) => setForm((prev) => ({ ...prev, status: event.target.value }))}>
-                    <option value="active">active</option>
-                    <option value="paused">paused</option>
-                  </select>
+                  <input type="text" value="active" readOnly />
                 </label>
               </div>
             </section>
@@ -554,7 +561,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
               <h4>ATTACHMENTS</h4>
               <div className="noticeboard-attachment-help">
                 <span>Upload attachments</span>
-                <p>Only images allowed. Max 3 images. Images auto-compress near 20KB - 25KB.</p>
+                <p>Only images allowed. Max 3 images. Images above 100KB auto-compress to 100KB.</p>
               </div>
               <label
                 className={isDragActive ? "noticeboard-dropzone drag-active" : "noticeboard-dropzone"}
@@ -625,8 +632,6 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
           </button>
           <div className="noticeboard-mobile-stepper" aria-hidden="true">
             <span className={mobileStep >= 1 ? "active" : ""}>1</span>
-            <i />
-            <span className={mobileStep >= 2 ? "active" : ""}>2</span>
           </div>
           {mobileStep === 1 ? (
             <>
@@ -640,29 +645,8 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
               <button type="button" className="noticeboard-add-btn" disabled={!mobileDraftStatus} onClick={() => {
                 if (!mobileDraftStatus) return;
                 setStatusFilter(mobileDraftStatus);
-                setMobileStep(2);
-              }}>Continue</button>
-            </>
-          ) : null}
-          {mobileStep === 2 ? (
-            <>
-              <div className="noticeboard-mobile-section">
-                <h4>Select Type</h4>
-                <p>Choose the achievement type to view.</p>
-              </div>
-              <button type="button" className={mobileDraftType === "general" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftType("general")}><span>General</span><b>{counts.general}</b></button>
-              <button type="button" className={mobileDraftType === "vip" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftType("vip")}><span>VIP</span><b>{counts.vip}</b></button>
-              <div className="noticeboard-flow-actions">
-                <button type="button" className="noticeboard-mobile-back" onClick={() => setMobileStep(1)}>
-                  <ArrowLeft size={16} />
-                  <span>Back</span>
-                </button>
-              <button type="button" className="noticeboard-add-btn" disabled={!mobileDraftType} onClick={() => {
-                  if (!mobileDraftType) return;
-                  setTypeFilter(mobileDraftType);
-                  setMobileGateOpen(false);
-                }}>View Achievements</button>
-            </div>
+                setMobileGateOpen(false);
+              }}>View Achievements</button>
             </>
           ) : null}
         </section>
@@ -676,12 +660,10 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                 <strong>Selected Filters</strong>
                 <button type="button" className="noticeboard-reset-link" onClick={() => {
                   setStatusFilter("all");
-                  setTypeFilter("all");
                   setSearch("");
                   setMobileGateOpen(true);
                   setMobileStep(1);
                   setMobileDraftStatus("");
-                  setMobileDraftType("");
                   navigate("/achievements", { replace: true, state: routeState });
                 }}>
                   Reset
@@ -689,7 +671,6 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
               </div>
               <div className="noticeboard-active-path">
                 <span className="ev-filter-chip">{statusFilter === "all" ? "All" : "Active"}</span>
-                <span className="ev-filter-chip">{typeFilter === "all" ? "General" : "VIP"}</span>
                 <span className="ev-filter-chip">{statusFilter === "paused" ? "Paused" : "Active"}</span>
               </div>
               <label className="noticeboard-search-box">
@@ -801,10 +782,14 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                 </div>
               </div>
               <h4 className="noticeboard-section-title">Attachment Summary</h4>
-              <div className="noticeboard-detail-grid">
+              <div className="noticeboard-detail-grid noticeboard-attachment-summary-grid">
                 <div className="noticeboard-detail-box">
                   <span>Total Attachments</span>
                   <strong>{parsedAttachments.length}</strong>
+                </div>
+                <div className="noticeboard-detail-box">
+                  <span>Total Size</span>
+                  <strong>{formatAttachmentSize(selectedAchievementTotalSizeKb) || "0 KB"}</strong>
                 </div>
                 {parsedAttachments.filter(isImageAttachment).length > 0 ? (
                   <div className="noticeboard-detail-box noticeboard-wide-box">
@@ -816,9 +801,12 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                           type="button"
                           className="noticeboard-attachment-preview-card facilities-preview-card"
                           onClick={() => setPreviewImage({ src: item.previewUrl || item.url || item.value, alt: item.name })}
-                        >
+                          >
                           <img src={item.previewUrl || item.url || item.value} alt={item.name} className="noticeboard-attachment-preview-image facilities-preview-image" />
-                          <div className="noticeboard-attachment-meta"><strong>{item.name}</strong></div>
+                          <div className="noticeboard-attachment-meta">
+                            <strong>{item.name}</strong>
+                            <span>{item.sizeKb ? formatAttachmentSize(item.sizeKb) : "Image attachment"}</span>
+                          </div>
                         </button>
                       ))}
                     </div>
@@ -835,13 +823,17 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
         </div>
       ) : null}
 
-      <div className="noticeboard-layout facilities-layout achievements-layout" style={{ display: isMobileLayout ? "none" : "flex" }}>
+      <div className="noticeboard-layout facilities-layout achievements-layout" style={{ display: isMobileLayout ? "none" : "grid" }}>
           {showListPane ? (
           <aside className="noticeboard-sidebar facilities-sidebar">
             <div className="noticeboard-sidebar-top facilities-sidebar-top">
               <div className="facilities-sidebar-head">
                 <h3>All Achievements</h3>
                 <span className="noticeboard-count-badge facilities-count-badge">{counts.all}</span>
+              </div>
+              <div className="facilities-sidebar-total-size">
+                <span>Total Size</span>
+                <strong>{formatAttachmentSize(totalSizeKb) || "0 KB"}</strong>
               </div>
               <div className="noticeboard-meta-grid facilities-filter-grid facilities-status-grid">
                 <button type="button" className={statusFilter === "all" ? "facilities-filter-chip is-green is-active" : "facilities-filter-chip"} onClick={() => setStatusFilter("all")}>
@@ -852,14 +844,6 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                 </button>
                 <button type="button" className={statusFilter === "paused" ? "facilities-filter-chip is-slate is-active" : "facilities-filter-chip"} onClick={() => setStatusFilter("paused")}>
                   Paused <strong>{counts.paused}</strong>
-                </button>
-              </div>
-              <div className="noticeboard-meta-grid facilities-filter-grid facilities-type-grid">
-                <button type="button" className={typeFilter === "general" ? "facilities-filter-chip is-indigo is-active" : "facilities-filter-chip"} onClick={() => setTypeFilter((value) => (value === "general" ? "all" : "general"))}>
-                  General <strong>{counts.general}</strong>
-                </button>
-                <button type="button" className={typeFilter === "vip" ? "facilities-filter-chip is-indigo is-active" : "facilities-filter-chip"} onClick={() => setTypeFilter((value) => (value === "vip" ? "all" : "vip"))}>
-                  VIP <strong>{counts.vip}</strong>
                 </button>
               </div>
               <button type="button" className="noticeboard-add-btn facilities-add-btn" onClick={() => navigate("/achievements/create_achievement", { state: routeState })} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for achievements" : ""}>
@@ -972,10 +956,14 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                   </div>
                 </div>
                 <h4 className="noticeboard-section-title">Attachment Summary</h4>
-                <div className="noticeboard-detail-grid">
+              <div className="noticeboard-detail-grid noticeboard-attachment-summary-grid">
                   <div className="noticeboard-detail-box">
                     <span>Total Attachments</span>
                     <strong>{parsedAttachments.length}</strong>
+                  </div>
+                  <div className="noticeboard-detail-box">
+                    <span>Total Size</span>
+                    <strong>{formatAttachmentSize(selectedAchievementTotalSizeKb) || "0 KB"}</strong>
                   </div>
                   {parsedAttachments.filter(isImageAttachment).length > 0 ? (
                     <div className="noticeboard-detail-box noticeboard-wide-box">
@@ -1007,13 +995,17 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
         ) : null}
 
       {previewImage ? (
-        <div className="ev-preview-backdrop" onClick={() => setPreviewImage(null)}>
-          <article className="ev-image-lightbox" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-label="Image preview">
-            <button type="button" className="ev-preview-close" onClick={() => setPreviewImage(null)}>
+        <div className="noticeboard-image-preview-modal" onClick={() => setPreviewImage(null)}>
+          <article className="noticeboard-image-preview-card" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-label="Image preview">
+            <button type="button" className="noticeboard-image-preview-close" onClick={() => setPreviewImage(null)} aria-label="Close image preview">
               <X size={16} />
-              <span>Close</span>
             </button>
-            <img src={previewImage.src} alt={previewImage.alt || "Achievement attachment preview"} className="ev-image-lightbox-img" />
+            <div className="noticeboard-image-preview-head">
+              <strong>{previewImage.alt || "Image Preview"}</strong>
+            </div>
+            <div className="noticeboard-image-preview-body">
+              <img src={previewImage.src} alt={previewImage.alt || "Achievement attachment preview"} />
+            </div>
           </article>
         </div>
       ) : null}
@@ -1061,6 +1053,10 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                 <span>Total Attachments</span>
                 <strong>{previewAttachments.length}</strong>
               </div>
+              <div className="noticeboard-detail-modal-box">
+                <span>Total Size</span>
+                <strong>{formatAttachmentSize(Number(previewAchievement?.size) || 0) || "0 KB"}</strong>
+              </div>
               <div className="noticeboard-detail-modal-box noticeboard-detail-modal-wide">
                 <span>Images</span>
                 {previewImageAttachments.length > 0 ? (
@@ -1073,7 +1069,10 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                         onClick={() => setPreviewImage({ src: item.previewUrl || item.url || item.value, alt: item.name })}
                       >
                         <img src={item.previewUrl || item.url || item.value} alt={item.name} />
-                        <small>{item.name}</small>
+                        <small>
+                          {item.name}
+                          {item.sizeKb ? ` - ${formatAttachmentSize(item.sizeKb)}` : ""}
+                        </small>
                       </button>
                     ))}
                   </div>
@@ -1128,6 +1127,10 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                 <span>Total Attachments</span>
                 <strong>{previewAttachments.length}</strong>
               </div>
+              <div className="noticeboard-detail-modal-box">
+                <span>Total Size</span>
+                <strong>{formatAttachmentSize(Number(previewAchievement?.size) || 0) || "0 KB"}</strong>
+              </div>
               <div className="noticeboard-detail-modal-box noticeboard-detail-modal-wide">
                 <span>Images</span>
                 {previewImageAttachments.length > 0 ? (
@@ -1140,7 +1143,10 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                         onClick={() => setPreviewImage({ src: item.previewUrl || item.url || item.value, alt: item.name })}
                       >
                         <img src={item.previewUrl || item.url || item.value} alt={item.name} />
-                        <small>{item.name}</small>
+                        <small>
+                          {item.name}
+                          {item.sizeKb ? ` - ${formatAttachmentSize(item.sizeKb)}` : ""}
+                        </small>
                       </button>
                     ))}
                   </div>

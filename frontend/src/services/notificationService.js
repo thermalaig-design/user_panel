@@ -2,19 +2,50 @@ import { cachedQuery, invalidateCache } from "../utils/responseCache";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
-const ALLOWED_AUDIENCES = new Set(["all", "Trustee", "Patron", "Doctor", "Employee"]);
-const AUDIENCE_BY_KEY = new Map(
-  [...ALLOWED_AUDIENCES].map((audience) => [audience.toLowerCase(), audience])
-);
+const ALLOWED_AUDIENCE_TYPES = new Set(["all", "role", "users"]);
+const ALLOWED_CLICK_ACTIONS = new Set([
+  "none",
+  "noticeboard",
+  "events",
+  "gallery",
+  "directory",
+  "donations",
+  "facilities",
+  "achievements",
+  "executive_body",
+  "contact_us"
+]);
 
-function normalizeType(value) {
+function normalizeAudienceType(value) {
   const normalized = String(value || "").trim().toLowerCase();
-  return normalized === "vip" ? "vip" : "general";
+  return ALLOWED_AUDIENCE_TYPES.has(normalized) ? normalized : "all";
 }
 
-function normalizeAudience(value) {
-  const normalized = String(value || "").trim();
-  return AUDIENCE_BY_KEY.get(normalized.toLowerCase()) || "all";
+function normalizeClickAction(value) {
+  const normalized = String(value || "").trim().toLowerCase();
+  return ALLOWED_CLICK_ACTIONS.has(normalized) ? normalized : "none";
+}
+
+function normalizeAudiencePayload(value) {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value;
+  }
+  if (typeof value === "string" && value.trim()) {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return { raw: value };
+    }
+  }
+  return {};
+}
+
+function toIsoDateTime(value) {
+  const clean = String(value || "").trim();
+  if (!clean) return null;
+  const parsed = new Date(clean);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
 export async function fetchNotifications(trustId) {
@@ -42,7 +73,16 @@ export async function fetchNotifications(trustId) {
   };
 }
 
-export async function createNotification({ trustId, userId, title, message, type, targetAudience, isRead }) {
+export async function createNotification({
+  trustId,
+  userId,
+  title,
+  message,
+  audienceType,
+  audiencePayload,
+  clickAction,
+  expiresAt
+}) {
   const res = await fetch(`${API_BASE_URL}/notifications`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -51,9 +91,10 @@ export async function createNotification({ trustId, userId, title, message, type
       userId,
       title,
       message,
-      type: normalizeType(type),
-      targetAudience: normalizeAudience(targetAudience),
-      isRead: isRead === true
+      audienceType: normalizeAudienceType(audienceType),
+      audiencePayload: normalizeAudiencePayload(audiencePayload),
+      clickAction: normalizeClickAction(clickAction),
+      expiresAt: toIsoDateTime(expiresAt)
     })
   });
   const payload = await res.json().catch(() => ({}));
@@ -66,7 +107,16 @@ export async function createNotification({ trustId, userId, title, message, type
   return payload.data;
 }
 
-export async function updateNotification(id, { trustId, userId, title, message, type, targetAudience, isRead }) {
+export async function updateNotification(id, {
+  trustId,
+  userId,
+  title,
+  message,
+  audienceType,
+  audiencePayload,
+  clickAction,
+  expiresAt
+}) {
   const res = await fetch(`${API_BASE_URL}/notifications/${id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
@@ -75,9 +125,10 @@ export async function updateNotification(id, { trustId, userId, title, message, 
       userId,
       title,
       message,
-      type: normalizeType(type),
-      targetAudience: normalizeAudience(targetAudience),
-      isRead: isRead === true
+      audienceType: normalizeAudienceType(audienceType),
+      audiencePayload: normalizeAudiencePayload(audiencePayload),
+      clickAction: normalizeClickAction(clickAction),
+      expiresAt: toIsoDateTime(expiresAt)
     })
   });
   const payload = await res.json().catch(() => ({}));

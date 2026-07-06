@@ -16,6 +16,8 @@ function tryParseJson(value) {
 function guessMimeType(value = "", fileName = "") {
   const source = `${String(value || "")} ${String(fileName || "")}`.toLowerCase();
   if (source.includes(".pdf")) return "application/pdf";
+  if (source.includes(".docx")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  if (source.includes(".doc")) return "application/msword";
   if (source.includes(".png")) return "image/png";
   if (source.includes(".webp")) return "image/webp";
   if (source.includes(".gif")) return "image/gif";
@@ -33,6 +35,11 @@ function toAttachmentShape(source = {}, index = 0) {
   const mimeType = String(candidate.mimeType || guessMimeType(value, candidate.name)).trim();
   const isImage = Boolean(candidate.isImage) || mimeType.startsWith("image/");
   const isPdf = mimeType === "application/pdf" || /\.pdf(\?|$)/i.test(value);
+  const isDoc =
+    mimeType === "application/msword" ||
+    mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+    /\.docx(\?|$)/i.test(value) ||
+    /\.doc(\?|$)/i.test(value);
 
   return {
     name: String(candidate.name || getNameFromUrl(value, `Attachment-${index + 1}`)).trim(),
@@ -41,6 +48,7 @@ function toAttachmentShape(source = {}, index = 0) {
     isDataUrl: value.startsWith("data:"),
     isImage,
     isPdf,
+    isDoc,
     mimeType,
     sizeKb: Number.isFinite(Number(candidate.sizeKb)) ? Number(candidate.sizeKb) : null,
     previewUrl: isImage ? String(candidate.previewUrl || candidate.url || value).trim() : ""
@@ -103,6 +111,7 @@ export function parseAttachmentItem(rawValue = "", index = 0) {
       isDataUrl: true,
       isImage: true,
       isPdf: false,
+      isDoc: false,
       mimeType: "",
       sizeKb: null,
       previewUrl: unquoted
@@ -119,6 +128,9 @@ export function parseAttachmentItem(rawValue = "", index = 0) {
     isDataUrl: false,
     isImage,
     isPdf: mimeType === "application/pdf",
+    isDoc:
+      mimeType === "application/msword" ||
+      mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     mimeType,
     sizeKb: null,
     previewUrl: isImage ? unquoted : ""
@@ -128,14 +140,7 @@ export function parseAttachmentItem(rawValue = "", index = 0) {
 export function serializeAttachmentItem(item = {}) {
   const value = String(item.value || item.url || "").trim();
   if (!value) return null;
-  return {
-    name: String(item.name || "Attachment").trim(),
-    value,
-    url: String(item.url || value).trim(),
-    mimeType: String(item.mimeType || "").trim(),
-    isImage: Boolean(item.isImage),
-    sizeKb: Number.isFinite(Number(item.sizeKb)) ? Number(item.sizeKb) : null
-  };
+  return String(item.url || value).trim();
 }
 
 export function readFileAsDataUrl(file) {

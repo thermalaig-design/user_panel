@@ -36,7 +36,15 @@ async function readPayload(res, fallbackMessage) {
   return payload;
 }
 
-export async function fetchAchievementsByTrust({ trustId, userId = "", search = "", sortBy = "date_latest", status = "all", type = "all" }) {
+export async function fetchAchievementsByTrust({
+  trustId,
+  userId = "",
+  search = "",
+  sortBy = "date_latest",
+  status = "all",
+  type = "all",
+  bypassCache = false
+}) {
   const params = new URLSearchParams();
   if (trustId) params.set("trustId", trustId);
   if (userId) params.set("userId", userId);
@@ -46,14 +54,12 @@ export async function fetchAchievementsByTrust({ trustId, userId = "", search = 
   if (type) params.set("type", type);
 
   const key = `achievements:list:${trustId}:${userId}:${search}:${sortBy}:${status}:${type}`;
-  const payload = await cachedQuery(
-    key,
-    async () => {
-      const res = await fetch(`${API_BASE_URL}/achievements?${params.toString()}`);
-      return readPayload(res, "Failed to fetch achievements");
-    },
-    15000
-  );
+  const queryFn = async () => {
+    const res = await fetch(`${API_BASE_URL}/achievements?${params.toString()}`);
+    return readPayload(res, "Failed to fetch achievements");
+  };
+
+  const payload = bypassCache ? await queryFn() : await cachedQuery(key, queryFn, 15000);
 
   return {
     data: (payload.data || []).map(normalizeAchievement),

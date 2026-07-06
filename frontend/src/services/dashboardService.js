@@ -54,15 +54,37 @@ export function invalidateDashboardCache(trustId = "", userId = "") {
 }
 
 export async function fetchAppDownloadsSummary() {
-  const res = await fetch(`${API_BASE_URL}/dashboard/app-downloads`, {
+  const trust = (() => {
+    try {
+      const raw = localStorage.getItem("selectedTrust");
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const params = new URLSearchParams();
+  if (trust?.id) params.set("trustId", trust.id);
+
+  const res = await fetch(`${API_BASE_URL}/dashboard/app-downloads?${params.toString()}`, {
     headers: getAuthHeaders()
   });
   return parseResponse(res, "Failed to fetch app downloads");
 }
 
 export async function downloadAppDownloadsCsv(group) {
+  const trust = (() => {
+    try {
+      const raw = localStorage.getItem("selectedTrust");
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
   const params = new URLSearchParams();
   params.set("group", group);
+  if (trust?.id) params.set("trustId", trust.id);
 
   const res = await fetch(`${API_BASE_URL}/dashboard/app-downloads/export?${params.toString()}`, {
     headers: getAuthHeaders()

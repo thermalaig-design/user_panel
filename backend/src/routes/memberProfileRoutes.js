@@ -2,9 +2,11 @@ import { Router } from "express";
 import {
   createFamilyMember,
   createMember,
+  createMemberFull,
   fetchMemberProfile,
   fetchMemberProfileList,
   fetchMembersDirectory,
+  fetchMembersFullDetailsByTrustId,
   fetchRegisteredMembersDirectory,
   searchMembersByMobile,
   deleteRegisteredMember,
@@ -20,7 +22,9 @@ router.get("/list", fetchMemberProfileList);
 router.get("/members-directory", fetchMembersDirectory);
 router.get("/directory", fetchRegisteredMembersDirectory);
 router.get("/search-by-mobile", searchMembersByMobile);
+router.get("/get_members_full_details_by_trust_id", fetchMembersFullDetailsByTrustId);
 router.post("/create-member", createMember);
+router.post("/create-full", createMemberFull);
 router.put("/registered/:regId", updateRegisteredMember);
 router.delete("/registered/:regId", deleteRegisteredMember);
 router.post("/register-existing", registerExistingMember);

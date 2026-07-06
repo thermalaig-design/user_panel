@@ -4,6 +4,7 @@ import { getOrSetServerCache, invalidateServerCache } from "../utils/serverRespo
 import { prepareNoticeboardAttachments, serializeStoredAttachment } from "../utils/noticeboardAttachmentStorage.js";
 
 const NOTICEBOARD_TABLE = process.env.NOTICEBOARD_TABLE || "noticeboard";
+const NOTICEBOARD_BUCKET = process.env.NOTICEBOARD_STORAGE_BUCKET || "noticeboard";
 const NOTICEBOARD_CACHE_TTL_MS = 60 * 1000;
 
 function normalizeNoticeType(value) {
@@ -70,6 +71,44 @@ function normalizeAttachments(value) {
       return null;
     })
     .filter(Boolean);
+}
+
+function extractStoragePathFromUrl(url = "") {
+  const cleanUrl = String(url || "").trim();
+  if (!cleanUrl) return null;
+
+  try {
+    const parsed = new URL(cleanUrl);
+    const marker = `/object/public/${NOTICEBOARD_BUCKET}/`;
+    const index = parsed.pathname.indexOf(marker);
+    if (index >= 0) {
+      return decodeURIComponent(parsed.pathname.slice(index + marker.length)).trim() || null;
+    }
+
+    const pathPart = parsed.pathname.replace(/^\/+/, "");
+    const bucketPrefix = `${NOTICEBOARD_BUCKET}/`;
+    const bucketIndex = pathPart.indexOf(bucketPrefix);
+    if (bucketIndex >= 0) {
+      return decodeURIComponent(pathPart.slice(bucketIndex + bucketPrefix.length)).trim() || null;
+    }
+  } catch {
+    // fallback below
+  }
+
+  const marker = `${NOTICEBOARD_BUCKET}/`;
+  const index = cleanUrl.indexOf(marker);
+  if (index >= 0) {
+    return cleanUrl.slice(index + marker.length).split("?")[0].trim() || null;
+  }
+
+  return null;
+}
+
+function getAttachmentStoragePath(item = {}) {
+  if (!item || typeof item !== "object") return null;
+  const direct = String(item.storagePath || item.storage_path || "").trim();
+  if (direct) return direct;
+  return extractStoragePathFromUrl(item.url || item.value || item.publicUrl || "");
 }
 
 function normalizeNotice(row = {}) {
@@ -157,6 +196,14 @@ export async function fetchNotices(req, res) {
       query = query.order("start_date", { ascending: false, nullsFirst: false });
     }
 
+    const { data: summaryRows, error: summaryError } = await supabase
+      .from(NOTICEBOARD_TABLE)
+      .select("size")
+      .eq("trust_id", trustId);
+    if (summaryError) throw new Error(summaryError.message);
+
+    const totalSizeKb = (summaryRows || []).reduce((sum, row) => sum + (Number(row.size) || 0), 0);
+
     const data = await getOrSetServerCache(
       `noticeboard:list:${trustId}:${search}:${sortBy}:${requestedType}:${requestedStatus}`,
       async () => {
@@ -170,6 +217,7 @@ export async function fetchNotices(req, res) {
     return res.status(200).json({
       success: true,
       data: data.map(normalizeNotice),
+      totalSizeKb: Number(totalSizeKb.toFixed(2)),
       permissions
     });
   } catch (error) {
@@ -428,6 +476,24 @@ export async function deleteNotice(req, res) {
       if (!canDelete) {
         return res.status(403).json({ success: false, message: "You do not have delete access for noticeboard" });
       }
+    }
+
+    const { data: existingNotice, error: fetchError } = await supabase
+      .from(NOTICEBOARD_TABLE)
+      .select("attachments")
+      .eq("trust_id", trustId)
+      .eq("id", noticeId)
+      .maybeSingle();
+
+    if (fetchError) throw new Error(fetchError.message);
+
+    const attachmentPaths = normalizeAttachments(existingNotice?.attachments)
+      .map((item) => getAttachmentStoragePath(item))
+      .filter(Boolean);
+
+    if (attachmentPaths.length) {
+      const { error: storageError } = await supabase.storage.from(NOTICEBOARD_BUCKET).remove(attachmentPaths);
+      if (storageError) throw new Error(storageError.message);
     }
 
     const { error } = await supabase.from(NOTICEBOARD_TABLE).delete().eq("trust_id", trustId).eq("id", noticeId);

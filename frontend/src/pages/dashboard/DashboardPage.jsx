@@ -226,13 +226,10 @@ function DashboardPage() {
       <section className="dashboard-page">
         <div className="dashboard-hero">
           <div>
-            <span className="dashboard-chip">Overview</span>
             <h2>{trust?.name || "Selected Trust"} dashboard</h2>
-            <p>All dashboard values are coming live from database queries for this trust.</p>
           </div>
           <div className="dashboard-hero-meta">
             <strong>{formatDate(dashboard?.updated_at)}</strong>
-            <span>Last synced snapshot</span>
           </div>
         </div>
 
@@ -253,7 +250,6 @@ function DashboardPage() {
                 <div className="dashboard-section-head">
                   <div>
                     <h3>Governance Overview</h3>
-                    <p>Executive member details fetched from membership records</p>
                   </div>
                   <div
                     className="dashboard-ring dashboard-ring-3d"
@@ -291,7 +287,6 @@ function DashboardPage() {
                 <div className="dashboard-section-head">
                   <div>
                     <h3>Recent Notices</h3>
-                    <p>Latest trust notices from noticeboard</p>
                   </div>
                 </div>
                 <div className="dashboard-list">
@@ -320,7 +315,6 @@ function DashboardPage() {
                 <div className="dashboard-section-head">
                   <div>
                     <h3>Upcoming Events</h3>
-                    <p>Fetched from events table for this trust</p>
                   </div>
                 </div>
                 <div className="dashboard-list">
