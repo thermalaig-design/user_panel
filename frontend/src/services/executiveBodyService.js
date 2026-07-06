@@ -114,3 +114,14 @@ export async function updateExecutiveRole(roleId, payload = {}) {
   invalidateCache("executive-body:");
   return normalizeExecutiveRow(parsed.data || {});
 }
+
+export async function deleteExecutiveRole(roleId) {
+  const res = await fetchWithDetailedError(`${API_BASE_URL}/executive-body/${roleId}`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId: getUserId() })
+  });
+  await readPayload(res, "Failed to delete executive role");
+  invalidateCache("executive-body:");
+  return true;
+}

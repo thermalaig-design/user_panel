@@ -1,5 +1,5 @@
 import { ArrowRight } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { developerLogin, verifyOtp } from "../../services/authService";
 import CodeInput from "./CodeInput";
@@ -33,10 +33,19 @@ function VerifyOtpPage() {
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const codeInputRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
   const identifier = String(location.state?.identifier || location.state?.email || location.state?.mobile || "").trim();
   const masked = useMemo(() => maskIdentifier(identifier), [identifier]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      codeInputRef.current?.focus?.();
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const handleContinue = async () => {
     setLoading(true);
@@ -96,13 +105,20 @@ function VerifyOtpPage() {
           <p>Type the OTP received on email/mobile.</p>
           <strong className="masked-text">{masked}</strong>
 
-          <div className="auth-form-stack">
-            <CodeInput id="code" label="OTP" value={code} onChange={setCode} mask />
-            <button type="button" className="primary-btn" onClick={handleContinue} disabled={code.length !== 6 || loading}>
+          <form
+            className="auth-form-stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (code.length !== 6 || loading) return;
+              handleContinue();
+            }}
+          >
+            <CodeInput id="code" ref={codeInputRef} label="OTP" value={code} onChange={setCode} mask />
+            <button type="submit" className="primary-btn" disabled={code.length !== 6 || loading}>
               <ArrowRight size={17} />
               {loading ? "Checking..." : "Next"}
             </button>
-          </div>
+          </form>
           {error && <p className="auth-error-text">{error}</p>}
 
           <div className="auth-link-row">

@@ -36,7 +36,7 @@ async function readPayload(res, fallbackMessage) {
   return payload;
 }
 
-export async function fetchFacilitiesByTrust({ trustId, userId = "", search = "", sortBy = "newest", status = "all", type = "all" }) {
+export async function fetchFacilitiesByTrust({ trustId, userId = "", search = "", sortBy = "newest", status = "all", type = "all", bypassCache = false }) {
   const params = new URLSearchParams();
   if (trustId) params.set("trustId", trustId);
   if (userId) params.set("userId", userId);
@@ -46,17 +46,24 @@ export async function fetchFacilitiesByTrust({ trustId, userId = "", search = ""
   if (type) params.set("type", type);
 
   const key = `facilities:list:${trustId}:${userId}:${search}:${sortBy}:${status}:${type}`;
-  const payload = await cachedQuery(
-    key,
-    async () => {
-      const res = await fetch(`${API_BASE_URL}/facilities?${params.toString()}`);
-      return readPayload(res, "Failed to fetch facilities");
-    },
-    15000
-  );
+  const payload = bypassCache
+    ? await (async () => {
+        const res = await fetch(`${API_BASE_URL}/facilities?${params.toString()}`);
+        return readPayload(res, "Failed to fetch facilities");
+      })()
+    : await cachedQuery(
+        key,
+        async () => {
+          const res = await fetch(`${API_BASE_URL}/facilities?${params.toString()}`);
+          return readPayload(res, "Failed to fetch facilities");
+        },
+        15000
+      );
 
   return {
     data: (payload.data || []).map(normalizeFacility),
+    summary: payload.summary || { all: 0, active: 0, paused: 0, general: 0, vip: 0 },
+    totalSizeKb: Number.isFinite(Number(payload.totalSizeKb)) ? Number(payload.totalSizeKb) : 0,
     permissions: payload.permissions || { can_view: true, can_add: true, can_edit: true, can_delete: true }
   };
 }

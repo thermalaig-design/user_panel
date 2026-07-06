@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import {
   createExecutiveRole,
+  deleteExecutiveRole,
   fetchExecutiveBodyByTrust,
   updateExecutiveRole
 } from "../../services/executiveBodyService";
@@ -99,8 +100,8 @@ function groupExecutiveRows(rows, sortBy) {
   });
 
   groups.sort((left, right) => {
-    const leftName = String(left.leadName || left.title).toLowerCase();
-    const rightName = String(right.leadName || right.title).toLowerCase();
+    const leftName = String(left.title || left.leadName || "").toLowerCase();
+    const rightName = String(right.title || right.leadName || "").toLowerCase();
     return sortBy === "name_desc" ? rightName.localeCompare(leftName) : leftName.localeCompare(rightName);
   });
 
@@ -125,10 +126,6 @@ function formatPriorityLabel(value) {
   return `Priority-${Math.max(1, Math.floor(numericValue))}`;
 }
 
-function formatPrivacyLabel(value) {
-  return value ? "Priority-On" : "Priority-Off";
-}
-
 function ExecutiveBodyPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -144,6 +141,7 @@ function ExecutiveBodyPage() {
   const [selectedGroupKey, setSelectedGroupKey] = useState("");
   const [loading, setLoading] = useState(() => !cachedPayload);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState("");
   const [error, setError] = useState("");
   const [permissions, setPermissions] = useState(() => cachedPayload?.permissions || DEFAULT_PERMISSIONS);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -375,6 +373,7 @@ function ExecutiveBodyPage() {
   const handleSubmit = async (event) => {
     event.preventDefault();
     const title = String(formState.title || "").trim();
+    const selectedMember = registeredMembers.find((item) => String(item.id) === String(formState.reg_id)) || null;
 
     if (!editingRole && !String(formState.reg_id || "").trim()) {
       setError("Registered member is required.");
@@ -384,28 +383,29 @@ function ExecutiveBodyPage() {
       setError("Title is required.");
       return;
     }
-    if (!["true", "false"].includes(String(formState.privacy))) {
-      setError("Privacy must be true or false.");
-      return;
-    }
-    const statusValue = String(formState.status || "").trim().toLowerCase();
-    if (!["active", "inactive"].includes(statusValue)) {
-      setError("Status must be active or inactive.");
-      return;
-    }
-  const priorityValue = String(formState.priority || "").trim() === "" ? null : Number(formState.priority);
-    if (priorityValue === null) {
-      setError("Priority is required.");
-      return;
-    }
-    if (!Number.isInteger(priorityValue) || priorityValue < 1) {
+    const statusValue = "active";
+    const priorityRaw = String(formState.priority || "").trim();
+    const priorityValue = priorityRaw === "" ? null : Number(priorityRaw);
+    if (priorityValue !== null && (!Number.isInteger(priorityValue) || priorityValue < 1)) {
       setError("Priority must be 1 or above.");
       return;
     }
+    const privacyValue = String(formState.privacy || "true") === "true";
 
     try {
       setSaving(true);
       setError("");
+
+        console.log("Executive body form submit:", {
+          reg_id: formState.reg_id,
+          selectedMember,
+          role_type: formState.role_type,
+          title,
+          subtitle: formState.subtitle,
+          priority: priorityValue,
+          privacy: privacyValue,
+          status: "active"
+        });
 
       if (editingRole?.id) {
         const updatedRole = await updateExecutiveRole(editingRole.id, {
@@ -439,23 +439,24 @@ function ExecutiveBodyPage() {
           title,
           subtitle: formState.subtitle,
           priority: priorityValue,
-          privacy: String(formState.privacy) === "true",
-          status: statusValue
+          privacy: privacyValue,
+          status: "active",
+          name: selectedMember?.name || "",
+          Mobile: selectedMember?.mobile || ""
         });
-        const member = registeredMembers.find((item) => item.id === formState.reg_id) || null;
         const nextRows = [
           {
             ...createdRole,
             member: {
-              name: member?.name || "",
-              membership_number: member?.membership_number || "",
-              mobile: member?.mobile || "",
-              email: member?.email || "",
-              company_name: member?.company_name || "",
-              role: member?.role || "",
-              joined_date: member?.joined_date || null,
-              is_active: member?.is_active !== false,
-              members_id: member?.members_id || null
+              name: selectedMember?.name || "",
+              membership_number: selectedMember?.membership_number || "",
+              mobile: selectedMember?.mobile || "",
+              email: selectedMember?.email || "",
+              company_name: selectedMember?.company_name || "",
+              role: selectedMember?.role || "",
+              joined_date: selectedMember?.joined_date || null,
+              is_active: selectedMember?.is_active !== false,
+              members_id: selectedMember?.members_id || null
             }
           },
           ...rows
@@ -469,6 +470,29 @@ function ExecutiveBodyPage() {
       setError(err.message || "Failed to save executive member.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleDelete = async (roleItem) => {
+    if (!roleItem?.id) return;
+    const confirmDelete = window.confirm(`Delete "${roleItem.title || "this executive member"}"?`);
+    if (!confirmDelete) return;
+
+    try {
+      setDeletingId(roleItem.id);
+      setError("");
+      await deleteExecutiveRole(roleItem.id);
+
+      const nextRows = rows.filter((item) => item.id !== roleItem.id);
+      persistRows(nextRows);
+
+      if (selectedGroupKey && !nextRows.some((item) => item.title === selectedGroupKey)) {
+        setSelectedGroupKey(nextRows[0]?.title || "");
+      }
+    } catch (err) {
+      setError(err.message || "Failed to delete executive member.");
+    } finally {
+      setDeletingId("");
     }
   };
 
@@ -578,15 +602,10 @@ function ExecutiveBodyPage() {
                     }}
                   >
                     <div className="executive-group-icon">{getInitials(group.title)}</div>
-                    <div className="executive-group-copy">
-                      <strong>{group.title}{group.count > 1 ? ` (${group.count})` : ""}</strong>
-                      <span>
-                        {group.role_type}
-                        {group.members[0]
-                          ? ` • ${formatPriorityLabel(group.members[0].priority ?? 1)} • ${formatPrivacyLabel(group.members[0].privacy)} • ${group.members[0].status || "active"}`
-                          : ""}
-                      </span>
-                    </div>
+                      <div className="executive-group-copy">
+                        <strong>{group.title}{group.count > 1 ? ` (${group.count})` : ""}</strong>
+                        <span>{group.role_type}</span>
+                      </div>
                     <b>{group.count}</b>
                   </button>
                 ))}
@@ -629,11 +648,6 @@ function ExecutiveBodyPage() {
                   </div>
                   <div className="executive-detail-actions">
                     <span className={`executive-role-pill ${selectedGroup.role_type}`}>{selectedGroup.role_type}</span>
-                    <span className="executive-role-pill meta">{formatPriorityLabel(selectedGroup.members[0]?.priority ?? 1)}</span>
-                    <span className="executive-role-pill meta">{formatPrivacyLabel(selectedGroup.members[0]?.privacy)}</span>
-                    <span className={`executive-role-pill ${String(selectedGroup.members[0]?.status || "active").toLowerCase() === "inactive" ? "inactive" : "active"}`}>
-                      {selectedGroup.members[0]?.status || "active"}
-                    </span>
                   </div>
                 </div>
 
@@ -649,18 +663,25 @@ function ExecutiveBodyPage() {
                     <article key={item.id} className="executive-member-row">
                       <div className="executive-member-main executive-member-name">
                         <strong>{item.member?.name || "-"}</strong>
-                        <span>
-                          {item.subtitle || "-"}
-                          {` • ${formatPriorityLabel(item.priority ?? 1)} • ${formatPrivacyLabel(item.privacy)} • ${item.status || "active"}`}
-                        </span>
+                        <span>{item.subtitle || "-"}</span>
                       </div>
                       <span className="executive-member-cell">{item.member?.role || "-"}</span>
                       <span className="executive-member-cell">{item.member?.membership_number || "-"}</span>
                       <span className="executive-member-cell">{item.member?.mobile || "-"}</span>
-                      <button type="button" className="executive-edit-btn" onClick={() => openEditModal(item)} disabled={!permissions.can_edit}>
-                        <Pencil size={15} />
-                        <span>Edit</span>
-                      </button>
+                      <div className="executive-row-actions">
+                        <button type="button" className="executive-edit-btn" onClick={() => openEditModal(item)} disabled={!permissions.can_edit}>
+                          <Pencil size={15} />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="executive-delete-btn"
+                          onClick={() => handleDelete(item)}
+                          disabled={!permissions.can_delete || deletingId === item.id}
+                        >
+                          {deletingId === item.id ? "Deleting..." : "Delete"}
+                        </button>
+                      </div>
                     </article>
                   ))}
                 </div>
@@ -752,20 +773,20 @@ function ExecutiveBodyPage() {
               </label>
 
               <label>
-                <span>Title</span>
+                <span>Committee Name</span>
                 <input
                   type="text"
-                  placeholder="Enter title"
+                  placeholder="Enter committee name"
                   value={formState.title}
                   onChange={(event) => setFormState((prev) => ({ ...prev, title: event.target.value }))}
                 />
               </label>
 
               <label>
-                <span>Subtitle</span>
+                <span>Designation</span>
                 <input
                   type="text"
-                  placeholder="e.g. Committee"
+                  placeholder="e.g. President, Secretary"
                   value={formState.subtitle}
                   onChange={(event) => setFormState((prev) => ({ ...prev, subtitle: event.target.value }))}
                 />
@@ -791,7 +812,6 @@ function ExecutiveBodyPage() {
                       return { ...prev, priority: String(Math.max(1, Number(rawValue))) };
                     })
                   }
-                  required
                 />
               </label>
 
@@ -799,8 +819,12 @@ function ExecutiveBodyPage() {
                 <span>Privacy</span>
                 <div className="executive-radio-group" role="radiogroup" aria-label="Privacy">
                   <label className={formState.privacy === "true" ? "executive-radio-chip active" : "executive-radio-chip"}>
-                    <span>true</span>
+                    <span className="executive-radio-chip-top">
+                      <span className="executive-radio-chip-label">True</span>
+                      <span className="executive-radio-chip-dot" aria-hidden="true" />
+                    </span>
                     <input
+                      className="executive-radio-chip-input"
                       type="radio"
                       name="privacy"
                       value="true"
@@ -809,8 +833,12 @@ function ExecutiveBodyPage() {
                     />
                   </label>
                   <label className={formState.privacy === "false" ? "executive-radio-chip active" : "executive-radio-chip"}>
-                    <span>false</span>
+                    <span className="executive-radio-chip-top">
+                      <span className="executive-radio-chip-label">False</span>
+                      <span className="executive-radio-chip-dot" aria-hidden="true" />
+                    </span>
                     <input
+                      className="executive-radio-chip-input"
                       type="radio"
                       name="privacy"
                       value="false"
@@ -823,28 +851,7 @@ function ExecutiveBodyPage() {
 
               <label>
                 <span>Status</span>
-                <div className="executive-radio-group" role="radiogroup" aria-label="Status">
-                  <label className={formState.status === "active" ? "executive-radio-chip active" : "executive-radio-chip"}>
-                    <span>active</span>
-                    <input
-                      type="radio"
-                      name="status"
-                      value="active"
-                      checked={formState.status === "active"}
-                      onChange={(event) => setFormState((prev) => ({ ...prev, status: event.target.value }))}
-                    />
-                  </label>
-                  <label className={formState.status === "inactive" ? "executive-radio-chip active" : "executive-radio-chip"}>
-                    <span>inactive</span>
-                    <input
-                      type="radio"
-                      name="status"
-                      value="inactive"
-                      checked={formState.status === "inactive"}
-                      onChange={(event) => setFormState((prev) => ({ ...prev, status: event.target.value }))}
-                    />
-                  </label>
-                </div>
+                <input type="text" value={formState.status} readOnly aria-readonly="true" />
               </label>
 
               {error ? <p className="executive-state error">{error}</p> : null}

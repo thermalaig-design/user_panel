@@ -48,6 +48,29 @@ function formatCount(value) {
   return Number.isFinite(Number(value)) ? String(Number(value)) : "0";
 }
 
+const GENDER_OPTIONS = [
+  { label: "Male", value: "Male" },
+  { label: "Female", value: "Female" },
+  { label: "Other", value: "Other" }
+];
+
+const BLOOD_GROUP_OPTIONS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+
+const MARITAL_STATUS_OPTIONS = ["Single", "Married", "Divorced", "Widowed"];
+
+const COUNTRY_OPTIONS = [
+  "India", "Afghanistan", "Albania", "Algeria", "Argentina", "Armenia", "Australia", "Austria",
+  "Bangladesh", "Belgium", "Bhutan", "Bolivia", "Brazil", "Bulgaria", "Cambodia", "Canada",
+  "Chile", "China", "Colombia", "Croatia", "Cuba", "Czech Republic", "Denmark", "Ecuador",
+  "Egypt", "Ethiopia", "Finland", "France", "Germany", "Ghana", "Greece", "Hungary",
+  "Iceland", "Indonesia", "Iran", "Iraq", "Ireland", "Israel", "Italy", "Japan",
+  "Jordan", "Kenya", "Kuwait", "Laos", "Lebanon", "Malaysia", "Mexico", "Morocco",
+  "Nepal", "Netherlands", "New Zealand", "Nigeria", "Norway", "Oman", "Pakistan", "Peru",
+  "Philippines", "Poland", "Portugal", "Qatar", "Romania", "Russia", "Saudi Arabia", "Singapore",
+  "South Africa", "South Korea", "Spain", "Sri Lanka", "Sweden", "Switzerland", "Thailand", "Turkey",
+  "Uganda", "Ukraine", "United Arab Emirates", "United Kingdom", "United States", "Vietnam", "Yemen", "Zimbabwe"
+];
+
 function formatDate(value) {
   if (!value) return "-";
   const date = new Date(value);
@@ -169,10 +192,27 @@ function getDisplayMemberName(row = {}) {
 function compareMembers(left = {}, right = {}, sortBy = "name_asc") {
   const leftName = String(left.name || "").toLowerCase();
   const rightName = String(right.name || "").toLowerCase();
+  const leftMembership = String(left.membership_number || "").toLowerCase();
+  const rightMembership = String(right.membership_number || "").toLowerCase();
+
   if (sortBy === "name_desc") {
     return rightName.localeCompare(leftName, undefined, { sensitivity: "base", numeric: true });
   }
+  if (sortBy === "membership_asc") {
+    return leftMembership.localeCompare(rightMembership, undefined, { sensitivity: "base", numeric: true });
+  }
+  if (sortBy === "membership_desc") {
+    return rightMembership.localeCompare(leftMembership, undefined, { sensitivity: "base", numeric: true });
+  }
   return leftName.localeCompare(rightName, undefined, { sensitivity: "base", numeric: true });
+}
+
+function compareStrings(left = "", right = "") {
+  return String(left || "").toLowerCase().localeCompare(String(right || "").toLowerCase(), undefined, { sensitivity: "base", numeric: true });
+}
+
+function normalizeRoleText(value = "") {
+  return String(value || "").trim().toLowerCase();
 }
 
 function getRegisteredMemberKey(item = {}) {
@@ -240,6 +280,7 @@ function MemberProfilePage() {
   const [search, setSearch] = useState("");
   const [memberGroup, setMemberGroup] = useState("my");
   const [sortBy, setSortBy] = useState("name_asc");
+  const [roleFilter, setRoleFilter] = useState("all");
   const [listPage, setListPage] = useState(1);
   const [viewMode, setViewMode] = useState(() => (isMobileLayout ? "list" : "list"));
   const [selectedId, setSelectedId] = useState(() => {
@@ -301,6 +342,8 @@ function MemberProfilePage() {
   const [pickerDirectoryLoading, setPickerDirectoryLoading] = useState(false);
   const [pickerDirectoryLoaded, setPickerDirectoryLoaded] = useState(false);
   const [pickerDirectoryPage, setPickerDirectoryPage] = useState(1);
+  const [roleInputMode, setRoleInputMode] = useState("existing");
+  const [customRole, setCustomRole] = useState("");
 
   useEffect(() => {
     invalidateCache("member-profile:");
@@ -321,6 +364,8 @@ function MemberProfilePage() {
     setPickerDirectory([]);
     setPickerDirectoryHasMore(true);
     setPickerDirectoryLoaded(false);
+    setRoleInputMode("existing");
+    setCustomRole("");
     setNewMemberForm({
       name: "",
       mobile: "",
@@ -571,6 +616,22 @@ function MemberProfilePage() {
       });
   }, [payload.registeredMembers, search, trust.id]);
 
+  const roleCounts = useMemo(() => {
+    const counts = new Map();
+    for (const item of members) {
+      const role = String(item.role || "").trim();
+      if (!role) continue;
+      counts.set(role, (counts.get(role) || 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort(([left], [right]) => compareStrings(left, right))
+      .map(([role, count]) => ({ role, count }));
+  }, [members]);
+
+  const roleOptions = useMemo(() => {
+    return roleCounts;
+  }, [roleCounts]);
+
   const memberTrustStats = useMemo(() => ({
     currentTrustId: normalizeId(trust.id),
     total: members.length,
@@ -592,8 +653,11 @@ function MemberProfilePage() {
   }, [memberGroup, members, myMembers, otherMembers]);
 
   const sortedMembers = useMemo(() => {
-    return [...visibleMembers].sort((left, right) => compareMembers(left, right, sortBy));
-  }, [sortBy, visibleMembers]);
+    const filtered = roleFilter === "all"
+      ? visibleMembers
+      : visibleMembers.filter((item) => String(item.role || "").trim().toLowerCase() === String(roleFilter).trim().toLowerCase());
+    return [...filtered].sort((left, right) => compareMembers(left, right, sortBy));
+  }, [roleFilter, sortBy, visibleMembers]);
 
   const pageSize = 10;
   const totalPages = Math.max(1, Math.ceil(sortedMembers.length / pageSize));
@@ -614,7 +678,7 @@ function MemberProfilePage() {
   const canAddMember = permissions.can_add;
   const canEditMember = permissions.can_edit;
   const canEditRegistration = canEditMember;
-  const canEditPersonalDetails = canEditMember && memberGroup === "my";
+  const canEditPersonalDetails = canEditMember && Boolean(resolvedSelectedMember?.is_my ?? selectedMember?.is_my ?? memberGroup === "my");
   const canDeleteMember = permissions.can_delete;
 
   useEffect(() => {
@@ -645,9 +709,10 @@ function MemberProfilePage() {
     const nextDetail = sourceDetail || {};
     const nextProfile = buildResolvedProfile(nextDetail);
     const memberSource = nextDetail.member || nextDetail.regMember || routeSelectedMember || {};
+    const resolvedRole = String(nextDetail.regMember?.role || memberSource.role || "").trim();
     setFormState({
       membership_number: nextDetail.regMember?.membership_number || memberSource.membership_number || "",
-      role: nextDetail.regMember?.role || memberSource.role || "",
+      role: resolvedRole || "",
       joined_date: nextDetail.regMember?.joined_date || memberSource.joined_date || "",
       is_active: nextDetail.regMember?.is_active !== false,
       name: nextDetail.member?.name || nextDetail.regMember?.name || memberSource.name || "",
@@ -676,6 +741,8 @@ function MemberProfilePage() {
       whatsapp: nextProfile.whatsapp || "",
       profile_photo_url: nextProfile.profile_photo_url || ""
     });
+    setRoleInputMode("existing");
+    setCustomRole("");
   }
   const loadMorePickerMembers = async () => {
     return;
@@ -704,6 +771,10 @@ function MemberProfilePage() {
   useEffect(() => {
     setPickerDirectoryPage(1);
   }, [pickerFilter, pickerSearch, pickerSortBy, showPicker, pickerStage]);
+
+  useEffect(() => {
+    setListPage(1);
+  }, [memberGroup, roleFilter, sortBy, search]);
 
   useEffect(() => {
     if (!showPicker || pickerStage !== "select") return;
@@ -826,6 +897,7 @@ function MemberProfilePage() {
     if (!selectedMember?.members_id && !regMember?.id) return;
     setSaving(true);
     try {
+      const resolvedRole = roleInputMode === "custom" ? customRole.trim() : String(formState.role || "").trim();
       const [memberUpdated, registrationUpdated] = await Promise.all([
         canEditPersonalDetails && selectedMember?.members_id
           ? updateMemberProfile(selectedMember.members_id, formState)
@@ -833,7 +905,7 @@ function MemberProfilePage() {
         canEditRegistration && regMember?.id
           ? updateRegisteredMember(regMember.id, {
               membership_number: formState.membership_number,
-              role: formState.role,
+              role: resolvedRole,
               joined_date: formState.joined_date,
               is_active: formState.is_active !== false
             })
@@ -856,6 +928,8 @@ function MemberProfilePage() {
   function handleStartEdit() {
     if (!canEditRegistration) return;
     hydrateEditForm(detail);
+    setRoleInputMode("existing");
+    setCustomRole("");
     setEditMode(true);
   }
 
@@ -1061,6 +1135,24 @@ function MemberProfilePage() {
               />
             </label>
 
+            <label className="member-role-control">
+              <span>Role</span>
+              <select
+                value={roleFilter}
+                onChange={(event) => {
+                  setRoleFilter(event.target.value);
+                  setListPage(1);
+                }}
+              >
+                <option value="all">All Roles ({members.length})</option>
+                {roleOptions.map(({ role, count }) => (
+                  <option key={role} value={role}>
+                    {role} ({count})
+                  </option>
+                ))}
+              </select>
+            </label>
+
             <button
               type="button"
               className="member-add-btn"
@@ -1077,6 +1169,8 @@ function MemberProfilePage() {
               <select value={sortBy} onChange={(event) => { setSortBy(event.target.value); setListPage(1); }}>
                 <option value="name_asc">Name A-Z</option>
                 <option value="name_desc">Name Z-A</option>
+                <option value="membership_asc">Membership No Asc</option>
+                <option value="membership_desc">Membership No Desc</option>
               </select>
             </label>
 
@@ -1223,12 +1317,51 @@ function MemberProfilePage() {
                   ) : null}
 
                   <div className="detail-card">
-                    <h4>Registration</h4>
+                    <div className="detail-card-head">
+                      <h4>Registration</h4>
+                      <p>Trust registration and membership status</p>
+                    </div>
                     <div className="form-grid two-col">
                       {isEditing && canEditRegistration ? (
                         <>
                           <InputField label="Membership Number" value={formState.membership_number || ""} onChange={(value) => setFormState((current) => ({ ...current, membership_number: value }))} />
-                          <InputField label="Role" value={formState.role || ""} onChange={(value) => setFormState((current) => ({ ...current, role: value }))} />
+                          <div className="profile-field role-picker-field">
+                            <span>Role</span>
+                            <select
+                              value={roleInputMode === "custom" ? "__custom__" : (formState.role || "")}
+                              onChange={(event) => {
+                                const nextValue = event.target.value;
+                                if (nextValue === "__custom__") {
+                                  setRoleInputMode("custom");
+                                  setCustomRole((current) => current || String(formState.role || ""));
+                                  return;
+                                }
+                                setRoleInputMode("existing");
+                                setCustomRole("");
+                                setFormState((current) => ({ ...current, role: nextValue }));
+                              }}
+                            >
+                              <option value="">Select role</option>
+                              {roleOptions.map(({ role, count }) => (
+                                <option key={role} value={role}>
+                                  {role} ({count})
+                                </option>
+                              ))}
+                              <option value="__custom__">+ Add New Role</option>
+                            </select>
+                            {roleInputMode === "custom" ? (
+                              <input
+                                type="text"
+                                value={customRole}
+                                onChange={(event) => {
+                                  const nextValue = event.target.value;
+                                  setCustomRole(nextValue);
+                                  setFormState((current) => ({ ...current, role: nextValue }));
+                                }}
+                                placeholder="Enter new role"
+                              />
+                            ) : null}
+                          </div>
                           <InputField
                             label="Joined Date"
                             type="date"
@@ -1259,15 +1392,18 @@ function MemberProfilePage() {
                   </div>
 
                   <div className="detail-card">
-                    <h4>Member Details</h4>
+                    <div className="detail-card-head">
+                      <h4>Member Details</h4>
+                      <p>Core contact and address information</p>
+                    </div>
                     <div className="form-grid two-col">
                       {isEditing && canEditPersonalDetails ? (
                         <>
                           <InputField label="Name" value={formState.name || ""} onChange={(value) => setFormState((current) => ({ ...current, name: value }))} />
-                          <InputField label="Mobile" value={formState.mobile || ""} onChange={(value) => setFormState((current) => ({ ...current, mobile: value }))} />
+                          <TextOnlyField label="Mobile" value={formState.mobile || ""} onChange={(value) => setFormState((current) => ({ ...current, mobile: value }))} />
                           <InputField label="Email" value={formState.email || ""} onChange={(value) => setFormState((current) => ({ ...current, email: value }))} />
-                          <InputField label="Resident Landline" value={formState.resident_landline || ""} onChange={(value) => setFormState((current) => ({ ...current, resident_landline: value }))} />
-                          <InputField label="Office Landline" value={formState.office_landline || ""} onChange={(value) => setFormState((current) => ({ ...current, office_landline: value }))} />
+                          <TextOnlyField label="Resident Landline" value={formState.resident_landline || ""} onChange={(value) => setFormState((current) => ({ ...current, resident_landline: value }))} />
+                          <TextOnlyField label="Office Landline" value={formState.office_landline || ""} onChange={(value) => setFormState((current) => ({ ...current, office_landline: value }))} />
                           <InputField label="Home Address" value={formState.address_home || ""} onChange={(value) => setFormState((current) => ({ ...current, address_home: value }))} full />
                           <InputField label="Office Address" value={formState.address_office || ""} onChange={(value) => setFormState((current) => ({ ...current, address_office: value }))} full />
                           <InputField label="Company Name" value={formState.company_name || ""} onChange={(value) => setFormState((current) => ({ ...current, company_name: value }))} />
@@ -1288,17 +1424,40 @@ function MemberProfilePage() {
                   </div>
 
                   <div className="detail-card">
-                    <h4>Profile</h4>
+                    <div className="detail-card-head">
+                      <h4>Profile</h4>
+                      <p>Personal and identity details</p>
+                    </div>
                     <div className="profile-section-group">
                       <h5>Basic Details</h5>
                       <div className="form-grid two-col">
                       {isEditing && canEditPersonalDetails ? (
                         <>
-                          <InputField label="Gender" value={formState.gender || ""} onChange={(value) => setFormState((current) => ({ ...current, gender: value }))} />
-                            <InputField label="Date of Birth" value={formState.date_of_birth || ""} onChange={(value) => setFormState((current) => ({ ...current, date_of_birth: value }))} />
-                            <InputField label="Blood Group" value={formState.blood_group || ""} onChange={(value) => setFormState((current) => ({ ...current, blood_group: value }))} />
-                            <InputField label="Marital Status" value={formState.marital_status || ""} onChange={(value) => setFormState((current) => ({ ...current, marital_status: value }))} />
-                            <InputField label="Nationality" value={formState.nationality || ""} onChange={(value) => setFormState((current) => ({ ...current, nationality: value }))} />
+                          <RadioGroupField
+                            label="Gender"
+                            value={formState.gender || ""}
+                            onChange={(value) => setFormState((current) => ({ ...current, gender: value }))}
+                            options={GENDER_OPTIONS}
+                          />
+                          <InputField label="Date of Birth" type="date" value={formState.date_of_birth || ""} onChange={(value) => setFormState((current) => ({ ...current, date_of_birth: value }))} />
+                          <SelectField
+                            label="Blood Group"
+                            value={formState.blood_group || ""}
+                            onChange={(value) => setFormState((current) => ({ ...current, blood_group: value }))}
+                            options={BLOOD_GROUP_OPTIONS}
+                          />
+                          <SelectField
+                            label="Marital Status"
+                            value={formState.marital_status || ""}
+                            onChange={(value) => setFormState((current) => ({ ...current, marital_status: value }))}
+                            options={MARITAL_STATUS_OPTIONS}
+                          />
+                          <SelectField
+                            label="Nationality"
+                            value={formState.nationality || ""}
+                            onChange={(value) => setFormState((current) => ({ ...current, nationality: value }))}
+                            options={COUNTRY_OPTIONS}
+                          />
                           </>
                         ) : (
                           <>
@@ -1317,9 +1476,9 @@ function MemberProfilePage() {
                       <div className="form-grid two-col">
                       {isEditing && canEditPersonalDetails ? (
                         <>
-                          <InputField label="WhatsApp" value={formState.whatsapp || ""} onChange={(value) => setFormState((current) => ({ ...current, whatsapp: value }))} />
-                            <InputField label="Emergency Contact Name" value={formState.emergency_contact_name || ""} onChange={(value) => setFormState((current) => ({ ...current, emergency_contact_name: value }))} />
-                            <InputField label="Emergency Contact Number" value={formState.emergency_contact_number || ""} onChange={(value) => setFormState((current) => ({ ...current, emergency_contact_number: value }))} />
+                          <TextOnlyField label="WhatsApp" value={formState.whatsapp || ""} onChange={(value) => setFormState((current) => ({ ...current, whatsapp: value }))} />
+                          <InputField label="Emergency Contact Name" value={formState.emergency_contact_name || ""} onChange={(value) => setFormState((current) => ({ ...current, emergency_contact_name: value }))} />
+                          <TextOnlyField label="Emergency Contact Number" value={formState.emergency_contact_number || ""} onChange={(value) => setFormState((current) => ({ ...current, emergency_contact_number: value }))} />
                           </>
                         ) : (
                           <>
@@ -1337,8 +1496,8 @@ function MemberProfilePage() {
                       {isEditing && canEditPersonalDetails ? (
                         <>
                           <InputField label="Spouse Name" value={formState.spouse_name || ""} onChange={(value) => setFormState((current) => ({ ...current, spouse_name: value }))} />
-                            <InputField label="Spouse Contact" value={formState.spouse_contact || ""} onChange={(value) => setFormState((current) => ({ ...current, spouse_contact: value }))} />
-                            <InputField label="No. of Children" value={formState.no_of_children || "0"} onChange={(value) => setFormState((current) => ({ ...current, no_of_children: value }))} />
+                            <TextOnlyField label="Spouse Contact" value={formState.spouse_contact || ""} onChange={(value) => setFormState((current) => ({ ...current, spouse_contact: value }))} />
+                            <TextOnlyField label="No. of Children" value={formState.no_of_children || "0"} maxLength={2} onChange={(value) => setFormState((current) => ({ ...current, no_of_children: value }))} />
                             <InputField label="Aadhaar ID" value={formState.aadhaar_id || ""} onChange={(value) => setFormState((current) => ({ ...current, aadhaar_id: value }))} />
                           </>
                         ) : (
@@ -1348,6 +1507,43 @@ function MemberProfilePage() {
                             <Field label="No. of Children" value={formatCount(profile.no_of_children)} />
                             <Field label="Aadhaar ID" value={profile.aadhaar_id} />
                           </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="profile-section-group">
+                      <h5>Social Media Details</h5>
+                      <div className="form-grid two-col">
+                      {isEditing && canEditPersonalDetails ? (
+                        <>
+                          <InputField label="Facebook" value={formState.facebook || ""} onChange={(value) => setFormState((current) => ({ ...current, facebook: value }))} />
+                          <InputField label="Twitter" value={formState.twitter || ""} onChange={(value) => setFormState((current) => ({ ...current, twitter: value }))} />
+                          <InputField label="Instagram" value={formState.instagram || ""} onChange={(value) => setFormState((current) => ({ ...current, instagram: value }))} />
+                          <InputField label="LinkedIn" value={formState.linkedin || ""} onChange={(value) => setFormState((current) => ({ ...current, linkedin: value }))} />
+                        </>
+                      ) : (
+                        <>
+                          <Field label="Facebook" value={profile.facebook} />
+                          <Field label="Twitter" value={profile.twitter} />
+                          <Field label="Instagram" value={profile.instagram} />
+                          <Field label="LinkedIn" value={profile.linkedin} />
+                        </>
+                      )}
+                      </div>
+                    </div>
+
+                    <div className="profile-section-group">
+                      <h5>Profile Photo</h5>
+                      <div className="form-grid two-col">
+                        {isEditing && canEditPersonalDetails ? (
+                          <InputField
+                            label="Profile Photo URL"
+                            value={formState.profile_photo_url || ""}
+                            onChange={(value) => setFormState((current) => ({ ...current, profile_photo_url: value }))}
+                            full
+                          />
+                        ) : (
+                          <Field label="Profile Photo URL" value={profile.profile_photo_url} full />
                         )}
                       </div>
                     </div>
@@ -1399,7 +1595,7 @@ function MemberProfilePage() {
                           onClick={handleMobileMemberCheck}
                           disabled={mobileSearchLoading}
                         >
-                          {mobileSearchLoading ? "Searching..." : "Create Member/Search Member"}
+                        {mobileSearchLoading ? "Searching..." : "Search Member"}
                         </button>
                       </div>
                     ) : null}
@@ -1430,7 +1626,7 @@ function MemberProfilePage() {
                               className="member-picker-secondary-action"
                               onClick={() => handleCreateNewMemberFromSearch(item)}
                             >
-                              Add Again With Different Name
+                              Add This Member
                             </button>
                           </div>
                         </div>
@@ -1452,7 +1648,7 @@ function MemberProfilePage() {
                                 setPickerStage("create-form");
                               }}
                             >
-                              Create New Member
+                              Add This Member
                             </button>
                           </div>
                         </div>
@@ -1499,8 +1695,8 @@ function MemberProfilePage() {
                 <>
                   <div className="member-picker-head">
                     <div>
-                      <h3>{registerCandidate ? "Use This Member" : "Create Member"}</h3>
-                      <p>{registerCandidate ? "Member table details are prefilled. Update registered details below." : "Enter new member details to continue."}</p>
+                      <h3>{registerCandidate ? "Use This Member" : "Add This Member"}</h3>
+                      <p>{registerCandidate ? "Member and profile details are locked. Only registration details can be edited." : "Enter new member details to continue."}</p>
                     </div>
                     <button type="button" className="member-picker-close" onClick={closeMemberPicker} aria-label="Close picker">x</button>
                   </div>
@@ -1623,8 +1819,24 @@ function Field({ label, value, full = false }) {
 }
 
 function InputField({ label, value, full = false, onChange, type = "text", options = [], onOpenPicker }) {
+  const openDatePicker = (input) => {
+    if (!input) return;
+    if (typeof input.showPicker === "function") {
+      input.showPicker();
+      return;
+    }
+    input.focus?.();
+  };
   return (
-    <label className={`profile-field ${full ? "full" : ""}`}>
+    <label
+      className={`profile-field ${full ? "full" : ""} ${type === "date" ? "date-field" : ""}`}
+      onMouseDown={(event) => {
+        if (type !== "date") return;
+        event.preventDefault();
+        const input = event.currentTarget.querySelector("input");
+        openDatePicker(input);
+      }}
+    >
       <span>{label}</span>
       {type === "select" ? (
         <select value={value || ""} onChange={(event) => onChange?.(event.target.value)}>
@@ -1639,14 +1851,73 @@ function InputField({ label, value, full = false, onChange, type = "text", optio
           type={type}
           value={value || ""}
           onClick={(event) => {
-            if (type === "date") onOpenPicker?.(event.currentTarget);
+            if (type !== "date") return;
+            openDatePicker(event.currentTarget);
           }}
           onFocus={(event) => {
-            if (type === "date") onOpenPicker?.(event.currentTarget);
+            if (type !== "date") return;
+            openDatePicker(event.currentTarget);
           }}
           onChange={(event) => onChange?.(event.target.value)}
         />
       )}
+    </label>
+  );
+}
+
+function SelectField({ label, value, onChange, options = [], full = false }) {
+  return (
+    <label className={`profile-field select-field ${full ? "full" : ""}`}>
+      <span>{label}</span>
+      <select value={value || ""} onChange={(event) => onChange?.(event.target.value)}>
+        <option value="">Select</option>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function RadioGroupField({ label, value, onChange, options = [] }) {
+  return (
+    <div className="profile-field radio-group-field">
+      <span>{label}</span>
+      <div className="radio-group-options">
+        {options.map((option) => (
+          <label key={option.value} className={`radio-chip ${String(value || "") === option.value ? "active" : ""}`}>
+            <input
+              type="radio"
+              name={label}
+              value={option.value}
+              checked={String(value || "") === option.value}
+              onChange={(event) => onChange?.(event.target.value)}
+            />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TextOnlyField({ label, value, onChange, maxLength = 10, inputMode = "numeric" }) {
+  return (
+    <label className="profile-field">
+      <span>{label}</span>
+      <input
+        type="tel"
+        value={value || ""}
+        inputMode={inputMode}
+        maxLength={maxLength}
+        autoComplete="off"
+        onChange={(event) => {
+          const cleaned = String(event.target.value || "").replace(/\D+/g, "").slice(0, maxLength);
+          onChange?.(cleaned);
+        }}
+      />
     </label>
   );
 }

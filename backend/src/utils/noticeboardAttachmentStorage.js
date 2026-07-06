@@ -23,6 +23,8 @@ function extensionFromMimeType(mimeType = "", fallbackName = "") {
   if (cleanMimeType === "image/jpeg") return "jpg";
   if (cleanMimeType === "image/png") return "png";
   if (cleanMimeType === "application/pdf") return "pdf";
+  if (cleanMimeType === "application/msword") return "doc";
+  if (cleanMimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") return "docx";
 
   const fromName = path.extname(String(fallbackName || "")).replace(".", "").trim();
   return fromName || "bin";
@@ -99,5 +101,5 @@ export async function prepareNoticeboardAttachments({ attachments = [], trustId 
 }
 
 export function serializeStoredAttachment(item = {}) {
-  return String(item.url || "").trim();
+  return String(item.url || item.publicUrl || "").trim();
 }

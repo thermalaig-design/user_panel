@@ -1,5 +1,5 @@
 import { ArrowRight } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { requestOtp } from "../../services/authService";
 import "./LoginPage.css";
@@ -10,9 +10,10 @@ function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const navigate = useNavigate();
+  const hasEmail = String(email || "").trim().length > 0;
+  const hasMobile = String(mobile || "").trim().length > 0;
 
-  const onSubmit = async (e) => {
-    e.preventDefault();
+  const handleContinue = async () => {
     const cleanEmail = String(email || "").trim();
     const cleanMobile = String(mobile || "").replace(/\D+/g, "").slice(0, 10);
     const identifier = cleanEmail || cleanMobile;
@@ -42,6 +43,24 @@ function LoginPage() {
     }
   };
 
+  const onSubmit = async (e) => {
+    e.preventDefault();
+    await handleContinue();
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key !== "Enter") return;
+      if (loading) return;
+      if (!String(email || "").trim() && !String(mobile || "").trim()) return;
+      event.preventDefault();
+      handleContinue();
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [email, mobile, loading]);
+
   return (
     <div className="auth-flow-screen dark-theme">
       <section className="auth-left-panel">
@@ -63,10 +82,13 @@ function LoginPage() {
               type="email"
               value={email}
               onChange={(e) => {
-                setEmail(e.target.value);
+                const nextEmail = e.target.value;
+                setEmail(nextEmail);
+                if (nextEmail.trim()) setMobile("");
                 if (error) setError("");
               }}
               placeholder="you@example.com"
+              disabled={hasMobile}
             />
 
             <div className="auth-or-divider" aria-hidden="true">
@@ -79,12 +101,15 @@ function LoginPage() {
               type="tel"
               value={mobile}
               onChange={(e) => {
-                setMobile(String(e.target.value || "").replace(/\D+/g, "").slice(0, 10));
+                const nextMobile = String(e.target.value || "").replace(/\D+/g, "").slice(0, 10);
+                setMobile(nextMobile);
+                if (nextMobile) setEmail("");
                 if (error) setError("");
               }}
               placeholder="9876543210"
               inputMode="numeric"
               pattern="[0-9]*"
+              disabled={hasEmail}
             />
 
             {error && <p className="auth-error-text">{error}</p>}
