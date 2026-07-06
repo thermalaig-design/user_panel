@@ -709,6 +709,28 @@
     display: none;
   }
 
+  .achievements-mobile-detail .facilities-card-menu {
+    display: block;
+    position: relative;
+    margin-left: 0;
+    flex: 0 0 auto;
+  }
+
+  .achievements-mobile-detail .facilities-card-menu > .noticeboard-pencil-btn {
+    display: grid;
+  }
+
+  .achievements-mobile-detail .noticeboard-hero-actions {
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+  }
+
+  .achievements-mobile-detail .noticeboard-card-menu {
+    align-self: center;
+  }
+
   .noticeboard-mobile-inline-menu {
     position: absolute;
     top: calc(100% + 6px);
