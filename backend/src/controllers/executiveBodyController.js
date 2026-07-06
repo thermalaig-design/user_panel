@@ -63,6 +63,18 @@ function normalizeExecutiveStatus(value) {
   return normalized === "inactive" ? "inactive" : "active";
 }
 
+function getRegMemberName(row = {}) {
+  return cleanDisplayText(
+    pickFirst(row, ["Name", "name", "member_name", "full_name", "memberName"])
+  );
+}
+
+function getRegMemberMobile(row = {}) {
+  return normalizeMobileValue(
+    pickFirst(row, ["Mobile", "mobile", "contact", "phone", "mobile_no", "mobile_number"])
+  ) || "";
+}
+
 function isEnumStatusError(error) {
   const message = String(error?.message || "").toLowerCase();
   return message.includes("invalid input value for enum status");
@@ -159,8 +171,8 @@ function normalizeRegMemberRow(row = {}) {
     joined_date: row.joined_date || null,
     is_active: row.is_active !== false,
     members_id: row.members_id || null,
-    mobile: normalizeMobileValue(pickFirst(row, ["Mobile", "mobile", "contact", "phone"])) || "",
-    name: cleanDisplayText(pickFirst(row, ["Name", "name", "member_name"]))
+    mobile: getRegMemberMobile(row),
+    name: getRegMemberName(row)
   };
 }
 
@@ -400,6 +412,23 @@ export async function createExecutiveRole(req, res) {
       return res.status(404).json({ success: false, message: "Registered member not found" });
     }
 
+    console.log("Executive body create reg member lookup:", {
+      regId,
+      regMemberRow: {
+        id: regMemberRow.id || null,
+        Name: regMemberRow.Name ?? null,
+        name: regMemberRow.name ?? null,
+        member_name: regMemberRow.member_name ?? null,
+        full_name: regMemberRow.full_name ?? null,
+        Mobile: regMemberRow.Mobile ?? null,
+        mobile: regMemberRow.mobile ?? null,
+        mobile_no: regMemberRow.mobile_no ?? null,
+        mobile_number: regMemberRow.mobile_number ?? null
+      },
+      resolvedName: getRegMemberName(regMemberRow),
+      resolvedMobile: getRegMemberMobile(regMemberRow)
+    });
+
     const { data, error } = await insertMemberRoleWithStatusFallback({
       reg_id: regId,
       role_type: roleType,
@@ -407,10 +436,22 @@ export async function createExecutiveRole(req, res) {
       subtitle,
       priority: priorityValue,
       privacy: privacyValue,
-      name: cleanDisplayText(pickFirst(regMemberRow, ["Name", "name", "member_name"])) || null,
-      Mobile: normalizeMobileValue(pickFirst(regMemberRow, ["Mobile", "mobile", "contact", "phone"])),
+      name: getRegMemberName(regMemberRow) || null,
+      Mobile: getRegMemberMobile(regMemberRow) || null,
       updated_at: new Date().toISOString()
-    }, statusValue);
+    }, "active");
+
+    console.log("Executive body create payload:", {
+      reg_id: regId,
+      role_type: roleType,
+      title,
+      subtitle,
+      priority: priorityValue,
+      privacy: privacyValue,
+      status: "active",
+      name: getRegMemberName(regMemberRow) || null,
+      Mobile: getRegMemberMobile(regMemberRow) || null
+    });
 
     if (error) throw new Error(error.message);
 
@@ -466,7 +507,7 @@ export async function updateExecutiveRole(req, res) {
       priority: priorityValue,
       privacy: privacyValue,
       updated_at: new Date().toISOString(),
-      status: statusValue
+      status: "active"
     });
 
     if (error) throw new Error(error.message);
@@ -482,6 +523,46 @@ export async function updateExecutiveRole(req, res) {
     });
   } catch (error) {
     console.error("Executive body update failed:", {
+      roleId: req.params?.id || null,
+      body: req.body || null,
+      message: error?.message,
+      stack: error?.stack
+    });
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+export async function deleteExecutiveRole(req, res) {
+  try {
+    const userId = cleanText(req.body?.userId || req.body?.user_id);
+    const roleId = cleanText(req.params?.id);
+
+    const permissions = await getExecutivePermissions(userId);
+    if (!permissions.can_delete) {
+      return res.status(403).json({ success: false, message: "You do not have delete access for executive body" });
+    }
+
+    if (!roleId) {
+      return res.status(400).json({ success: false, message: "role id is required" });
+    }
+
+    const { data, error } = await supabase
+      .from(MEMBER_ROLES_TABLE)
+      .delete()
+      .eq("id", roleId)
+      .select("id")
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    if (!data) {
+      return res.status(404).json({ success: false, message: "Executive role not found" });
+    }
+
+    invalidateServerCache("executive-body:");
+
+    return res.status(200).json({ success: true, message: "Executive role deleted" });
+  } catch (error) {
+    console.error("Executive body delete failed:", {
       roleId: req.params?.id || null,
       body: req.body || null,
       message: error?.message,

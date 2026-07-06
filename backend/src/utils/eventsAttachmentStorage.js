@@ -25,6 +25,9 @@ function extensionFromMimeType(mimeType = "", fallbackName = "") {
   if (cleanMimeType === "image/png") return "png";
   if (cleanMimeType === "image/webp") return "webp";
   if (cleanMimeType === "image/gif") return "gif";
+  if (cleanMimeType === "application/pdf") return "pdf";
+  if (cleanMimeType === "application/msword") return "doc";
+  if (cleanMimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") return "docx";
 
   const fromName = path.extname(String(fallbackName || "")).replace(".", "").trim();
   return fromName || "bin";
@@ -114,5 +117,8 @@ export async function prepareEventAttachments({ attachments = [], trustId = "", 
 }
 
 export function serializeStoredEventAttachment(item = {}) {
-  return String(item.url || item.publicUrl || "").trim();
+  const url = String(item.url || item.publicUrl || "").trim();
+  if (!url) return "";
+
+  return url;
 }

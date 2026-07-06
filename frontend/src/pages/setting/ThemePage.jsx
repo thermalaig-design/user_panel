@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Eye, Palette } from "lucide-react";
+import { ArrowLeft, Check, Eye, Palette } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { fetchTrustDetails, fetchTrusts } from "../../services/trustService";
@@ -13,7 +13,7 @@ function formatTemplateCount(count) {
 }
 
 function formatTotalTemplateCount(count) {
-  return `${count} total ${count === 1 ? "template" : "templates"}`;
+  return `All Templates ${count}`;
 }
 
 function getStoredTrust() {
@@ -247,6 +247,7 @@ export default function ThemePage() {
   const [detailTheme, setDetailTheme] = useState(null);
   const [applyingId, setApplyingId] = useState("");
   const [setuTrustId, setSetuTrustId] = useState("");
+  const [themeFilter, setThemeFilter] = useState("my");
 
   useEffect(() => {
     if (!locationTrustId) {
@@ -309,6 +310,12 @@ export default function ThemePage() {
     [setuTrustId, templates, trustId]
   );
   const visibleTemplateCount = myThemes.length + otherThemes.length;
+  const visibleThemes = useMemo(() => {
+    if (themeFilter === "setu") return otherThemes;
+    if (themeFilter === "all") return [...myThemes, ...otherThemes];
+    return myThemes;
+  }, [myThemes, otherThemes, themeFilter]);
+
   const handleViewTheme = (theme) => {
     setDetailTheme(theme);
   };
@@ -345,11 +352,17 @@ export default function ThemePage() {
   return (
     <PageShell
       title="Theme"
+      hideMobileMenu
       headerContent={
         <div className="theme-page-header">
-          <div>
-            <h1>Theme</h1>
-            <p>Manage themes for {resolveTrustName(trust)}</p>
+          <div className="theme-page-title-wrap">
+            <button type="button" className="theme-back-btn" onClick={() => navigate("/setting")} aria-label="Back to settings">
+              <ArrowLeft size={18} />
+            </button>
+            <div>
+              <h1>Theme</h1>
+              <p>Manage themes for {resolveTrustName(trust)}</p>
+            </div>
           </div>
           <div className="theme-page-header-actions">
             <span className="theme-total-chip">{formatTotalTemplateCount(visibleTemplateCount)}</span>
@@ -379,36 +392,38 @@ export default function ThemePage() {
           </div>
         ) : null}
 
-        <div className="theme-group">
-          <div className="theme-group-head">
-            <h2>My Themes</h2>
-            <span>{formatTemplateCount(myThemes.length)}</span>
-          </div>
-          <div className="theme-grid">
-            {!loading
-              ? myThemes.map((theme) => (
-                  <ThemeCard
-                    key={theme.id}
-                    theme={theme}
-                    trustName={resolveTrustName(trust)}
-                    active={String(activeTemplateId || "") === String(theme.id || "")}
-                    onView={() => handleViewTheme(theme)}
-                    onApply={() => handleAssign(theme)}
-                  />
-                ))
-              : null}
-          </div>
-          {!loading && myThemes.length === 0 ? <div className="theme-empty-inline">No themes are available for your trust yet.</div> : null}
+        <div className="theme-filter-bar" role="tablist" aria-label="Theme filters">
+          <button
+            type="button"
+            className={themeFilter === "my" ? "theme-filter-btn active" : "theme-filter-btn"}
+            onClick={() => setThemeFilter("my")}
+          >
+            My <span>{myThemes.length}</span>
+          </button>
+          <button
+            type="button"
+            className={themeFilter === "setu" ? "theme-filter-btn active" : "theme-filter-btn"}
+            onClick={() => setThemeFilter("setu")}
+          >
+            Setu <span>{otherThemes.length}</span>
+          </button>
+          <button
+            type="button"
+            className={themeFilter === "all" ? "theme-filter-btn active" : "theme-filter-btn"}
+            onClick={() => setThemeFilter("all")}
+          >
+            All <span>{visibleTemplateCount}</span>
+          </button>
         </div>
 
         <div className="theme-group">
           <div className="theme-group-head">
-            <h2>Setu Themes</h2>
-            <span>{formatTemplateCount(otherThemes.length)}</span>
+            <h2>{themeFilter === "all" ? "All Themes" : themeFilter === "setu" ? "Setu Themes" : "My Themes"}</h2>
+            <span>{formatTemplateCount(visibleThemes.length)}</span>
           </div>
           <div className="theme-grid">
             {!loading
-              ? otherThemes.map((theme) => (
+              ? visibleThemes.map((theme) => (
                   <ThemeCard
                     key={theme.id}
                     theme={theme}
@@ -420,7 +435,15 @@ export default function ThemePage() {
                 ))
               : null}
           </div>
-          {!loading && otherThemes.length === 0 ? <div className="theme-empty-inline">No Setu themes are available yet.</div> : null}
+          {!loading && visibleThemes.length === 0 ? (
+            <div className="theme-empty-inline">
+              {themeFilter === "all"
+                ? "No themes are available yet."
+                : themeFilter === "setu"
+                  ? "No Setu themes are available yet."
+                  : "No themes are available for your trust yet."}
+            </div>
+          ) : null}
         </div>
 
       </section>

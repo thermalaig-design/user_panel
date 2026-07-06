@@ -57,6 +57,7 @@ export async function fetchNoticeboard({ trustId, userId, search = "", sortBy = 
 
   return {
     data: (payload.data || []).map(normalizeNotice),
+    totalSizeKb: Number.isFinite(Number(payload.totalSizeKb)) ? Number(payload.totalSizeKb) : 0,
     permissions: payload.permissions || { can_view: true, can_add: true, can_edit: true, can_delete: true }
   };
 }

@@ -60,7 +60,7 @@ function clearAuthSession() {
   }
 }
 
-function PageShell({ title, headerContent, children }) {
+function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
   const navigate = useNavigate();
   const trustName = getSelectedTrustName();
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -134,13 +134,15 @@ function PageShell({ title, headerContent, children }) {
 
       <section className="content-area">
         <header className="page-shell-header">
-          <button
-            type="button"
-            className="mobile-menu-btn"
-            onClick={() => setIsMobileSidebarOpen((s) => !s)}
-          >
-            {isMobileSidebarOpen ? <X size={18} /> : <MenuIcon size={18} />}
-          </button>
+          {!hideMobileMenu ? (
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              onClick={() => setIsMobileSidebarOpen((s) => !s)}
+            >
+              {isMobileSidebarOpen ? <X size={18} /> : <MenuIcon size={18} />}
+            </button>
+          ) : null}
           {headerContent ? headerContent : <h1>{title}</h1>}
         </header>
         <main className="page-shell-main">{children}</main>
