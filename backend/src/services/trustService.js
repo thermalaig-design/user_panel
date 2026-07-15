@@ -153,30 +153,6 @@ export async function getTrusts(search = "", trustId = "", userId = "", identifi
   const cleanUserId = String(userId || "").trim();
   const cleanIdentifier = String(identifier || "").trim();
 
-  if (cleanIdentifier) {
-    for (const table of TRUST_TABLE_CANDIDATES) {
-      const { data, error } = await supabase.from(table).select("*").limit(500);
-      if (error) {
-        if (isMissingTableError(error)) continue;
-        throw new Error(error.message);
-      }
-
-      const matched = (data || [])
-        .filter((row) => matchesTrustAccess(row, cleanIdentifier))
-        .map(mapTrustRow);
-
-      const filtered = normalizedSearch
-        ? matched.filter(
-            (item) =>
-              item.name.toLowerCase().includes(normalizedSearch) ||
-              item.note.toLowerCase().includes(normalizedSearch)
-          )
-        : matched;
-
-      if (filtered.length) return filtered;
-    }
-  }
-
   if (cleanUserId || explicitTrustId || cleanIdentifier) {
     const assignedTrustIds = await getUserTrustIds(cleanUserId, explicitTrustId, cleanIdentifier);
     const assignedTrusts = await getTrustsByIds(assignedTrustIds);
@@ -228,4 +204,3 @@ export async function getTrusts(search = "", trustId = "", userId = "", identifi
 
   return [];
 }
-

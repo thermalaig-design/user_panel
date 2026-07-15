@@ -1,31 +1,49 @@
 import { ArrowRight, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { fetchTrusts } from "../../services/trustService";
+import { fetchAppDownloadsSummary, fetchDashboard } from "../../services/dashboardService";
+import { fetchTrusts, getTrustsCacheKey } from "../../services/trustService";
+import { peekCachedQuery } from "../../utils/responseCache";
 import "./SelectTrustPage.css";
 
 function SelectTrustPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
-  const [trusts, setTrusts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const userId = localStorage.getItem("userId") || "";
   const loginIdentifier = localStorage.getItem("loginIdentifier") || "";
+  const cacheKey = getTrustsCacheKey("", "", userId, loginIdentifier);
+  const cachedPayload = peekCachedQuery(cacheKey);
+  const cachedTrusts = useMemo(
+    () => (Array.isArray(cachedPayload?.data) ? cachedPayload.data : []),
+    [cachedPayload]
+  );
+  const hasCachedTrusts = cachedTrusts.length > 0;
+  const [trusts, setTrusts] = useState(cachedTrusts);
+  const [loading, setLoading] = useState(() => !hasCachedTrusts);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (hasCachedTrusts) {
+      setTrusts(cachedTrusts);
+      setLoading(false);
+    }
+  }, [cachedTrusts, hasCachedTrusts]);
 
   useEffect(() => {
     let mounted = true;
 
     const load = async () => {
-      setLoading(true);
       setError("");
+      if (!hasCachedTrusts) {
+        setLoading(true);
+      }
       try {
         const data = await fetchTrusts("", "", userId, loginIdentifier);
         if (mounted) setTrusts(data);
       } catch (err) {
         if (mounted) setError(err.message || "Unable to load trusts");
       } finally {
-        if (mounted) setLoading(false);
+        if (mounted && !hasCachedTrusts) setLoading(false);
       }
     };
 
@@ -33,7 +51,7 @@ function SelectTrustPage() {
     return () => {
       mounted = false;
     };
-  }, [userId, loginIdentifier]);
+  }, [hasCachedTrusts, userId, loginIdentifier]);
 
   const filteredTrusts = useMemo(() => {
     const term = String(search || "").trim().toLowerCase();
@@ -47,10 +65,40 @@ function SelectTrustPage() {
 
   const hasTrusts = useMemo(() => filteredTrusts.length > 0, [filteredTrusts]);
 
-  const handleTrustSelect = (trust) => {
+  const handleTrustSelect = async (trust) => {
+    console.info("[trust][select] selected", {
+      trustId: trust?.id || null,
+      trustName: trust?.name || null,
+      userId,
+      loginIdentifier
+    });
     localStorage.setItem("selectedTrust", JSON.stringify(trust));
     localStorage.setItem("trustId", trust.id || "");
-    navigate("/dashboard", { state: { trust } });
+    try {
+      const [dashboardPayload, appDownloadsPayload] = await Promise.all([
+        fetchDashboard(trust.id, userId),
+        fetchAppDownloadsSummary(trust.id)
+      ]);
+      console.info("[trust][select] post-select fetch success", {
+        trustId: trust?.id || null,
+        dashboardLoaded: Boolean(dashboardPayload?.data),
+        appDownloadsLoaded: Boolean(appDownloadsPayload?.data)
+      });
+
+      navigate("/dashboard", {
+        state: {
+          trust,
+          dashboard: dashboardPayload?.data || null,
+          appDownloads: appDownloadsPayload?.data || null
+        }
+      });
+      return;
+    } catch {
+      console.warn("[trust][select] post-select fetch failed, navigating with trust only", {
+        trustId: trust?.id || null
+      });
+      navigate("/dashboard", { state: { trust } });
+    }
   };
 
   return (

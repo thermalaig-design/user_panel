@@ -5,6 +5,13 @@ import { uploadSponsorImageToBucket } from "../utils/sponsorImageStorage.js";
 
 const SPONSORS_TABLE = process.env.SPONSORS_TABLE || "sponsors";
 const SPONSOR_FLASH_TABLE = process.env.SPONSOR_FLASH_TABLE || "sponsor_flash";
+const ACTIVE_SPONSORS_RPC_NAME = process.env.ACTIVE_SPONSORS_RPC_NAME || "get_active_sponsors";
+// Postgres RPC (public.get_active_sponsors) used by fetchSponsors() to read flash
+// scheduling fields (flash_id, priority, duration_seconds, start_date, end_date) for the
+// public-facing card preview / launch controls.
+// Fixed Setu trust id (matches the id hardcoded inside the getsponsors RPC) — sponsors
+// under this trust are shown in the "Others" tab.
+const SETU_SPONSOR_TRUST_ID = "7dfd3e03-7ff9-4543-9485-e169a4586738";
 const TRUSTS_TABLE = process.env.TRUSTS_TABLE || "trusts";
 const SETU_TRUST_ID = process.env.SETU_TRUST_ID || "";
 const REMOVED_SPONSOR_TRUST_ID = "39d43f73-19f6-4f02-8950-f9f81c7706ce";
@@ -17,6 +24,7 @@ const TRUST_TABLE_CANDIDATES = [...new Set([TRUSTS_TABLE, "Trust", "trusts", "tr
 let cachedSetuTrustId = SETU_TRUST_ID.trim() || null;
 let setuTrustLookupPromise = null;
 const SPONSORS_CACHE_TTL_MS = 60 * 1000;
+const DUPLICATE_SUBMIT_WINDOW_MS = 10 * 1000;
 
 function generateSponsorRefNo() {
   return Number(`${Date.now()}${Math.floor(Math.random() * 90 + 10)}`);
@@ -142,71 +150,91 @@ export async function fetchSponsors(req, res) {
       `sponsors:${trustId}`,
       async () => {
         const setuTrustId = await getSetuTrustId();
-        const sponsorTrustIds = [...new Set([trustId, setuTrustId].filter(Boolean))];
+        const sponsorTrustIds = [...new Set([trustId, setuTrustId, SETU_SPONSOR_TRUST_ID].filter(Boolean))];
 
-        let sponsorsQuery = supabase
+        // Source of truth is the sponsors table directly — a sponsor is counted/listed
+        // here regardless of whether it has a sponsor_flash row, unlike the old
+        // getsponsors() RPC which inner-joined sponsor_flash and silently hid any
+        // sponsor without one.
+        const { data: sponsors, error: sponsorsError } = await supabase
           .from(SPONSORS_TABLE)
           .select(getSponsorSelectColumns())
+          .in("trust_id", sponsorTrustIds)
           .order("name", { ascending: true });
 
-        if (sponsorTrustIds.length > 0) {
-          sponsorsQuery = sponsorsQuery.in("trust_id", sponsorTrustIds);
-        }
-
-        const { data: sponsors, error: sponsorsError } = await sponsorsQuery;
         if (sponsorsError) throw new Error(sponsorsError.message);
 
         const { data: flashes, error: flashesError } = await supabase
           .from(SPONSOR_FLASH_TABLE)
           .select("*")
-          .eq("trust_id", trustId);
-        if (flashesError) {
-          const message = String(flashesError.message || "").toLowerCase();
-          if (!message.includes("could not find the table") && !(message.includes("relation") && message.includes("does not exist"))) {
-            throw new Error(flashesError.message);
+          .in("trust_id", sponsorTrustIds);
+
+        if (flashesError) throw new Error(flashesError.message);
+
+        // A sponsor can have a flash row under more than one trust_id (e.g. a Setu
+        // sponsor that the current trust separately toggled) — pick the same one the
+        // old RPC would have (lowest priority first, then earliest created_at).
+        const sortedFlashes = [...(flashes || [])].sort((a, b) => {
+          const priorityA = a.priority ?? Number.POSITIVE_INFINITY;
+          const priorityB = b.priority ?? Number.POSITIVE_INFINITY;
+          if (priorityA !== priorityB) return priorityA - priorityB;
+          return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+        });
+        const flashBySponsorId = new Map();
+        for (const flash of sortedFlashes) {
+          if (!flashBySponsorId.has(flash.sponsor_id)) {
+            flashBySponsorId.set(flash.sponsor_id, flash);
           }
         }
 
-        const flashBySponsor = new Map((flashes || []).map((row) => [row.sponsor_id, row]));
+        const { data: activeFlashes, error: activeFlashesError } = await supabase.rpc(ACTIVE_SPONSORS_RPC_NAME, {
+          p_trust_id: trustId
+        });
+        if (activeFlashesError) throw new Error(activeFlashesError.message);
+
+        const activeFlashBySponsorId = new Map((activeFlashes || []).map((flash) => [flash.sponsor_id, flash]));
 
         const rows = (sponsors || [])
           .map((sponsor) => {
-            const flash = flashBySponsor.get(sponsor.id) || null;
-            const effectiveStatus = getEffectiveFlashStatus(flash);
             const sponsorTrustId = String(sponsor.trust_id || "");
+            // My = sponsors belonging to the currently selected trust.
+            // Others = sponsors belonging to the fixed Setu trust (SETU_SPONSOR_TRUST_ID).
             const isMy = sponsorTrustId === trustId;
-            const isSetu = Boolean(setuTrustId && sponsorTrustId === setuTrustId);
+            const isSetu = sponsorTrustId === SETU_SPONSOR_TRUST_ID;
+            const flash = flashBySponsorId.get(sponsor.id) || null;
+            const flashStatus = getEffectiveFlashStatus(flash);
+            const activeFlash = activeFlashBySponsorId.get(sponsor.id) || null;
 
             return {
               ...sponsor,
-              co_partner: sponsor.copartner || "",
-              contactnumber2: sponsor.contactnumber2 ? String(sponsor.contactnumber2) : "",
-              contactnumber3: sponsor.contactnumber3 ? String(sponsor.contactnumber3) : "",
-              email_id2: sponsor.emailid2 || "",
-              email_id3: sponsor.emailid3 || "",
+              co_partner: sponsor.coPartner || "",
+              contactnumber2: sponsor.contactNumber2 ? String(sponsor.contactNumber2) : "",
+              contactnumber3: sponsor.contactNumber3 ? String(sponsor.contactNumber3) : "",
+              email_id2: sponsor.emailId2 || "",
+              email_id3: sponsor.emailId3 || "",
               address1: sponsor.address || "",
               whatsapp_no: sponsor.whatsapp_number ? String(sponsor.whatsapp_number) : "",
               image_size_kb: sponsor.size ?? null,
               is_my: isMy,
               is_setu: isSetu,
-              flash_id: flash?.id || null,
-              flash_status: effectiveStatus,
-              flash_priority: flash?.priority ?? null,
-              duration_seconds: flash?.duration_seconds ?? 5,
-              start_date: flash?.start_date || null,
-              end_date: flash?.end_date || null
+              flash_status: flashStatus,
+              flash_id: activeFlash?.flash_id || flash?.id || null,
+              flash_priority: activeFlash?.priority ?? flash?.priority ?? null,
+              duration_seconds: activeFlash?.duration_seconds ?? flash?.duration_seconds ?? 5,
+              start_date: activeFlash?.start_date || flash?.start_date || null,
+              end_date: activeFlash?.end_date || flash?.end_date || null
             };
           })
-          .filter(Boolean);
+          // Strict trust match only: drop sponsors whose own trust_id is neither
+          // the current trust nor the fixed Setu trust (e.g. a null/unrelated trust_id).
+          .filter((row) => row.is_my || row.is_setu);
 
         return {
           data: rows,
           summary: {
             total: rows.length,
             my: rows.filter((r) => r.is_my).length,
-            others: rows.filter((r) => !r.is_my).length,
-            active: rows.filter((r) => r.flash_status === "active").length,
-            inactive: rows.filter((r) => r.flash_status !== "active").length
+            others: rows.filter((r) => r.is_setu).length
           }
         };
       },
@@ -266,6 +294,24 @@ export async function createSponsor(req, res) {
       return res.status(403).json({ success: false, message: "You do not have add access for sponsors" });
     }
 
+    // Guards against a double-submitted Save (double-click, slow network retry, etc.)
+    // creating two identical sponsor rows — replay the same recent insert instead.
+    const { data: recentDuplicate, error: duplicateError } = await supabase
+      .from(SPONSORS_TABLE)
+      .select(getSponsorSelectColumns())
+      .eq("trust_id", trustId)
+      .eq("name", name)
+      .eq("company_name", companyName)
+      .gte("created_at", new Date(Date.now() - DUPLICATE_SUBMIT_WINDOW_MS).toISOString())
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (duplicateError) throw new Error(duplicateError.message);
+    if (recentDuplicate) {
+      return res.status(201).json({ success: true, data: recentDuplicate });
+    }
+
     const payload = buildSponsorPayload(req.body, false);
 
     const { data, error } = await supabase
@@ -275,6 +321,23 @@ export async function createSponsor(req, res) {
       .single();
 
     if (error) throw new Error(error.message);
+
+    // getsponsors() inner-joins sponsors to sponsor_flash, so a sponsor with no flash
+    // row is invisible in the list until one exists — seed a default inactive row here.
+    const { error: flashError } = await supabase
+      .from(SPONSOR_FLASH_TABLE)
+      .insert([{
+        trust_id: trustId,
+        sponsor_id: data.id,
+        status: "inactive",
+        duration_seconds: 5,
+        priority: null,
+        start_date: null,
+        end_date: null
+      }]);
+
+    if (flashError) throw new Error(flashError.message);
+
     invalidateServerCache("sponsors:");
     return res.status(201).json({ success: true, data });
   } catch (error) {
@@ -480,17 +543,26 @@ export async function removeSponsorFlash(req, res) {
       return res.status(403).json({ success: false, message: "Only visible sponsors can be removed from flash" });
     }
 
-    const { data: updatedSponsor, error: sponsorUpdateError } = await supabase
-      .from(SPONSORS_TABLE)
-      .update({
-        trust_id: REMOVED_SPONSOR_TRUST_ID,
-        updated_at: new Date().toISOString()
-      })
-      .eq("id", sponsorId)
-      .select(getSponsorSelectColumns())
-      .single();
+    const isOwnSponsor = String(sponsor.trust_id || "") === trustId;
+    let updatedSponsor = null;
 
-    if (sponsorUpdateError) throw new Error(sponsorUpdateError.message);
+    // Only the owning trust's sponsor row is reassigned to the removed-sponsor bucket.
+    // A Setu (Others) sponsor is shared across trusts, so removing it here must only
+    // drop this trust's own sponsor_flash row, leaving the shared sponsors row intact.
+    if (isOwnSponsor) {
+      const { data, error: sponsorUpdateError } = await supabase
+        .from(SPONSORS_TABLE)
+        .update({
+          trust_id: REMOVED_SPONSOR_TRUST_ID,
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", sponsorId)
+        .select(getSponsorSelectColumns())
+        .single();
+
+      if (sponsorUpdateError) throw new Error(sponsorUpdateError.message);
+      updatedSponsor = data;
+    }
 
     const { error } = await supabase
       .from(SPONSOR_FLASH_TABLE)
@@ -503,9 +575,9 @@ export async function removeSponsorFlash(req, res) {
     return res.status(200).json({
       success: true,
       data: {
-        sponsor: updatedSponsor || { id: sponsorId, trust_id: trustId },
+        sponsor: updatedSponsor || { id: sponsorId, trust_id: sponsor.trust_id },
         sponsor_id: sponsorId,
-        removed: true
+        removed: isOwnSponsor
       }
     });
   } catch (error) {

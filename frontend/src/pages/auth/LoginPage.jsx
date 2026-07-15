@@ -17,6 +17,11 @@ function LoginPage() {
     const cleanEmail = String(email || "").trim();
     const cleanMobile = String(mobile || "").replace(/\D+/g, "").slice(0, 10);
     const identifier = cleanEmail || cleanMobile;
+    console.info("[login][continue] submit", {
+      identifier,
+      hasEmail: Boolean(cleanEmail),
+      hasMobile: Boolean(cleanMobile)
+    });
 
     if (!identifier) {
       setError("Enter email or mobile number");
@@ -27,7 +32,9 @@ function LoginPage() {
     setError("");
 
     try {
+      console.info("[login][continue] requesting otp", { identifier });
       await requestOtp(identifier);
+      console.info("[login][continue] otp requested successfully", { identifier });
       navigate("/auth/verify-otp", {
         state: {
           email: cleanEmail,
@@ -36,6 +43,10 @@ function LoginPage() {
         }
       });
     } catch (err) {
+      console.error("[login][continue] otp request failed", {
+        identifier,
+        message: String(err?.message || err || "").trim()
+      });
       const message = String(err?.message || "").trim();
       setError(message || "User does not exist");
     } finally {

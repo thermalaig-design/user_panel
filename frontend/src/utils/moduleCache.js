@@ -23,6 +23,22 @@ export function readModuleCache(key, maxAgeMs = 5 * 60 * 1000) {
   }
 }
 
+export function peekStaleModuleCache(key) {
+  const memo = memoryCache.get(key);
+  if (memo) {
+    return memo.value;
+  }
+
+  try {
+    const raw = sessionStorage.getItem(`${CACHE_PREFIX}${key}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.value || null;
+  } catch {
+    return null;
+  }
+}
+
 export function writeModuleCache(key, value) {
   const record = { value, savedAt: now() };
   memoryCache.set(key, record);

@@ -34,6 +34,22 @@
   flex: 0 0 auto;
 }
 
+.member-details-shell-back-icon {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  justify-content: center;
+  padding: 0;
+}
+
+.member-details-back-text {
+  width: auto;
+  min-width: 0;
+  height: 44px;
+  padding: 0 14px;
+  gap: 8px;
+}
+
 .member-details-list-panel,
 .member-details-detail-panel {
   border: 1px solid rgba(122, 86, 52, 0.14);
@@ -552,6 +568,14 @@
   place-items: center;
   font-weight: 800;
   font-size: 1.35rem;
+  overflow: hidden;
+}
+
+.member-details-hero-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .member-details-hero-copy h3 {
@@ -757,6 +781,10 @@
   background: linear-gradient(180deg, #fdfdff, #f7f9ff);
 }
 
+.member-details-photo-inline-panel {
+  grid-column: 1 / -1;
+}
+
 .member-details-photo-panel-head {
   display: flex;
   align-items: flex-start;
@@ -858,6 +886,37 @@
   display: block;
 }
 
+.member-details-photo-preview-solo {
+  border: 1px solid #dbe5ff;
+  border-radius: 18px;
+  background: #fff;
+  overflow: hidden;
+  max-width: 340px;
+}
+
+.member-details-photo-preview-solo img {
+  width: 100%;
+  height: 200px;
+  object-fit: cover;
+  display: block;
+}
+
+.member-details-photo-preview-solo .member-details-edit-actions {
+  padding: 12px;
+}
+
+.member-details-photo-change-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.member-details-photo-change-btn input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
@@ -907,5 +966,39 @@
 
   .member-details-grid {
     grid-template-columns: 1fr;
+  }
+
+  .mobile-hidden {
+    display: none !important;
+  }
+
+  .member-details-mobile-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    margin-bottom: 12px;
+  }
+
+  .member-details-mobile-back {
+    border: 1px solid rgba(122, 86, 52, 0.18);
+    background: #fff8ee;
+    color: #1f2b44;
+    border-radius: 14px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .member-details-back-text {
+    width: auto;
+    min-width: 0;
+    padding: 0 14px;
+    justify-content: flex-start;
   }
 }

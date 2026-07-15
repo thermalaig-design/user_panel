@@ -182,10 +182,22 @@ function getMailerTransporter() {
   const pass = process.env.SMTP_PASS || process.env.MAIL_APP_PASSWORD;
   const secure = String(process.env.SMTP_SECURE || "false").toLowerCase() === "true";
   const family = Number(process.env.SMTP_FAMILY || 0);
+  const passSource = process.env.SMTP_PASS ? "SMTP_PASS" : (process.env.MAIL_APP_PASSWORD ? "MAIL_APP_PASSWORD" : "none");
 
   if (!host || !user || !pass) {
     throw new Error("SMTP is not configured. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS.");
   }
+
+  console.info("[auth][smtp] configuring transporter", {
+    host,
+    port,
+    secure,
+    family,
+    user,
+    passSource,
+    userConfigured: Boolean(user),
+    passConfigured: Boolean(pass)
+  });
 
   const transportOptions = {
     host,
@@ -234,6 +246,11 @@ async function sendLoginOtpEmail(email, otp) {
   const from = process.env.SMTP_FROM || process.env.MAIL_USER || process.env.SMTP_USER;
   const recipient = process.env.LOGIN_OTP_FORCE_TO || email;
   const transporter = getMailerTransporter();
+  console.info("[auth][otp-email] sending login OTP email", {
+    recipient,
+    from,
+    otpLength: String(otp || "").length
+  });
   await transporter.sendMail({
     from,
     to: recipient,
@@ -433,11 +450,23 @@ async function getUserTrustIds(fallbackTrustId) {
 export async function requestOtp(req, res) {
   try {
     const identifier = String(req.body?.identifier || req.body?.email || req.body?.mobile || "").trim();
+    console.info("[auth][request-otp] incoming", {
+      identifier,
+      isMobile: isMobileIdentifier(identifier)
+    });
     if (!identifier) {
       return res.status(400).json({ success: false, message: "email or mobile number is required" });
     }
 
     const identity = await findAuthIdentity(identifier);
+    console.info("[auth][request-otp] identity lookup", {
+      found: Boolean(identity),
+      source: identity?.source || null,
+      id: identity?.id || null,
+      trustId: identity?.trustId || null,
+      email: identity?.email || null,
+      mobile: identity?.mobile || null
+    });
     if (!identity) {
       return res.status(404).json({
         success: false,
@@ -446,6 +475,12 @@ export async function requestOtp(req, res) {
     }
 
     const otp = generateSixDigitOtp();
+    console.info("[auth][request-otp] resolved login path", {
+      identifier,
+      isMobile: isMobileIdentifier(identifier),
+      identityFound: Boolean(identity),
+      identitySource: identity?.source || "unknown"
+    });
 
     if (isMobileIdentifier(identifier)) {
       await sendLoginOtpSms(normalizeMobile(identifier), otp);
@@ -477,6 +512,11 @@ export async function verifyOtp(req, res) {
   try {
     const identifier = String(req.body?.identifier || req.body?.email || req.body?.mobile || "").trim();
     const otp = String(req.body?.otp || "").trim();
+    console.info("[auth][verify-otp] incoming", {
+      identifier,
+      isMobile: isMobileIdentifier(identifier),
+      otpLength: otp.length
+    });
 
     if (!identifier || !otp) {
       return res.status(400).json({
@@ -497,6 +537,14 @@ export async function verifyOtp(req, res) {
 
     loginOtpStore.delete(normalizeIdentifier(identifier));
     const identity = await findAuthIdentity(identifier);
+    console.info("[auth][verify-otp] identity resolved", {
+      found: Boolean(identity),
+      source: identity?.source || null,
+      id: identity?.id || null,
+      trustId: identity?.trustId || null,
+      email: identity?.email || null,
+      mobile: identity?.mobile || null
+    });
     let trusts = [];
     try {
       trusts = await getTrusts("", identity?.trustId || "", identity?.id || "", identifier);
@@ -524,6 +572,7 @@ export async function verifyOtp(req, res) {
       }
     });
   } catch (error) {
+    console.error("[auth][verify-otp] error", error?.message || error);
     return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
   }
 }
@@ -532,6 +581,11 @@ export async function developerLogin(req, res) {
   try {
     const identifier = String(req.body?.identifier || req.body?.email || req.body?.mobile || "").trim();
     const developerCode = String(req.body?.developerCode || "").trim();
+    console.info("[auth][developer-login] incoming", {
+      identifier,
+      isMobile: isMobileIdentifier(identifier),
+      developerCodeLength: developerCode.length
+    });
 
     if (!identifier || !developerCode) {
       return res.status(400).json({
@@ -541,6 +595,12 @@ export async function developerLogin(req, res) {
     }
 
     const validUser = await isValidDeveloperLogin(identifier, developerCode);
+    console.info("[auth][developer-login] validity check", {
+      valid: Boolean(validUser),
+      id: validUser?.id || null,
+      trustId: validUser?.trustId || null,
+      source: validUser?.source || null
+    });
     if (!validUser) {
       return res.status(401).json({
         success: false,
@@ -550,6 +610,11 @@ export async function developerLogin(req, res) {
 
     const trusts = await getTrusts("", "", "", identifier);
     const primaryTrust = trusts[0] || null;
+    console.info("[auth][developer-login] trusts resolved", {
+      count: Array.isArray(trusts) ? trusts.length : 0,
+      primaryTrustId: primaryTrust?.id || null,
+      primaryTrustName: primaryTrust?.name || null
+    });
     const sessionToken = signAuthToken({
       userId: validUser.id,
       trustId: primaryTrust?.id || validUser.trustId || null,
@@ -573,6 +638,7 @@ export async function developerLogin(req, res) {
       }
     });
   } catch (error) {
+    console.error("[auth][developer-login] error", error?.message || error);
     return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
   }
 }

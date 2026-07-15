@@ -187,6 +187,7 @@ function SponsorCreatePage() {
   const isEditMode = Boolean(editSponsorId);
   const initialSponsorForm = useMemo(() => normalizeSponsorForm(editSponsor), [editSponsor]);
   const fileInputRef = useRef(null);
+  const savingRef = useRef(false);
   const [form, setForm] = useState(initialSponsorForm);
   const [contactFields, setContactFields] = useState(() => getVisibleFieldIndexes(initialSponsorForm, "contactnumber"));
   const [emailFields, setEmailFields] = useState(() => getVisibleFieldIndexes(initialSponsorForm, "email_id"));
@@ -328,7 +329,7 @@ function SponsorCreatePage() {
   };
 
   const handleSaveSponsor = async () => {
-    if (saving || !trust.id) return;
+    if (savingRef.current || !trust.id) return;
     if (!form.name.trim() || !form.company_name.trim()) {
       setError("Name and Company Name are required.");
       return;
@@ -351,6 +352,7 @@ function SponsorCreatePage() {
     }
 
     try {
+      savingRef.current = true;
       setSaving(true);
       setError("");
       setWhatsAppError("");
@@ -376,6 +378,7 @@ function SponsorCreatePage() {
     } catch (err) {
       setError(err.message || "Failed to save sponsor");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
