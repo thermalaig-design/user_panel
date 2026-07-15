@@ -102,10 +102,16 @@ function NotificationPage() {
   };
 
   const loadNotifications = async () => {
+    console.info("[notifications][load] start", {
+      trustId,
+      userId,
+      cached: Boolean(cachedPayload)
+    });
     if (!trustId) {
       setNotifications([]);
       setLoading(false);
       setError("Trust select nahi hua hai. Pehle trust select karo.");
+      console.warn("[notifications][load] blocked because trustId is empty", { userId });
       return;
     }
 
@@ -115,6 +121,12 @@ function NotificationPage() {
       }
       setError("");
       const payload = await fetchNotifications(trustId);
+      console.info("[notifications][load] response", {
+        trustId,
+        userId,
+        count: Array.isArray(payload.data) ? payload.data.length : 0,
+        permissions: payload.permissions || null
+      });
       setNotifications(payload.data || []);
       setPermissions(payload.permissions || DEFAULT_PERMISSIONS);
       primeCachedQuery(
@@ -126,6 +138,11 @@ function NotificationPage() {
         NOTIFICATION_CACHE_TTL_MS
       );
     } catch (err) {
+      console.error("[notifications][load] failed", {
+        trustId,
+        userId,
+        message: String(err?.message || err || "").trim()
+      });
       setError(err.message || "Failed to load notifications");
     } finally {
       setLoading(false);
@@ -530,9 +547,11 @@ function NotificationPage() {
                   <span>Expires At</span>
                   <input
                     type="datetime-local"
+                    className="notification-datetime-input"
                     value={formState.expiresAt}
                     onChange={(event) => setFormState((prev) => ({ ...prev, expiresAt: event.target.value }))}
                   />
+                  {error ? <p className="notification-inline-error" role="alert" aria-live="assertive">{error}</p> : null}
                 </label>
                 <div className="notification-audience-panel">
                   {formState.audienceType === "role" ? (

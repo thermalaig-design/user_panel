@@ -131,7 +131,7 @@ function splitByDownloadStatus(rows = []) {
 
 export async function fetchAppDownloads(req, res) {
   try {
-    const trustId = cleanText(req.auth?.trustId || req.query?.trustId);
+    const trustId = cleanText(req.query?.trustId || req.auth?.trustId);
     if (!trustId) {
       return res.status(401).json({ success: false, message: "Trust not found in session" });
     }
@@ -154,7 +154,7 @@ export async function fetchAppDownloads(req, res) {
 
 export async function exportAppDownloadsCsv(req, res) {
   try {
-    const trustId = cleanText(req.auth?.trustId || req.query?.trustId);
+    const trustId = cleanText(req.query?.trustId || req.auth?.trustId);
     const group = cleanText(req.query?.group).toLowerCase();
 
     if (!trustId) {

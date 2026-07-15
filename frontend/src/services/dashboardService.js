@@ -51,25 +51,31 @@ export async function fetchDashboard(trustId, userId = "") {
 export function invalidateDashboardCache(trustId = "", userId = "") {
   invalidateCache(`dashboard:${trustId}:${userId}`);
   invalidateCache("dashboard:");
+  invalidateCache(`dashboard:app-downloads:${trustId}`);
 }
 
-export async function fetchAppDownloadsSummary() {
-  const trust = (() => {
-    try {
-      const raw = localStorage.getItem("selectedTrust");
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  })();
+export function getAppDownloadsCacheKey(trustId = "") {
+  return `dashboard:app-downloads:${String(trustId || "").trim()}`;
+}
 
+export async function fetchAppDownloadsSummary(trustId = "") {
+  const resolvedTrustId = String(trustId || "").trim();
   const params = new URLSearchParams();
-  if (trust?.id) params.set("trustId", trust.id);
+  if (resolvedTrustId) params.set("trustId", resolvedTrustId);
+  const cacheKey = getAppDownloadsCacheKey(resolvedTrustId);
 
-  const res = await fetch(`${API_BASE_URL}/dashboard/app-downloads?${params.toString()}`, {
-    headers: getAuthHeaders()
-  });
-  return parseResponse(res, "Failed to fetch app downloads");
+  const payload = await cachedQuery(
+    cacheKey,
+    async () => {
+      const res = await fetch(`${API_BASE_URL}/dashboard/app-downloads?${params.toString()}`, {
+        headers: getAuthHeaders()
+      });
+      return parseResponse(res, "Failed to fetch app downloads");
+    },
+    15000
+  );
+
+  return payload;
 }
 
 export async function downloadAppDownloadsCsv(group) {

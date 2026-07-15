@@ -12,6 +12,7 @@ import {
   Settings2
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { fetchTrusts } from "../../services/trustService";
 import "./PageShell.css";
 
 const navItems = [
@@ -64,6 +65,7 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
   const navigate = useNavigate();
   const trustName = getSelectedTrustName();
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [switchingTrust, setSwitchingTrust] = useState(false);
 
   useEffect(() => {
     const onResize = () => {
@@ -108,13 +110,24 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
           <button
             type="button"
             className="action-btn switch-trust-btn"
-            onClick={() => {
+            disabled={switchingTrust}
+            onClick={async () => {
               setIsMobileSidebarOpen(false);
-              navigate("/auth/select-trust");
+              setSwitchingTrust(true);
+              try {
+                const userId = String(localStorage.getItem("userId") || "").trim();
+                const loginIdentifier = String(localStorage.getItem("loginIdentifier") || "").trim();
+                await fetchTrusts("", "", userId, loginIdentifier);
+                navigate("/auth/select-trust");
+              } catch {
+                navigate("/auth/select-trust");
+              } finally {
+                setSwitchingTrust(false);
+              }
             }}
           >
             <ArrowLeftRight className="action-icon-svg" />
-            <span>Switch Trust</span>
+            <span>{switchingTrust ? "Loading..." : "Switch Trust"}</span>
           </button>
 
           <button

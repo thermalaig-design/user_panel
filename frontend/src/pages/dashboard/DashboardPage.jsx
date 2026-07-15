@@ -1,7 +1,13 @@
 import { CalendarClock, FolderHeart, Megaphone, ShieldCheck, Users, UserSquare2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
-import { downloadAppDownloadsCsv, fetchAppDownloadsSummary, fetchDashboard } from "../../services/dashboardService";
+import {
+  downloadAppDownloadsCsv,
+  fetchAppDownloadsSummary,
+  fetchDashboard,
+  getAppDownloadsCacheKey
+} from "../../services/dashboardService";
 import { peekCachedQuery, peekStaleCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./DashboardPage.css";
 
@@ -36,6 +42,10 @@ function StatCard({ icon: Icon, tone, label, value, helper }) {
       <span>{helper}</span>
     </article>
   );
+}
+
+function displayValue(value, loading) {
+  return loading ? "—" : value;
 }
 
 function InsightCard({ icon: Icon, tone, label, value, helper }) {
@@ -90,25 +100,55 @@ function DownloadsCard({ stats, onDownload, loading }) {
 }
 
 function DashboardPage() {
+  const location = useLocation();
   const trust = useMemo(() => getSelectedTrust(), []);
   const userId = useMemo(() => getUserId(), []);
+  const routeTrust = location.state?.trust || null;
+  const routeDashboard = location.state?.dashboard || null;
+  const routeAppDownloads = location.state?.appDownloads || null;
+  const activeTrust = routeTrust || trust;
   const trustId = trust?.id || "";
-  const cacheKey = useMemo(() => (trustId ? `dashboard:${trustId}:${userId}` : ""), [trustId, userId]);
+  const activeTrustId = activeTrust?.id || trustId || "";
+  const cacheKey = useMemo(() => (activeTrustId ? `dashboard:${activeTrustId}:${userId}` : ""), [activeTrustId, userId]);
+  const appDownloadsCacheKey = useMemo(() => getAppDownloadsCacheKey(activeTrustId), [activeTrustId]);
   const cachedDashboard = useMemo(() => (cacheKey ? peekCachedQuery(cacheKey) : null), [cacheKey]);
   const staleDashboard = useMemo(() => (cacheKey ? peekStaleCachedQuery(cacheKey) : null), [cacheKey]);
+  const cachedAppDownloads = useMemo(
+    () => (appDownloadsCacheKey ? peekCachedQuery(appDownloadsCacheKey) : null),
+    [appDownloadsCacheKey]
+  );
+  const staleAppDownloads = useMemo(
+    () => (appDownloadsCacheKey ? peekStaleCachedQuery(appDownloadsCacheKey) : null),
+    [appDownloadsCacheKey]
+  );
 
-  const [dashboard, setDashboard] = useState(() => (cachedDashboard?.data || staleDashboard?.data || null));
-  const [appDownloads, setAppDownloads] = useState({ downloaded_count: 0, not_downloaded_count: 0 });
+  const [dashboard, setDashboard] = useState(() => (routeDashboard || cachedDashboard?.data || staleDashboard?.data || null));
+  const [appDownloads, setAppDownloads] = useState(() => ({
+    downloaded_count: Number(
+      routeAppDownloads?.downloaded_count ||
+      cachedAppDownloads?.data?.downloaded_count ||
+      staleAppDownloads?.data?.downloaded_count ||
+      0
+    ),
+    not_downloaded_count: Number(
+      routeAppDownloads?.not_downloaded_count ||
+      cachedAppDownloads?.data?.not_downloaded_count ||
+      staleAppDownloads?.data?.not_downloaded_count ||
+      0
+    )
+  }));
   const [loading, setLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(() => !(cachedDashboard || staleDashboard));
-  const [downloadsLoading, setDownloadsLoading] = useState(false);
+  const hasInitialDashboard = Boolean(routeDashboard || cachedDashboard || staleDashboard);
+  const hasInitialDownloads = Boolean(routeAppDownloads || cachedAppDownloads || staleAppDownloads);
+  const [refreshing, setRefreshing] = useState(() => !hasInitialDashboard);
+  const [downloadsLoading, setDownloadsLoading] = useState(() => !hasInitialDownloads);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
 
     async function load() {
-      if (!trustId) {
+      if (!activeTrustId) {
         if (active) {
           setError("No trust selected.");
           setLoading(false);
@@ -116,11 +156,13 @@ function DashboardPage() {
         return;
       }
 
-      setRefreshing(true);
+      if (!hasInitialDashboard) {
+        setRefreshing(true);
+      }
       setError("");
 
       try {
-        const payload = await fetchDashboard(trustId, userId);
+        const payload = await fetchDashboard(activeTrustId, userId);
         if (active) {
           setDashboard(payload.data);
           primeCachedQuery(cacheKey, payload, 15000);
@@ -132,9 +174,7 @@ function DashboardPage() {
           }
         }
       } finally {
-        if (active) {
-          setRefreshing(false);
-        }
+        if (active) setRefreshing(false);
       }
     }
 
@@ -142,15 +182,17 @@ function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [cacheKey, cachedDashboard, staleDashboard, trustId, userId]);
+  }, [activeTrustId, cacheKey, cachedDashboard, hasInitialDashboard, staleDashboard, userId]);
 
   useEffect(() => {
     let active = true;
     async function loadDownloads() {
-      if (!trustId) return;
-      setDownloadsLoading(true);
+      if (!activeTrustId) return;
+      if (!hasInitialDownloads) {
+        setDownloadsLoading(true);
+      }
       try {
-        const payload = await fetchAppDownloadsSummary();
+        const payload = await fetchAppDownloadsSummary(activeTrustId);
         if (active) {
           setAppDownloads({
             downloaded_count: Number(payload.data?.downloaded_count || 0),
@@ -159,7 +201,9 @@ function DashboardPage() {
         }
       } catch {
         if (active) {
-          setAppDownloads({ downloaded_count: 0, not_downloaded_count: 0 });
+          if (!(cachedAppDownloads || staleAppDownloads)) {
+            setAppDownloads({ downloaded_count: 0, not_downloaded_count: 0 });
+          }
         }
       } finally {
         if (active) setDownloadsLoading(false);
@@ -170,7 +214,7 @@ function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [trustId]);
+  }, [activeTrustId, cachedAppDownloads, hasInitialDownloads, staleAppDownloads]);
 
   const handleDownload = async (group) => {
     try {
@@ -220,13 +264,14 @@ function DashboardPage() {
   const committeeMembers = Number(dashboard?.committee_members || 0);
   const totalGovernance = Math.max(governanceTotal, 1);
   const electedAngle = `${(electedMembers / totalGovernance) * 360}deg`;
+  const showLoadingState = refreshing && !dashboard;
 
   return (
     <PageShell title="Dashboard">
       <section className="dashboard-page">
         <div className="dashboard-hero">
           <div>
-            <h2>{trust?.name || "Selected Trust"} dashboard</h2>
+            <h2>{activeTrust?.name || "Selected Trust"} dashboard</h2>
           </div>
           <div className="dashboard-hero-meta">
             <strong>{formatDate(dashboard?.updated_at)}</strong>
@@ -240,9 +285,17 @@ function DashboardPage() {
             {refreshing ? <div className="dashboard-refresh-note">Refreshing dashboard data...</div> : null}
             <section className="dashboard-stats-grid">
               {statCards.map((item) => (
-                <StatCard key={item.label} {...item} />
+                <StatCard key={item.label} {...item} value={displayValue(item.value, showLoadingState)} />
               ))}
-              <DownloadsCard stats={appDownloads} onDownload={handleDownload} loading={downloadsLoading} />
+              <DownloadsCard
+                stats={
+                  showLoadingState
+                    ? { downloaded_count: "—", not_downloaded_count: "—" }
+                    : appDownloads
+                }
+                onDownload={handleDownload}
+                loading={downloadsLoading || showLoadingState}
+              />
             </section>
 
             <section className="dashboard-main-grid">
@@ -258,7 +311,7 @@ function DashboardPage() {
                     }}
                   >
                     <div className="dashboard-ring-core">
-                      <strong>{governanceTotal}</strong>
+                      <strong>{displayValue(governanceTotal, showLoadingState)}</strong>
                       <span>Total Roles</span>
                     </div>
                   </div>
@@ -267,17 +320,17 @@ function DashboardPage() {
                 <div className="dashboard-breakdown">
                   <div>
                     <label>Elected Members</label>
-                    <strong>{electedMembers}</strong>
+                    <strong>{displayValue(electedMembers, showLoadingState)}</strong>
                     <small>Members assigned as elected in executive body</small>
                   </div>
                   <div>
                     <label>Committee Members</label>
-                    <strong>{committeeMembers}</strong>
+                    <strong>{displayValue(committeeMembers, showLoadingState)}</strong>
                     <small>Members assigned as committee in executive body</small>
                   </div>
                   <div>
                     <label>Panel Members</label>
-                    <strong>{dashboard?.panel_users || 0}</strong>
+                    <strong>{displayValue(dashboard?.panel_users || 0, showLoadingState)}</strong>
                     <small>Users currently linked to this panel</small>
                   </div>
                 </div>
@@ -347,28 +400,28 @@ function DashboardPage() {
                     icon={FolderHeart}
                     tone="teal"
                     label="Gallery Uploads"
-                    value={dashboard?.gallery_uploads || 0}
+                    value={displayValue(dashboard?.gallery_uploads || 0, showLoadingState)}
                     helper="Count fetched from gallery photos table."
                   />
                   <InsightCard
                     icon={Megaphone}
                     tone="amber"
                     label="Announcements"
-                    value={dashboard?.announcements_sent || 0}
+                    value={displayValue(dashboard?.announcements_sent || 0, showLoadingState)}
                     helper="Count fetched from noticeboard table."
                   />
                   <InsightCard
                     icon={ShieldCheck}
                     tone="rose"
                     label="Elected Members"
-                    value={electedMembers}
+                    value={displayValue(electedMembers, showLoadingState)}
                     helper="Executive body elected members count."
                   />
                   <InsightCard
                     icon={UserSquare2}
                     tone="blue"
                     label="Committee Members"
-                    value={committeeMembers}
+                    value={displayValue(committeeMembers, showLoadingState)}
                     helper="Executive body committee members count."
                   />
                 </div>

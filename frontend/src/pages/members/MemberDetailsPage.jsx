@@ -357,8 +357,33 @@ function MemberDetailsPage() {
   const [addSelectedCandidate, setAddSelectedCandidate] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isMobileView, setIsMobileView] = useState(false);
+  const [isMobileDetailOpen, setIsMobileDetailOpen] = useState(false);
+  const detailScrollTimerRef = useRef(null);
   const pageSize = 10;
   const resolveMemberTrustId = (item = {}) => String(item.member_trust_id || "").trim();
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(max-width: 640px)");
+    const syncMobileView = () => {
+      setIsMobileView(mediaQuery.matches);
+      if (!mediaQuery.matches) {
+        setIsMobileDetailOpen(false);
+      }
+    };
+
+    syncMobileView();
+    mediaQuery.addEventListener("change", syncMobileView);
+    return () => mediaQuery.removeEventListener("change", syncMobileView);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (detailScrollTimerRef.current) {
+        window.clearTimeout(detailScrollTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -420,6 +445,8 @@ function MemberDetailsPage() {
     () => items.find((item) => String(item.member_id || item.reg_id || "") === String(selectedId || "")) || items[0] || null,
     [items, selectedId]
   );
+  const showMobileListView = !isMobileView || (!addMode && !isMobileDetailOpen);
+  const showMobileDetailView = !isMobileView || addMode || isMobileDetailOpen;
   const isMyMember = selected
     ? selected.is_my === true ||
       String(selected.member_type || "").trim().toLowerCase() === "my" ||
@@ -447,6 +474,27 @@ function MemberDetailsPage() {
       .map(([role, count]) => ({ role, count }));
   }, [items]);
   const roleSelectOptions = useMemo(() => roleOptions.map((item) => item.role), [roleOptions]);
+  const scrollToTop = () => {
+    if (typeof window === "undefined") return;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const openMobileDetail = (memberId) => {
+    setAddMode(false);
+    setSelectedId(memberId);
+    if (!isMobileView) return;
+    setIsMobileDetailOpen(true);
+    if (detailScrollTimerRef.current) {
+      window.clearTimeout(detailScrollTimerRef.current);
+    }
+    detailScrollTimerRef.current = window.setTimeout(scrollToTop, 0);
+  };
+  const closeMobileDetail = () => {
+    setIsMobileDetailOpen(false);
+    if (detailScrollTimerRef.current) {
+      window.clearTimeout(detailScrollTimerRef.current);
+    }
+    detailScrollTimerRef.current = window.setTimeout(scrollToTop, 0);
+  };
 
   useEffect(() => {
     if (import.meta.env?.MODE === "production") return;
@@ -742,6 +790,11 @@ function MemberDetailsPage() {
     reader.readAsDataURL(file);
   }
 
+  function handleRemovePhoto() {
+    setEditForm((current) => ({ ...current, profile_photo_url: "" }));
+    setPhotoPreview("");
+  }
+
   function handleAddPhotoChange(file) {
     if (!file) return;
     const reader = new FileReader();
@@ -753,8 +806,14 @@ function MemberDetailsPage() {
     reader.readAsDataURL(file);
   }
 
+  function handleRemoveAddPhoto() {
+    setAddForm((current) => ({ ...current, profile_photo_url: "" }));
+    setAddPhotoPreview("");
+  }
+
   function handleStartAdd() {
     setEditMode(false);
+    setIsMobileDetailOpen(false);
     setAddForm(buildEditState({}));
     setAddPhotoPreview("");
     setAddRoleInputMode("existing");
@@ -771,6 +830,7 @@ function MemberDetailsPage() {
 
   function handleCancelAdd() {
     setAddMode(false);
+    setIsMobileDetailOpen(false);
     setAddForm(buildEditState({}));
     setAddPhotoPreview("");
     setAddRoleInputMode("existing");
@@ -974,9 +1034,8 @@ function MemberDetailsPage() {
       title="Membership"
       headerContent={
         <div className="member-details-shell-head">
-          <button type="button" className="member-details-back" onClick={() => navigate("/members")}>
+          <button type="button" className="member-details-back member-details-shell-back-icon" onClick={() => navigate("/members")} aria-label="Go back">
             <ArrowLeft size={18} />
-            <span>Back</span>
           </button>
           <div>
             <h2>Member Details</h2>
@@ -986,7 +1045,7 @@ function MemberDetailsPage() {
       }
     >
       <section className="member-details-page">
-        <aside className="member-details-list-panel">
+        <aside className={showMobileListView ? "member-details-list-panel" : "member-details-list-panel mobile-hidden"}>
           <div className="member-details-panel-head">
             <h3>All Members</h3>
             <span className="member-details-count">{items.length}</span>
@@ -1086,8 +1145,7 @@ function MemberDetailsPage() {
                 item={item}
                 active={String(selected?.member_id || selected?.reg_id || "") === String(item.member_id || item.reg_id || "")}
                 onClick={() => {
-                  setAddMode(false);
-                  setSelectedId(item.member_id || item.reg_id || "");
+                  openMobileDetail(item.member_id || item.reg_id || "");
                 }}
               />
             ))}
@@ -1104,11 +1162,26 @@ function MemberDetailsPage() {
           </div>
         </aside>
 
-        <main className="member-details-detail-panel">
+        <main className={showMobileDetailView ? "member-details-detail-panel" : "member-details-detail-panel mobile-hidden"}>
           {addMode ? (
             <>
+              {isMobileView ? (
+                <div className="member-details-mobile-panel-head">
+                  <button type="button" className="member-details-mobile-back member-details-shell-back-icon" onClick={handleCancelAdd} aria-label="Go back">
+                    <ArrowLeft size={18} />
+                  </button>
+                </div>
+              ) : null}
               <div className="member-details-hero">
-                <div className="member-details-hero-avatar">{addForm.name ? getInitials(addForm.name) : "+"}</div>
+                <div className="member-details-hero-avatar">
+                  {addPhotoPreview ? (
+                    <img src={addPhotoPreview} alt="Member" />
+                  ) : addForm.name ? (
+                    getInitials(addForm.name)
+                  ) : (
+                    "+"
+                  )}
+                </div>
                 <div className="member-details-hero-copy">
                   <h3>{addStage === "mobile-search" ? "Search Member By Mobile" : addSelectedCandidate ? "Use This Member" : "Add This Member"}</h3>
                   <div className="member-details-hero-badges">
@@ -1230,12 +1303,32 @@ function MemberDetailsPage() {
                         </div>
                         <span className="member-details-photo-note">Max file size: 25 KB</span>
                       </div>
-                      <div className="member-details-photo-grid">
-                        <PhotoUploadBox value={addPhotoPreview} disabled={addIsExistingMember} onChange={handleAddPhotoChange} />
-                        <div className="member-details-photo-preview">
-                          {addPhotoPreview ? <img src={addPhotoPreview} alt="Profile preview" /> : <span>No photo selected</span>}
+                      {addPhotoPreview ? (
+                        <div className="member-details-photo-preview-solo">
+                          <img src={addPhotoPreview} alt="Profile preview" />
+                          <div className="member-details-edit-actions">
+                            <label className="member-details-edit-btn secondary member-details-photo-change-btn">
+                              <input
+                                type="file"
+                                accept="image/*"
+                                disabled={addIsExistingMember}
+                                onChange={(event) => handleAddPhotoChange(event.target.files?.[0] || null)}
+                              />
+                              Change Photo
+                            </label>
+                            <button
+                              type="button"
+                              className="member-details-edit-btn danger"
+                              onClick={handleRemoveAddPhoto}
+                              disabled={addIsExistingMember}
+                            >
+                              Remove
+                            </button>
+                          </div>
                         </div>
-                      </div>
+                      ) : (
+                        <PhotoUploadBox value={addPhotoPreview} disabled={addIsExistingMember} onChange={handleAddPhotoChange} />
+                      )}
                     </div>
                     <GenderRadioGroup value={addForm.gender} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, gender: value }))} />
                     <DetailInputBox label="DOB" type="date" value={addForm.dob} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, dob: value }))} />
@@ -1262,6 +1355,14 @@ function MemberDetailsPage() {
             </>
           ) : selected ? (
             <>
+              {isMobileView ? (
+                <div className="member-details-mobile-panel-head">
+                  <button type="button" className="member-details-mobile-back member-details-back-text" onClick={closeMobileDetail}>
+                    <ArrowLeft size={18} />
+                    <span>Back to list</span>
+                  </button>
+                </div>
+              ) : null}
               <div className="member-details-hero">
                 <div className="member-details-hero-avatar">{getInitials(selected.name)}</div>
                 <div className="member-details-hero-copy">
@@ -1390,12 +1491,26 @@ function MemberDetailsPage() {
                         </div>
                         <span className="member-details-photo-note">Max file size: 25 KB</span>
                       </div>
-                      <div className="member-details-photo-grid">
-                        <PhotoUploadBox value={photoPreview} onChange={handlePhotoChange} />
-                        <div className="member-details-photo-preview">
-                          {photoPreview ? <img src={photoPreview} alt="Profile preview" /> : <span>No photo selected</span>}
+                      {photoPreview ? (
+                        <div className="member-details-photo-preview-solo">
+                          <img src={photoPreview} alt="Profile preview" />
+                          <div className="member-details-edit-actions">
+                            <label className="member-details-edit-btn secondary member-details-photo-change-btn">
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(event) => handlePhotoChange(event.target.files?.[0] || null)}
+                              />
+                              Change Photo
+                            </label>
+                            <button type="button" className="member-details-edit-btn danger" onClick={handleRemovePhoto}>
+                              Remove
+                            </button>
+                          </div>
                         </div>
-                      </div>
+                      ) : (
+                        <PhotoUploadBox value={photoPreview} onChange={handlePhotoChange} />
+                      )}
                     </div>
                     <GenderRadioGroup value={editForm.gender} onChange={(value) => setEditForm((current) => ({ ...current, gender: value }))} />
                     <DetailInputBox label="DOB" type="date" value={editForm.dob} onChange={(value) => setEditForm((current) => ({ ...current, dob: value }))} />

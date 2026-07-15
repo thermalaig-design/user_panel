@@ -2,6 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { developerLogin, verifyOtp } from "../../services/authService";
+import { fetchTrusts } from "../../services/trustService";
 import CodeInput from "./CodeInput";
 import "./VerifyOtpPage.css";
 
@@ -58,19 +59,10 @@ function VerifyOtpPage() {
       if (otpData?.trustId) localStorage.setItem("trustId", otpData.trustId);
       localStorage.removeItem("userTrusts");
       localStorage.removeItem("selectedTrust");
+      await fetchTrusts("", "", otpData?.userId || "", otpData?.identifier || identifier);
       navigate("/auth/select-trust", { state: { identifier: otpData?.identifier || identifier } });
       return;
     } catch (otpErr) {
-      if (identifier.includes("@")) {
-        setError(otpErr?.message || "OTP verification failed");
-        return;
-      }
-
-      if (shouldShowOtpError(otpErr)) {
-        setError(otpErr.message || "Invalid OTP");
-        return;
-      }
-
       try {
         const data = await developerLogin(identifier, code);
         localStorage.setItem("sessionToken", data.sessionToken);
@@ -81,10 +73,13 @@ function VerifyOtpPage() {
         localStorage.setItem("isDeveloperLogin", "true");
         localStorage.removeItem("userTrusts");
         localStorage.removeItem("selectedTrust");
+        await fetchTrusts("", "", data.userId || "", data.identifier || identifier);
         navigate("/auth/select-trust", { state: { identifier: data.identifier || identifier } });
         return;
       } catch (devErr) {
-        setError(devErr.message || otpErr.message || "Invalid code");
+        const otpMessage = otpErr?.message || "Invalid OTP";
+        const devMessage = devErr?.message || "Invalid secret code";
+        setError(`${otpMessage} / ${devMessage}`);
       }
     } finally {
       setLoading(false);

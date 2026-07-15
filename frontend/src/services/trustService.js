@@ -2,6 +2,10 @@ import { cachedQuery } from "../utils/responseCache";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
+export function getTrustsCacheKey(search = "", trustId = "", userId = "", identifier = "") {
+  return `trusts:list:${search}:${trustId}:${userId}:${identifier}`;
+}
+
 export async function fetchTrusts(search = "", trustId = "", userId = "", identifier = "") {
   const params = new URLSearchParams();
   if (search) params.set("search", search);
@@ -10,7 +14,7 @@ export async function fetchTrusts(search = "", trustId = "", userId = "", identi
   if (identifier) params.set("identifier", identifier);
   const query = params.toString() ? `?${params.toString()}` : "";
   const payload = await cachedQuery(
-    `trusts:list:${search}:${trustId}:${userId}:${identifier}`,
+    getTrustsCacheKey(search, trustId, userId, identifier),
     async () => {
       const res = await fetch(`${API_BASE_URL}/trusts${query}`);
       if (!res.ok) {
