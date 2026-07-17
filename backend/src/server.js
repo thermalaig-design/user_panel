@@ -8,6 +8,7 @@ import achievementsRoutes from "./routes/achievementsRoutes.js";
 import contactTrustRoutes from "./routes/contactTrustRoutes.js";
 import donationsRoutes from "./routes/donationsRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js";
+import directoryDisplayRoutes from "./routes/directoryDisplayRoutes.js";
 import executiveBodyRoutes from "./routes/executiveBodyRoutes.js";
 import eventsRoutes from "./routes/eventsRoutes.js";
 import facilitiesRoutes from "./routes/facilitiesRoutes.js";
@@ -30,6 +31,7 @@ const app = express();
 const port = process.env.PORT || 5000;
 const defaultAllowedOrigins = [
   "http://localhost:5173",
+  "https://user-test.teiltd.in",
   "http://localhost:5174",
   "http://localhost:5175",
   "http://127.0.0.1:5173",
@@ -85,6 +87,7 @@ app.use("/api/achievements", achievementsRoutes);
 app.use("/api/contact-trust", contactTrustRoutes);
 app.use("/api/donations", donationsRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/directory-display", directoryDisplayRoutes);
 app.use("/api/executive-body", executiveBodyRoutes);
 app.use("/api/events", eventsRoutes);
 app.use("/api/facilities", facilitiesRoutes);

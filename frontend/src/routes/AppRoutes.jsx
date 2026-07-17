@@ -29,6 +29,7 @@ const MembersPage = lazyPage(() => import("../pages/members/MembersPage"));
 const MemberDetailsPage = lazyPage(() => import("../pages/members/MemberDetailsPage"));
 const MemberProfilePage = lazyPage(() => import("../pages/MemberProfilePage"));
 const ExecutiveBodyPage = lazyPage(() => import("../pages/members/ExecutiveBodyPage"));
+const DirectoryDisplayPage = lazyPage(() => import("../pages/quick-access/DirectoryDisplayPage"));
 
 function RouteFallback() {
   return <div className="route-fallback">Loading page...</div>;
@@ -109,6 +110,7 @@ function AppRoutes() {
       <Route path="/member-profile/:regId" element={<Navigate to="/member-profile" replace />} />
       <Route path="/member/create_member/:regId" element={<Navigate to="/member/create_member" replace />} />
       <Route path="/executive-body" element={<ProtectedRoute>{withSuspense(ExecutiveBodyPage)}</ProtectedRoute>} />
+      <Route path="/directory-display" element={<ProtectedRoute>{withSuspense(DirectoryDisplayPage)}</ProtectedRoute>} />
       <Route path="/home/marquee" element={<ProtectedRoute>{withSuspense(MarqueeUpdatesPage)}</ProtectedRoute>} />
       <Route path="/home/gallery" element={<ProtectedRoute>{withSuspense(GalleryPage)}</ProtectedRoute>} />
       <Route path="/home/gallery/:folderId" element={<ProtectedRoute>{withSuspense(GalleryFolderPage)}</ProtectedRoute>} />
