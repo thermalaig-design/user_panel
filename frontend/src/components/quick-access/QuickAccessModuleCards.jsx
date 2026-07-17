@@ -8,6 +8,7 @@ import {
   UsersRound
 } from "lucide-react";
 import { fetchAchievementsByTrust } from "../../services/achievementsService";
+import { fetchDirectoryDisplayRoles } from "../../services/directoryDisplayService";
 import { fetchDonationsByTrust } from "../../services/donationsService";
 import { fetchEventsByTrust } from "../../services/eventsService";
 import { fetchExecutiveBodyByTrust } from "../../services/executiveBodyService";
@@ -64,6 +65,14 @@ const quickActionCards = [
     accentClass: "ocean",
     icon: UsersRound,
     path: "/executive-body"
+  },
+  {
+    id: "directory-display",
+    title: "Directory Display",
+    description: "Manage directory display names",
+    accentClass: "ocean",
+    icon: ClipboardList,
+    path: "/directory-display"
   }
 ];
 
@@ -121,6 +130,13 @@ function QuickAccessModuleCards() {
       }
       if (cardId === "executive-bodies") {
         await Promise.all([import("../../pages/members/ExecutiveBodyPage"), fetchExecutiveBodyByTrust(trustId)]);
+        return;
+      }
+      if (cardId === "directory-display") {
+        await Promise.all([
+          import("../../pages/quick-access/DirectoryDisplayPage"),
+          fetchDirectoryDisplayRoles(trustId)
+        ]);
       }
     } catch {
       return;

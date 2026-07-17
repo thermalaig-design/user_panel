@@ -17,36 +17,33 @@ function MembersPage() {
         </div>
 
         <section className="members-module-grid">
-          <article
-            className={`members-module-card violet ${!isProfileEnabled ? "disabled" : ""}`}
-            onClick={() => {
-              if (isProfileEnabled) navigate("/member-profile");
-            }}
-            role="button"
-            tabIndex={isProfileEnabled ? 0 : -1}
-            aria-disabled={!isProfileEnabled}
-            onKeyDown={(event) => {
-              if (!isProfileEnabled) return;
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                navigate("/member-profile");
-              }
-            }}
-          >
-            <div className="members-module-icon">
-              <UserRound size={34} />
-            </div>
+          {isProfileEnabled ? (
+            <article
+              className="members-module-card violet"
+              onClick={() => navigate("/member-profile")}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  navigate("/member-profile");
+                }
+              }}
+            >
+              <div className="members-module-icon">
+                <UserRound size={34} />
+              </div>
 
-            <div className="members-module-copy">
-              <h3>Profile</h3>
-              <p>{isProfileEnabled ? "Open profile module" : "Profile module disabled"}</p>
-            </div>
+              <div className="members-module-copy">
+                <h3>Profile</h3>
+                <p>Open profile module</p>
+              </div>
 
-            <div className="members-module-arrow">
-              <ArrowRight size={30} />
-            </div>
-            {!isProfileEnabled ? <span className="members-module-badge">Disabled</span> : null}
-          </article>
+              <div className="members-module-arrow">
+                <ArrowRight size={30} />
+              </div>
+            </article>
+          ) : null}
 
           <article
             className="members-module-card teal"
