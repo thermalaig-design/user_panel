@@ -78,7 +78,6 @@ function LoginPage() {
         <div className="left-brand">Setu-Power Connects AI</div>
         <span className="left-badge">SECURE PORTAL</span>
         <h1>Manage your trust with ease.</h1>
-        <p>Members, activities, and trust operations - all in one place.</p>
       </section>
 
       <section className="auth-right-panel">
