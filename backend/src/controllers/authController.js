@@ -3,6 +3,7 @@ import { getTrusts } from "../services/trustService.js";
 import { supabase } from "../config/supabaseClient.js";
 import jwt from "jsonwebtoken";
 import nodemailer from "nodemailer";
+import crypto from "crypto";
 
 const TRUSTS_TABLE = process.env.TRUSTS_TABLE || "Trust";
 const TRUST_EMAIL_COLUMN = process.env.TRUST_EMAIL_COLUMN || process.env.TRUST_DEVELOPER_EMAIL_COLUMN || "support_email";
@@ -18,6 +19,9 @@ const LOGIN_OTP_TTL_MS = OTP_EXPIRY_MINUTES * 60 * 1000;
 const DEV_SECRET_CODE = String(process.env.DEV_SECRET_CODE || "123456").trim();
 const JWT_SECRET = String(process.env.JWT_SECRET || "").trim();
 const RECOVERY_OTP_DEBUG = String(process.env.RECOVERY_OTP_DEBUG || "").toLowerCase() === "true";
+const LOGIN_OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+const LOGIN_OTP_MAX_ATTEMPTS = 5;
+const LOGIN_OTP_LOCK_DURATION_MS = 30 * 60 * 1000;
 const TRUST_TABLE_CANDIDATES = [...new Set([TRUSTS_TABLE, "Trust", "trusts", "trust", "mst_trusts"].filter(Boolean))];
 const USER_TABLE_CANDIDATES = [...new Set([USERS_TABLE, "users", "Users", "user"].filter(Boolean))];
 const TRUST_EMAIL_COLUMN_CANDIDATES = [
@@ -84,6 +88,15 @@ function isNotExpired(entry) {
   return Boolean(entry && Number(entry.expiresAt) > Date.now());
 }
 
+function isLocked(entry) {
+  return Boolean(entry?.lockedUntil && Number(entry.lockedUntil) > Date.now());
+}
+
+function getRemainingLockMinutes(entry) {
+  const remainingMs = Number(entry?.lockedUntil || 0) - Date.now();
+  return Math.max(1, Math.ceil(remainingMs / 60000));
+}
+
 function isMissingTableError(error) {
   const message = String(error?.message || "").toLowerCase();
   return message.includes("could not find the table") || (message.includes("relation") && message.includes("does not exist"));
@@ -111,6 +124,25 @@ function signAuthToken(payload) {
     throw new Error("JWT_SECRET is not configured");
   }
   return jwt.sign(payload, JWT_SECRET);
+}
+
+async function logUserSession({ sessionId, userId, userName, identifier, actionType, loginMethod, metadata }) {
+  try {
+    const { error } = await supabase.from("user_session").insert({
+      session_id: sessionId,
+      user_id: userId || null,
+      user_name: userName || null,
+      login_identifier: identifier || null,
+      action_type: actionType,
+      login_method: loginMethod || null,
+      metadata: metadata || {}
+    });
+    if (error) {
+      console.error(`[auth][user_session] insert failed (${actionType}):`, error.message);
+    }
+  } catch (error) {
+    console.error(`[auth][user_session] insert threw (${actionType}):`, error?.message || error);
+  }
 }
 
 function isMobileIdentifier(value) {
@@ -381,6 +413,7 @@ async function findUserAuthByIdentifier(identifier) {
     source: "user",
     id: row.id,
     trustId: row.trust_id ?? row.trustId ?? row.id ?? null,
+    name: row.name || "",
     email: row[USERS_EMAIL_COLUMN] || row.email || "",
     mobile: row[USERS_MOBILE_COLUMN] || row.mobile_no || "",
     secretCode: mapped.secretCodeColumn ? row[mapped.secretCodeColumn] : null,
@@ -474,6 +507,24 @@ export async function requestOtp(req, res) {
       });
     }
 
+    const otpKey = normalizeIdentifier(identifier);
+    const existingEntry = loginOtpStore.get(otpKey);
+
+    if (isLocked(existingEntry)) {
+      return res.status(429).json({
+        success: false,
+        message: `Too many attempts. Please try again after ${getRemainingLockMinutes(existingEntry)} minute(s).`
+      });
+    }
+
+    if (existingEntry?.lastSentAt && Date.now() - existingEntry.lastSentAt < LOGIN_OTP_RESEND_COOLDOWN_MS) {
+      const waitSeconds = Math.ceil((LOGIN_OTP_RESEND_COOLDOWN_MS - (Date.now() - existingEntry.lastSentAt)) / 1000);
+      return res.status(429).json({
+        success: false,
+        message: `Please wait ${waitSeconds}s before requesting another OTP.`
+      });
+    }
+
     const otp = generateSixDigitOtp();
     console.info("[auth][request-otp] resolved login path", {
       identifier,
@@ -488,10 +539,13 @@ export async function requestOtp(req, res) {
       await sendLoginOtpEmail(normalizeEmail(identifier), otp);
     }
 
-    loginOtpStore.set(normalizeIdentifier(identifier), {
+    loginOtpStore.set(otpKey, {
       otp,
       expiresAt: Date.now() + LOGIN_OTP_TTL_MS,
-      identifier
+      identifier,
+      attempts: existingEntry?.attempts || 0,
+      lastSentAt: Date.now(),
+      lockedUntil: null
     });
 
     return res.status(200).json({
@@ -525,17 +579,45 @@ export async function verifyOtp(req, res) {
       });
     }
 
-    const otpEntry = loginOtpStore.get(normalizeIdentifier(identifier));
+    const otpKey = normalizeIdentifier(identifier);
+    const otpEntry = loginOtpStore.get(otpKey);
+
+    if (isLocked(otpEntry)) {
+      return res.status(429).json({
+        success: false,
+        message: `Too many failed attempts. Please try again after ${getRemainingLockMinutes(otpEntry)} minute(s).`
+      });
+    }
+
     if (!isNotExpired(otpEntry)) {
-      loginOtpStore.delete(normalizeIdentifier(identifier));
+      loginOtpStore.delete(otpKey);
       return res.status(400).json({ success: false, message: "OTP expired. Please request a new OTP." });
     }
 
     if (otpEntry.otp !== otp) {
-      return res.status(401).json({ success: false, message: "Invalid OTP" });
+      const attempts = (otpEntry.attempts || 0) + 1;
+
+      if (attempts >= LOGIN_OTP_MAX_ATTEMPTS) {
+        loginOtpStore.set(otpKey, {
+          ...otpEntry,
+          attempts,
+          lockedUntil: Date.now() + LOGIN_OTP_LOCK_DURATION_MS
+        });
+        return res.status(429).json({
+          success: false,
+          message: "Too many failed attempts. Your account is locked for 30 minutes."
+        });
+      }
+
+      loginOtpStore.set(otpKey, { ...otpEntry, attempts });
+      const attemptsRemaining = LOGIN_OTP_MAX_ATTEMPTS - attempts;
+      return res.status(401).json({
+        success: false,
+        message: `Invalid OTP. ${attemptsRemaining} attempt${attemptsRemaining === 1 ? "" : "s"} remaining.`
+      });
     }
 
-    loginOtpStore.delete(normalizeIdentifier(identifier));
+    loginOtpStore.delete(otpKey);
     const identity = await findAuthIdentity(identifier);
     console.info("[auth][verify-otp] identity resolved", {
       found: Boolean(identity),
@@ -552,11 +634,29 @@ export async function verifyOtp(req, res) {
       console.error("Trust lookup failed after OTP verification:", trustError?.message || trustError);
     }
 
+    const sessionId = crypto.randomUUID();
     const sessionToken = signAuthToken({
       userId: identity?.id || null,
       trustId: identity?.trustId || null,
       identifier,
-      authSource: identity?.source || "user"
+      authSource: identity?.source || "user",
+      sessionId,
+      name: identity?.name || null
+    });
+
+    await logUserSession({
+      sessionId,
+      userId: identity?.id || null,
+      userName: identity?.name || null,
+      identifier,
+      actionType: "login",
+      loginMethod: "otp",
+      metadata: {
+        ip: req.ip || null,
+        userAgent: req.headers["user-agent"] || null,
+        authSource: identity?.source || null,
+        loginChannel: isMobileIdentifier(identifier) ? "mobile" : "email"
+      }
     });
     return res.status(200).json({
       success: true,
@@ -615,11 +715,29 @@ export async function developerLogin(req, res) {
       primaryTrustId: primaryTrust?.id || null,
       primaryTrustName: primaryTrust?.name || null
     });
+    const sessionId = crypto.randomUUID();
     const sessionToken = signAuthToken({
       userId: validUser.id,
       trustId: primaryTrust?.id || validUser.trustId || null,
       identifier,
-      authSource: validUser.source || "developer"
+      authSource: validUser.source || "developer",
+      sessionId,
+      name: validUser.name || validUser.trustName || null
+    });
+
+    await logUserSession({
+      sessionId,
+      userId: validUser.id,
+      userName: validUser.name || validUser.trustName || null,
+      identifier,
+      actionType: "login",
+      loginMethod: "secret_code",
+      metadata: {
+        ip: req.ip || null,
+        userAgent: req.headers["user-agent"] || null,
+        authSource: validUser.source || null,
+        loginChannel: isMobileIdentifier(identifier) ? "mobile" : "email"
+      }
     });
 
     return res.status(200).json({
@@ -639,6 +757,29 @@ export async function developerLogin(req, res) {
     });
   } catch (error) {
     console.error("[auth][developer-login] error", error?.message || error);
+    return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
+  }
+}
+
+export async function logoutSession(req, res) {
+  try {
+    await logUserSession({
+      sessionId: req.auth?.sessionId || null,
+      userId: req.auth?.userId || null,
+      userName: req.auth?.name || null,
+      identifier: req.auth?.identifier || null,
+      actionType: "logout",
+      loginMethod: null,
+      metadata: {
+        ip: req.ip || null,
+        userAgent: req.headers["user-agent"] || null,
+        authSource: req.auth?.authSource || null
+      }
+    });
+
+    return res.status(200).json({ success: true, message: "Logged out" });
+  } catch (error) {
+    console.error("[auth][logout] error", error?.message || error);
     return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
   }
 }

@@ -5,10 +5,14 @@ import path from "path";
 import { fileURLToPath } from "url";
 import authRoutes from "./routes/authRoutes.js";
 import achievementsRoutes from "./routes/achievementsRoutes.js";
+import appDisplayRoutes from "./routes/appDisplay.js";
+import attributesRoutes from "./routes/attributes.js";
+import catalogRoutes from "./routes/catalog.js";
 import contactTrustRoutes from "./routes/contactTrustRoutes.js";
 import donationsRoutes from "./routes/donationsRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js";
 import directoryDisplayRoutes from "./routes/directoryDisplayRoutes.js";
+import categoriesRoutes from "./routes/categories.js";
 import executiveBodyRoutes from "./routes/executiveBodyRoutes.js";
 import eventsRoutes from "./routes/eventsRoutes.js";
 import facilitiesRoutes from "./routes/facilitiesRoutes.js";
@@ -19,6 +23,7 @@ import noticeboardRoutes from "./routes/noticeboardRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import { ensureFeatureBuckets } from "./services/storageBucketService.js";
 import sponsorRoutes from "./routes/sponsorRoutes.js";
+import productsRoutes from "./routes/products.js";
 import themeRoutes from "./routes/themeRoutes.js";
 import trustRoutes from "./routes/trustRoutes.js";
 
@@ -84,6 +89,10 @@ app.get("/api/health", (req, res) => {
 app.use("/api/trusts", trustRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/achievements", achievementsRoutes);
+app.use("/api/app-display", appDisplayRoutes);
+app.use("/api/attributes", attributesRoutes);
+app.use("/api/catalog-snapshot", catalogRoutes);
+app.use("/api/categories", categoriesRoutes);
 app.use("/api/contact-trust", contactTrustRoutes);
 app.use("/api/donations", donationsRoutes);
 app.use("/api/dashboard", dashboardRoutes);
@@ -98,6 +107,7 @@ app.use("/api/sponsors", sponsorRoutes);
 app.use("/api/themes", themeRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/noticeboard", noticeboardRoutes);
+app.use("/api/products", productsRoutes);
 
 async function startServer() {
   try {

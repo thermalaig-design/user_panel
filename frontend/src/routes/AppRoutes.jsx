@@ -25,6 +25,12 @@ const NotificationPage = lazyPage(() => import("../pages/menu/NotificationPage")
 const ContactUsPage = lazyPage(() => import("../pages/menu/ContactUsPage"));
 const SettingPage = lazyPage(() => import("../pages/setting/SettingPage"));
 const ThemePage = lazyPage(() => import("../pages/setting/ThemePage"));
+const ProductsPage = lazyPage(() => import("../pages/products/ProductsPage"));
+const ProductCreatePage = lazyPage(() => import("../pages/products/ProductCreatePage"));
+const ProductCategoryCreatePage = lazyPage(() => import("../pages/products/ProductCategoryCreatePage"));
+const ProductCategoryHierarchyPage = lazyPage(() => import("../pages/products/ProductCategoryHierarchyPage"));
+const ProductListPage = lazyPage(() => import("../pages/products/ProductListPage"));
+const ProductAppDisplayPage = lazyPage(() => import("../pages/products/ProductAppDisplayPage"));
 const MembersPage = lazyPage(() => import("../pages/members/MembersPage"));
 const MemberDetailsPage = lazyPage(() => import("../pages/members/MemberDetailsPage"));
 const MemberProfilePage = lazyPage(() => import("../pages/MemberProfilePage"));
@@ -103,6 +109,12 @@ function AppRoutes() {
       <Route path="/menu/contact-us" element={<ProtectedRoute>{withSuspense(ContactUsPage)}</ProtectedRoute>} />
       <Route path="/setting" element={<ProtectedRoute>{withSuspense(SettingPage)}</ProtectedRoute>} />
       <Route path="/setting/theme" element={<ProtectedRoute>{withSuspense(ThemePage)}</ProtectedRoute>} />
+      <Route path="/products" element={<ProtectedRoute>{withSuspense(ProductsPage)}</ProtectedRoute>} />
+      <Route path="/products/create" element={<ProtectedRoute>{withSuspense(ProductCreatePage)}</ProtectedRoute>} />
+      <Route path="/products/category-create" element={<ProtectedRoute>{withSuspense(ProductCategoryCreatePage)}</ProtectedRoute>} />
+      <Route path="/products/category-hierarchy" element={<ProtectedRoute>{withSuspense(ProductCategoryHierarchyPage)}</ProtectedRoute>} />
+      <Route path="/products/list" element={<ProtectedRoute>{withSuspense(ProductListPage)}</ProtectedRoute>} />
+      <Route path="/products/app-display" element={<ProtectedRoute>{withSuspense(ProductAppDisplayPage)}</ProtectedRoute>} />
       <Route path="/members" element={<ProtectedRoute>{withSuspense(MembersPage)}</ProtectedRoute>} />
       <Route path="/member-details" element={<ProtectedRoute>{withSuspense(MemberDetailsPage)}</ProtectedRoute>} />
       <Route path="/member-profile" element={<ProtectedRoute><ProfileModuleRoute>{withSuspense(MemberProfilePage)}</ProfileModuleRoute></ProtectedRoute>} />

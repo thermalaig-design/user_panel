@@ -7,12 +7,14 @@ import {
   LayoutGrid,
   LogOut,
   Menu,
+  Package,
   Users,
   Zap,
   Settings2
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { fetchTrusts } from "../../services/trustService";
+import { logoutSession } from "../../services/authService";
 import "./PageShell.css";
 
 const navItems = [
@@ -24,12 +26,17 @@ const navItems = [
   { to: "/setting", label: "Setting", icon: "setting" }
 ];
 
+const productNavItems = [
+  { to: "/products", label: "Products", icon: "product" }
+];
+
 function Icon({ type }) {
   if (type === "grid") return <LayoutGrid className="nav-icon-svg" />;
   if (type === "menu") return <Menu className="nav-icon-svg" />;
   if (type === "home") return <House className="nav-icon-svg" />;
   if (type === "bolt") return <Zap className="nav-icon-svg" />;
   if (type === "setting") return <Settings2 className="nav-icon-svg" />;
+  if (type === "product") return <Package className="nav-icon-svg" />;
   return <Users className="nav-icon-svg" />;
 }
 
@@ -106,6 +113,26 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
           ))}
         </nav>
 
+        <p className="menu-label sidebar-section-label">PRODUCTS</p>
+
+        <nav className="sidebar-nav">
+          {productNavItems.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              onClick={() => setIsMobileSidebarOpen(false)}
+              className={({ isActive }) =>
+                isActive ? "sidebar-link active" : "sidebar-link"
+              }
+            >
+              <span className="nav-icon">
+                <Icon type={item.icon} />
+              </span>
+              <span>{item.label}</span>
+            </NavLink>
+          ))}
+        </nav>
+
         <div className="sidebar-actions">
           <button
             type="button"
@@ -133,10 +160,16 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
           <button
             type="button"
             className="action-btn logout-btn"
-            onClick={() => {
+            onClick={async () => {
               setIsMobileSidebarOpen(false);
-              clearAuthSession();
-              navigate("/auth/login");
+              try {
+                await logoutSession();
+              } catch (error) {
+                console.error("[auth] logout logging failed:", error?.message || error);
+              } finally {
+                clearAuthSession();
+                navigate("/auth/login");
+              }
             }}
           >
             <LogOut className="action-icon-svg" />

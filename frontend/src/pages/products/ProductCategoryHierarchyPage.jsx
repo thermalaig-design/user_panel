@@ -1,0 +1,767 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ChevronDown, ChevronRight, FolderTree, Plus, Pencil, Trash2, Image as ImageIcon, SquarePen, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import PageShell from "../../components/layout/PageShell";
+import { api } from "../../lib/apiClient";
+import "./ProductsPage.css";
+
+function readSelectedTrust() {
+  try {
+    const raw = localStorage.getItem("selectedTrust");
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function getTrustId(trust) {
+  if (!trust) return "";
+  return String(trust.id ?? trust.trust_id ?? trust.trustId ?? "").trim();
+}
+
+function buildTree(rows) {
+  const byParent = new Map();
+  for (const row of rows) {
+    const key = row.parent_id ?? null;
+    if (!byParent.has(key)) byParent.set(key, []);
+    byParent.get(key).push(row);
+  }
+  for (const list of byParent.values()) {
+    list.sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+  }
+  return byParent;
+}
+
+function getDescendantIds(tree, parentId) {
+  const children = tree.get(parentId) || [];
+  const ids = [];
+  for (const child of children) {
+    ids.push(child.id);
+    ids.push(...getDescendantIds(tree, child.id));
+  }
+  return ids;
+}
+
+function ProductCategoryHierarchyPage() {
+  const navigate = useNavigate();
+  const [selectedTrust, setSelectedTrust] = useState(() => readSelectedTrust());
+  const [snapshot, setSnapshot] = useState({ categories: [], attributes: [], products: [] });
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [expanded, setExpanded] = useState(() => new Set());
+  const [selectedCategoryId, setSelectedCategoryId] = useState(null);
+  const [editName, setEditName] = useState("");
+  const [editStatus, setEditStatus] = useState("active");
+  const [uploadFile, setUploadFile] = useState(null);
+  const [uploadPreviewUrl, setUploadPreviewUrl] = useState("");
+  const [newAttributeName, setNewAttributeName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [showAttributeModal, setShowAttributeModal] = useState(false);
+  const [attributeModal, setAttributeModal] = useState(null);
+  const [editParentId, setEditParentId] = useState("");
+  const [categoryDrafts, setCategoryDrafts] = useState({});
+  const [isMobileLayout, setIsMobileLayout] = useState(false);
+  const [mobileView, setMobileView] = useState("list");
+  const detailRef = useRef(null);
+  const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
+
+  useEffect(() => {
+    const syncTrust = () => setSelectedTrust(readSelectedTrust());
+    syncTrust();
+    window.addEventListener("storage", syncTrust);
+    return () => window.removeEventListener("storage", syncTrust);
+  }, []);
+
+  const reload = async () => {
+    if (!trustId) return;
+    const data = await api.getCatalogSnapshot(trustId);
+    setSnapshot({
+      categories: data?.categories || [],
+      attributes: data?.attributes || [],
+      products: data?.products || [],
+    });
+  };
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      if (!trustId) {
+        if (active) {
+          setLoading(false);
+          setSnapshot({ categories: [], attributes: [], products: [] });
+          setError("No trust selected.");
+        }
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const catalog = await api.getCatalogSnapshot(trustId);
+        if (!active) return;
+        setSnapshot({
+          categories: catalog?.categories || [],
+          attributes: catalog?.attributes || [],
+          products: catalog?.products || [],
+        });
+        setError("");
+      } catch (e) {
+        if (!active) return;
+        setError(e.message || "Failed to load category hierarchy.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, [trustId]);
+
+  useEffect(() => {
+    if (selectedCategoryId == null && snapshot.categories?.length > 0) {
+      const firstRoot = snapshot.categories.find((cat) => !cat.parent_id) || snapshot.categories[0];
+      setSelectedCategoryId(firstRoot?.id ?? null);
+    }
+  }, [snapshot.categories, selectedCategoryId]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const media = window.matchMedia("(max-width: 720px)");
+    const syncLayout = () => setIsMobileLayout(media.matches);
+
+    syncLayout();
+    media.addEventListener("change", syncLayout);
+    return () => media.removeEventListener("change", syncLayout);
+  }, []);
+
+  useEffect(() => {
+    if (!uploadFile) {
+      setUploadPreviewUrl("");
+      return undefined;
+    }
+
+    const previewUrl = URL.createObjectURL(uploadFile);
+    setUploadPreviewUrl(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [uploadFile]);
+
+  useEffect(() => {
+    if (!isMobileLayout) {
+      setMobileView("list");
+    }
+  }, [isMobileLayout]);
+
+  const tree = useMemo(() => buildTree(snapshot.categories || []), [snapshot.categories]);
+  const roots = tree.get(null) || [];
+
+  const selectedCategory = useMemo(
+    () => snapshot.categories.find((cat) => cat.id === selectedCategoryId) || null,
+    [snapshot.categories, selectedCategoryId],
+  );
+
+  const selectedDraft = selectedCategoryId != null ? categoryDrafts[selectedCategoryId] || null : null;
+
+  const selectedDescendantIds = useMemo(
+    () => (selectedCategory ? [selectedCategory.id, ...getDescendantIds(tree, selectedCategory.id)] : []),
+    [selectedCategory, tree],
+  );
+
+  const selectedProducts = useMemo(
+    () => (snapshot.products || []).filter((product) => selectedDescendantIds.includes(product.categoryId)),
+    [snapshot.products, selectedDescendantIds],
+  );
+
+  const selectedAttributes = useMemo(
+    () => (snapshot.attributes || []).filter((attr) => attr.category_id === selectedCategoryId),
+    [snapshot.attributes, selectedCategoryId],
+  );
+
+  const selectedCategoryStatus = String(selectedCategory?.status || "inactive").toLowerCase();
+  const isSelectedCategoryActive = selectedCategoryStatus === "active";
+
+  const categoryOptions = useMemo(
+    () =>
+      (snapshot.categories || [])
+        .filter((cat) => cat.id !== selectedCategoryId)
+        .map((cat) => ({
+          id: cat.id,
+          label: cat.parent_id ? `${snapshot.categories.find((x) => x.id === cat.parent_id)?.name || "Parent"} > ${cat.name}` : cat.name,
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [snapshot.categories, selectedCategoryId],
+  );
+
+  const toggle = (id) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const countDescendants = (parentId) => getDescendantIds(tree, parentId).length;
+
+  const renderNode = (node, depth = 0) => {
+    const children = tree.get(node.id) || [];
+    const hasChildren = children.length > 0;
+    const isOpen = expanded.has(node.id);
+    const isSelected = selectedCategoryId === node.id;
+    const descendantCount = countDescendants(node.id);
+    const tierClass = depth === 0 ? "root" : hasChildren ? "branch" : "leaf";
+
+    return (
+      <div key={node.id} className="product-hierarchy-node">
+        <div
+          className={`product-hierarchy-row ${tierClass} ${isSelected ? "selected" : ""}`}
+          style={{ marginLeft: `${depth * 22}px` }}
+          onClick={() => {
+            setSelectedCategoryId(node.id);
+            if (isMobileLayout) setMobileView("detail");
+            if (hasChildren) toggle(node.id);
+          }}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              setSelectedCategoryId(node.id);
+              if (isMobileLayout) setMobileView("detail");
+              if (hasChildren) toggle(node.id);
+            }
+          }}
+        >
+          <span className="product-hierarchy-dot" />
+          <button
+            type="button"
+            className="product-hierarchy-toggle"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (hasChildren) toggle(node.id);
+            }}
+            disabled={!hasChildren}
+          >
+            {hasChildren ? (isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />) : <span />}
+          </button>
+          <div className="product-hierarchy-copy">
+            <strong>{node.name}</strong>
+            <span>
+              {hasChildren ? `${children.length} child${children.length === 1 ? "" : "s"}` : "leaf category"}
+              {descendantCount > children.length ? ` • ${descendantCount} nested` : ""}
+            </span>
+          </div>
+        </div>
+        {hasChildren && isOpen ? children.map((child) => renderNode(child, depth + 1)) : null}
+      </div>
+    );
+  };
+
+  const handleAddAttribute = async () => {
+    if (!selectedCategoryId || !newAttributeName.trim()) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const result = await api.createAttribute(selectedCategoryId, newAttributeName.trim());
+      if (!result?.ok) throw new Error(result?.message || "Failed to add attribute.");
+      setNewAttributeName("");
+      await reload();
+    } catch (e) {
+      setActionError(e.message || "Failed to add attribute.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openAttributeModal = (attr) => {
+    setAttributeModal(attr);
+    setShowAttributeModal(true);
+  };
+
+  const handleSaveAttribute = async () => {
+    if (!attributeModal?.id || !attributeModal?.attribute_name?.trim()) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const result = await api.updateAttribute(attributeModal.id, attributeModal.attribute_name.trim());
+      if (!result?.ok) throw new Error(result?.message || "Failed to update attribute.");
+      setShowAttributeModal(false);
+      setAttributeModal(null);
+      await reload();
+    } catch (e) {
+      setActionError(e.message || "Failed to update attribute.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteAttribute = async (attrId) => {
+    const confirmDelete = window.confirm("Delete this attribute?");
+    if (!confirmDelete) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const result = await api.deleteAttribute(attrId);
+      if (!result?.ok) throw new Error(result?.message || "Failed to delete attribute.");
+      await reload();
+    } catch (e) {
+      setActionError(e.message || "Failed to delete attribute.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveCategory = async () => {
+    if (!selectedCategoryId || !editName.trim()) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const payload = { name: editName.trim(), parentId: editParentId || "" };
+      const result = await api.updateCategory(selectedCategoryId, payload);
+      if (!result?.ok) throw new Error(result?.message || "Failed to update category.");
+
+      const statusResult = await api.updateCategoryStatus(selectedCategoryId, editStatus);
+      if (!statusResult?.ok) throw new Error(statusResult?.message || "Failed to update category status.");
+
+      if (uploadFile) {
+        const uploadResult = await api.updateCategoryImage(selectedCategoryId, uploadFile);
+        if (!uploadResult?.ok) throw new Error(uploadResult?.message || "Failed to upload category image.");
+      }
+      setUploadFile(null);
+      setUploadPreviewUrl("");
+      setCategoryDrafts((prev) => {
+        const next = { ...prev };
+        delete next[selectedCategoryId];
+        return next;
+      });
+      await reload();
+    } catch (e) {
+      setActionError(e.message || "Failed to save category.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteCategory = async () => {
+    if (!selectedCategoryId) return;
+    const confirmDelete = window.confirm("Delete this category and all its subcategories?");
+    if (!confirmDelete) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const result = await api.deleteCategory(selectedCategoryId);
+      if (!result?.ok) throw new Error(result?.message || "Failed to delete category.");
+      await reload();
+      setSelectedCategoryId(null);
+      if (isMobileLayout) setMobileView("list");
+    } catch (e) {
+      setActionError(e.message || "Failed to delete category.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemoveImage = async () => {
+    if (!selectedCategoryId) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const result = await api.removeCategoryImage(selectedCategoryId);
+      if (!result?.ok) throw new Error(result?.message || "Failed to remove image.");
+      setUploadFile(null);
+      setUploadPreviewUrl("");
+      setCategoryDrafts((prev) => {
+        const next = { ...prev };
+        if (next[selectedCategoryId]) {
+          next[selectedCategoryId] = {
+            ...next[selectedCategoryId],
+            uploadFile: null,
+            uploadPreviewUrl: "",
+          };
+        }
+        return next;
+      });
+      await reload();
+    } catch (e) {
+      setActionError(e.message || "Failed to remove image.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSelectCategoryImage = async (file) => {
+    if (!selectedCategoryId || !file) return;
+    setUploadFile(file);
+    setUploadPreviewUrl(URL.createObjectURL(file));
+    setBusy(true);
+    setActionError("");
+    try {
+      const uploadResult = await api.updateCategoryImage(selectedCategoryId, file);
+      if (!uploadResult?.ok) throw new Error(uploadResult?.message || "Failed to upload category image.");
+      await reload();
+      setUploadFile(null);
+      setUploadPreviewUrl("");
+      setCategoryDrafts((prev) => {
+        const next = { ...prev };
+        delete next[selectedCategoryId];
+        return next;
+      });
+    } catch (e) {
+      setActionError(e.message || "Failed to upload category image.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (selectedCategory) {
+      setEditName(selectedDraft?.editName ?? (selectedCategory.name || ""));
+      setEditParentId(selectedDraft?.editParentId ?? selectedCategory.parent_id ?? "");
+      setEditStatus(selectedDraft?.editStatus ?? String(selectedCategory.status || "active").toLowerCase());
+      setNewAttributeName("");
+      setUploadFile(selectedDraft?.uploadFile ?? null);
+      setUploadPreviewUrl(selectedDraft?.uploadPreviewUrl ?? "");
+      setActionError("");
+      setShowEditModal(false);
+    }
+  }, [selectedCategory, selectedDraft]);
+
+  useEffect(() => {
+    if (!selectedCategoryId || typeof window === "undefined") return undefined;
+    const isMobile = window.matchMedia("(max-width: 720px)").matches;
+    if (!isMobile) return undefined;
+    const timer = window.setTimeout(() => {
+      detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [selectedCategoryId]);
+
+  return (
+    <PageShell
+      title="Products"
+      hideMobileMenu
+      headerContent={
+        <div className="module-page-header">
+          <button
+            type="button"
+            className="module-page-back products-back-btn"
+            aria-label="Back to products"
+            onClick={() => navigate("/products")}
+          >
+            <ArrowLeft size={16} />
+            <span>Back</span>
+          </button>
+          <div className="module-page-copy">
+            <h2>Category Hierarchy</h2>
+            <p>Explore the full parent-child category structure</p>
+          </div>
+        </div>
+      }
+    >
+      <section className="products-shell">
+        <div className="products-view-toolbar">
+          <div className="products-stat">
+            <strong>{snapshot.categories?.length || 0}</strong>
+            <span>Total Categories</span>
+          </div>
+          <div className="products-stat">
+            <strong>{roots.length}</strong>
+            <span>Root Categories</span>
+          </div>
+          <div className="products-stat">
+            <strong>{Math.max((snapshot.categories?.length || 0) - roots.length, 0)}</strong>
+            <span>Sub-categories</span>
+          </div>
+          <button
+            type="button"
+            className="products-action-btn"
+            onClick={() => navigate("/products/category-create", { state: { parentId: selectedCategoryId } })}
+          >
+            <Plus size={16} />
+            Add Category
+          </button>
+        </div>
+
+        {loading ? <div className="products-empty">Loading hierarchy...</div> : null}
+        {!loading && error ? <div className="products-error">{error}</div> : null}
+        {!loading && !error && roots.length === 0 ? <div className="products-empty">No categories yet.</div> : null}
+
+        {!loading && !error && roots.length > 0 ? (
+          <div className={`product-hierarchy-split ${isMobileLayout ? `mobile-view-${mobileView}` : ""}`}>
+            {(!isMobileLayout || mobileView === "list") ? (
+              <div className="product-hierarchy-panel">
+                {roots.map((node) => renderNode(node))}
+              </div>
+            ) : null}
+
+            {(!isMobileLayout || mobileView === "detail") ? (
+            <div className="product-category-detail" ref={detailRef}>
+              {isMobileLayout ? (
+                <button
+                  type="button"
+                  className="product-mobile-back-btn"
+                  onClick={() => setMobileView("list")}
+                >
+                  <ArrowLeft size={16} />
+                  Back to hierarchy
+                </button>
+              ) : null}
+              {!selectedCategory ? (
+                <div className="product-category-empty">
+                  Select a category from the left to manage its attributes and image.
+                </div>
+              ) : (
+                <>
+                  <div className="product-category-detail-head">
+                    <div>
+                      <h2>{selectedCategory.name}</h2>
+                      <p>{selectedCategory.parent_id ? "Sub-category" : "Root category"}</p>
+                    </div>
+                    <div className="product-category-actions">
+                      <button type="button" className="products-mini-btn" onClick={() => setShowEditModal(true)}>
+                        <Pencil size={14} />
+                        Edit
+                      </button>
+                      <div className={`products-mini-btn status-chip ${isSelectedCategoryActive ? "success" : "danger"}`}>
+                        <FolderTree size={14} />
+                        <select
+                          value={selectedCategoryStatus}
+                          onChange={async (e) => {
+                            const nextStatus = e.target.value;
+                            setBusy(true);
+                            setActionError("");
+                            try {
+                              const result = await api.updateCategoryStatus(selectedCategory.id, nextStatus);
+                              if (!result?.ok) throw new Error(result?.message || "Failed to update category status.");
+                              await reload();
+                            } catch (err) {
+                              setActionError(err.message || "Failed to update category status.");
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        >
+                          <option value="active">Active</option>
+                          <option value="inactive">Inactive</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="product-detail-block">
+                    <h3>IMAGE</h3>
+                    <div className="product-image-row">
+                      <div className="product-image-preview">
+                        {uploadPreviewUrl ? (
+                          <img src={uploadPreviewUrl} alt={selectedCategory.name} />
+                        ) : selectedCategory.image_url ? (
+                          <img src={selectedCategory.image_url} alt={selectedCategory.name} />
+                        ) : (
+                          <span><ImageIcon size={20} /></span>
+                        )}
+                      </div>
+                      <div className="product-image-actions">
+                        <button type="button" className="products-mini-btn" onClick={handleRemoveImage}>
+                          Remove Image
+                        </button>
+                        <label className="products-file-btn">
+                          Choose File
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => handleSelectCategoryImage(e.target.files?.[0] || null)}
+                          />
+                        </label>
+                        <span className="product-file-name">{uploadFile?.name || "No file chosen"}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="product-detail-block">
+                    <h3>ATTRIBUTES</h3>
+                    <div className="product-attributes-list">
+                      {selectedAttributes.length === 0 ? (
+                        <div className="product-empty-line">No attributes yet.</div>
+                      ) : (
+                        selectedAttributes.map((attr) => (
+                          <div key={attr.id} className="product-attribute-row">
+                            <span>{attr.attribute_name}</span>
+                            <div className="product-attribute-actions">
+                              <button type="button" className="products-mini-btn" onClick={() => openAttributeModal(attr)}>
+                                <SquarePen size={14} />
+                                Edit
+                              </button>
+                              <button type="button" className="products-mini-btn danger" onClick={() => handleDeleteAttribute(attr.id)}>
+                                <Trash2 size={14} />
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                    <div className="product-add-row">
+                      <input
+                        className="setu-input"
+                        placeholder="New attribute name"
+                        value={newAttributeName}
+                        onChange={(e) => setNewAttributeName(e.target.value)}
+                      />
+                      <button type="button" className="products-action-btn small" disabled={busy} onClick={handleAddAttribute}>
+                        + Add
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="product-detail-block footer-actions centered">
+                    <button
+                      type="button"
+                      className="products-action-btn center"
+                      onClick={() =>
+                        navigate("/products/create", {
+                          state: {
+                            initialCategoryId: selectedCategoryId,
+                            returnTo: "/products/category-hierarchy",
+                            productMode: "product",
+                          },
+                        })
+                      }
+                    >
+                      + Create Product
+                    </button>
+                    <button
+                      type="button"
+                      className="products-action-btn center secondary"
+                      onClick={() =>
+                        navigate("/products/create", {
+                          state: {
+                            initialCategoryId: selectedCategoryId,
+                            returnTo: "/products/category-hierarchy",
+                            productMode: "subscription",
+                          },
+                        })
+                      }
+                    >
+                      + Add Subscription
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {selectedCategory ? (
+                <div className="product-linked-products">
+                  <h3>PRODUCTS IN THIS CATEGORY</h3>
+                  {selectedProducts.length === 0 ? (
+                    <div className="product-empty-line">No products found for this category.</div>
+                  ) : (
+                    selectedProducts.map((product) => (
+                      <div key={product.id} className="product-linked-row">
+                        <div>
+                          <strong>{product.name}</strong>
+                          <p>{product.aliasName || product.productCode || "No code"}</p>
+                        </div>
+                        <span>{product.status || "draft"}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              ) : null}
+
+              {actionError ? <div className="products-error">{actionError}</div> : null}
+              {busy ? <div className="products-empty">Saving...</div> : null}
+            </div>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+
+      {showEditModal && selectedCategory ? (
+        <div className="products-modal-overlay" onClick={() => setShowEditModal(false)}>
+          <div className="products-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="products-modal-head">
+              <h3>Edit Category</h3>
+              <button type="button" className="products-modal-close" onClick={() => setShowEditModal(false)}>
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="products-modal-body">
+              <label className="products-field">
+                <span>Category Name</span>
+                <input className="setu-input" value={editName} onChange={(e) => setEditName(e.target.value)} />
+              </label>
+
+              <label className="products-field">
+                <span>Parent Category</span>
+                <select
+                  className="setu-input"
+                  value={editParentId}
+                  onChange={(e) => setEditParentId(e.target.value)}
+                >
+                  <option value="">No parent</option>
+                  {categoryOptions.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="products-field">
+                <span>Status</span>
+                <select className="setu-input" value={editStatus} onChange={(e) => setEditStatus(e.target.value)}>
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+              </label>
+            </div>
+
+            <div className="products-modal-actions">
+              <button type="button" className="products-mini-btn" onClick={() => setShowEditModal(false)}>
+                Cancel
+              </button>
+              <button type="button" className="products-action-btn small" onClick={handleSaveCategory} disabled={busy}>
+                Save Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {showAttributeModal && attributeModal ? (
+        <div className="products-modal-overlay" onClick={() => setShowAttributeModal(false)}>
+          <div className="products-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="products-modal-head">
+              <h3>Edit Attribute</h3>
+              <button type="button" className="products-modal-close" onClick={() => setShowAttributeModal(false)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="products-modal-body">
+              <label className="products-field">
+                <span>Attribute Name</span>
+                <input
+                  className="setu-input"
+                  value={attributeModal.attribute_name}
+                  onChange={(e) => setAttributeModal((prev) => ({ ...prev, attribute_name: e.target.value }))}
+                />
+              </label>
+            </div>
+            <div className="products-modal-actions">
+              <button type="button" className="products-mini-btn" onClick={() => setShowAttributeModal(false)}>
+                Cancel
+              </button>
+              <button type="button" className="products-action-btn small" onClick={handleSaveAttribute} disabled={busy}>
+                Save Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+    </PageShell>
+  );
+}
+
+export default ProductCategoryHierarchyPage;

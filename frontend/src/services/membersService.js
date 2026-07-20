@@ -302,6 +302,7 @@ export async function registerExistingMember(body = {}) {
   const payload = await readPayload(res, "Failed to register member");
   invalidateCache("member-profile:");
   invalidateCache("members-directory:");
+  invalidateCache("member-details:");
   return payload.data ? normalizeMembership(payload.data) : null;
 }
 
