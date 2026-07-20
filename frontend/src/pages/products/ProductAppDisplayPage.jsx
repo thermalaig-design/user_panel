@@ -54,8 +54,10 @@ function ProductAppDisplayPage() {
   const [newRow, setNewRow] = useState({
     category_id: "",
     order: "",
+    display_name: "",
   });
   const [draftOrders, setDraftOrders] = useState({});
+  const [draftNames, setDraftNames] = useState({});
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteToastId, setDeleteToastId] = useState("");
 
@@ -121,16 +123,20 @@ function ProductAppDisplayPage() {
   );
 
   useEffect(() => {
-    setNewRow((prev) => ({ ...prev, category_id: "", order: "" }));
+    setNewRow({ category_id: "", order: "", display_name: "" });
     setDraftOrders({});
+    setDraftNames({});
   }, [activeDisplayType]);
 
   useEffect(() => {
     const nextDrafts = {};
+    const nextNames = {};
     for (const item of filteredItems) {
       nextDrafts[item.id] = String(item.order ?? "");
+      nextNames[item.id] = item.display_name || "";
     }
     setDraftOrders(nextDrafts);
+    setDraftNames(nextNames);
   }, [filteredItems]);
 
   const handleAdd = async () => {
@@ -146,12 +152,13 @@ function ProductAppDisplayPage() {
         category_id: newRow.category_id,
         display_type: activeDisplayType,
         order: newRow.order,
+        display_name: newRow.display_name,
       });
       const created = result?.item;
       if (created) {
         setItems((prev) => [...prev, created]);
       }
-      setNewRow({ category_id: "", order: "" });
+      setNewRow({ category_id: "", order: "", display_name: "" });
     } catch (e) {
       setError(e.message || "Failed to save app display row.");
     } finally {
@@ -171,6 +178,7 @@ function ProductAppDisplayPage() {
     try {
       const result = await api.updateAppDisplayItem(item.id, {
         order: nextOrder,
+        display_name: draftNames[item.id] ?? "",
       });
       const updated = result?.item;
       if (updated) {
@@ -307,6 +315,16 @@ function ProductAppDisplayPage() {
                       </div>
                       <div className="products-display-row-actions">
                         <input
+                          className="setu-input products-display-name-input"
+                          type="text"
+                          placeholder="Display name (optional)"
+                          value={draftNames[item.id] ?? ""}
+                          onChange={(e) => {
+                            setEditingRowId(String(item.id));
+                            setDraftNames((prev) => ({ ...prev, [item.id]: e.target.value }));
+                          }}
+                        />
+                        <input
                           className="setu-input products-display-order-input"
                           type="number"
                           min="0"
@@ -332,6 +350,7 @@ function ProductAppDisplayPage() {
                               onClick={() => {
                                 setEditingRowId("");
                                 setDraftOrders((prev) => ({ ...prev, [item.id]: String(item.order ?? "") }));
+                                setDraftNames((prev) => ({ ...prev, [item.id]: item.display_name || "" }));
                               }}
                               disabled={busyId === String(item.id)}
                             >
@@ -378,6 +397,13 @@ function ProductAppDisplayPage() {
                     </option>
                   ))}
                 </select>
+                <input
+                  className="setu-input products-display-name-input"
+                  type="text"
+                  value={newRow.display_name}
+                  onChange={(e) => setNewRow((prev) => ({ ...prev, display_name: e.target.value }))}
+                  placeholder="Display name (optional)"
+                />
                 <input
                   className="setu-input products-display-order-input"
                   type="number"

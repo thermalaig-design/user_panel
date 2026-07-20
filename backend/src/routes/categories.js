@@ -90,7 +90,7 @@ router.get("/", async (req, res) => {
 
   let result = await supabaseAdmin
     .from("product_categories")
-    .select("id, name, parent_id, image_url, trust_id")
+    .select("id, name, parent_id, image_url, trust_id, status")
     .eq("trust_id", trustId);
 
   if (result.error) {
@@ -108,6 +108,7 @@ router.get("/", async (req, res) => {
     name: row.name ?? `Category ${row.id}`,
     parent_id: row.parent_id ?? null,
     image_url: row.image_url ?? null,
+    status: row.status ?? null,
   }));
 
   res.json(rows);

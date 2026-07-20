@@ -804,7 +804,7 @@
   .theme-page-title-wrap {
     width: 100%;
     gap: 8px;
-    align-items: center;
+    align-items: flex-start;
     justify-content: flex-start;
   }
 

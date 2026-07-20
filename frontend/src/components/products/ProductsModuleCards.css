@@ -25,6 +25,7 @@
 .products-module-card.is-deactivated {
   opacity: 0.72;
   filter: saturate(0.8);
+  cursor: not-allowed;
 }
 
 .products-module-card::before,

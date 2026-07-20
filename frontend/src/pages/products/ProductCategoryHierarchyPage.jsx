@@ -179,7 +179,7 @@ function ProductCategoryHierarchyPage() {
     [snapshot.attributes, selectedCategoryId],
   );
 
-  const selectedCategoryStatus = String(selectedCategory?.status || "inactive").toLowerCase();
+  const selectedCategoryStatus = String(selectedCategory?.status || "active").toLowerCase();
   const isSelectedCategoryActive = selectedCategoryStatus === "active";
 
   const categoryOptions = useMemo(
@@ -573,7 +573,9 @@ function ProductCategoryHierarchyPage() {
                             onChange={(e) => handleSelectCategoryImage(e.target.files?.[0] || null)}
                           />
                         </label>
-                        <span className="product-file-name">{uploadFile?.name || "No file chosen"}</span>
+                        <span className="product-file-name">
+                          {uploadFile?.name || (selectedCategory.image_url ? "Choose a new file to replace" : "No file chosen")}
+                        </span>
                       </div>
                     </div>
                   </div>

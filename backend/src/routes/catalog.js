@@ -11,6 +11,7 @@ function flattenCatalogSnapshot(snapshot) {
     name: cat.name,
     parent_id: cat.parent_id,
     image_url: cat.image_url ?? null,
+    status: cat.status ?? null,
   }));
 
   const attributes = categoriesList.flatMap((cat) =>

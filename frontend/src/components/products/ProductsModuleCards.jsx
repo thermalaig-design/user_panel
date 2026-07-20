@@ -52,7 +52,12 @@ function ProductsModuleCards() {
             key={card.id}
             type="button"
             className={`products-module-card ${card.accentClass} ${card.isDeactivated ? "is-deactivated" : ""}`}
-            onClick={() => navigate(card.path)}
+            onClick={() => {
+              if (card.isDeactivated) return;
+              navigate(card.path);
+            }}
+            disabled={card.isDeactivated}
+            aria-disabled={card.isDeactivated || undefined}
           >
             {card.badge ? <span className="products-module-badge">{card.badge}</span> : null}
             <span className="products-module-icon-wrap">
