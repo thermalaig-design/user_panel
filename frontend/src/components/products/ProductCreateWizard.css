@@ -316,6 +316,39 @@
   letter-spacing: 0.04em;
 }
 
+.product-type-radio-group {
+  display: flex;
+  gap: 20px;
+  min-height: 46px;
+  align-items: center;
+}
+
+.product-type-radio-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--setu-text);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.product-type-radio-option input[type="radio"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--setu-accent, #b8781f);
+  cursor: pointer;
+}
+
+.product-type-radio-option:has(input:disabled) {
+  color: var(--setu-text-2);
+  cursor: not-allowed;
+}
+
+.product-type-radio-option input[type="radio"]:disabled {
+  cursor: not-allowed;
+}
+
 /* ── Inputs ───────────────────────────────────────────── */
 .setu-input {
   width: 100%;

@@ -69,6 +69,10 @@
   background: linear-gradient(135deg, #f49ac1 0%, #e33683 100%);
 }
 
+.products-module-card.blue {
+  background: linear-gradient(135deg, #4f8ef7 0%, #2f5fb3 100%);
+}
+
 .products-module-icon-wrap,
 .products-module-arrow,
 .products-module-copy {

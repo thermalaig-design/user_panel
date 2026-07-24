@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Edit2, List, Plus, Power } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Edit2, Info, List, Plus, Power, Ruler, Receipt, RefreshCw, Tag, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { api } from "../../lib/apiClient";
@@ -20,6 +20,27 @@ function getTrustId(trust) {
   return String(trust.id ?? trust.trust_id ?? trust.trustId ?? "").trim();
 }
 
+function formatSubscriptionDuration(sub) {
+  if (!sub) return "-";
+  const unit = String(sub.duration_unit || "").toLowerCase();
+  if (unit === "lifetime") return "Lifetime";
+  if (unit === "custom" && sub.custom_duration_days) return `${sub.custom_duration_days} day(s)`;
+  if (sub.duration && unit) return `${sub.duration} ${unit.replace(/_/g, " ")}`;
+  return "-";
+}
+
+function calcPriceBreakdown(p) {
+  const mrp = parseFloat(p.mrp) || 0;
+  const disc = parseFloat(p.discount_pct) || 0;
+  const transport = parseFloat(p.transport_fee) || 0;
+  const gst = parseFloat(p.gst_pct) || 0;
+  const discAmt = Math.round(((mrp * disc) / 100) * 100) / 100;
+  const afterDisc = Math.round((mrp - discAmt) * 100) / 100;
+  const gstAmt = Math.round((((afterDisc + transport) * gst) / 100) * 100) / 100;
+  const total = Math.round((afterDisc + transport + gstAmt) * 100) / 100;
+  return { mrp, discAmt, afterDisc, transport, gstAmt, total };
+}
+
 function ProductListPage() {
   const navigate = useNavigate();
   const [selectedTrust, setSelectedTrust] = useState(() => readSelectedTrust());
@@ -28,6 +49,10 @@ function ProductListPage() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const [previewProduct, setPreviewProduct] = useState(null);
+  const [previewDetails, setPreviewDetails] = useState(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState("");
+  const [zoomIndex, setZoomIndex] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchField, setSearchField] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
@@ -116,6 +141,12 @@ function ProductListPage() {
     return map;
   }, [snapshot.categories]);
 
+  const attributeNameById = useMemo(() => {
+    const map = new Map();
+    for (const attr of snapshot.attributes || []) map.set(attr.id, attr.attribute_name);
+    return map;
+  }, [snapshot.attributes]);
+
   const productCards = useMemo(
     () => (snapshot.products || []).map((product) => ({
       ...product,
@@ -157,6 +188,43 @@ function ProductListPage() {
       setCurrentPage(totalPages);
     }
   }, [currentPage, totalPages]);
+
+  const openPreview = async (product) => {
+    setPreviewProduct(product);
+    setPreviewDetails(null);
+    setPreviewError("");
+    setZoomIndex(null);
+    setPreviewLoading(true);
+    try {
+      const result = await api.getProduct(product.id);
+      if (!result?.ok) throw new Error(result?.message || "Failed to load product details.");
+      setPreviewDetails(result.product);
+    } catch (e) {
+      setPreviewError(e.message || "Failed to load product details.");
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const closePreview = () => {
+    setPreviewProduct(null);
+    setPreviewDetails(null);
+    setPreviewError("");
+    setZoomIndex(null);
+  };
+
+  const galleryImages = useMemo(() => {
+    if (previewDetails?.images?.length) return previewDetails.images;
+    if (previewProduct?.imageUrl) return [{ id: "fallback", image_url: previewProduct.imageUrl }];
+    return [];
+  }, [previewDetails, previewProduct]);
+
+  const openZoom = (index) => setZoomIndex(index);
+  const closeZoom = () => setZoomIndex(null);
+  const showPrevImage = () =>
+    setZoomIndex((i) => (i - 1 + galleryImages.length) % galleryImages.length);
+  const showNextImage = () =>
+    setZoomIndex((i) => (i + 1) % galleryImages.length);
 
   const handleToggleStatus = async (product) => {
     const nextStatus = product.isActive ? "inactive" : "active";
@@ -247,7 +315,7 @@ function ProductListPage() {
                 <button
                   type="button"
                   className="products-action-btn products-action-btn-secondary"
-                  onClick={() => navigate("/products/category-create")}
+                  onClick={() => navigate("/products/category-create", { state: { returnTo: "/products/list" } })}
                 >
                   <Plus size={16} />
                   Create Category
@@ -289,7 +357,7 @@ function ProductListPage() {
                           <button
                             type="button"
                             className="products-list-preview-trigger"
-                            onClick={() => setPreviewProduct(product)}
+                            onClick={() => openPreview(product)}
                           >
                             {product.imageUrl ? <img src={product.imageUrl} alt={product.name} /> : <div className="products-list-banner-fallback">No Image</div>}
                             <div className="products-list-banner-overlay">
@@ -393,22 +461,175 @@ function ProductListPage() {
         </div>
       </section>
       {previewProduct ? (
-        <div className="products-preview-modal" onClick={() => setPreviewProduct(null)}>
-          <div className="products-preview-card" onClick={(e) => e.stopPropagation()}>
-            <button type="button" className="products-preview-close" onClick={() => setPreviewProduct(null)}>
+        <div className="products-preview-modal" onClick={closePreview}>
+          <div className="products-preview-card products-preview-card-full" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="products-preview-close" onClick={closePreview}>
               ×
             </button>
-            <div className="products-preview-image">
-              {previewProduct.imageUrl ? <img src={previewProduct.imageUrl} alt={previewProduct.name} /> : <div>No Image</div>}
-            </div>
-            <div className="products-preview-meta">
-              <h3>{previewProduct.name}</h3>
-              <p>{previewProduct.categoryName}</p>
-              <span className={previewProduct.isActive ? "products-status-pill is-active" : "products-status-pill is-inactive"}>
-                {previewProduct.status || "-"}
-              </span>
+
+            <div className="products-preview-scroll">
+            {previewLoading ? <div className="products-empty">Loading details...</div> : null}
+            {previewError ? <div className="products-error">{previewError}</div> : null}
+
+            {!previewLoading && !previewError ? (
+              <div className="products-preview-body">
+                <div className="products-preview-gallery">
+                  {galleryImages.length ? (
+                    galleryImages.map((img, index) => (
+                      <button
+                        key={img.id}
+                        type="button"
+                        className="products-preview-thumb"
+                        onClick={() => openZoom(index)}
+                      >
+                        <img src={img.image_url} alt={previewDetails?.product_name || previewProduct.name} />
+                      </button>
+                    ))
+                  ) : (
+                    <div className="products-list-banner-fallback">No Image</div>
+                  )}
+                </div>
+
+                <div className="products-preview-meta">
+                  <div className="products-preview-meta-head">
+                    <h3>{previewDetails?.product_name || previewProduct.name}</h3>
+                    <span className={previewProduct.isActive ? "products-status-pill is-active" : "products-status-pill is-inactive"}>
+                      {previewDetails?.status || previewProduct.status || "-"}
+                    </span>
+                  </div>
+                  <p>{previewProduct.categoryName}</p>
+                </div>
+
+                <div className="products-preview-section">
+                  <h4><Info size={14} /> Basic Info</h4>
+                  <div className="products-preview-grid">
+                    <div><span>Alias Name</span><strong>{previewDetails?.alias_name || "-"}</strong></div>
+                    <div><span>Code</span><strong>{previewDetails?.code || "-"}</strong></div>
+                    <div><span>Product Type</span><strong>{previewDetails?.product_type || "-"}</strong></div>
+                    <div><span>Sort Order</span><strong>{previewDetails?.sort_order ?? "-"}</strong></div>
+                  </div>
+                </div>
+
+                {previewDetails?.specs?.length ? (
+                  <div className="products-preview-section">
+                    <h4><Ruler size={14} /> Specification</h4>
+                    <div className="products-preview-grid">
+                      {previewDetails.specs.map((spec) => (
+                        <div key={spec.attribute_id}>
+                          <span>{attributeNameById.get(spec.attribute_id) || "Attribute"}</span>
+                          <strong>{spec.value}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {previewDetails?.pricing ? (
+                  <div className="products-preview-section">
+                    <h4><Receipt size={14} /> Price Breakdown</h4>
+                    {(() => {
+                      const b = calcPriceBreakdown(previewDetails.pricing);
+                      return (
+                        <div className="products-preview-receipt">
+                          <div className="products-preview-receipt-row">
+                            <span>Total MRP</span>
+                            <strong>Rs {b.mrp.toFixed(2)}</strong>
+                          </div>
+                          {b.discAmt > 0 ? (
+                            <div className="products-preview-receipt-row is-deduction">
+                              <span>Discount ({previewDetails.pricing.discount_pct}%)</span>
+                              <strong>− Rs {b.discAmt.toFixed(2)}</strong>
+                            </div>
+                          ) : null}
+                          {b.transport > 0 ? (
+                            <div className="products-preview-receipt-row">
+                              <span>Transport Fee</span>
+                              <strong>+ Rs {b.transport.toFixed(2)}</strong>
+                            </div>
+                          ) : null}
+                          <div className="products-preview-receipt-row">
+                            <span>GST ({previewDetails.pricing.gst_pct}%)</span>
+                            <strong>+ Rs {b.gstAmt.toFixed(2)}</strong>
+                          </div>
+                          <div className="products-preview-receipt-row is-total">
+                            <span>Total Payable</span>
+                            <strong>Rs {b.total.toFixed(2)}</strong>
+                          </div>
+                          {previewDetails.pricing.member_price ? (
+                            <div className="products-preview-receipt-row is-member">
+                              <span><Tag size={12} /> Member Price</span>
+                              <strong>Rs {parseFloat(previewDetails.pricing.member_price).toFixed(2)}</strong>
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                ) : null}
+
+                {previewDetails?.subscription ? (
+                  <div className="products-preview-section">
+                    <h4><RefreshCw size={14} /> Subscription</h4>
+                    <div className="products-preview-grid">
+                      <div><span>Duration</span><strong>{formatSubscriptionDuration(previewDetails.subscription)}</strong></div>
+                      <div><span>Auto Renewal</span><strong>{previewDetails.subscription.auto_renewal ? "Yes" : "No"}</strong></div>
+                      {previewDetails.subscription.max_renewal_count ? (
+                        <div><span>Max Renewals</span><strong>{previewDetails.subscription.max_renewal_count}</strong></div>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             </div>
           </div>
+        </div>
+      ) : null}
+
+      {zoomIndex !== null && galleryImages[zoomIndex] ? (
+        <div className="products-zoom-overlay" onClick={closeZoom}>
+          <button type="button" className="products-zoom-close" onClick={closeZoom}>
+            <X size={20} />
+          </button>
+
+          {galleryImages.length > 1 ? (
+            <button
+              type="button"
+              className="products-zoom-nav products-zoom-nav-prev"
+              onClick={(e) => {
+                e.stopPropagation();
+                showPrevImage();
+              }}
+            >
+              <ChevronLeft size={22} />
+            </button>
+          ) : null}
+
+          <img
+            className="products-zoom-image"
+            src={galleryImages[zoomIndex].image_url}
+            alt={previewDetails?.product_name || previewProduct?.name || "Product image"}
+            onClick={(e) => e.stopPropagation()}
+          />
+
+          {galleryImages.length > 1 ? (
+            <button
+              type="button"
+              className="products-zoom-nav products-zoom-nav-next"
+              onClick={(e) => {
+                e.stopPropagation();
+                showNextImage();
+              }}
+            >
+              <ChevronRight size={22} />
+            </button>
+          ) : null}
+
+          {galleryImages.length > 1 ? (
+            <div className="products-zoom-counter">
+              {zoomIndex + 1} / {galleryImages.length}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </PageShell>

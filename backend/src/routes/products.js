@@ -2,6 +2,8 @@ import { Router } from "express";
 import multer from "multer";
 import { supabaseAdmin } from "../supabaseAdmin.js";
 import { processImage } from "../lib/imageProcessor.js";
+import { requireAuth } from "../middleware/authMiddleware.js";
+import { ensureTrustAccess, getCategoryTrustId, getProductTrustId } from "../middleware/trustAccess.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -9,11 +11,13 @@ const upload = multer({
   fileFilter: (req, file, cb) => cb(null, file.mimetype.startsWith("image/")),
 });
 const router = Router();
+router.use(requireAuth);
 
 const PRODUCT_COLUMNS = "id, product_name, category_id, alias_name, product_code, product_type, attributes, status, sort_order";
+const CATALOG_RPC = "get_products_by_trust_id";
 
-function isDuplicateCodeError(error) {
-  return error.code === "23505" || /product_catalog_code_unique/i.test(error.message || "");
+function isDuplicateCodeMessage(message) {
+  return /product_catalog_code_unique/i.test(message || "") || /duplicate key/i.test(message || "");
 }
 
 function normalizeBasicPayload(body) {
@@ -29,6 +33,40 @@ function normalizeBasicPayload(body) {
   };
 }
 
+// p_trust_id is only enforced by the RPC for the `upsert_category` action; every
+// product/price/subscription/image/attribute-value action below ignores it, so
+// passing null here avoids an extra lookup query with no functional benefit.
+async function callCatalogRpc(action, payload) {
+  const { data, error } = await supabaseAdmin.rpc(CATALOG_RPC, {
+    p_trust_id: null,
+    p_action: action,
+    p_payload: payload ?? null,
+  });
+  if (error) return { data: null, error };
+  if (data?.success === false) return { data: null, error: new Error(data.error || `Failed action: ${action}`) };
+  return { data, error: null };
+}
+
+async function fetchProductRow(productId) {
+  return supabaseAdmin.from("product_catalog").select(PRODUCT_COLUMNS).eq("id", productId).single();
+}
+
+// Looks up the trust that owns an existing product (via its category) and
+// verifies the logged-in user is allowed to touch that trust. Sends the
+// 403/404 response itself when access should be denied.
+async function ensureProductAccess(req, res, productId) {
+  const { trustId, error } = await getProductTrustId(productId);
+  if (error) {
+    res.status(500).json({ ok: false, message: error.message });
+    return false;
+  }
+  if (!trustId) {
+    res.status(404).json({ ok: false, message: "Product not found." });
+    return false;
+  }
+  return ensureTrustAccess(req, res, trustId);
+}
+
 async function uploadProductImages(productId, files) {
   const { count: existingCount } = await supabaseAdmin
     .from("product_images")
@@ -36,8 +74,8 @@ async function uploadProductImages(productId, files) {
     .eq("product_id", productId);
 
   const urls = [];
-  const rows = [];
   const uploadErrors = [];
+  let nextSortOrder = existingCount || 0;
 
   for (const file of files) {
     const processed = await processImage(file);
@@ -51,20 +89,18 @@ async function uploadProductImages(productId, files) {
     }
     const { data } = supabaseAdmin.storage.from("product-images").getPublicUrl(path);
     if (data?.publicUrl) {
-      urls.push(data.publicUrl);
-      rows.push({
-        product_id: productId,
+      const { error: insertError } = await callCatalogRpc("upsert_image", {
+        product_id: Number(productId),
         image_url: data.publicUrl,
-        sort_order: (existingCount || 0) + rows.length,
+        sort_order: nextSortOrder,
         size: processed.sizeKb,
       });
-    }
-  }
-
-  if (rows.length > 0) {
-    const { error: imageInsertError } = await supabaseAdmin.from("product_images").insert(rows);
-    if (imageInsertError) {
-      return { urls: [], error: `Image DB save failed: ${imageInsertError.message}` };
+      if (insertError) {
+        uploadErrors.push(`${file.originalname}: ${insertError.message}`);
+        continue;
+      }
+      urls.push(data.publicUrl);
+      nextSortOrder += 1;
     }
   }
 
@@ -83,70 +119,39 @@ async function uploadProductImages(productId, files) {
 router.get("/", async (req, res) => {
   const { trustId } = req.query;
   if (!trustId) return res.json([]);
+  if (!(await ensureTrustAccess(req, res, trustId))) return;
 
-  const { data: categoryRows, error: categoryError } = await supabaseAdmin
-    .from("product_categories")
-    .select("id")
-    .eq("trust_id", trustId);
-  if (categoryError) {
-    return res.status(500).json({ message: categoryError.message });
+  const { data, error } = await supabaseAdmin.rpc(CATALOG_RPC, { p_trust_id: trustId, p_action: "get" });
+  if (error) return res.status(500).json({ message: error.message });
+  if (!data?.success) return res.status(500).json({ message: data?.error || "Failed to load products." });
+
+  const products = [];
+  for (const category of data.categories || []) {
+    for (const product of category.products || []) {
+      products.push({
+        id: product.id,
+        name: product.product_name,
+        categoryId: category.id,
+        aliasName: product.alias_name ?? null,
+        productCode: product.product_code ?? null,
+        productType: product.product_type ?? null,
+        attributes: product.attributes ?? {},
+        status: product.status ?? null,
+        sortOrder: product.sort_order ?? 0,
+        imageUrl: product.images?.[0]?.image_url ?? null,
+      });
+    }
   }
-
-  const categoryIds = (categoryRows || []).map((row) => row.id);
-  if (categoryIds.length === 0) return res.json([]);
-
-  const result = await supabaseAdmin
-    .from("product_catalog")
-    .select(PRODUCT_COLUMNS)
-    .eq("status", "active")
-    .in("category_id", categoryIds)
-    .order("id", { ascending: false });
-
-  if (result.error) {
-    return res.status(500).json({ message: result.error.message });
-  }
-
-  const data = result.data || [];
-  const productIds = data.map((row) => row.id);
-  let imageByProductId = new Map();
-  if (productIds.length > 0) {
-    const { data: imageRows } = await supabaseAdmin
-      .from("product_images")
-      .select("product_id, image_url, sort_order, id")
-      .in("product_id", productIds)
-      .order("sort_order", { ascending: true })
-      .order("id", { ascending: true });
-
-    imageByProductId = (imageRows || []).reduce((acc, row) => {
-      if (!acc.has(row.product_id)) acc.set(row.product_id, row.image_url);
-      return acc;
-    }, new Map());
-  }
-
-  const products = data.map((row) => ({
-    id: row.id,
-    name: row.product_name,
-    categoryId: row.category_id,
-    aliasName: row.alias_name ?? null,
-    productCode: row.product_code ?? null,
-    productType: row.product_type ?? null,
-    attributes: row.attributes ?? {},
-    status: row.status ?? null,
-    sortOrder: row.sort_order ?? 0,
-    imageUrl: imageByProductId.get(row.id) ?? null,
-  }));
+  products.sort((a, b) => Number(b.id) - Number(a.id));
 
   res.json(products);
 });
 
 router.get("/:id", async (req, res) => {
   const productId = req.params.id;
+  if (!(await ensureProductAccess(req, res, productId))) return;
 
-  const { data: product, error: productError } = await supabaseAdmin
-    .from("product_catalog")
-    .select(PRODUCT_COLUMNS)
-    .eq("id", productId)
-    .single();
+  const { data: product, error: productError } = await fetchProductRow(productId);
   if (productError) return res.status(500).json({ message: productError.message });
 
   const { data: imageRows, error: imageError } = await supabaseAdmin
@@ -165,10 +170,21 @@ router.get("/:id", async (req, res) => {
 
   const { data: priceRows, error: priceError } = await supabaseAdmin
     .from("product_price")
-    .select("mrp, discount_pct, transport_fee, gst_pct, member_price, billing_type")
+    .select("id, mrp, discount_pct, transport_fee, gst_pct, member_price, billing_type")
     .eq("product_id", productId)
     .limit(1);
   if (priceError) return res.status(500).json({ message: priceError.message });
+
+  let subscription = null;
+  if (priceRows?.[0]?.id) {
+    const { data: subscriptionRows, error: subscriptionError } = await supabaseAdmin
+      .from("product_subscription")
+      .select("auto_renewal, duration, duration_unit, custom_duration_days, max_renewal_count")
+      .eq("price_id", priceRows[0].id)
+      .limit(1);
+    if (subscriptionError) return res.status(500).json({ message: subscriptionError.message });
+    subscription = subscriptionRows?.[0] || null;
+  }
 
   res.json({
     ok: true,
@@ -200,6 +216,15 @@ router.get("/:id", async (req, res) => {
         image_url: row.image_url,
         sort_order: row.sort_order ?? 0,
       })),
+      subscription: subscription
+        ? {
+            auto_renewal: subscription.auto_renewal ?? false,
+            duration: subscription.duration ?? null,
+            duration_unit: subscription.duration_unit ?? null,
+            custom_duration_days: subscription.custom_duration_days ?? null,
+            max_renewal_count: subscription.max_renewal_count ?? null,
+          }
+        : null,
     },
   });
 });
@@ -210,29 +235,13 @@ router.post("/draft", async (req, res) => {
     return res.status(400).json({ ok: false, message: "Product name and category are required." });
   }
 
-  console.log("[products][draft] create request", {
-    product_name: basic.product_name,
-    category_id: basic.category_id,
-    alias_name: basic.alias_name,
-    product_code: basic.product_code,
-    product_type: basic.product_type,
-    sort_order: basic.sort_order,
-  });
+  const { trustId: categoryTrustId, error: categoryLookupError } = await getCategoryTrustId(basic.category_id);
+  if (categoryLookupError) return res.status(500).json({ ok: false, message: categoryLookupError.message });
+  if (!(await ensureTrustAccess(req, res, categoryTrustId))) return;
 
-  const { data, error } = await supabaseAdmin
-    .from("product_catalog")
-    .insert({ ...basic, status: "draft" })
-    .select(PRODUCT_COLUMNS)
-    .single();
-
+  const { data, error } = await callCatalogRpc("upsert_product", { ...basic, status: "draft" });
   if (error) {
-    console.error("[products][draft] insert failed", {
-      message: error.message,
-      code: error.code,
-      details: error.details,
-      hint: error.hint,
-    });
-    if (isDuplicateCodeError(error)) {
+    if (isDuplicateCodeMessage(error.message)) {
       return res.status(409).json({
         ok: false,
         code: "DUPLICATE_PRODUCT_CODE",
@@ -242,24 +251,29 @@ router.post("/draft", async (req, res) => {
     return res.status(500).json({ ok: false, message: error.message });
   }
 
-  res.json({ ok: true, product: data });
+  const { data: product, error: fetchError } = await fetchProductRow(data.id);
+  if (fetchError) return res.status(500).json({ ok: false, message: fetchError.message });
+
+  res.json({ ok: true, product });
 });
 
 router.patch("/:id", async (req, res) => {
+  if (!(await ensureProductAccess(req, res, req.params.id))) return;
+
   const basic = normalizeBasicPayload(req.body);
   if (!basic.product_name || !basic.category_id) {
     return res.status(400).json({ ok: false, message: "Product name and category are required." });
   }
 
-  const { data, error } = await supabaseAdmin
-    .from("product_catalog")
-    .update(basic)
-    .eq("id", req.params.id)
-    .select(PRODUCT_COLUMNS)
-    .single();
+  // If the product is being moved to a different category, that category must
+  // also belong to a trust the user has access to.
+  const { trustId: newCategoryTrustId, error: categoryLookupError } = await getCategoryTrustId(basic.category_id);
+  if (categoryLookupError) return res.status(500).json({ ok: false, message: categoryLookupError.message });
+  if (!(await ensureTrustAccess(req, res, newCategoryTrustId))) return;
 
+  const { error } = await callCatalogRpc("upsert_product", { id: Number(req.params.id), ...basic });
   if (error) {
-    if (isDuplicateCodeError(error)) {
+    if (isDuplicateCodeMessage(error.message)) {
       return res.status(409).json({
         ok: false,
         code: "DUPLICATE_PRODUCT_CODE",
@@ -269,31 +283,33 @@ router.patch("/:id", async (req, res) => {
     return res.status(500).json({ ok: false, message: error.message });
   }
 
-  res.json({ ok: true, product: data });
+  const { data: product, error: fetchError } = await fetchProductRow(req.params.id);
+  if (fetchError) return res.status(500).json({ ok: false, message: fetchError.message });
+
+  res.json({ ok: true, product });
 });
 
 router.patch("/:id/status", async (req, res) => {
+  if (!(await ensureProductAccess(req, res, req.params.id))) return;
+
   const status = String(req.body?.status || "").trim().toLowerCase();
   if (!["active", "inactive", "draft"].includes(status)) {
     return res.status(400).json({ ok: false, message: "Invalid status." });
   }
 
-  const { data, error } = await supabaseAdmin
-    .from("product_catalog")
-    .update({ status })
-    .eq("id", req.params.id)
-    .select(PRODUCT_COLUMNS)
-    .single();
+  const { error } = await callCatalogRpc("upsert_product", { id: Number(req.params.id), status });
+  if (error) return res.status(500).json({ ok: false, message: error.message });
 
-  if (error) {
-    return res.status(500).json({ ok: false, message: error.message });
-  }
+  const { data: product, error: fetchError } = await fetchProductRow(req.params.id);
+  if (fetchError) return res.status(500).json({ ok: false, message: fetchError.message });
 
-  res.json({ ok: true, product: data });
+  res.json({ ok: true, product });
 });
 
 router.patch("/:id/specs", async (req, res) => {
   const productId = req.params.id;
+  if (!(await ensureProductAccess(req, res, productId))) return;
+
   const specs = Array.isArray(req.body.specs) ? req.body.specs : [];
 
   const { error: deleteError } = await supabaseAdmin.from("product_attribute_values").delete().eq("product_id", productId);
@@ -302,13 +318,13 @@ router.patch("/:id/specs", async (req, res) => {
   const specRows = specs
     .filter((spec) => spec.attribute_id && String(spec.value || "").trim())
     .map((spec) => ({
-      product_id: productId,
+      product_id: Number(productId),
       attribute_id: spec.attribute_id,
       value: String(spec.value).trim(),
     }));
 
-  if (specRows.length > 0) {
-    const { error } = await supabaseAdmin.from("product_attribute_values").insert(specRows);
+  for (const spec of specRows) {
+    const { error } = await callCatalogRpc("upsert_attribute_value", spec);
     if (error) return res.status(500).json({ ok: false, message: `Specification save failed: ${error.message}` });
   }
 
@@ -317,6 +333,8 @@ router.patch("/:id/specs", async (req, res) => {
 
 router.patch("/:id/images", upload.array("images"), async (req, res) => {
   const productId = req.params.id;
+  if (!(await ensureProductAccess(req, res, productId))) return;
+
   const files = req.files || [];
   if (files.length === 0) return res.json({ ok: true, urls: [] });
 
@@ -332,33 +350,46 @@ router.patch("/:id/images", upload.array("images"), async (req, res) => {
 
 router.patch("/:id/pricing", async (req, res) => {
   const productId = req.params.id;
+  if (!(await ensureProductAccess(req, res, productId))) return;
+
   const pricing = req.body || {};
+
+  // product_subscription.price_id has ON DELETE RESTRICT, so any subscription row
+  // still pointing at this product's price must go before the price row can be deleted.
+  const { error: deleteSubscriptionError } = await supabaseAdmin
+    .from("product_subscription")
+    .delete()
+    .eq("product_id", productId);
+  if (deleteSubscriptionError) return res.status(500).json({ ok: false, message: deleteSubscriptionError.message });
 
   const { error: deleteError } = await supabaseAdmin.from("product_price").delete().eq("product_id", productId);
   if (deleteError) return res.status(500).json({ ok: false, message: deleteError.message });
 
-  const pricePayload = {
-    product_id: productId,
+  const { data: rpcData, error } = await callCatalogRpc("upsert_price", {
+    product_id: Number(productId),
     mrp: pricing.mrp ?? 0,
     discount_pct: pricing.discount_pct ?? 0,
     transport_fee: pricing.transport_fee ?? 0,
     gst_pct: pricing.gst_pct ?? 18,
     member_price: pricing.member_price ?? null,
     billing_type: pricing.billing_type ?? "one_time",
-  };
-
-  const { data, error } = await supabaseAdmin
-    .from("product_price")
-    .insert(pricePayload)
-    .select("id, product_id, mrp, discount_pct, transport_fee, gst_pct, member_price, billing_type")
-    .single();
+  });
   if (error) return res.status(500).json({ ok: false, message: `Price save failed: ${error.message}` });
+
+  const { data, error: fetchError } = await supabaseAdmin
+    .from("product_price")
+    .select("id, product_id, mrp, discount_pct, transport_fee, gst_pct, member_price, billing_type")
+    .eq("id", rpcData.id)
+    .single();
+  if (fetchError) return res.status(500).json({ ok: false, message: fetchError.message });
 
   res.json({ ok: true, price: data });
 });
 
 router.post("/:id/subscription", async (req, res) => {
   const productId = req.params.id;
+  if (!(await ensureProductAccess(req, res, productId))) return;
+
   const payload = req.body || {};
 
   const priceId = payload.price_id != null && payload.price_id !== "" ? Number(payload.price_id) : null;
@@ -373,36 +404,45 @@ router.post("/:id/subscription", async (req, res) => {
       : null;
   const autoRenewal = Boolean(payload.auto_renewal);
   const durationUnit = payload.duration_unit || null;
+  const maxRenewalCount =
+    payload.max_renewal_count != null && payload.max_renewal_count !== "" ? Number(payload.max_renewal_count) : null;
 
-  const { data, error } = await supabaseAdmin
-    .from("product_subscription")
-    .insert({
-      product_id: productId,
-      price_id: priceId,
-      duration,
-      duration_unit: durationUnit,
-      custom_duration_days: customDurationDays,
-      auto_renewal: autoRenewal,
-    })
-    .select("id, product_id, price_id, duration, duration_unit, custom_duration_days, auto_renewal")
-    .single();
+  // Delete-then-insert (like pricing) instead of a plain upsert: the RPC's UPDATE
+  // branch uses coalesce(), which can't null out duration/custom_duration_days when
+  // duration_unit changes, so a fresh row is used on every save instead.
+  const { error: deleteError } = await supabaseAdmin.from("product_subscription").delete().eq("price_id", priceId);
+  if (deleteError) return res.status(500).json({ ok: false, message: deleteError.message });
 
+  const { data: rpcData, error } = await callCatalogRpc("upsert_subscription", {
+    product_id: Number(productId),
+    price_id: priceId,
+    duration,
+    duration_unit: durationUnit,
+    custom_duration_days: customDurationDays,
+    auto_renewal: autoRenewal,
+    max_renewal_count: maxRenewalCount,
+  });
   if (error) return res.status(500).json({ ok: false, message: `Subscription save failed: ${error.message}` });
+
+  const { data, error: fetchError } = await supabaseAdmin
+    .from("product_subscription")
+    .select("id, product_id, price_id, duration, duration_unit, custom_duration_days, auto_renewal, max_renewal_count")
+    .eq("id", rpcData.id)
+    .single();
+  if (fetchError) return res.status(500).json({ ok: false, message: fetchError.message });
 
   res.json({ ok: true, subscription: data });
 });
 
 router.patch("/:id/finalize", async (req, res) => {
   const productId = req.params.id;
+  if (!(await ensureProductAccess(req, res, productId))) return;
 
-  const { data, error } = await supabaseAdmin
-    .from("product_catalog")
-    .update({ status: "active" })
-    .eq("id", productId)
-    .select(PRODUCT_COLUMNS)
-    .single();
-
+  const { error } = await callCatalogRpc("upsert_product", { id: Number(productId), status: "active" });
   if (error) return res.status(500).json({ ok: false, message: error.message });
+
+  const { data, error: fetchError } = await fetchProductRow(productId);
+  if (fetchError) return res.status(500).json({ ok: false, message: fetchError.message });
 
   const { data: imageRows } = await supabaseAdmin
     .from("product_images")
@@ -430,6 +470,7 @@ router.patch("/:id/finalize", async (req, res) => {
 
 router.delete("/:id", async (req, res) => {
   const productId = req.params.id;
+  if (!(await ensureProductAccess(req, res, productId))) return;
 
   const { error: imageDeleteError } = await supabaseAdmin.from("product_images").delete().eq("product_id", productId);
   if (imageDeleteError) return res.status(500).json({ ok: false, message: imageDeleteError.message });

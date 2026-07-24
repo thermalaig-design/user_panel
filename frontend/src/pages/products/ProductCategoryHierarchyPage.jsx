@@ -61,10 +61,12 @@ function ProductCategoryHierarchyPage() {
   const [showEditModal, setShowEditModal] = useState(false);
   const [showAttributeModal, setShowAttributeModal] = useState(false);
   const [attributeModal, setAttributeModal] = useState(null);
+  const [blockedDeleteInfo, setBlockedDeleteInfo] = useState(null);
   const [editParentId, setEditParentId] = useState("");
   const [categoryDrafts, setCategoryDrafts] = useState({});
   const [isMobileLayout, setIsMobileLayout] = useState(false);
   const [mobileView, setMobileView] = useState("list");
+  const [expandedProductGroups, setExpandedProductGroups] = useState(() => new Set());
   const detailRef = useRef(null);
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
 
@@ -174,6 +176,23 @@ function ProductCategoryHierarchyPage() {
     [snapshot.products, selectedDescendantIds],
   );
 
+  const productGroups = useMemo(() => {
+    const byCategoryId = new Map();
+    for (const product of selectedProducts) {
+      const key = product.categoryId;
+      if (!byCategoryId.has(key)) byCategoryId.set(key, []);
+      byCategoryId.get(key).push(product);
+    }
+    const catById = new Map((snapshot.categories || []).map((cat) => [cat.id, cat]));
+    return Array.from(byCategoryId.entries())
+      .map(([categoryId, products]) => ({
+        categoryId,
+        categoryName: catById.get(categoryId)?.name || "Unassigned",
+        products,
+      }))
+      .sort((a, b) => a.categoryName.localeCompare(b.categoryName));
+  }, [selectedProducts, snapshot.categories]);
+
   const selectedAttributes = useMemo(
     () => (snapshot.attributes || []).filter((attr) => attr.category_id === selectedCategoryId),
     [snapshot.attributes, selectedCategoryId],
@@ -199,6 +218,15 @@ function ProductCategoryHierarchyPage() {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleProductGroup = (categoryId) => {
+    setExpandedProductGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(categoryId)) next.delete(categoryId);
+      else next.add(categoryId);
       return next;
     });
   };
@@ -306,7 +334,11 @@ function ProductCategoryHierarchyPage() {
       if (!result?.ok) throw new Error(result?.message || "Failed to delete attribute.");
       await reload();
     } catch (e) {
-      setActionError(e.message || "Failed to delete attribute.");
+      if (e.code === "ATTRIBUTE_IN_USE") {
+        setBlockedDeleteInfo({ message: e.message, count: e.count });
+      } else {
+        setActionError(e.message || "Failed to delete attribute.");
+      }
     } finally {
       setBusy(false);
     }
@@ -424,6 +456,7 @@ function ProductCategoryHierarchyPage() {
       setUploadPreviewUrl(selectedDraft?.uploadPreviewUrl ?? "");
       setActionError("");
       setShowEditModal(false);
+      setExpandedProductGroups(new Set());
     }
   }, [selectedCategory, selectedDraft]);
 
@@ -656,6 +689,36 @@ function ProductCategoryHierarchyPage() {
                   <h3>PRODUCTS IN THIS CATEGORY</h3>
                   {selectedProducts.length === 0 ? (
                     <div className="product-empty-line">No products found for this category.</div>
+                  ) : productGroups.length > 1 ? (
+                    productGroups.map((group) => {
+                      const isOpen = expandedProductGroups.has(group.categoryId);
+                      return (
+                        <div key={group.categoryId} className="product-group">
+                          <button
+                            type="button"
+                            className="product-group-toggle"
+                            onClick={() => toggleProductGroup(group.categoryId)}
+                          >
+                            {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                            <span>{group.categoryName}</span>
+                            <span className="product-group-count">{group.products.length}</span>
+                          </button>
+                          {isOpen ? (
+                            <div className="product-group-list">
+                              {group.products.map((product) => (
+                                <div key={product.id} className="product-linked-row">
+                                  <div>
+                                    <strong>{product.name}</strong>
+                                    <p>{product.aliasName || product.productCode || "No code"}</p>
+                                  </div>
+                                  <span>{product.status || "draft"}</span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })
                   ) : (
                     selectedProducts.map((product) => (
                       <div key={product.id} className="product-linked-row">
@@ -756,6 +819,27 @@ function ProductCategoryHierarchyPage() {
               </button>
               <button type="button" className="products-action-btn small" onClick={handleSaveAttribute} disabled={busy}>
                 Save Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {blockedDeleteInfo ? (
+        <div className="products-modal-overlay" onClick={() => setBlockedDeleteInfo(null)}>
+          <div className="products-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="products-modal-head">
+              <h3>Can't Delete Attribute</h3>
+              <button type="button" className="products-modal-close" onClick={() => setBlockedDeleteInfo(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="products-modal-body">
+              <p>{blockedDeleteInfo.message}</p>
+            </div>
+            <div className="products-modal-actions">
+              <button type="button" className="products-action-btn small" onClick={() => setBlockedDeleteInfo(null)}>
+                Got it
               </button>
             </div>
           </div>

@@ -91,7 +91,7 @@ function matchesTrustAccess(row, identifier = "") {
     TRUST_MOBILE_KEYS.some((key) => normalizeMobile(row?.[key]) === mobile && mobile.length > 0);
 }
 
-async function getUserTrustIds(userId = "", fallbackTrustId = "", identifier = "") {
+export async function getUserTrustIds(userId = "", fallbackTrustId = "", identifier = "") {
   const cleanUserId = String(userId || "").trim();
   const cleanIdentifier = String(identifier || "").trim();
   const trustIds = [];

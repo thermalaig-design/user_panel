@@ -1,4 +1,4 @@
-import { ArrowRight, Boxes, LayoutGrid, PackagePlus, SlidersHorizontal } from "lucide-react";
+import { ArrowRight, Boxes, LayoutGrid, PackagePlus, Receipt, SlidersHorizontal } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import "./ProductsModuleCards.css";
 
@@ -26,6 +26,14 @@ const productModuleCards = [
     accentClass: "pink",
     icon: SlidersHorizontal,
     path: "/products/app-display",
+  },
+  {
+    id: "purchase-details",
+    title: "Purchase Details",
+    description: "Search member purchases, invoices & payments",
+    accentClass: "blue",
+    icon: Receipt,
+    path: "/products/purchase-details",
   },
   {
     id: "create-product",

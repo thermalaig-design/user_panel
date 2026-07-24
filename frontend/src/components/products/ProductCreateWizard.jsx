@@ -5,7 +5,6 @@ import "./ProductCreateWizard.css";
 const GST_OPTIONS = [0, 5, 12, 18, 28];
 const ADD_CATEGORY_OPTION = "__add_category__";
 const ADD_ATTRIBUTE_OPTION = "__add_attribute__";
-const PRODUCT_TYPES = ["Product", "Service", "Donation", "Event", "Membership", "Subscription", "Course"];
 const BILLING_TYPE_OPTIONS = [
   { value: "one_time", label: "One Time" },
   { value: "monthly", label: "Monthly" },
@@ -159,6 +158,7 @@ export default function ProductCreateWizard({
     duration_unit: "month",
     custom_duration_days: "",
     auto_renewal: false,
+    max_renewal_count: "",
   });
   const [specs, setSpecs] = useState([{ attribute_id: "", value: "" }]);
   const [images, setImages] = useState([]);
@@ -219,10 +219,23 @@ export default function ProductCreateWizard({
     setStepError("");
     setSubmitError("");
     setDuplicateCodeError("");
-    setSubscription((prev) => ({
-      ...prev,
-      auto_renewal: creationMode === "subscription" ? prev.auto_renewal : false,
-    }));
+    setSubscription((prev) =>
+      creationMode === "subscription" && initialProduct.subscription
+        ? {
+            duration: initialProduct.subscription.duration != null ? String(initialProduct.subscription.duration) : "",
+            duration_unit: initialProduct.subscription.duration_unit || "month",
+            custom_duration_days:
+              initialProduct.subscription.custom_duration_days != null
+                ? String(initialProduct.subscription.custom_duration_days)
+                : "",
+            auto_renewal: Boolean(initialProduct.subscription.auto_renewal),
+            max_renewal_count:
+              initialProduct.subscription.max_renewal_count != null
+                ? String(initialProduct.subscription.max_renewal_count)
+                : "",
+          }
+        : { ...prev, auto_renewal: creationMode === "subscription" ? prev.auto_renewal : false },
+    );
   }, [initialProduct]);
 
   useEffect(() => {
@@ -527,6 +540,7 @@ export default function ProductCreateWizard({
         duration_unit: durationUnit,
         custom_duration_days: durationUnit === "days" ? subscription.custom_duration_days || null : null,
         auto_renewal: Boolean(subscription.auto_renewal),
+        max_renewal_count: subscription.auto_renewal ? subscription.max_renewal_count || null : null,
       };
       const subscriptionResult = await api.saveProductSubscription(draftId, subscriptionPayload);
       if (!subscriptionResult?.ok) {
@@ -766,16 +780,28 @@ export default function ProductCreateWizard({
                 </div>
                 <div className="form-group">
                   <label>Product Type</label>
-                  <select
-                    className="setu-input"
-                    value={basic.product_type}
-                    onChange={(e) => updateBasic("product_type", e.target.value)}
-                    disabled={creationMode === "subscription"}
-                  >
-                    {PRODUCT_TYPES.map((type) => (
-                      <option key={type} value={type}>{type}</option>
-                    ))}
-                  </select>
+                  <div className="product-type-radio-group">
+                    <label className="product-type-radio-option">
+                      <input
+                        type="radio"
+                        name="product_type"
+                        checked={basic.product_type === "Product"}
+                        onChange={() => updateBasic("product_type", "Product")}
+                        disabled
+                      />
+                      Product
+                    </label>
+                    <label className="product-type-radio-option">
+                      <input
+                        type="radio"
+                        name="product_type"
+                        checked={basic.product_type === "Subscription"}
+                        onChange={() => updateBasic("product_type", "Subscription")}
+                        disabled
+                      />
+                      Subscription
+                    </label>
+                  </div>
                 </div>
                 <div className="form-group">
                   <label>Sort Order</label>
@@ -1065,6 +1091,19 @@ export default function ProductCreateWizard({
                         <option value="yes">Yes</option>
                       </select>
                     </div>
+                    {subscription.auto_renewal && (
+                      <div className="form-group">
+                        <label>Max Renewal Count</label>
+                        <input
+                          className="setu-input"
+                          type="number"
+                          min="1"
+                          placeholder="e.g. 12"
+                          value={subscription.max_renewal_count}
+                          onChange={(e) => setSubscription((p) => ({ ...p, max_renewal_count: e.target.value }))}
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -1132,6 +1171,12 @@ export default function ProductCreateWizard({
                       <span>Auto Renewal</span>
                       <strong>{subscription.auto_renewal ? "Yes" : "No"}</strong>
                     </div>
+                    {subscription.auto_renewal && (
+                      <div className="review-item">
+                        <span>Max Renewal Count</span>
+                        <strong>{subscription.max_renewal_count || "—"}</strong>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

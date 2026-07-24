@@ -31,6 +31,7 @@ const ProductCategoryCreatePage = lazyPage(() => import("../pages/products/Produ
 const ProductCategoryHierarchyPage = lazyPage(() => import("../pages/products/ProductCategoryHierarchyPage"));
 const ProductListPage = lazyPage(() => import("../pages/products/ProductListPage"));
 const ProductAppDisplayPage = lazyPage(() => import("../pages/products/ProductAppDisplayPage"));
+const PurchaseDetailsPage = lazyPage(() => import("../pages/products/PurchaseDetailsPage"));
 const MembersPage = lazyPage(() => import("../pages/members/MembersPage"));
 const MemberDetailsPage = lazyPage(() => import("../pages/members/MemberDetailsPage"));
 const MemberProfilePage = lazyPage(() => import("../pages/MemberProfilePage"));
@@ -115,6 +116,7 @@ function AppRoutes() {
       <Route path="/products/category-hierarchy" element={<ProtectedRoute>{withSuspense(ProductCategoryHierarchyPage)}</ProtectedRoute>} />
       <Route path="/products/list" element={<ProtectedRoute>{withSuspense(ProductListPage)}</ProtectedRoute>} />
       <Route path="/products/app-display" element={<ProtectedRoute>{withSuspense(ProductAppDisplayPage)}</ProtectedRoute>} />
+      <Route path="/products/purchase-details" element={<ProtectedRoute>{withSuspense(PurchaseDetailsPage)}</ProtectedRoute>} />
       <Route path="/members" element={<ProtectedRoute>{withSuspense(MembersPage)}</ProtectedRoute>} />
       <Route path="/member-details" element={<ProtectedRoute>{withSuspense(MemberDetailsPage)}</ProtectedRoute>} />
       <Route path="/member-profile" element={<ProtectedRoute><ProfileModuleRoute>{withSuspense(MemberProfilePage)}</ProfileModuleRoute></ProtectedRoute>} />

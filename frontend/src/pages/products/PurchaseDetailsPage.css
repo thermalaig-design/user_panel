@@ -1,0 +1,165 @@
+.purchase-details-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.purchase-search-bar {
+  display: flex;
+  gap: 10px;
+  max-width: 520px;
+}
+
+.purchase-search-bar .setu-input {
+  flex: 1;
+}
+
+.purchase-member-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(168, 138, 102, 0.16);
+}
+
+.purchase-member-card strong {
+  color: #2a1a12;
+  font-size: 1.05rem;
+}
+
+.purchase-member-card p {
+  margin: 4px 0 0;
+  color: #8b6f55;
+  font-size: 0.85rem;
+}
+
+.purchase-list {
+  display: grid;
+  gap: 10px;
+}
+
+.purchase-card {
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(168, 138, 102, 0.16);
+  overflow: hidden;
+}
+
+.purchase-card-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.purchase-card-head svg:first-child {
+  flex: 0 0 auto;
+  color: #8b5c1f;
+}
+
+.purchase-card-title {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.purchase-card-title strong {
+  color: #2a1a12;
+  font-size: 0.94rem;
+}
+
+.purchase-card-title span {
+  color: #8b6f55;
+  font-size: 0.78rem;
+}
+
+.purchase-card-body {
+  padding: 0 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid rgba(168, 138, 102, 0.14);
+}
+
+.purchase-card-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+}
+
+.purchase-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.82rem;
+}
+
+.purchase-detail-row span {
+  color: #8b6f55;
+}
+
+.purchase-detail-row strong {
+  color: #2a1a12;
+}
+
+.purchase-subsection {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(184, 122, 51, 0.05);
+  border: 1px solid rgba(168, 138, 102, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.purchase-subsection h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #8b5c1f;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.purchase-subsection-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.purchase-nested-card {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(168, 138, 102, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.purchase-nested-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.purchase-renewal-list {
+  display: grid;
+  gap: 8px;
+  padding-left: 10px;
+  margin-top: 6px;
+}

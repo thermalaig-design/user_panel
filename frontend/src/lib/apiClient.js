@@ -1,12 +1,18 @@
+import { getAuthHeaders } from "../services/authHeaders.js";
+
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
 async function request(path, options = {}) {
-  const res = await fetch(`${API_BASE}${path}`, options);
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: getAuthHeaders(options.headers || {}),
+  });
   const isJson = res.headers.get("content-type")?.includes("application/json");
   const body = isJson ? await res.json() : null;
   if (!res.ok) {
     const error = new Error(body?.message || `Request failed: ${res.status}`);
     error.code = body?.code;
+    error.count = body?.count;
     throw error;
   }
   return body;
@@ -173,4 +179,10 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ updates }),
     }),
+
+  searchMemberByMobile: (mobile, trustId) =>
+    request(`/purchases/search?mobile=${encodeURIComponent(mobile)}&trustId=${encodeURIComponent(trustId)}`),
+
+  getMemberPurchases: (memberId, trustId) =>
+    request(`/purchases/${memberId}?trustId=${encodeURIComponent(trustId)}`),
 };

@@ -1,29 +1,69 @@
 import { Router } from "express";
 import { supabaseAdmin } from "../supabaseAdmin.js";
+import { requireAuth } from "../middleware/authMiddleware.js";
+import { ensureTrustAccess, getCategoryTrustId } from "../middleware/trustAccess.js";
 
 const router = Router();
+router.use(requireAuth);
+const CATALOG_RPC = "get_products_by_trust_id";
 
+async function callCatalogRpc(action, payload) {
+  const { data, error } = await supabaseAdmin.rpc(CATALOG_RPC, {
+    p_trust_id: null,
+    p_action: action,
+    p_payload: payload ?? null,
+  });
+  if (error) return { data: null, error };
+  if (data?.success === false) return { data: null, error: new Error(data.error || `Failed action: ${action}`) };
+  return { data, error: null };
+}
+
+async function getAttributeCategoryId(attributeId) {
+  const { data, error } = await supabaseAdmin
+    .from("product_category_attributes")
+    .select("category_id")
+    .eq("id", attributeId)
+    .maybeSingle();
+  if (error) return { categoryId: null, error };
+  return { categoryId: data?.category_id ?? null, error: null };
+}
+
+// Looks up the trust that owns an existing category attribute (via its
+// category) and verifies the logged-in user is allowed to touch that trust.
+async function ensureAttributeAccess(req, res, attributeId) {
+  const { categoryId, error: lookupError } = await getAttributeCategoryId(attributeId);
+  if (lookupError) {
+    res.status(500).json({ ok: false, message: lookupError.message });
+    return false;
+  }
+  if (!categoryId) {
+    res.status(404).json({ ok: false, message: "Attribute not found." });
+    return false;
+  }
+  const { trustId, error: trustError } = await getCategoryTrustId(categoryId);
+  if (trustError) {
+    res.status(500).json({ ok: false, message: trustError.message });
+    return false;
+  }
+  return ensureTrustAccess(req, res, trustId);
+}
+
+// NOTE: this endpoint doesn't take a trustId (existing contract, used as a
+// global lookup) so it's only gated by login, not by trust membership.
 router.get("/", async (req, res) => {
-  let result = await supabaseAdmin
-    .from("product_attributes")
+  const { data, error } = await supabaseAdmin
+    .from("product_category_attributes")
     .select("id, category_id, attribute_name")
     .order("id", { ascending: true });
 
-  if (result.error) {
-    result = await supabaseAdmin
-      .from("product_attributes")
-      .select("id, category_id, name")
-      .order("id", { ascending: true });
+  if (error) {
+    return res.status(500).json({ message: error.message });
   }
 
-  if (result.error) {
-    return res.status(500).json({ message: result.error.message });
-  }
-
-  const rows = (result.data || []).map((row) => ({
+  const rows = (data || []).map((row) => ({
     id: row.id,
     category_id: row.category_id,
-    attribute_name: row.attribute_name ?? row.name ?? `Attribute ${row.id}`,
+    attribute_name: row.attribute_name ?? `Attribute ${row.id}`,
   }));
 
   res.json(rows);
@@ -32,6 +72,7 @@ router.get("/", async (req, res) => {
 router.get("/values", async (req, res) => {
   const { trustId } = req.query;
   if (!trustId) return res.json([]);
+  if (!(await ensureTrustAccess(req, res, trustId))) return;
 
   const { data: categoryRows, error: categoryError } = await supabaseAdmin
     .from("product_categories")
@@ -74,24 +115,25 @@ router.get("/values", async (req, res) => {
 });
 
 router.patch("/:id", async (req, res) => {
+  if (!(await ensureAttributeAccess(req, res, req.params.id))) return;
+
   const name = String(req.body.attribute_name || "").trim();
   if (!name) {
     return res.status(400).json({ ok: false, message: "Attribute name is required." });
   }
 
-  const { data, error } = await supabaseAdmin
-    .from("product_attributes")
-    .update({ attribute_name: name })
-    .eq("id", req.params.id)
-    .select("id, category_id, attribute_name")
-    .single();
-
+  const { error } = await callCatalogRpc("upsert_category_attribute", {
+    id: Number(req.params.id),
+    attribute_name: name,
+  });
   if (error) return res.status(500).json({ ok: false, message: error.message });
 
-  res.json({ ok: true, attribute: data });
+  res.json({ ok: true, attribute: { id: Number(req.params.id), attribute_name: name } });
 });
 
 router.delete("/:id", async (req, res) => {
+  if (!(await ensureAttributeAccess(req, res, req.params.id))) return;
+
   const attributeId = req.params.id;
 
   const { count, error: countError } = await supabaseAdmin
@@ -103,11 +145,13 @@ router.delete("/:id", async (req, res) => {
   if ((count || 0) > 0) {
     return res.status(409).json({
       ok: false,
+      code: "ATTRIBUTE_IN_USE",
+      count,
       message: `This attribute is used by ${count} product${count === 1 ? "" : "s"} and can't be deleted. Remove those values first.`,
     });
   }
 
-  const { error } = await supabaseAdmin.from("product_attributes").delete().eq("id", attributeId);
+  const { error } = await callCatalogRpc("delete_category_attribute", { id: Number(attributeId) });
   if (error) return res.status(500).json({ ok: false, message: error.message });
 
   res.json({ ok: true });
@@ -122,15 +166,17 @@ router.post("/", async (req, res) => {
     return res.status(400).json({ ok: false, message: "Category and attribute name are required." });
   }
 
-  const { data, error } = await supabaseAdmin
-    .from("product_attributes")
-    .insert({ category_id: categoryId, attribute_name: name })
-    .select("id, category_id, attribute_name")
-    .single();
+  const { trustId, error: trustLookupError } = await getCategoryTrustId(categoryId);
+  if (trustLookupError) return res.status(500).json({ ok: false, message: trustLookupError.message });
+  if (!(await ensureTrustAccess(req, res, trustId))) return;
 
+  const { data, error } = await callCatalogRpc("upsert_category_attribute", {
+    category_id: categoryId,
+    attribute_name: name,
+  });
   if (error) return res.status(500).json({ ok: false, message: error.message });
 
-  res.json({ ok: true, attribute: data });
+  res.json({ ok: true, attribute: { id: data.id, category_id: categoryId, attribute_name: name } });
 });
 
 export default router;

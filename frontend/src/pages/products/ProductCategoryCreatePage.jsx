@@ -26,6 +26,7 @@ function getTrustId(trust) {
 function ProductCategoryCreatePage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const returnTo = location.state?.returnTo ?? "/products/category-hierarchy";
   const [selectedTrust, setSelectedTrust] = useState(() => readSelectedTrust());
   const [categories, setCategories] = useState([]);
   const [name, setName] = useState("");
@@ -155,7 +156,7 @@ function ProductCategoryCreatePage() {
       }
 
       redirectTimerRef.current = window.setTimeout(() => {
-        navigate("/products/category-hierarchy");
+        navigate(returnTo);
       }, 3000);
     } catch (e) {
       setError(e.message || "Failed to create category.");
@@ -181,8 +182,8 @@ function ProductCategoryCreatePage() {
           <button
             type="button"
             className="module-page-back products-back-btn"
-            aria-label="Back to category hierarchy"
-            onClick={() => navigate("/products/category-hierarchy")}
+            aria-label="Back"
+            onClick={() => navigate(returnTo)}
           >
             <ArrowLeft size={16} />
             <span>Back</span>

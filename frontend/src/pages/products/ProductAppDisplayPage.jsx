@@ -106,12 +106,15 @@ function ProductAppDisplayPage() {
   const categoryOptions = useMemo(
     () =>
       (categories || [])
+        // Slider picker offers only root categories (no parent); Cards picker
+        // offers only subcategories (has a parent).
+        .filter((cat) => (activeDisplayType === "slider" ? cat.parent_id == null : cat.parent_id != null))
         .map((cat) => ({
           id: cat.id,
           label: getCategoryPath(categories, cat.id) || cat.name,
         }))
         .sort((a, b) => a.label.localeCompare(b.label)),
-    [categories],
+    [categories, activeDisplayType],
   );
 
   const filteredItems = useMemo(

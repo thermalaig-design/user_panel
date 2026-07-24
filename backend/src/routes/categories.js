@@ -2,6 +2,8 @@ import { Router } from "express";
 import multer from "multer";
 import { supabaseAdmin } from "../supabaseAdmin.js";
 import { processImage } from "../lib/imageProcessor.js";
+import { requireAuth } from "../middleware/authMiddleware.js";
+import { ensureTrustAccess } from "../middleware/trustAccess.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -9,11 +11,24 @@ const upload = multer({
   fileFilter: (req, file, cb) => cb(null, file.mimetype.startsWith("image/")),
 });
 const router = Router();
+router.use(requireAuth);
 const CATEGORY_BUCKET = "category-images";
+const CATALOG_RPC = "get_products_by_trust_id";
 
 function normalizeCategoryId(value) {
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
+}
+
+async function callCatalogRpc(trustId, action, payload) {
+  const { data, error } = await supabaseAdmin.rpc(CATALOG_RPC, {
+    p_trust_id: trustId ?? null,
+    p_action: action,
+    p_payload: payload ?? null,
+  });
+  if (error) return { data: null, error };
+  if (data?.success === false) return { data: null, error: new Error(data.error || `Failed action: ${action}`) };
+  return { data, error: null };
 }
 
 async function uploadCategoryImage(name, file) {
@@ -87,23 +102,12 @@ async function deleteCategoryImageByUrl(imageUrl) {
 router.get("/", async (req, res) => {
   const { trustId } = req.query;
   if (!trustId) return res.json([]);
+  if (!(await ensureTrustAccess(req, res, trustId))) return;
 
-  let result = await supabaseAdmin
-    .from("product_categories")
-    .select("id, name, parent_id, image_url, trust_id, status")
-    .eq("trust_id", trustId);
+  const { data, error } = await callCatalogRpc(trustId, "get");
+  if (error) return res.status(500).json({ message: error.message });
 
-  if (result.error) {
-    const message = String(result.error.message || "");
-    if (message.toLowerCase().includes("trust_id")) {
-      return res.status(422).json({
-        message: "DB schema issue: `product_categories.trust_id` missing hai. Isliye trust-wise category filtering possible nahi hai.",
-      });
-    }
-    return res.status(500).json({ message: message || "Failed to load categories." });
-  }
-
-  const rows = (result.data || []).map((row) => ({
+  const rows = (data.categories || []).map((row) => ({
     id: row.id,
     name: row.name ?? `Category ${row.id}`,
     parent_id: row.parent_id ?? null,
@@ -119,6 +123,7 @@ router.post("/", upload.single("image"), async (req, res) => {
   if (!name || !name.trim()) {
     return res.status(400).json({ ok: false, message: "Category name is required." });
   }
+  if (!(await ensureTrustAccess(req, res, trustId))) return;
 
   const { imageUrl, size, error: imageError } = await uploadCategoryImage(name, req.file);
   if (imageError) {
@@ -128,34 +133,34 @@ router.post("/", upload.single("image"), async (req, res) => {
   const normalizedParentId = parentId ? Number(parentId) : null;
   const validParentId = Number.isFinite(normalizedParentId) ? normalizedParentId : null;
 
-  const payload = {
+  const { data, error } = await callCatalogRpc(trustId || null, "upsert_category", {
     name: name.trim(),
     parent_id: validParentId,
     image_url: imageUrl,
-    trust_id: trustId || null,
-    size,
-  };
-
-  const { error } = await supabaseAdmin.from("product_categories").insert(payload);
-  if (error?.message?.toLowerCase()?.includes("trust_id")) {
-    return res.status(422).json({
-      ok: false,
-      message: "DB schema issue: `product_categories.trust_id` missing hai. Trust-specific category create nahi ho sakta jab tak migration na ho.",
-    });
-  }
+    img_size: size,
+    status: "active",
+  });
   if (error) return res.status(500).json({ ok: false, message: error.message });
 
-  res.json({ ok: true });
+  res.json({ ok: true, id: data.id });
 });
 
 router.patch("/:id/image", upload.single("image"), async (req, res) => {
   const categoryId = req.params.id;
   const shouldRemove = String(req.body.remove || "").toLowerCase() === "true";
 
+  const { data: existingCategory, error: existingError } = await getCategoryById(categoryId);
+  if (existingError) return res.status(500).json({ ok: false, message: existingError.message });
+  if (!existingCategory) return res.status(404).json({ ok: false, message: "Category not found." });
+  if (!(await ensureTrustAccess(req, res, existingCategory.trust_id))) return;
+
+  // Removing an image means setting image_url to NULL. The RPC's upsert_category
+  // uses coalesce() internally, so it can never clear a field to NULL — a direct
+  // table update is used for this specific case instead.
   if (shouldRemove) {
     const { data, error } = await supabaseAdmin
       .from("product_categories")
-      .update({ image_url: null, size: null })
+      .update({ image_url: null, img_size: null })
       .eq("id", categoryId)
       .select("id, name, parent_id, image_url")
       .single();
@@ -167,27 +172,23 @@ router.patch("/:id/image", upload.single("image"), async (req, res) => {
     return res.status(400).json({ ok: false, message: "No image file provided." });
   }
 
-  const { data: existing, error: fetchError } = await supabaseAdmin
-    .from("product_categories")
-    .select("id, name")
-    .eq("id", categoryId)
-    .single();
-  if (fetchError) return res.status(500).json({ ok: false, message: fetchError.message });
-
+  const existing = existingCategory;
   const { imageUrl, size, error: imageError } = await uploadCategoryImage(existing.name, req.file);
   if (imageError) {
     return res.status(500).json({ ok: false, message: `Category image upload failed: ${imageError}` });
   }
 
-  const { data, error } = await supabaseAdmin
-    .from("product_categories")
-    .update({ image_url: imageUrl, size })
-    .eq("id", categoryId)
-    .select("id, name, parent_id, image_url")
-    .single();
+  const { error } = await callCatalogRpc(existing.trust_id, "upsert_category", {
+    id: normalizeCategoryId(categoryId),
+    image_url: imageUrl,
+    img_size: size,
+  });
   if (error) return res.status(500).json({ ok: false, message: error.message });
 
-  res.json({ ok: true, category: data });
+  res.json({
+    ok: true,
+    category: { id: existing.id, name: existing.name, parent_id: existing.parent_id, image_url: imageUrl },
+  });
 });
 
 router.patch("/:id", async (req, res) => {
@@ -207,6 +208,7 @@ router.patch("/:id", async (req, res) => {
   const { data: currentCategory, error: currentError } = await getCategoryById(categoryId);
   if (currentError) return res.status(500).json({ ok: false, message: currentError.message });
   if (!currentCategory) return res.status(404).json({ ok: false, message: "Category not found." });
+  if (!(await ensureTrustAccess(req, res, currentCategory.trust_id))) return;
 
   if (normalizedParentId !== null) {
     const { data: parentCategory, error: parentError } = await getCategoryById(normalizedParentId);
@@ -215,25 +217,43 @@ router.patch("/:id", async (req, res) => {
       return res.status(400).json({ ok: false, message: "Selected parent category does not exist." });
     }
 
-    const { rows: descendantIds, error: descendantError } = await getCategoryDescendants(normalizedParentId);
+    const { rows: descendantIds, error: descendantError } = await getCategoryDescendants(normalizeCategoryId(categoryId));
     if (descendantError) return res.status(500).json({ ok: false, message: descendantError.message });
-    if (descendantIds.includes(Number(categoryId))) {
+    if (descendantIds.includes(normalizedParentId)) {
       return res.status(400).json({ ok: false, message: "Category cannot be moved under its own descendant." });
     }
   }
 
-  const { data, error } = await supabaseAdmin
-    .from("product_categories")
-    .update({
+  // Moving a category to root means clearing parent_id to NULL, which the RPC's
+  // coalesce()-based upsert can't do — handled with a direct update instead.
+  if (normalizedParentId === null) {
+    const { data, error } = await supabaseAdmin
+      .from("product_categories")
+      .update({ name, parent_id: null })
+      .eq("id", categoryId)
+      .select("id, name, parent_id, image_url, trust_id")
+      .single();
+    if (error) return res.status(500).json({ ok: false, message: error.message });
+    return res.json({ ok: true, category: data });
+  }
+
+  const { error: rpcError } = await callCatalogRpc(currentCategory.trust_id, "upsert_category", {
+    id: normalizeCategoryId(categoryId),
+    name,
+    parent_id: normalizedParentId,
+  });
+  if (rpcError) return res.status(500).json({ ok: false, message: rpcError.message });
+
+  res.json({
+    ok: true,
+    category: {
+      id: normalizeCategoryId(categoryId),
       name,
       parent_id: normalizedParentId,
-    })
-    .eq("id", categoryId)
-    .select("id, name, parent_id, image_url, trust_id")
-    .single();
-
-  if (error) return res.status(500).json({ ok: false, message: error.message });
-  res.json({ ok: true, category: data });
+      image_url: currentCategory.image_url,
+      trust_id: currentCategory.trust_id,
+    },
+  });
 });
 
 router.patch("/:id/status", async (req, res) => {
@@ -248,15 +268,18 @@ router.patch("/:id/status", async (req, res) => {
     return res.status(400).json({ ok: false, message: "Invalid status." });
   }
 
-  const { data, error } = await supabaseAdmin
-    .from("product_categories")
-    .update({ status })
-    .eq("id", categoryId)
-    .select("id, name, parent_id, image_url, trust_id, status")
-    .single();
+  const { data: existing, error: fetchError } = await getCategoryById(categoryId);
+  if (fetchError) return res.status(500).json({ ok: false, message: fetchError.message });
+  if (!existing) return res.status(404).json({ ok: false, message: "Category not found." });
+  if (!(await ensureTrustAccess(req, res, existing.trust_id))) return;
 
+  const { error } = await callCatalogRpc(existing.trust_id, "upsert_category", {
+    id: categoryId,
+    status,
+  });
   if (error) return res.status(500).json({ ok: false, message: error.message });
-  res.json({ ok: true, category: data });
+
+  res.json({ ok: true, category: { ...existing, status } });
 });
 
 router.delete("/:id", async (req, res) => {
@@ -268,6 +291,7 @@ router.delete("/:id", async (req, res) => {
   const { data: category, error: categoryError } = await getCategoryById(categoryId);
   if (categoryError) return res.status(500).json({ ok: false, message: categoryError.message });
   if (!category) return res.status(404).json({ ok: false, message: "Category not found." });
+  if (!(await ensureTrustAccess(req, res, category.trust_id))) return;
 
   const { rows: descendantIds, error: descendantError } = await getCategoryDescendants(categoryId);
   if (descendantError) return res.status(500).json({ ok: false, message: descendantError.message });
@@ -281,7 +305,7 @@ router.delete("/:id", async (req, res) => {
   const productIds = (productRows || []).map((row) => row.id);
 
   const { data: attributeRows, error: attributeError } = await supabaseAdmin
-    .from("product_attributes")
+    .from("product_category_attributes")
     .select("id, category_id")
     .in("category_id", categoryIds);
   if (attributeError) return res.status(500).json({ ok: false, message: attributeError.message });
@@ -289,7 +313,7 @@ router.delete("/:id", async (req, res) => {
   const attributeIds = (attributeRows || []).map((row) => row.id);
 
   const { data: appDisplayRows, error: appDisplayError } = await supabaseAdmin
-    .from("app_display")
+    .from("product_category_display_order")
     .select("id")
     .in("category_id", categoryIds);
   if (appDisplayError) return res.status(500).json({ ok: false, message: appDisplayError.message });
@@ -328,7 +352,7 @@ router.delete("/:id", async (req, res) => {
     if (valueDeleteError) return res.status(500).json({ ok: false, message: valueDeleteError.message });
 
     const { error: attributeDeleteError } = await supabaseAdmin
-      .from("product_attributes")
+      .from("product_category_attributes")
       .delete()
       .in("id", attributeIds);
     if (attributeDeleteError) return res.status(500).json({ ok: false, message: attributeDeleteError.message });
@@ -336,7 +360,7 @@ router.delete("/:id", async (req, res) => {
 
   if ((appDisplayRows || []).length > 0) {
     const { error: appDisplayDeleteError } = await supabaseAdmin
-      .from("app_display")
+      .from("product_category_display_order")
       .delete()
       .in("category_id", categoryIds);
     if (appDisplayDeleteError) return res.status(500).json({ ok: false, message: appDisplayDeleteError.message });

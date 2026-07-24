@@ -24,6 +24,7 @@ import notificationRoutes from "./routes/notificationRoutes.js";
 import { ensureFeatureBuckets } from "./services/storageBucketService.js";
 import sponsorRoutes from "./routes/sponsorRoutes.js";
 import productsRoutes from "./routes/products.js";
+import purchasesRoutes from "./routes/purchases.js";
 import themeRoutes from "./routes/themeRoutes.js";
 import trustRoutes from "./routes/trustRoutes.js";
 
@@ -108,6 +109,7 @@ app.use("/api/themes", themeRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/noticeboard", noticeboardRoutes);
 app.use("/api/products", productsRoutes);
+app.use("/api/purchases", purchasesRoutes);
 
 async function startServer() {
   try {
