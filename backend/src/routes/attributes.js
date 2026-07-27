@@ -6,6 +6,12 @@ import { ensureTrustAccess, getCategoryTrustId } from "../middleware/trustAccess
 const router = Router();
 router.use(requireAuth);
 const CATALOG_RPC = "get_products_by_trust_id";
+const ATTRIBUTE_TYPE_OPTIONS = new Set(["display", "select", "multiselect"]);
+
+function normalizeAttributeType(value) {
+  const normalized = String(value || "").trim().toLowerCase();
+  return ATTRIBUTE_TYPE_OPTIONS.has(normalized) ? normalized : null;
+}
 
 async function callCatalogRpc(action, payload) {
   const { data, error } = await supabaseAdmin.rpc(CATALOG_RPC, {
@@ -53,7 +59,7 @@ async function ensureAttributeAccess(req, res, attributeId) {
 router.get("/", async (req, res) => {
   const { data, error } = await supabaseAdmin
     .from("product_category_attributes")
-    .select("id, category_id, attribute_name")
+    .select("id, category_id, attribute_name, status, attribute_type")
     .order("id", { ascending: true });
 
   if (error) {
@@ -64,6 +70,8 @@ router.get("/", async (req, res) => {
     id: row.id,
     category_id: row.category_id,
     attribute_name: row.attribute_name ?? `Attribute ${row.id}`,
+    status: row.status || "active",
+    attribute_type: normalizeAttributeType(row.attribute_type) || "display",
   }));
 
   res.json(rows);
@@ -122,36 +130,34 @@ router.patch("/:id", async (req, res) => {
     return res.status(400).json({ ok: false, message: "Attribute name is required." });
   }
 
+  const hasAttributeType = Object.prototype.hasOwnProperty.call(req.body || {}, "attribute_type");
+  const attributeType = hasAttributeType ? normalizeAttributeType(req.body.attribute_type) : null;
+  if (hasAttributeType && !attributeType) {
+    return res.status(400).json({ ok: false, message: "Invalid attribute type." });
+  }
+
   const { error } = await callCatalogRpc("upsert_category_attribute", {
     id: Number(req.params.id),
     attribute_name: name,
+    ...(attributeType ? { attribute_type: attributeType } : {}),
   });
   if (error) return res.status(500).json({ ok: false, message: error.message });
 
-  res.json({ ok: true, attribute: { id: Number(req.params.id), attribute_name: name } });
+  res.json({
+    ok: true,
+    attribute: { id: Number(req.params.id), attribute_name: name, ...(attributeType ? { attribute_type: attributeType } : {}) },
+  });
 });
 
 router.delete("/:id", async (req, res) => {
   if (!(await ensureAttributeAccess(req, res, req.params.id))) return;
 
-  const attributeId = req.params.id;
+  const attributeId = Number(req.params.id);
 
-  const { count, error: countError } = await supabaseAdmin
-    .from("product_attribute_values")
-    .select("id", { count: "exact", head: true })
-    .eq("attribute_id", attributeId);
-  if (countError) return res.status(500).json({ ok: false, message: countError.message });
-
-  if ((count || 0) > 0) {
-    return res.status(409).json({
-      ok: false,
-      code: "ATTRIBUTE_IN_USE",
-      count,
-      message: `This attribute is used by ${count} product${count === 1 ? "" : "s"} and can't be deleted. Remove those values first.`,
-    });
-  }
-
-  const { error } = await callCatalogRpc("delete_category_attribute", { id: Number(attributeId) });
+  const { error } = await callCatalogRpc("upsert_category_attribute", {
+    id: attributeId,
+    status: "inactive",
+  });
   if (error) return res.status(500).json({ ok: false, message: error.message });
 
   res.json({ ok: true });
@@ -166,6 +172,12 @@ router.post("/", async (req, res) => {
     return res.status(400).json({ ok: false, message: "Category and attribute name are required." });
   }
 
+  const hasAttributeType = Object.prototype.hasOwnProperty.call(req.body || {}, "attribute_type");
+  const attributeType = hasAttributeType ? normalizeAttributeType(req.body.attribute_type) : "display";
+  if (hasAttributeType && !attributeType) {
+    return res.status(400).json({ ok: false, message: "Invalid attribute type." });
+  }
+
   const { trustId, error: trustLookupError } = await getCategoryTrustId(categoryId);
   if (trustLookupError) return res.status(500).json({ ok: false, message: trustLookupError.message });
   if (!(await ensureTrustAccess(req, res, trustId))) return;
@@ -173,10 +185,11 @@ router.post("/", async (req, res) => {
   const { data, error } = await callCatalogRpc("upsert_category_attribute", {
     category_id: categoryId,
     attribute_name: name,
+    attribute_type: attributeType,
   });
   if (error) return res.status(500).json({ ok: false, message: error.message });
 
-  res.json({ ok: true, attribute: { id: data.id, category_id: categoryId, attribute_name: name } });
+  res.json({ ok: true, attribute: { id: data.id, category_id: categoryId, attribute_name: name, attribute_type: attributeType } });
 });
 
 export default router;

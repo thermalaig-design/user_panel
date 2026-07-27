@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "react-toastify";
 import { api } from "../../lib/apiClient";
 import "./ProductCreateWizard.css";
+
+function formatSizeKb(kb) {
+  const size = Number(kb);
+  if (!Number.isFinite(size) || size <= 0) return "";
+  if (size >= 1024) return `${(size / 1024).toFixed(2)} MB`;
+  return `${size.toFixed(size >= 100 ? 0 : 1)} KB`;
+}
 
 const GST_OPTIONS = [0, 5, 12, 18, 28];
 const ADD_CATEGORY_OPTION = "__add_category__";
@@ -212,6 +220,7 @@ export default function ProductCreateWizard({
             previewUrl: img.image_url,
             uploaded: true,
             existing: true,
+            imageSizeKb: img.imageSizeKb ?? null,
           }))
         : [],
     );
@@ -241,6 +250,8 @@ export default function ProductCreateWizard({
   useEffect(() => {
     if (creationMode === "subscription") {
       setBasic((prev) => ({ ...prev, product_type: "Subscription" }));
+    } else {
+      setPricing((prev) => ({ ...prev, billing_type: "one_time" }));
     }
   }, [creationMode]);
 
@@ -315,7 +326,9 @@ export default function ProductCreateWizard({
     if (!basic.category_id) return [];
     const selectedId = parseInt(basic.category_id, 10);
     const rootId = categoryRootId.get(selectedId) ?? selectedId;
-    const inTree = attributesMaster.filter((a) => (categoryRootId.get(a.category_id) ?? a.category_id) === rootId);
+    const inTree = attributesMaster.filter(
+      (a) => a.status !== "inactive" && (categoryRootId.get(a.category_id) ?? a.category_id) === rootId,
+    );
 
     // Same-named attributes may exist as separate rows under different categories
     // in the tree (created before sharing was scoped tree-wide) — collapse to one.
@@ -410,7 +423,48 @@ export default function ProductCreateWizard({
   };
   const addSpec = () => setSpecs((p) => [...p, { attribute_id: "", value: "" }]);
   const removeSpec = (i) => setSpecs((p) => p.filter((_, idx) => idx !== i));
+  const removeSpecIndexes = (indexes) => {
+    const toRemove = new Set(indexes);
+    setSpecs((p) => p.filter((_, idx) => !toRemove.has(idx)));
+  };
   const updateSpec = (i, k, v) => setSpecs((p) => p.map((s, idx) => (idx === i ? { ...s, [k]: v } : s)));
+
+  // Groups consecutive spec rows sharing the same attribute_id into one UI row
+  // when that attribute is multiselect — each chip is still its own separate
+  // { attribute_id, value } entry in `specs`, matching exactly how the backend
+  // already stores one row per value (verified: no uniqueness constraint on
+  // product_id+attribute_id, so multiple rows per attribute save cleanly).
+  const MAX_MULTISELECT_VALUES = 20;
+  const specGroups = useMemo(() => {
+    const groups = [];
+    const groupIndexByAttrId = new Map();
+    specs.forEach((spec, specIndex) => {
+      const attrId = spec.attribute_id;
+      const attrDef = attrId ? attributesMaster.find((a) => String(a.id) === String(attrId)) : null;
+      const isMultiselect = attrDef?.attribute_type === "multiselect";
+      if (isMultiselect && attrId && groupIndexByAttrId.has(attrId)) {
+        groups[groupIndexByAttrId.get(attrId)].specIndexes.push(specIndex);
+      } else {
+        const groupIndex = groups.length;
+        groups.push({ attribute_id: attrId, isMultiselect, specIndexes: [specIndex] });
+        if (isMultiselect && attrId) groupIndexByAttrId.set(attrId, groupIndex);
+      }
+    });
+    return groups;
+  }, [specs, attributesMaster]);
+
+  const [chipDrafts, setChipDrafts] = useState({});
+  const addSpecChip = (attributeId, rawValue) => {
+    const trimmed = String(rawValue || "").trim();
+    if (!trimmed || !attributeId) return;
+    setSpecs((prev) => {
+      const existingForAttr = prev.filter((s) => String(s.attribute_id) === String(attributeId));
+      const isDuplicate = existingForAttr.some((s) => s.value.trim().toLowerCase() === trimmed.toLowerCase());
+      if (isDuplicate || existingForAttr.length >= MAX_MULTISELECT_VALUES) return prev;
+      return [...prev, { attribute_id: attributeId, value: trimmed }];
+    });
+    setChipDrafts((prev) => ({ ...prev, [attributeId]: "" }));
+  };
 
   const handleCategorySelect = (value) => {
     if (value === ADD_CATEGORY_OPTION) {
@@ -422,7 +476,13 @@ export default function ProductCreateWizard({
 
   const handleImageUpload = (e) => {
     const files = Array.from(e.target.files || []);
-    setImages((p) => [...p, ...files.map((file) => ({ file, previewUrl: URL.createObjectURL(file), uploaded: false }))]);
+    const validFiles = files.filter((file) => file.type.startsWith("image/"));
+    const hasInvalidFiles = validFiles.length !== files.length;
+    setStepError(hasInvalidFiles ? "Only image files are allowed (PNG, JPG). PDF/DOC files cannot be uploaded." : "");
+    if (validFiles.length > 0) {
+      setImages((p) => [...p, ...validFiles.map((file) => ({ file, previewUrl: URL.createObjectURL(file), uploaded: false }))]);
+    }
+    e.target.value = "";
   };
 
   const canNext = () => {
@@ -438,6 +498,18 @@ export default function ProductCreateWizard({
 
     try {
       if (step === 1) {
+        if (!basic.code || !basic.code.trim()) {
+          toast.error("Product Code is required.", {
+            position: "top-center",
+            autoClose: 3000,
+            hideProgressBar: false,
+            closeOnClick: true,
+            pauseOnHover: true,
+            draggable: true,
+            theme: "light",
+          });
+          return;
+        }
         const result = await onSaveDraft?.(basic, draftId);
         if (!result?.ok) {
           if (result?.code === "DUPLICATE_PRODUCT_CODE") {
@@ -582,11 +654,22 @@ export default function ProductCreateWizard({
       setCategorySaveLoading(false);
       return;
     }
+    setCategories((prev) => [...prev, { id: result.id, name, parent_id: parentId }]);
     setCategoryName("");
     setParentCategoryId("");
     setCategoryImageFile(null);
     setCategoryImageInputKey((k) => k + 1);
     setCategorySaveLoading(false);
+    toast.success("Category created successfully.", {
+      position: "top-center",
+      autoClose: 3000,
+      hideProgressBar: false,
+      closeOnClick: true,
+      pauseOnHover: true,
+      draggable: true,
+      theme: "light",
+    });
+    applyCategory(result.id);
   };
 
   const applyCategory = (id) => {
@@ -780,28 +863,7 @@ export default function ProductCreateWizard({
                 </div>
                 <div className="form-group">
                   <label>Product Type</label>
-                  <div className="product-type-radio-group">
-                    <label className="product-type-radio-option">
-                      <input
-                        type="radio"
-                        name="product_type"
-                        checked={basic.product_type === "Product"}
-                        onChange={() => updateBasic("product_type", "Product")}
-                        disabled
-                      />
-                      Product
-                    </label>
-                    <label className="product-type-radio-option">
-                      <input
-                        type="radio"
-                        name="product_type"
-                        checked={basic.product_type === "Subscription"}
-                        onChange={() => updateBasic("product_type", "Subscription")}
-                        disabled
-                      />
-                      Subscription
-                    </label>
-                  </div>
+                  <div className="product-type-readonly">🔒 {basic.product_type || "Product"}</div>
                 </div>
                 <div className="form-group">
                   <label>Sort Order</label>
@@ -850,8 +912,18 @@ export default function ProductCreateWizard({
               No attributes configured for this category yet. Add one below, or skip this step.
             </p>
           )}
-          {specs.map((spec, i) => (
-            <div className="spec-row" key={i}>
+          {specGroups.map((group, groupIndex) => {
+            const i = group.specIndexes[0];
+            const spec = specs[i];
+            // A spec saved before its attribute was made inactive won't be in
+            // `attributes` (active-only) — inject it so the row still shows
+            // its current selection instead of appearing blank.
+            const selectedInactiveAttr =
+              spec.attribute_id && !attributes.some((a) => String(a.id) === String(spec.attribute_id))
+                ? attributesMaster.find((a) => String(a.id) === String(spec.attribute_id))
+                : null;
+
+            const attributeSelect = (
               <select
                 className="setu-input"
                 value={spec.attribute_id}
@@ -865,28 +937,97 @@ export default function ProductCreateWizard({
                 }}
               >
                 <option value="">Select Attribute</option>
+                {selectedInactiveAttr && (
+                  <option key={selectedInactiveAttr.id} value={selectedInactiveAttr.id}>
+                    {selectedInactiveAttr.attribute_name} (Inactive)
+                  </option>
+                )}
                 {attributes.map((a) => (
                   <option key={a.id} value={a.id}>{a.attribute_name}</option>
                 ))}
                 <option value={ADD_ATTRIBUTE_OPTION}>+ Create New Attribute</option>
               </select>
-              <input
-                className="setu-input"
-                placeholder="Value"
-                value={spec.value}
-                list={`attr-value-suggestions-${spec.attribute_id || i}`}
-                onChange={(e) => updateSpec(i, "value", e.target.value)}
-              />
-              <datalist id={`attr-value-suggestions-${spec.attribute_id || i}`}>
-                {(attributeValueSuggestions[spec.attribute_id] || []).map((value) => (
-                  <option key={value} value={value} />
-                ))}
-              </datalist>
-              {specs.length > 1 && (
-                <button className="btn-sm btn-danger" onClick={() => removeSpec(i)} type="button">✕</button>
-              )}
-            </div>
-          ))}
+            );
+
+            if (!group.isMultiselect) {
+              return (
+                <div className="spec-row" key={groupIndex}>
+                  {attributeSelect}
+                  <input
+                    className="setu-input"
+                    placeholder="Value"
+                    value={spec.value}
+                    list={`attr-value-suggestions-${spec.attribute_id || i}`}
+                    onChange={(e) => updateSpec(i, "value", e.target.value)}
+                  />
+                  <datalist id={`attr-value-suggestions-${spec.attribute_id || i}`}>
+                    {(attributeValueSuggestions[spec.attribute_id] || []).map((value) => (
+                      <option key={value} value={value} />
+                    ))}
+                  </datalist>
+                  {specGroups.length > 1 && (
+                    <button className="btn-sm btn-danger" onClick={() => removeSpec(i)} type="button">✕</button>
+                  )}
+                </div>
+              );
+            }
+
+            const attributeId = spec.attribute_id;
+            const chipValues = group.specIndexes
+              .map((idx) => ({ idx, value: specs[idx].value }))
+              .filter((entry) => entry.value.trim() !== "");
+            const draftValue = chipDrafts[attributeId] || "";
+
+            return (
+              <div className="spec-row spec-row-multiselect" key={groupIndex}>
+                {attributeSelect}
+                <div className="spec-chip-field">
+                  <div className="spec-chip-list">
+                    {chipValues.map(({ idx, value }) => (
+                      <span className="spec-chip" key={idx}>
+                        {value}
+                        <button
+                          type="button"
+                          className="spec-chip-remove"
+                          onClick={() => removeSpec(idx)}
+                          aria-label={`Remove ${value}`}
+                        >
+                          ✕
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <input
+                    className="setu-input"
+                    placeholder="Type a value and press Enter"
+                    value={draftValue}
+                    list={`attr-value-suggestions-${attributeId}`}
+                    onChange={(e) => setChipDrafts((prev) => ({ ...prev, [attributeId]: e.target.value }))}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === ",") {
+                        e.preventDefault();
+                        addSpecChip(attributeId, draftValue);
+                      }
+                    }}
+                  />
+                  <datalist id={`attr-value-suggestions-${attributeId}`}>
+                    {(attributeValueSuggestions[attributeId] || []).map((value) => (
+                      <option key={value} value={value} />
+                    ))}
+                  </datalist>
+                </div>
+                {specGroups.length > 1 && (
+                  <button
+                    className="btn-sm btn-danger"
+                    onClick={() => removeSpecIndexes(group.specIndexes)}
+                    type="button"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            );
+          })}
           <button className="btn-outline" onClick={addSpec} type="button">+ Add Row</button>
         </div>
       )}
@@ -941,6 +1082,17 @@ export default function ProductCreateWizard({
                       borderRadius: "5px",
                     }}>MAIN</span>
                   )}
+                  {(() => {
+                    const sizeLabel = img.file ? formatSizeKb(img.file.size / 1024) : formatSizeKb(img.imageSizeKb);
+                    return sizeLabel ? (
+                      <span style={{
+                        position: "absolute", bottom: "4px", right: "4px",
+                        background: "rgba(0,0,0,0.65)", color: "#fff",
+                        fontSize: "0.6rem", fontWeight: 700, padding: "2px 5px",
+                        borderRadius: "5px",
+                      }}>{sizeLabel}</span>
+                    ) : null;
+                  })()}
                 </div>
               ))}
             </div>
@@ -1008,18 +1160,20 @@ export default function ProductCreateWizard({
                     onChange={(e) => updatePricingNonNegative("member_price", e.target.value)}
                   />
                 </div>
-                <div className="form-group">
-                  <label>Billing Type</label>
-                  <select
-                    className="setu-input"
-                    value={pricing.billing_type}
-                    onChange={(e) => updatePricing("billing_type", e.target.value)}
-                  >
-                    {BILLING_TYPE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>{opt.label}</option>
-                    ))}
-                  </select>
-                </div>
+                {creationMode === "subscription" ? (
+                  <div className="form-group">
+                    <label>Billing Type</label>
+                    <select
+                      className="setu-input"
+                      value={pricing.billing_type}
+                      onChange={(e) => updatePricing("billing_type", e.target.value)}
+                    >
+                      {BILLING_TYPE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
               </div>
               <div className="form-group">
                 <label>GST Rate</label>
@@ -1294,7 +1448,17 @@ export default function ProductCreateWizard({
                     className="setu-input"
                     type="file"
                     accept="image/*"
-                    onChange={(e) => setCategoryImageFile(e.target.files?.[0] || null)}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      if (file && !file.type.startsWith("image/")) {
+                        setCategorySaveError("Only image files are allowed (PNG, JPG). PDF/DOC files cannot be uploaded.");
+                        e.target.value = "";
+                        setCategoryImageFile(null);
+                        return;
+                      }
+                      setCategorySaveError("");
+                      setCategoryImageFile(file);
+                    }}
                   />
                 </div>
                 <div className="category-manager-actions">

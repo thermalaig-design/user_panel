@@ -142,6 +142,25 @@ router.get("/", async (req, res) => {
       });
     }
   }
+
+  const productIds = products.map((p) => p.id);
+  const { data: imageSizeRows, error: imageSizeError } = await supabaseAdmin
+    .from("product_images")
+    .select("product_id, size, sort_order")
+    .in("product_id", productIds.length ? productIds : [0])
+    .order("sort_order", { ascending: true });
+  if (imageSizeError) return res.status(500).json({ message: imageSizeError.message });
+
+  const firstImageSizeByProduct = new Map();
+  for (const row of imageSizeRows || []) {
+    if (!firstImageSizeByProduct.has(row.product_id)) {
+      firstImageSizeByProduct.set(row.product_id, row.size);
+    }
+  }
+  for (const product of products) {
+    product.imageSizeKb = firstImageSizeByProduct.has(product.id) ? firstImageSizeByProduct.get(product.id) : null;
+  }
+
   products.sort((a, b) => Number(b.id) - Number(a.id));
 
   res.json(products);
@@ -156,7 +175,7 @@ router.get("/:id", async (req, res) => {
 
   const { data: imageRows, error: imageError } = await supabaseAdmin
     .from("product_images")
-    .select("id, image_url, sort_order")
+    .select("id, image_url, sort_order, size")
     .eq("product_id", productId)
     .order("sort_order", { ascending: true })
     .order("id", { ascending: true });
@@ -215,6 +234,7 @@ router.get("/:id", async (req, res) => {
         id: row.id,
         image_url: row.image_url,
         sort_order: row.sort_order ?? 0,
+        imageSizeKb: row.size ?? null,
       })),
       subscription: subscription
         ? {

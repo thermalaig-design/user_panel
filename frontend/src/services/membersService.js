@@ -1,4 +1,5 @@
 import { cachedQuery, invalidateCache, peekCachedQuery, primeCachedQuery } from "../utils/responseCache";
+import { getAuthHeaders } from "./authHeaders";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 const MEMBER_PROFILE_CACHE_TTL_MS = 15 * 60 * 1000;
@@ -120,7 +121,7 @@ export async function fetchMemberProfileView({ regId = "", memberId = "" } = {})
   const payload = await cachedQuery(
     cacheKey,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/member-profile?${params.toString()}`);
+      const res = await fetch(`${API_BASE_URL}/member-profile?${params.toString()}`, { headers: getAuthHeaders() });
       return readPayload(res, "Failed to fetch member profile");
     },
     MEMBER_PROFILE_CACHE_TTL_MS
@@ -144,7 +145,7 @@ export async function fetchMemberProfileList() {
   const payload = await cachedQuery(
     cacheKey,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/member-profile/list`);
+      const res = await fetch(`${API_BASE_URL}/member-profile/list`, { headers: getAuthHeaders() });
       return readPayload(res, "Failed to fetch member list");
     },
     MEMBER_PROFILE_CACHE_TTL_MS
@@ -163,7 +164,7 @@ export async function fetchRegisteredMembersDirectory(trustId = "", userId = "")
   const payload = await cachedQuery(
     cacheKey,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/member-profile/directory?${params.toString()}`);
+      const res = await fetch(`${API_BASE_URL}/member-profile/directory?${params.toString()}`, { headers: getAuthHeaders() });
       return readPayload(res, "Failed to fetch registered member directory");
     },
     MEMBER_PROFILE_CACHE_TTL_MS
@@ -185,7 +186,7 @@ export async function fetchMembersDirectory({ limit = 0, offset = 0, userId = ""
   const payload = await cachedQuery(
     cacheKey,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/member-profile/members-directory${params.toString() ? `?${params.toString()}` : ""}`);
+      const res = await fetch(`${API_BASE_URL}/member-profile/members-directory${params.toString() ? `?${params.toString()}` : ""}`, { headers: getAuthHeaders() });
       return readPayload(res, "Failed to fetch members directory");
     },
     MEMBER_PROFILE_CACHE_TTL_MS
@@ -203,7 +204,8 @@ export async function searchMembersByMobile({ mobile = "", trustId = "", userId 
   if (trustId) params.set("trustId", trustId);
   if (userId) params.set("userId", userId);
   const res = await fetch(`${API_BASE_URL}/member-profile/search-by-mobile?${params.toString()}`, {
-    cache: "no-store"
+    cache: "no-store",
+    headers: getAuthHeaders()
   });
   const payload = await readPayload(res, "Failed to search members by mobile");
   return {
@@ -231,7 +233,7 @@ export async function updateMemberProfile(memberId, body = {}) {
   }
   const res = await fetch(`${API_BASE_URL}/member-profile/${memberId}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ ...body, userId: getUserId() })
   });
   const payload = await readPayload(res, "Failed to update member profile");
@@ -262,7 +264,7 @@ export async function updateRegisteredMember(registrationId, body = {}) {
   }
   const res = await fetch(`${API_BASE_URL}/member-profile/registered/${registrationId}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ ...body, userId: getUserId() })
   });
   const payload = await readPayload(res, "Failed to update registered member");
@@ -284,7 +286,7 @@ export async function updateRegisteredMember(registrationId, body = {}) {
 export async function deleteRegisteredMember(registrationId) {
   const res = await fetch(`${API_BASE_URL}/member-profile/registered/${registrationId}`, {
     method: "DELETE",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ userId: getUserId() })
   });
   const payload = await readPayload(res, "Failed to delete registered member");
@@ -296,7 +298,7 @@ export async function deleteRegisteredMember(registrationId) {
 export async function registerExistingMember(body = {}) {
   const res = await fetch(`${API_BASE_URL}/member-profile/register-existing`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ ...body, userId: getUserId() })
   });
   const payload = await readPayload(res, "Failed to register member");
@@ -309,7 +311,7 @@ export async function registerExistingMember(body = {}) {
 export async function createFamilyMember(body = {}) {
   const res = await fetch(`${API_BASE_URL}/member-profile/family`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ ...body, userId: getUserId() })
   });
   const payload = await readPayload(res, "Failed to create family member");
@@ -320,7 +322,7 @@ export async function createFamilyMember(body = {}) {
 export async function createMember(body = {}) {
   const res = await fetch(`${API_BASE_URL}/member-profile/create-member`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ ...body, userId: getUserId() })
   });
   const payload = await readPayload(res, "Failed to create member");
@@ -332,7 +334,7 @@ export async function createMember(body = {}) {
 export async function createMemberFull(body = {}) {
   const res = await fetch(`${API_BASE_URL}/member-profile/create-full`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ ...body, userId: getUserId() })
   });
   const payload = await readPayload(res, "Failed to create member");
@@ -357,7 +359,8 @@ export async function fetchMembersFullDetailsByTrustId(trustId = "") {
     async () => {
       const res = await fetch(`${API_BASE_URL}/member-profile/get_members_full_details_by_trust_id?${params.toString()}`, {
         method: "GET",
-        cache: "no-store"
+        cache: "no-store",
+        headers: getAuthHeaders()
       });
       return readPayload(res, "Failed to fetch member details");
     },

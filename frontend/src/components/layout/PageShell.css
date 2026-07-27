@@ -188,6 +188,7 @@
 .page-shell-main {
   padding: 14px;
   overflow-y: auto;
+  overflow-x: hidden;
   min-height: 0;
 }
 

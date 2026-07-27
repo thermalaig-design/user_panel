@@ -1,4 +1,5 @@
 import { cachedQuery, invalidateCache, primeCachedQuery } from "../utils/responseCache";
+import { getAuthHeaders } from "./authHeaders";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 const EXECUTIVE_BODY_CACHE_TTL_MS = 30 * 60 * 1000;
@@ -77,7 +78,7 @@ export async function fetchExecutiveBodyByTrust(trustId) {
   const payload = await cachedQuery(
     cacheKey,
     async () => {
-      const res = await fetchWithDetailedError(url);
+      const res = await fetchWithDetailedError(url, { headers: getAuthHeaders() });
       return readPayload(res, "Failed to fetch executive body data");
     },
     EXECUTIVE_BODY_CACHE_TTL_MS
@@ -96,7 +97,7 @@ export async function fetchExecutiveBodyByTrust(trustId) {
 export async function createExecutiveRole(payload = {}) {
   const res = await fetchWithDetailedError(`${API_BASE_URL}/executive-body`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ ...payload, userId: getUserId() })
   });
   const parsed = await readPayload(res, "Failed to create executive role");
@@ -107,7 +108,7 @@ export async function createExecutiveRole(payload = {}) {
 export async function updateExecutiveRole(roleId, payload = {}) {
   const res = await fetchWithDetailedError(`${API_BASE_URL}/executive-body/${roleId}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ ...payload, userId: getUserId() })
   });
   const parsed = await readPayload(res, "Failed to update executive role");
@@ -118,7 +119,7 @@ export async function updateExecutiveRole(roleId, payload = {}) {
 export async function deleteExecutiveRole(roleId) {
   const res = await fetchWithDetailedError(`${API_BASE_URL}/executive-body/${roleId}`, {
     method: "DELETE",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ userId: getUserId() })
   });
   await readPayload(res, "Failed to delete executive role");

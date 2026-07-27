@@ -24,7 +24,7 @@ export async function fetchDashboard(trustId, userId = "") {
   const payload = await cachedQuery(
     key,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/dashboard?${params.toString()}`);
+      const res = await fetch(`${API_BASE_URL}/dashboard?${params.toString()}`, { headers: getAuthHeaders() });
       return parseResponse(res, "Failed to fetch dashboard");
     },
     15000

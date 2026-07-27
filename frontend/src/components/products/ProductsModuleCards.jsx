@@ -5,8 +5,8 @@ import "./ProductsModuleCards.css";
 const productModuleCards = [
   {
     id: "category-hierarchy",
-    title: "Category Hierarchy",
-    description: "View and manage category tree",
+    title: "Manage Products",
+    description: "View and manage products and their categories",
     accentClass: "teal",
     icon: Boxes,
     path: "/products/category-hierarchy",

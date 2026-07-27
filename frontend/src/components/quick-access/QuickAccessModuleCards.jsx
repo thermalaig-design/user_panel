@@ -70,7 +70,7 @@ const quickActionCards = [
     id: "directory-display",
     title: "Directory Display",
     description: "Manage directory display names",
-    accentClass: "ocean",
+    accentClass: "blue",
     icon: ClipboardList,
     path: "/directory-display"
   }

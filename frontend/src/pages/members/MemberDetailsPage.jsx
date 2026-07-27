@@ -1033,11 +1033,11 @@ function MemberDetailsPage() {
     <PageShell
       title="Membership"
       headerContent={
-        <div className="member-details-shell-head">
-          <button type="button" className="member-details-back member-details-shell-back-icon" onClick={() => navigate("/members")} aria-label="Go back">
+        <div className="member-details-shell-head module-page-header">
+          <button type="button" className="member-details-back member-details-shell-back-icon module-page-back" onClick={() => navigate("/members")} aria-label="Go back">
             <ArrowLeft size={18} />
           </button>
-          <div>
+          <div className="module-page-copy">
             <h2>Member Details</h2>
             <p>Full member records for {trust.name || "selected trust"}</p>
           </div>

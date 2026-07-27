@@ -1,4 +1,5 @@
 import { cachedQuery, invalidateCache } from "../utils/responseCache";
+import { getAuthHeaders } from "./authHeaders";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
@@ -15,7 +16,7 @@ export async function fetchFolders(trustId, userId) {
   return cachedQuery(
     `gallery:folders:${trustId}:${userId}`,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/gallery/folders?${params.toString()}`);
+      const res = await fetch(`${API_BASE_URL}/gallery/folders?${params.toString()}`, { headers: getAuthHeaders() });
       return parse(res, "Failed to fetch folders");
     },
     15000
@@ -25,7 +26,7 @@ export async function fetchFolders(trustId, userId) {
 export async function createFolder(input) {
   const res = await fetch(`${API_BASE_URL}/gallery/folders`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify(input)
   });
   const payload = await parse(res, "Failed to create folder");
@@ -40,7 +41,7 @@ export async function fetchPhotos(folderId, userId) {
   return cachedQuery(
     `gallery:photos:${folderId}:${userId}`,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/gallery/photos?${params.toString()}`);
+      const res = await fetch(`${API_BASE_URL}/gallery/photos?${params.toString()}`, { headers: getAuthHeaders() });
       return parse(res, "Failed to fetch photos");
     },
     15000
@@ -50,7 +51,7 @@ export async function fetchPhotos(folderId, userId) {
 export async function createPhoto(input) {
   const res = await fetch(`${API_BASE_URL}/gallery/photos`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify(input)
   });
   const payload = await parse(res, "Failed to create photo");
@@ -62,7 +63,7 @@ export async function createPhoto(input) {
 export async function uploadGalleryPhoto(value, { trustId, folderId, userId, name = "" } = {}) {
   const res = await fetch(`${API_BASE_URL}/gallery/photos/upload`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ value, trustId, folderId, userId, name })
   });
   const payload = await parse(res, "Failed to upload gallery image");
@@ -72,7 +73,7 @@ export async function uploadGalleryPhoto(value, { trustId, folderId, userId, nam
 export async function updateFolder(folderId, input) {
   const res = await fetch(`${API_BASE_URL}/gallery/folders/${folderId}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify(input)
   });
   const payload = await parse(res, "Failed to update folder");
@@ -85,7 +86,8 @@ export async function deleteFolder(folderId, userId) {
   if (userId) params.set("userId", userId);
   const suffix = params.toString() ? `?${params.toString()}` : "";
   const res = await fetch(`${API_BASE_URL}/gallery/folders/${folderId}${suffix}`, {
-    method: "DELETE"
+    method: "DELETE",
+    headers: getAuthHeaders()
   });
   const payload = await parse(res, "Failed to delete folder");
   invalidateCache("gallery:folders:");
@@ -98,7 +100,8 @@ export async function deletePhoto(photoId, userId) {
   if (userId) params.set("userId", userId);
   const suffix = params.toString() ? `?${params.toString()}` : "";
   const res = await fetch(`${API_BASE_URL}/gallery/photos/${photoId}${suffix}`, {
-    method: "DELETE"
+    method: "DELETE",
+    headers: getAuthHeaders()
   });
   const payload = await parse(res, "Failed to delete photo");
   invalidateCache("gallery:photos:");

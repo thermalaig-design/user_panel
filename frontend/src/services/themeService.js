@@ -1,3 +1,5 @@
+import { getAuthHeaders } from "./authHeaders";
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
 const safeParse = (value, fallback) => {
@@ -9,7 +11,7 @@ const safeParse = (value, fallback) => {
 };
 
 export async function fetchTemplates() {
-  const res = await fetch(`${API_BASE_URL}/themes`);
+  const res = await fetch(`${API_BASE_URL}/themes`, { headers: getAuthHeaders() });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(payload.message || "Failed to fetch themes");
   return payload.data || [];

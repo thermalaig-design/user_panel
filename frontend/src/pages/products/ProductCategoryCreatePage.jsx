@@ -18,6 +18,14 @@ function readSelectedTrust() {
   }
 }
 
+function formatFileSize(bytes) {
+  const size = Number(bytes);
+  if (!Number.isFinite(size) || size <= 0) return "";
+  const kb = size / 1024;
+  if (kb >= 1024) return `${(kb / 1024).toFixed(2)} MB`;
+  return `${kb.toFixed(kb >= 100 ? 0 : 1)} KB`;
+}
+
 function getTrustId(trust) {
   if (!trust) return "";
   return String(trust.id ?? trust.trust_id ?? trust.trustId ?? "").trim();
@@ -268,7 +276,10 @@ function ProductCategoryCreatePage() {
                 <div className="category-upload-selected">
                   <div className="category-upload-selected-left">
                     <img className="category-upload-thumb" src={imagePreviewUrl} alt={name || "Selected category"} />
-                    <span className="category-upload-file-name">{imageFile?.name || "Selected image"}</span>
+                    <span className="category-upload-file-name">
+                      {imageFile?.name || "Selected image"}
+                      {imageFile?.size ? ` — ${formatFileSize(imageFile.size)}` : ""}
+                    </span>
                   </div>
                   <span className="category-upload-change">Change</span>
                 </div>
@@ -276,10 +287,24 @@ function ProductCategoryCreatePage() {
                 <>
                   <CloudUpload size={30} />
                   <strong>Click to upload image</strong>
-                  <span>PNG, JPG up to 5MB</span>
+                  <span>PNG, JPG up to 100KB</span>
                 </>
               )}
-              <input type="file" accept="image/*" onChange={(e) => setImageFile(e.target.files?.[0] || null)} />
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null;
+                  if (file && !file.type.startsWith("image/")) {
+                    setError("Only image files are allowed (PNG, JPG). PDF/DOC files cannot be uploaded.");
+                    e.target.value = "";
+                    setImageFile(null);
+                    return;
+                  }
+                  setError("");
+                  setImageFile(file);
+                }}
+              />
             </div>
           </label>
 

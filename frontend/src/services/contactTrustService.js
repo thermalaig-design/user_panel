@@ -1,4 +1,5 @@
 import { cachedQuery, invalidateCache } from "../utils/responseCache";
+import { getAuthHeaders } from "./authHeaders";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 const CONTACT_TRUST_REQUEST_TIMEOUT_MS = 12000;
@@ -54,7 +55,7 @@ export async function fetchContactTrust(trustId, userId = "") {
   const payload = await cachedQuery(
     key,
     async () => {
-      const res = await fetchWithTimeout(`${API_BASE_URL}/contact-trust${query}`);
+      const res = await fetchWithTimeout(`${API_BASE_URL}/contact-trust${query}`, { headers: getAuthHeaders() });
       return readPayload(res, "Failed to fetch contact details");
     },
     15000
@@ -69,7 +70,7 @@ export async function fetchContactTrust(trustId, userId = "") {
 export async function createContactTrust({ trustId, userId, facilityName, contactNumber, emailId, contactPerson }) {
   const res = await fetch(`${API_BASE_URL}/contact-trust`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({
       trustId,
       userId,
@@ -88,7 +89,7 @@ export async function createContactTrust({ trustId, userId, facilityName, contac
 export async function updateContactTrust(id, { trustId, userId, facilityName, contactNumber, emailId, contactPerson }) {
   const res = await fetch(`${API_BASE_URL}/contact-trust/${id}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({
       trustId,
       userId,
@@ -111,7 +112,8 @@ export async function deleteContactTrust(id, trustId, userId = "") {
   const query = params.toString() ? `?${params.toString()}` : "";
 
   const res = await fetch(`${API_BASE_URL}/contact-trust/${id}${query}`, {
-    method: "DELETE"
+    method: "DELETE",
+    headers: getAuthHeaders()
   });
   await readPayload(res, "Failed to delete contact");
   invalidateCache(`contact-trust:list:${trustId}:`);

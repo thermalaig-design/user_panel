@@ -79,6 +79,7 @@ router.get("/", async (req, res) => {
   const rows = [];
   for (const category of data.categories || []) {
     for (const entry of category.display_orders || []) {
+      if (entry.status === "inactive") continue;
       rows.push({
         id: entry.id,
         category_id: category.id,
@@ -178,7 +179,10 @@ router.patch("/:id", async (req, res) => {
 router.delete("/:id", async (req, res) => {
   if (!(await ensureDisplayOrderAccess(req, res, Number(req.params.id)))) return;
 
-  const { error } = await callCatalogRpc("delete_display_order", { id: Number(req.params.id) });
+  const { error } = await callCatalogRpc("upsert_display_order", {
+    id: Number(req.params.id),
+    status: "inactive",
+  });
   if (error) return res.status(500).json({ ok: false, message: error.message });
   res.json({ ok: true });
 });

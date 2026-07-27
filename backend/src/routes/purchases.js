@@ -81,6 +81,113 @@ router.get("/search", async (req, res) => {
   });
 });
 
+// Catalog list for the Add/Edit Purchase product picker — same RPC buildPriceLookup
+// already consumes, exposed raw here so the frontend can read product/price/subscription
+// options directly.
+router.get("/catalog/list", async (req, res) => {
+  const { trustId } = req.query;
+  if (!trustId) return res.status(400).json({ ok: false, message: "trustId is required." });
+  if (!(await ensureTrustAccess(req, res, trustId))) return;
+
+  const { data: catalogData, error: catalogError } = await callCatalogRpc(trustId, "get");
+  if (catalogError) return res.status(500).json({ ok: false, message: catalogError.message });
+
+  res.json({ ok: true, categories: catalogData?.categories || [] });
+});
+
+// Default (pre-search) view on the Purchase Details page: every purchase for every
+// member in the trust, so the page has something to show before a phone search narrows
+// it down. manage_purchase_by_member only takes one member at a time, so this fetches
+// the trust's member list directly and fans out an RPC call per member.
+router.get("/", async (req, res) => {
+  const { trustId } = req.query;
+  if (!trustId) return res.status(400).json({ ok: false, message: "trustId is required." });
+  if (!(await ensureTrustAccess(req, res, trustId))) return;
+
+  const { data: members, error: membersError } = await supabaseAdmin
+    .from("Members")
+    .select("members_id, Name, Mobile, Email")
+    .eq("trust_id", trustId);
+  if (membersError) return res.status(500).json({ ok: false, message: membersError.message });
+
+  const { data: catalogData, error: catalogError } = await callCatalogRpc(trustId, "get");
+  if (catalogError) return res.status(500).json({ ok: false, message: catalogError.message });
+  const priceLookup = buildPriceLookup(catalogData);
+
+  const perMember = await Promise.all(
+    (members || []).map(async (member) => {
+      const { data: purchaseData, error: purchaseError } = await callPurchaseRpc(member.members_id, trustId, "get");
+      if (purchaseError) return [];
+      return (purchaseData?.purchases || []).map((purchase) => {
+        const extra = priceLookup.get(purchase.product_price_id) || null;
+        return {
+          ...purchase,
+          product_id: extra?.productId ?? null,
+          product_name: extra?.productName ?? null,
+          subscription_plan: extra?.subscription ?? null,
+          member_id: member.members_id,
+          member_name: member.Name,
+          member_mobile: member.Mobile,
+        };
+      });
+    }),
+  );
+
+  res.json({ ok: true, purchases: perMember.flat() });
+});
+
+router.post("/", async (req, res) => {
+  const { memberId, trustId, purchase } = req.body || {};
+  if (!memberId || !trustId || !purchase) {
+    return res.status(400).json({ ok: false, message: "memberId, trustId and purchase are required." });
+  }
+  if (!(await ensureTrustAccess(req, res, trustId))) return;
+
+  const { data, error } = await callPurchaseRpc(memberId, trustId, "upsert_purchase", purchase);
+  if (error) return res.status(500).json({ ok: false, message: error.message });
+
+  res.json({ ok: true, id: data.id });
+});
+
+router.post("/invoice", async (req, res) => {
+  const { memberId, trustId, invoice } = req.body || {};
+  if (!memberId || !trustId || !invoice) {
+    return res.status(400).json({ ok: false, message: "memberId, trustId and invoice are required." });
+  }
+  if (!(await ensureTrustAccess(req, res, trustId))) return;
+
+  const { data, error } = await callPurchaseRpc(memberId, trustId, "upsert_invoice", invoice);
+  if (error) return res.status(500).json({ ok: false, message: error.message });
+
+  res.json({ ok: true, id: data.id });
+});
+
+router.post("/payment", async (req, res) => {
+  const { memberId, trustId, payment } = req.body || {};
+  if (!memberId || !trustId || !payment) {
+    return res.status(400).json({ ok: false, message: "memberId, trustId and payment are required." });
+  }
+  if (!(await ensureTrustAccess(req, res, trustId))) return;
+
+  const { data, error } = await callPurchaseRpc(memberId, trustId, "upsert_payment", payment);
+  if (error) return res.status(500).json({ ok: false, message: error.message });
+
+  res.json({ ok: true, id: data.id });
+});
+
+router.post("/renewal", async (req, res) => {
+  const { memberId, trustId, renewal } = req.body || {};
+  if (!memberId || !trustId || !renewal) {
+    return res.status(400).json({ ok: false, message: "memberId, trustId and renewal are required." });
+  }
+  if (!(await ensureTrustAccess(req, res, trustId))) return;
+
+  const { data, error } = await callPurchaseRpc(memberId, trustId, "upsert_renewal", renewal);
+  if (error) return res.status(500).json({ ok: false, message: error.message });
+
+  res.json({ ok: true, id: data.id });
+});
+
 router.get("/:memberId", async (req, res) => {
   const { memberId } = req.params;
   const { trustId } = req.query;

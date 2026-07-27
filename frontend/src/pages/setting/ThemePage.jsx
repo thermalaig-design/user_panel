@@ -356,10 +356,10 @@ export default function ThemePage() {
       headerContent={
         <div className="theme-page-header">
           <div className="theme-page-title-wrap">
-            <button type="button" className="theme-back-btn" onClick={() => navigate("/setting")} aria-label="Back to settings">
+            <button type="button" className="theme-back-btn module-page-back" onClick={() => navigate("/setting")} aria-label="Back to settings">
               <ArrowLeft size={18} />
             </button>
-            <div>
+            <div className="module-page-copy">
               <h1>Theme</h1>
               <p>Manage themes for {resolveTrustName(trust)}</p>
             </div>

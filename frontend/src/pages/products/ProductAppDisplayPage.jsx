@@ -204,8 +204,8 @@ function ProductAppDisplayPage() {
     const id = toast(
       ({ closeToast }) => (
         <div className="products-confirm-toast">
-          <strong>Delete row?</strong>
-          <p>This will remove the display order entry from database.</p>
+          <strong>Remove from app display?</strong>
+          <p>This category won't show in the app anymore.</p>
           <div className="products-confirm-toast-actions">
             <button
               type="button"
@@ -217,7 +217,7 @@ function ProductAppDisplayPage() {
                 try {
                   await api.deleteAppDisplayItem(item.id);
                   setItems((prev) => prev.filter((row) => String(row.id) !== String(item.id)));
-                  toast.success("Delete successfully.", { autoClose: 3000 });
+                  toast.success("Removed successfully.", { autoClose: 3000 });
                 } catch (e) {
                   setError(e.message || "Failed to delete row.");
                   toast.error(e.message || "Failed to delete row.", { autoClose: 3000 });

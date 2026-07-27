@@ -5,6 +5,12 @@ import PageShell from "../../components/layout/PageShell";
 import { api } from "../../lib/apiClient";
 import "./ProductsPage.css";
 
+const ATTRIBUTE_TYPE_OPTIONS = [
+  { value: "display", label: "Display" },
+  { value: "select", label: "Select" },
+  { value: "multiselect", label: "Multiselect" },
+];
+
 function readSelectedTrust() {
   try {
     const raw = localStorage.getItem("selectedTrust");
@@ -13,6 +19,13 @@ function readSelectedTrust() {
   } catch {
     return null;
   }
+}
+
+function formatSizeKb(kb) {
+  const size = Number(kb);
+  if (!Number.isFinite(size) || size <= 0) return "0 KB";
+  if (size >= 1024) return `${(size / 1024).toFixed(2)} MB`;
+  return `${size.toFixed(size >= 100 ? 0 : 1)} KB`;
 }
 
 function getTrustId(trust) {
@@ -56,12 +69,12 @@ function ProductCategoryHierarchyPage() {
   const [uploadFile, setUploadFile] = useState(null);
   const [uploadPreviewUrl, setUploadPreviewUrl] = useState("");
   const [newAttributeName, setNewAttributeName] = useState("");
+  const [newAttributeType, setNewAttributeType] = useState("display");
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const [showEditModal, setShowEditModal] = useState(false);
   const [showAttributeModal, setShowAttributeModal] = useState(false);
   const [attributeModal, setAttributeModal] = useState(null);
-  const [blockedDeleteInfo, setBlockedDeleteInfo] = useState(null);
   const [editParentId, setEditParentId] = useState("");
   const [categoryDrafts, setCategoryDrafts] = useState({});
   const [isMobileLayout, setIsMobileLayout] = useState(false);
@@ -158,6 +171,10 @@ function ProductCategoryHierarchyPage() {
 
   const tree = useMemo(() => buildTree(snapshot.categories || []), [snapshot.categories]);
   const roots = tree.get(null) || [];
+  const totalImageSizeKb = useMemo(
+    () => (snapshot.categories || []).reduce((sum, cat) => sum + (Number(cat.imageSizeKb) || 0), 0),
+    [snapshot.categories],
+  );
 
   const selectedCategory = useMemo(
     () => snapshot.categories.find((cat) => cat.id === selectedCategoryId) || null,
@@ -194,7 +211,10 @@ function ProductCategoryHierarchyPage() {
   }, [selectedProducts, snapshot.categories]);
 
   const selectedAttributes = useMemo(
-    () => (snapshot.attributes || []).filter((attr) => attr.category_id === selectedCategoryId),
+    () =>
+      (snapshot.attributes || []).filter(
+        (attr) => attr.category_id === selectedCategoryId && attr.status !== "inactive",
+      ),
     [snapshot.attributes, selectedCategoryId],
   );
 
@@ -228,6 +248,12 @@ function ProductCategoryHierarchyPage() {
       if (next.has(categoryId)) next.delete(categoryId);
       else next.add(categoryId);
       return next;
+    });
+  };
+
+  const openEditProduct = (product) => {
+    navigate("/products/create", {
+      state: { editProductId: product.id, returnTo: "/products/category-hierarchy" },
     });
   };
 
@@ -291,9 +317,10 @@ function ProductCategoryHierarchyPage() {
     setBusy(true);
     setActionError("");
     try {
-      const result = await api.createAttribute(selectedCategoryId, newAttributeName.trim());
+      const result = await api.createAttribute(selectedCategoryId, newAttributeName.trim(), newAttributeType);
       if (!result?.ok) throw new Error(result?.message || "Failed to add attribute.");
       setNewAttributeName("");
+      setNewAttributeType("display");
       await reload();
     } catch (e) {
       setActionError(e.message || "Failed to add attribute.");
@@ -303,7 +330,7 @@ function ProductCategoryHierarchyPage() {
   };
 
   const openAttributeModal = (attr) => {
-    setAttributeModal(attr);
+    setAttributeModal({ ...attr, attribute_type: attr.attribute_type || "display" });
     setShowAttributeModal(true);
   };
 
@@ -312,7 +339,11 @@ function ProductCategoryHierarchyPage() {
     setBusy(true);
     setActionError("");
     try {
-      const result = await api.updateAttribute(attributeModal.id, attributeModal.attribute_name.trim());
+      const result = await api.updateAttribute(
+        attributeModal.id,
+        attributeModal.attribute_name.trim(),
+        attributeModal.attribute_type,
+      );
       if (!result?.ok) throw new Error(result?.message || "Failed to update attribute.");
       setShowAttributeModal(false);
       setAttributeModal(null);
@@ -325,20 +356,16 @@ function ProductCategoryHierarchyPage() {
   };
 
   const handleDeleteAttribute = async (attrId) => {
-    const confirmDelete = window.confirm("Delete this attribute?");
-    if (!confirmDelete) return;
+    const confirmRemove = window.confirm("Remove this attribute?");
+    if (!confirmRemove) return;
     setBusy(true);
     setActionError("");
     try {
       const result = await api.deleteAttribute(attrId);
-      if (!result?.ok) throw new Error(result?.message || "Failed to delete attribute.");
+      if (!result?.ok) throw new Error(result?.message || "Failed to remove attribute.");
       await reload();
     } catch (e) {
-      if (e.code === "ATTRIBUTE_IN_USE") {
-        setBlockedDeleteInfo({ message: e.message, count: e.count });
-      } else {
-        setActionError(e.message || "Failed to delete attribute.");
-      }
+      setActionError(e.message || "Failed to remove attribute.");
     } finally {
       setBusy(false);
     }
@@ -486,7 +513,7 @@ function ProductCategoryHierarchyPage() {
             <span>Back</span>
           </button>
           <div className="module-page-copy">
-            <h2>Category Hierarchy</h2>
+            <h2>Manage Products</h2>
             <p>Explore the full parent-child category structure</p>
           </div>
         </div>
@@ -505,6 +532,10 @@ function ProductCategoryHierarchyPage() {
           <div className="products-stat">
             <strong>{Math.max((snapshot.categories?.length || 0) - roots.length, 0)}</strong>
             <span>Sub-categories</span>
+          </div>
+          <div className="products-stat">
+            <strong>{formatSizeKb(totalImageSizeKb)}</strong>
+            <span>Total Image Size</span>
           </div>
           <button
             type="button"
@@ -607,7 +638,11 @@ function ProductCategoryHierarchyPage() {
                           />
                         </label>
                         <span className="product-file-name">
-                          {uploadFile?.name || (selectedCategory.image_url ? "Choose a new file to replace" : "No file chosen")}
+                          {uploadFile?.name
+                            ? `${uploadFile.name}${uploadFile.size ? ` — ${formatSizeKb(uploadFile.size / 1024)}` : ""}`
+                            : selectedCategory.image_url
+                              ? `Choose a new file to replace${selectedCategory.imageSizeKb ? ` (current: ${formatSizeKb(selectedCategory.imageSizeKb)})` : ""}`
+                              : "No file chosen"}
                         </span>
                       </div>
                     </div>
@@ -621,7 +656,10 @@ function ProductCategoryHierarchyPage() {
                       ) : (
                         selectedAttributes.map((attr) => (
                           <div key={attr.id} className="product-attribute-row">
-                            <span>{attr.attribute_name}</span>
+                            <span>
+                              {attr.attribute_name}
+                              <small className="product-attribute-type-tag">{attr.attribute_type || "display"}</small>
+                            </span>
                             <div className="product-attribute-actions">
                               <button type="button" className="products-mini-btn" onClick={() => openAttributeModal(attr)}>
                                 <SquarePen size={14} />
@@ -629,7 +667,7 @@ function ProductCategoryHierarchyPage() {
                               </button>
                               <button type="button" className="products-mini-btn danger" onClick={() => handleDeleteAttribute(attr.id)}>
                                 <Trash2 size={14} />
-                                Delete
+                                Remove
                               </button>
                             </div>
                           </div>
@@ -643,6 +681,15 @@ function ProductCategoryHierarchyPage() {
                         value={newAttributeName}
                         onChange={(e) => setNewAttributeName(e.target.value)}
                       />
+                      <select
+                        className="setu-input"
+                        value={newAttributeType}
+                        onChange={(e) => setNewAttributeType(e.target.value)}
+                      >
+                        {ATTRIBUTE_TYPE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
                       <button type="button" className="products-action-btn small" disabled={busy} onClick={handleAddAttribute}>
                         + Add
                       </button>
@@ -711,7 +758,15 @@ function ProductCategoryHierarchyPage() {
                                     <strong>{product.name}</strong>
                                     <p>{product.aliasName || product.productCode || "No code"}</p>
                                   </div>
-                                  <span>{product.status || "draft"}</span>
+                                  <span className="product-linked-row-status">{product.status || "draft"}</span>
+                                  <button
+                                    type="button"
+                                    className="products-mini-btn"
+                                    onClick={() => openEditProduct(product)}
+                                  >
+                                    <Pencil size={14} />
+                                    Edit
+                                  </button>
                                 </div>
                               ))}
                             </div>
@@ -726,7 +781,15 @@ function ProductCategoryHierarchyPage() {
                           <strong>{product.name}</strong>
                           <p>{product.aliasName || product.productCode || "No code"}</p>
                         </div>
-                        <span>{product.status || "draft"}</span>
+                        <span className="product-linked-row-status">{product.status || "draft"}</span>
+                        <button
+                          type="button"
+                          className="products-mini-btn"
+                          onClick={() => openEditProduct(product)}
+                        >
+                          <Pencil size={14} />
+                          Edit
+                        </button>
                       </div>
                     ))
                   )}
@@ -812,6 +875,18 @@ function ProductCategoryHierarchyPage() {
                   onChange={(e) => setAttributeModal((prev) => ({ ...prev, attribute_name: e.target.value }))}
                 />
               </label>
+              <label className="products-field">
+                <span>Attribute Type</span>
+                <select
+                  className="setu-input"
+                  value={attributeModal.attribute_type || "display"}
+                  onChange={(e) => setAttributeModal((prev) => ({ ...prev, attribute_type: e.target.value }))}
+                >
+                  {ATTRIBUTE_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              </label>
             </div>
             <div className="products-modal-actions">
               <button type="button" className="products-mini-btn" onClick={() => setShowAttributeModal(false)}>
@@ -819,27 +894,6 @@ function ProductCategoryHierarchyPage() {
               </button>
               <button type="button" className="products-action-btn small" onClick={handleSaveAttribute} disabled={busy}>
                 Save Changes
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {blockedDeleteInfo ? (
-        <div className="products-modal-overlay" onClick={() => setBlockedDeleteInfo(null)}>
-          <div className="products-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="products-modal-head">
-              <h3>Can't Delete Attribute</h3>
-              <button type="button" className="products-modal-close" onClick={() => setBlockedDeleteInfo(null)}>
-                <X size={16} />
-              </button>
-            </div>
-            <div className="products-modal-body">
-              <p>{blockedDeleteInfo.message}</p>
-            </div>
-            <div className="products-modal-actions">
-              <button type="button" className="products-action-btn small" onClick={() => setBlockedDeleteInfo(null)}>
-                Got it
               </button>
             </div>
           </div>

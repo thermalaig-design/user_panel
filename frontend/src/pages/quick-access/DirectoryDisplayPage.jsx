@@ -157,12 +157,14 @@ function DirectoryDisplayPage() {
     <PageShell
       title="Directory Display"
       headerContent={
-        <div className="directory-display-header">
-          <button type="button" className="directory-display-back" onClick={() => navigate("/quick-access")}>
+        <div className="directory-display-header module-page-header">
+          <button type="button" className="directory-display-back module-page-back" aria-label="Go back" onClick={() => navigate("/quick-access")}>
             <ArrowLeft size={18} />
-            Back
           </button>
-          <h1>Directory Display</h1>
+          <div className="module-page-copy">
+            <h2>Directory Display</h2>
+            <p>Manage directory display roles for your trust.</p>
+          </div>
         </div>
       }
     >

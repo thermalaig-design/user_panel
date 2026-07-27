@@ -1,4 +1,5 @@
 import { cachedQuery, invalidateCache } from "../utils/responseCache";
+import { getAuthHeaders } from "./authHeaders";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
@@ -57,7 +58,7 @@ export async function fetchNotifications(trustId) {
   const payload = await cachedQuery(
     `notifications:list:${trustId}:${userId}`,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/notifications${query}`);
+      const res = await fetch(`${API_BASE_URL}/notifications${query}`, { headers: getAuthHeaders() });
       const parsed = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(parsed.message || "Failed to fetch notifications");
@@ -85,7 +86,7 @@ export async function createNotification({
 }) {
   const res = await fetch(`${API_BASE_URL}/notifications`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({
       trustId,
       userId,
@@ -119,7 +120,7 @@ export async function updateNotification(id, {
 }) {
   const res = await fetch(`${API_BASE_URL}/notifications/${id}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({
       trustId,
       userId,
@@ -148,7 +149,8 @@ export async function deleteNotification(id, trustId, userId = "") {
   const query = params.toString() ? `?${params.toString()}` : "";
 
   const res = await fetch(`${API_BASE_URL}/notifications/${id}${query}`, {
-    method: "DELETE"
+    method: "DELETE",
+    headers: getAuthHeaders()
   });
   const payload = await res.json().catch(() => ({}));
 

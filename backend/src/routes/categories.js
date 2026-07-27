@@ -107,12 +107,21 @@ router.get("/", async (req, res) => {
   const { data, error } = await callCatalogRpc(trustId, "get");
   if (error) return res.status(500).json({ message: error.message });
 
+  const categoryIds = (data.categories || []).map((row) => row.id);
+  const { data: sizeRows, error: sizeError } = await supabaseAdmin
+    .from("product_categories")
+    .select("id, img_size")
+    .in("id", categoryIds.length ? categoryIds : [0]);
+  if (sizeError) return res.status(500).json({ message: sizeError.message });
+  const sizeById = new Map((sizeRows || []).map((row) => [row.id, row.img_size]));
+
   const rows = (data.categories || []).map((row) => ({
     id: row.id,
     name: row.name ?? `Category ${row.id}`,
     parent_id: row.parent_id ?? null,
     image_url: row.image_url ?? null,
     status: row.status ?? null,
+    imageSizeKb: sizeById.has(row.id) ? sizeById.get(row.id) : null,
   }));
 
   res.json(rows);

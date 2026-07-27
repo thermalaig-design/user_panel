@@ -1,4 +1,5 @@
 import { cachedQuery, invalidateCache } from "../utils/responseCache";
+import { getAuthHeaders } from "./authHeaders";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
@@ -11,7 +12,7 @@ export async function fetchMarqueeUpdates(trustId, userId) {
   const payload = await cachedQuery(
     `marquee:list:${trustId}:${userId}`,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/marquee-updates${query}`);
+      const res = await fetch(`${API_BASE_URL}/marquee-updates${query}`, { headers: getAuthHeaders() });
       const parsed = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(parsed.message || "Failed to fetch marquee updates");
@@ -30,7 +31,7 @@ export async function fetchMarqueeUpdates(trustId, userId) {
 export async function createMarqueeUpdate({ trustId, userId, message, priority, isActive = true }) {
   const res = await fetch(`${API_BASE_URL}/marquee-updates`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId, message, priority, isActive })
   });
   const payload = await res.json().catch(() => ({}));
@@ -42,7 +43,7 @@ export async function createMarqueeUpdate({ trustId, userId, message, priority, 
 export async function updateMarqueeUpdate(id, { trustId, userId, message, priority }) {
   const res = await fetch(`${API_BASE_URL}/marquee-updates/${id}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId, message, priority })
   });
   const payload = await res.json().catch(() => ({}));
@@ -54,7 +55,7 @@ export async function updateMarqueeUpdate(id, { trustId, userId, message, priori
 export async function toggleMarqueeUpdateStatus(id, { trustId, userId, isActive }) {
   const res = await fetch(`${API_BASE_URL}/marquee-updates/${id}/status`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId, isActive })
   });
   const payload = await res.json().catch(() => ({}));
@@ -66,7 +67,7 @@ export async function toggleMarqueeUpdateStatus(id, { trustId, userId, isActive 
 export async function deleteMarqueeUpdate(id, { trustId, userId }) {
   const res = await fetch(`${API_BASE_URL}/marquee-updates/${id}`, {
     method: "DELETE",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId })
   });
   const payload = await res.json().catch(() => ({}));

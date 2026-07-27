@@ -7,8 +7,10 @@ import {
   updateNotice,
   updateNoticeStatus
 } from "../controllers/noticeboardController.js";
+import { requireAuth } from "../middleware/authMiddleware.js";
 
 const router = Router();
+router.use(requireAuth);
 
 router.get("/", fetchNotices);
 router.get("/:id", fetchNoticeById);

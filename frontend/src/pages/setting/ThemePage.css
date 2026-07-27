@@ -761,6 +761,12 @@
   z-index: 70;
 }
 
+@media (max-width: 900px) {
+  .page-shell-header:has(.theme-page-header) > .theme-page-header {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 980px) {
   .theme-grid,
   .theme-section-tabs {
@@ -795,7 +801,7 @@
   }
 
   .theme-page-header {
-    grid-template-columns: 1fr;
+    flex-direction: column;
     gap: 10px;
     justify-content: flex-start;
     align-items: flex-start;

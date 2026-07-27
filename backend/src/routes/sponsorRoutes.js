@@ -7,8 +7,10 @@ import {
   updateSponsor,
   updateSponsorFlash
 } from "../controllers/sponsorController.js";
+import { requireAuth } from "../middleware/authMiddleware.js";
 
 const router = Router();
+router.use(requireAuth);
 
 router.get("/", fetchSponsors);
 router.post("/upload", uploadSponsorImage);

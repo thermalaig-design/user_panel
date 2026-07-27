@@ -126,18 +126,21 @@ export const api = {
     return request(`/attributes/values?trustId=${encodeURIComponent(trustId)}`);
   },
 
-  createAttribute: (categoryId, name) =>
+  createAttribute: (categoryId, name, attributeType = "display") =>
     request("/attributes", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ category_id: categoryId, attribute_name: name }),
+      body: JSON.stringify({ category_id: categoryId, attribute_name: name, attribute_type: attributeType }),
     }),
 
-  updateAttribute: (id, name) =>
+  updateAttribute: (id, name, attributeType) =>
     request(`/attributes/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ attribute_name: name }),
+      body: JSON.stringify({
+        attribute_name: name,
+        ...(attributeType ? { attribute_type: attributeType } : {}),
+      }),
     }),
 
   deleteAttribute: (id) => request(`/attributes/${id}`, { method: "DELETE" }),
@@ -183,6 +186,40 @@ export const api = {
   searchMemberByMobile: (mobile, trustId) =>
     request(`/purchases/search?mobile=${encodeURIComponent(mobile)}&trustId=${encodeURIComponent(trustId)}`),
 
+  getAllPurchases: (trustId) =>
+    trustId ? request(`/purchases?trustId=${encodeURIComponent(trustId)}`) : Promise.resolve({ ok: true, purchases: [] }),
+
   getMemberPurchases: (memberId, trustId) =>
     request(`/purchases/${memberId}?trustId=${encodeURIComponent(trustId)}`),
+
+  getPurchaseCatalog: (trustId) =>
+    request(`/purchases/catalog/list?trustId=${encodeURIComponent(trustId)}`),
+
+  upsertPurchase: (memberId, trustId, purchase) =>
+    request("/purchases", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId, trustId, purchase }),
+    }),
+
+  upsertPurchaseInvoice: (memberId, trustId, invoice) =>
+    request("/purchases/invoice", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId, trustId, invoice }),
+    }),
+
+  upsertPurchasePayment: (memberId, trustId, payment) =>
+    request("/purchases/payment", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId, trustId, payment }),
+    }),
+
+  upsertPurchaseRenewal: (memberId, trustId, renewal) =>
+    request("/purchases/renewal", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId, trustId, renewal }),
+    }),
 };

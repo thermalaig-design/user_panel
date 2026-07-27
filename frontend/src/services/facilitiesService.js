@@ -1,4 +1,5 @@
 import { cachedQuery, invalidateCache } from "../utils/responseCache";
+import { getAuthHeaders } from "./authHeaders";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
@@ -48,13 +49,13 @@ export async function fetchFacilitiesByTrust({ trustId, userId = "", search = ""
   const key = `facilities:list:${trustId}:${userId}:${search}:${sortBy}:${status}:${type}`;
   const payload = bypassCache
     ? await (async () => {
-        const res = await fetch(`${API_BASE_URL}/facilities?${params.toString()}`);
+        const res = await fetch(`${API_BASE_URL}/facilities?${params.toString()}`, { headers: getAuthHeaders() });
         return readPayload(res, "Failed to fetch facilities");
       })()
     : await cachedQuery(
         key,
         async () => {
-          const res = await fetch(`${API_BASE_URL}/facilities?${params.toString()}`);
+          const res = await fetch(`${API_BASE_URL}/facilities?${params.toString()}`, { headers: getAuthHeaders() });
           return readPayload(res, "Failed to fetch facilities");
         },
         15000
@@ -78,7 +79,7 @@ export async function fetchFacilityById(trustId, facilityId, userId = "") {
   const payload = await cachedQuery(
     key,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/facilities/${facilityId}${query}`);
+      const res = await fetch(`${API_BASE_URL}/facilities/${facilityId}${query}`, { headers: getAuthHeaders() });
       return readPayload(res, "Failed to fetch facility details");
     },
     15000
@@ -90,7 +91,7 @@ export async function fetchFacilityById(trustId, facilityId, userId = "") {
 export async function createFacilityEntry({ trustId, userId, name, description, type, status, attachments }) {
   const res = await fetch(`${API_BASE_URL}/facilities`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId, name, description, type, status, attachments })
   });
 
@@ -103,7 +104,7 @@ export async function createFacilityEntry({ trustId, userId, name, description, 
 export async function updateFacilityEntry(facilityId, { trustId, userId, name, description, type, status, attachments }) {
   const res = await fetch(`${API_BASE_URL}/facilities/${facilityId}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId, name, description, type, status, attachments })
   });
 
@@ -116,7 +117,7 @@ export async function updateFacilityEntry(facilityId, { trustId, userId, name, d
 export async function updateFacilityStatus(facilityId, { trustId, userId, status }) {
   const res = await fetch(`${API_BASE_URL}/facilities/${facilityId}/status`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId, status })
   });
 
@@ -129,7 +130,7 @@ export async function updateFacilityStatus(facilityId, { trustId, userId, status
 export async function deleteFacilityEntry(facilityId, { trustId, userId }) {
   const res = await fetch(`${API_BASE_URL}/facilities/${facilityId}`, {
     method: "DELETE",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId })
   });
 

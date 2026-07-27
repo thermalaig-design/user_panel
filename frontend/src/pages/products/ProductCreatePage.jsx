@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { ToastContainer } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
 import ProductCreateWizard from "../../components/products/ProductCreateWizard";
 import { api } from "../../lib/apiClient";
+import "react-toastify/dist/ReactToastify.css";
 import "./ProductsPage.css";
 
 function readSelectedTrust() {
@@ -145,8 +147,12 @@ function ProductCreatePage() {
             <span>Back</span>
           </button>
           <div className="module-page-copy">
-            <h2>Create Product</h2>
-            <p>Add and manage a product for the selected trust</p>
+            <h2>{editProductId ? "Edit Product" : "Create Product"}</h2>
+            <p>
+              {editProductId
+                ? "Update this product's details for the selected trust"
+                : "Add and manage a product for the selected trust"}
+            </p>
           </div>
         </div>
       }
@@ -166,6 +172,7 @@ function ProductCreatePage() {
           {...wizardHandlers}
         />
       </section>
+      <ToastContainer />
     </PageShell>
   );
 }

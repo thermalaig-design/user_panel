@@ -15,6 +15,13 @@ function readSelectedTrust() {
   }
 }
 
+function formatSizeKb(kb) {
+  const size = Number(kb);
+  if (!Number.isFinite(size) || size <= 0) return "0 KB";
+  if (size >= 1024) return `${(size / 1024).toFixed(2)} MB`;
+  return `${size.toFixed(size >= 100 ? 0 : 1)} KB`;
+}
+
 function getTrustId(trust) {
   if (!trust) return "";
   return String(trust.id ?? trust.trust_id ?? trust.trustId ?? "").trim();
@@ -147,6 +154,11 @@ function ProductListPage() {
     return map;
   }, [snapshot.attributes]);
 
+  const totalImageSizeKb = useMemo(
+    () => (snapshot.products || []).reduce((sum, p) => sum + (Number(p.imageSizeKb) || 0), 0),
+    [snapshot.products],
+  );
+
   const productCards = useMemo(
     () => (snapshot.products || []).map((product) => ({
       ...product,
@@ -231,14 +243,24 @@ function ProductListPage() {
     setBusyId(String(product.id));
     try {
       const result = await api.updateProductStatus(product.id, nextStatus);
+      const updatedStatus = result?.product?.status || nextStatus;
+      const updatedIsActive = String(updatedStatus).toLowerCase() === "active";
       setSnapshot((prev) => ({
         ...prev,
         products: (prev.products || []).map((item) =>
           String(item.id) === String(product.id)
-            ? { ...item, status: result?.product?.status || nextStatus }
+            ? { ...item, status: updatedStatus, isActive: updatedIsActive }
             : item,
         ),
       }));
+      setPreviewProduct((prev) =>
+        prev && String(prev.id) === String(product.id)
+          ? { ...prev, status: updatedStatus, isActive: updatedIsActive }
+          : prev,
+      );
+      setPreviewDetails((prev) =>
+        prev && String(prev.id) === String(product.id) ? { ...prev, status: updatedStatus } : prev,
+      );
     } catch (e) {
       setError(e.message || "Failed to update product status.");
     } finally {
@@ -377,33 +399,6 @@ function ProductListPage() {
                             <span>Code: {product.productCode || "-"}</span>
                             <span>Type: {product.productType || "-"}</span>
                           </div>
-                          <div className="products-list-actions">
-                            <button
-                              type="button"
-                              className="products-mini-btn"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                navigate("/products/create", {
-                                  state: { editProductId: product.id, returnTo: "/products/list" },
-                                });
-                              }}
-                            >
-                              <Edit2 size={14} />
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              className={product.isActive ? "products-mini-btn danger" : "products-mini-btn"}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleToggleStatus(product);
-                              }}
-                              disabled={busyId === String(product.id)}
-                            >
-                              <Power size={14} />
-                              {busyId === String(product.id) ? "Saving..." : product.isActive ? "Deactivate" : "Activate"}
-                            </button>
-                          </div>
                         </article>
                       ))}
                     </div>
@@ -456,6 +451,7 @@ function ProductListPage() {
               <div className="products-snapshot-row"><span>Total Products</span><strong>{snapshot.products?.length || 0}</strong></div>
               <div className="products-snapshot-row"><span>With Images</span><strong>{(snapshot.products || []).filter((p) => p.imageUrl).length}</strong></div>
               <div className="products-snapshot-row"><span>Categories Mapped</span><strong>{new Set((snapshot.products || []).map((p) => p.categoryId)).size}</strong></div>
+              <div className="products-snapshot-row"><span>Total Image Size</span><strong>{formatSizeKb(totalImageSizeKb)}</strong></div>
             </div>
           </aside>
         </div>
@@ -582,6 +578,32 @@ function ProductListPage() {
               </div>
             ) : null}
             </div>
+
+            {!previewLoading && !previewError && previewProduct ? (
+              <div className="products-preview-footer">
+                <button
+                  type="button"
+                  className="products-mini-btn"
+                  onClick={() =>
+                    navigate("/products/create", {
+                      state: { editProductId: previewProduct.id, returnTo: "/products/list" },
+                    })
+                  }
+                >
+                  <Edit2 size={14} />
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className={previewProduct.isActive ? "products-mini-btn danger" : "products-mini-btn"}
+                  onClick={() => handleToggleStatus(previewProduct)}
+                  disabled={busyId === String(previewProduct.id)}
+                >
+                  <Power size={14} />
+                  {busyId === String(previewProduct.id) ? "Saving..." : previewProduct.isActive ? "Deactivate" : "Activate"}
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}
