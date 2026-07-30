@@ -25,10 +25,60 @@
   --module-arrow-glyph-size: 20px;
   --app-font-size: 13px;
   --app-line-height: 1.38;
+
+  /* .setu-input's own tokens — kept in sync with ProductCreateWizard.css's
+     :root (its own copies are untouched there). Defined here too because
+     .setu-input is used on pages (e.g. Purchase Details) that are lazy-loaded
+     independently of the Create Product page, so its styling can't depend on
+     that page's CSS chunk having already loaded in this session. */
+  --setu-gold: #b57a38;
+  --setu-border: #e5d7bf;
+  --setu-border-strong: #d7bd92;
+  --setu-text: #26170d;
+  --setu-text-3: #ab8d69;
 }
 
 * {
   box-sizing: border-box;
+}
+
+.setu-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 14px;
+  border: 1.5px solid var(--setu-border);
+  border-radius: 14px;
+  background: #fffdf8;
+  color: var(--setu-text);
+  font-size: 0.93rem;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+  font-family: inherit;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.setu-input:hover {
+  border-color: var(--setu-border-strong);
+}
+
+.setu-input:focus {
+  border-color: var(--setu-gold);
+  box-shadow: 0 0 0 4px rgba(181, 122, 56, 0.12), 0 2px 8px rgba(181, 122, 56, 0.08);
+  background: #fff;
+}
+
+.setu-input::placeholder {
+  color: var(--setu-text-3);
+  font-weight: 400;
+}
+
+select.setu-input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23ab8d69' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  padding-right: 36px;
+  cursor: pointer;
 }
 
 html,
@@ -37,6 +87,24 @@ body,
   margin: 0;
   padding: 0;
   min-height: 100%;
+}
+
+/* Desktop only (matches PageShell.css's 900px breakpoint): .page-shell-main
+   handles all real scrolling there, so the document itself should never scroll.
+   Without this, a sub-pixel mismatch between .page-shell's 100dvh and the true
+   viewport height (a known dvh rounding quirk) lets the body itself
+   overscroll-bounce, dragging the whole layout (sidebar included) down and
+   exposing blank space above it.
+   Below 900px, PageShell.css deliberately flips .page-shell-main to
+   `overflow: visible` and lets the document scroll instead (the sidebar becomes
+   an off-canvas drawer there) — html/body must stay scrollable there or mobile
+   pages become unscrollable past the first viewport height. */
+@media (min-width: 901px) {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+  }
 }
 
 body {

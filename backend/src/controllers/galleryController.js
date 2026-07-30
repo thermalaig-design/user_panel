@@ -7,6 +7,7 @@ const FOLDERS_TABLE = process.env.GALLERY_FOLDERS_TABLE || "gallery_folders";
 const PHOTOS_TABLE = process.env.GALLERY_PHOTOS_TABLE || "gallery_photos";
 const GALLERY_FEATURE_KEYS = [
   process.env.GALLERY_FEATURE_KEY,
+  "feature_gallery",
   "gallery",
   "gallery_folders",
   "gallery_photos"

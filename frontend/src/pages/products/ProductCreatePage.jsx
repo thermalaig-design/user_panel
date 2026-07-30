@@ -32,8 +32,17 @@ function ProductCreatePage() {
   const initialCategoryId = location.state?.initialCategoryId ?? null;
   const editProductId = location.state?.editProductId ?? null;
   const returnTo = location.state?.returnTo ?? "/products/category-hierarchy";
-  const creationMode = location.state?.productMode === "subscription" ? "subscription" : "product";
   const [initialProduct, setInitialProduct] = useState(null);
+  // In edit mode there is no navigation-state productMode (the Edit link never sets
+  // one), so creationMode must come from the loaded product's own product_type
+  // instead — otherwise a Subscription product silently loses its Subscription
+  // Settings panel (and its existing duration/auto-renewal data) while editing.
+  const creationMode = useMemo(() => {
+    if (editProductId) {
+      return initialProduct?.product_type === "Subscription" ? "subscription" : "product";
+    }
+    return location.state?.productMode === "subscription" ? "subscription" : "product";
+  }, [editProductId, initialProduct, location.state?.productMode]);
   const [productError, setProductError] = useState("");
   const [productLoading, setProductLoading] = useState(Boolean(editProductId));
 

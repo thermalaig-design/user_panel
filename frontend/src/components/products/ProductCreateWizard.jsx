@@ -13,15 +13,6 @@ function formatSizeKb(kb) {
 const GST_OPTIONS = [0, 5, 12, 18, 28];
 const ADD_CATEGORY_OPTION = "__add_category__";
 const ADD_ATTRIBUTE_OPTION = "__add_attribute__";
-const BILLING_TYPE_OPTIONS = [
-  { value: "one_time", label: "One Time" },
-  { value: "monthly", label: "Monthly" },
-  { value: "quarterly", label: "Quarterly" },
-  { value: "yearly", label: "Yearly" },
-  { value: "lifetime", label: "Lifetime" },
-  { value: "custom", label: "Custom" },
-];
-
 const SUBSCRIPTION_DURATION_OPTIONS = new Set(["days", "week", "month", "year", "lifetime"]);
 
 const CATEGORY_EMOJI_RULES = [
@@ -171,6 +162,16 @@ export default function ProductCreateWizard({
   const [specs, setSpecs] = useState([{ attribute_id: "", value: "" }]);
   const [images, setImages] = useState([]);
 
+  // Product Type toggles freely both ways: Product -> Subscription just adds a new
+  // product_subscription row on save, and Subscription -> Product soft-deactivates
+  // the existing row (status -> inactive) instead of deleting it — see handleSubmit.
+  const [typeChoice, setTypeChoice] = useState(creationMode);
+  const [existingSubscriptionId, setExistingSubscriptionId] = useState(null);
+
+  useEffect(() => {
+    setTypeChoice(creationMode);
+  }, [creationMode]);
+
   const normalizeCategoryName = (value) => value.trim().toLowerCase();
   const totalSteps = STEP_META.length;
 
@@ -228,6 +229,7 @@ export default function ProductCreateWizard({
     setStepError("");
     setSubmitError("");
     setDuplicateCodeError("");
+    setExistingSubscriptionId(initialProduct.subscription?.id ?? null);
     setSubscription((prev) =>
       creationMode === "subscription" && initialProduct.subscription
         ? {
@@ -248,12 +250,13 @@ export default function ProductCreateWizard({
   }, [initialProduct]);
 
   useEffect(() => {
-    if (creationMode === "subscription") {
+    if (typeChoice === "subscription") {
       setBasic((prev) => ({ ...prev, product_type: "Subscription" }));
     } else {
+      setBasic((prev) => ({ ...prev, product_type: "Product" }));
       setPricing((prev) => ({ ...prev, billing_type: "one_time" }));
     }
-  }, [creationMode]);
+  }, [typeChoice]);
 
   useEffect(() => {
     if (initialCategories.length > 0) {
@@ -332,10 +335,18 @@ export default function ProductCreateWizard({
 
     // Same-named attributes may exist as separate rows under different categories
     // in the tree (created before sharing was scoped tree-wide) — collapse to one.
+    // The row belonging to the exact selected category always wins over any other
+    // tree match (e.g. an inherited/ancestor duplicate with a smaller id) — otherwise
+    // an edit made directly on this category's own attribute (say, switching it to
+    // multiselect) could be silently shadowed by an older same-named row elsewhere
+    // in the tree just because that row happened to load first.
     const byName = new Map();
     for (const a of inTree) {
       const key = a.attribute_name.trim().toLowerCase();
-      if (!byName.has(key)) byName.set(key, a);
+      const existing = byName.get(key);
+      if (!existing || (a.category_id === selectedId && existing.category_id !== selectedId)) {
+        byName.set(key, a);
+      }
     }
     return Array.from(byName.values());
   }, [attributesMaster, basic.category_id, categoryRootId]);
@@ -488,7 +499,20 @@ export default function ProductCreateWizard({
   const canNext = () => {
     if (stepSaving) return false;
     if (step === 1) return basic.product_name && basic.category_id;
-    if (step === 4) return pricing.mrp;
+    if (step === 4) {
+      if (!pricing.mrp) return false;
+      // DB check constraint (chk_duration_unit_pair) rejects any non-"lifetime"
+      // duration_unit with a null duration, so it must be required here too —
+      // otherwise the failure only surfaces at final save, as an unhandled error.
+      if (
+        typeChoice === "subscription" &&
+        subscription.duration_unit !== "lifetime" &&
+        !String(subscription.duration || "").trim()
+      ) {
+        return false;
+      }
+      return true;
+    }
     return true;
   };
 
@@ -593,36 +617,50 @@ export default function ProductCreateWizard({
   const handleSubmit = async () => {
     setSubmitLoading(true);
     setSubmitError("");
-    const finalizeResult =
-      mode === "edit"
-        ? await onProductUpdated?.(draftId)
-        : await onProductCreated?.(draftId);
-    if (!finalizeResult?.ok) {
-      setSubmitError(finalizeResult?.message || "Failed to save product.");
-      setSubmitLoading(false);
-      return;
-    }
-    if (creationMode === "subscription") {
-      const durationUnit = SUBSCRIPTION_DURATION_OPTIONS.has(subscription.duration_unit)
-        ? subscription.duration_unit
-        : "month";
-      const subscriptionPayload = {
-        price_id: savedPriceId,
-        duration: durationUnit === "lifetime" ? null : subscription.duration || null,
-        duration_unit: durationUnit,
-        custom_duration_days: durationUnit === "days" ? subscription.custom_duration_days || null : null,
-        auto_renewal: Boolean(subscription.auto_renewal),
-        max_renewal_count: subscription.auto_renewal ? subscription.max_renewal_count || null : null,
-      };
-      const subscriptionResult = await api.saveProductSubscription(draftId, subscriptionPayload);
-      if (!subscriptionResult?.ok) {
-        setSubmitError(subscriptionResult?.message || "Failed to save subscription.");
-        setSubmitLoading(false);
+    try {
+      const finalizeResult =
+        mode === "edit"
+          ? await onProductUpdated?.(draftId)
+          : await onProductCreated?.(draftId);
+      if (!finalizeResult?.ok) {
+        setSubmitError(finalizeResult?.message || "Failed to save product.");
         return;
       }
+      if (typeChoice === "subscription") {
+        const durationUnit = SUBSCRIPTION_DURATION_OPTIONS.has(subscription.duration_unit)
+          ? subscription.duration_unit
+          : "month";
+        const subscriptionPayload = {
+          price_id: savedPriceId,
+          duration: durationUnit === "lifetime" ? null : subscription.duration || null,
+          duration_unit: durationUnit,
+          custom_duration_days: durationUnit === "days" ? subscription.custom_duration_days || null : null,
+          auto_renewal: Boolean(subscription.auto_renewal),
+          max_renewal_count: subscription.auto_renewal ? subscription.max_renewal_count || null : null,
+        };
+        const subscriptionResult = await api.saveProductSubscription(draftId, subscriptionPayload);
+        if (!subscriptionResult?.ok) {
+          setSubmitError(subscriptionResult?.message || "Failed to save subscription.");
+          return;
+        }
+      } else if (mode === "edit" && creationMode === "subscription" && existingSubscriptionId) {
+        // Switched away from Subscription during this edit — deactivate the old
+        // subscription row instead of leaving it active-but-orphaned.
+        const deactivateResult = await api.deactivateProductSubscription(draftId, existingSubscriptionId);
+        if (!deactivateResult?.ok) {
+          setSubmitError(deactivateResult?.message || "Failed to update subscription.");
+          return;
+        }
+      }
+      setSubmitted(true);
+    } catch (error) {
+      setSubmitError(error?.message || "Failed to save product.");
+      if (import.meta.env?.DEV) {
+        console.error("Product wizard submit failed:", error);
+      }
+    } finally {
+      setSubmitLoading(false);
     }
-    setSubmitLoading(false);
-    setSubmitted(true);
   };
 
   const handleCategoryCreate = async () => {
@@ -863,7 +901,22 @@ export default function ProductCreateWizard({
                 </div>
                 <div className="form-group">
                   <label>Product Type</label>
-                  <div className="product-type-readonly">🔒 {basic.product_type || "Product"}</div>
+                  <div className="pricing-gst-chips">
+                    <button
+                      type="button"
+                      className={`gst-chip ${typeChoice === "product" ? "active" : ""}`}
+                      onClick={() => setTypeChoice("product")}
+                    >
+                      Product
+                    </button>
+                    <button
+                      type="button"
+                      className={`gst-chip ${typeChoice === "subscription" ? "active" : ""}`}
+                      onClick={() => setTypeChoice("subscription")}
+                    >
+                      Subscription
+                    </button>
+                  </div>
                 </div>
                 <div className="form-group">
                   <label>Sort Order</label>
@@ -923,6 +976,16 @@ export default function ProductCreateWizard({
                 ? attributesMaster.find((a) => String(a.id) === String(spec.attribute_id))
                 : null;
 
+            // Surfaces the attribute's type (display/select/multiselect) right next to
+            // its picker, so it's obvious why the value field below behaves the way it
+            // does (single text box vs. chip list) before the user starts typing.
+            const selectedAttrDef =
+              selectedInactiveAttr ||
+              (spec.attribute_id ? attributesMaster.find((a) => String(a.id) === String(spec.attribute_id)) : null);
+            const attributeTypeBadge = selectedAttrDef ? (
+              <span className="product-attribute-type-tag">{selectedAttrDef.attribute_type || "display"}</span>
+            ) : null;
+
             const attributeSelect = (
               <select
                 className="setu-input"
@@ -952,7 +1015,10 @@ export default function ProductCreateWizard({
             if (!group.isMultiselect) {
               return (
                 <div className="spec-row" key={groupIndex}>
-                  {attributeSelect}
+                  <div className="spec-attribute-cell">
+                    {attributeSelect}
+                    {attributeTypeBadge}
+                  </div>
                   <input
                     className="setu-input"
                     placeholder="Value"
@@ -980,7 +1046,10 @@ export default function ProductCreateWizard({
 
             return (
               <div className="spec-row spec-row-multiselect" key={groupIndex}>
-                {attributeSelect}
+                <div className="spec-attribute-cell">
+                  {attributeSelect}
+                  {attributeTypeBadge}
+                </div>
                 <div className="spec-chip-field">
                   <div className="spec-chip-list">
                     {chipValues.map(({ idx, value }) => (
@@ -1160,20 +1229,6 @@ export default function ProductCreateWizard({
                     onChange={(e) => updatePricingNonNegative("member_price", e.target.value)}
                   />
                 </div>
-                {creationMode === "subscription" ? (
-                  <div className="form-group">
-                    <label>Billing Type</label>
-                    <select
-                      className="setu-input"
-                      value={pricing.billing_type}
-                      onChange={(e) => updatePricing("billing_type", e.target.value)}
-                    >
-                      {BILLING_TYPE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>{opt.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                ) : null}
               </div>
               <div className="form-group">
                 <label>GST Rate</label>
@@ -1190,7 +1245,7 @@ export default function ProductCreateWizard({
                   ))}
                 </div>
               </div>
-              {creationMode === "subscription" && (
+              {typeChoice === "subscription" && (
                 <div className="subscription-panel">
                   <h4>Subscription Settings</h4>
                   <div className="form-grid-2">
@@ -1297,7 +1352,7 @@ export default function ProductCreateWizard({
                   </div>
                   <div className="review-item">
                     <span>Product Type</span>
-                    <strong>{basic.product_type || (creationMode === "subscription" ? "Subscription" : "Product")}</strong>
+                    <strong>{basic.product_type || (typeChoice === "subscription" ? "Subscription" : "Product")}</strong>
                   </div>
                   <div className="review-item">
                     <span>Sort Order</span>
@@ -1305,7 +1360,7 @@ export default function ProductCreateWizard({
                   </div>
                 </div>
               </div>
-              {creationMode === "subscription" && (
+              {typeChoice === "subscription" && (
                 <div className="review-section">
                   <h4>Subscription Details</h4>
                   <div className="review-grid">

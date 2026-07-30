@@ -66,17 +66,25 @@ function SelectTrustPage() {
   const hasTrusts = useMemo(() => filteredTrusts.length > 0, [filteredTrusts]);
 
   const handleTrustSelect = async (trust) => {
+    // Each trust can have its own users.id for the same logged-in person, so the
+    // trust-specific id returned by fetchTrusts() must win over the id captured
+    // at login — otherwise permission checks after switching trusts run against
+    // the wrong trust's user_roles rows.
+    const effectiveUserId = String(trust?.userId || "").trim() || userId;
     console.info("[trust][select] selected", {
       trustId: trust?.id || null,
       trustName: trust?.name || null,
-      userId,
+      userId: effectiveUserId,
       loginIdentifier
     });
     localStorage.setItem("selectedTrust", JSON.stringify(trust));
     localStorage.setItem("trustId", trust.id || "");
+    if (effectiveUserId) {
+      localStorage.setItem("userId", effectiveUserId);
+    }
     try {
       const [dashboardPayload, appDownloadsPayload] = await Promise.all([
-        fetchDashboard(trust.id, userId),
+        fetchDashboard(trust.id, effectiveUserId),
         fetchAppDownloadsSummary(trust.id)
       ]);
       console.info("[trust][select] post-select fetch success", {

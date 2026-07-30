@@ -75,6 +75,44 @@
   background: linear-gradient(135deg, #74d5fb 0%, #3298e8 48%, #355fd0 100%);
 }
 
+.module-card.teal {
+  background: linear-gradient(135deg, #2f7b86 0%, #3baf9f 100%);
+}
+
+.module-card.gold {
+  background: linear-gradient(135deg, #b18b53 0%, #5f8471 100%);
+}
+
+.module-card.pink {
+  background: linear-gradient(135deg, #f49ac1 0%, #e33683 100%);
+}
+
+.module-card.violet {
+  background: linear-gradient(135deg, #a867f5 0%, #7f4cf0 100%);
+}
+
+.module-card.is-deactivated {
+  opacity: 0.72;
+  filter: saturate(0.8);
+  cursor: not-allowed;
+}
+
+.module-badge {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: rgba(255, 255, 255, 0.96);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .module-icon-wrap {
   width: var(--module-icon-size);
   height: var(--module-icon-size);

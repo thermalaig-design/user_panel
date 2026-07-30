@@ -69,10 +69,16 @@ function ContactUsPage() {
   const [permissions, setPermissions] = useState(() => cachedPayload?.permissions || DEFAULT_PERMISSIONS);
 
   const loadContacts = async () => {
+    console.info("[contact][load] start", {
+      trustId,
+      userId,
+      cached: Boolean(cachedPayload)
+    });
     if (!trustId) {
       setContacts([]);
       setLoading(false);
       setError("Trust select nahi hua hai. Pehle trust select karo.");
+      console.warn("[contact][load] blocked because trustId is empty", { userId });
       return;
     }
 
@@ -82,6 +88,12 @@ function ContactUsPage() {
       }
       setError("");
       const payload = await fetchContactTrust(trustId, userId);
+      console.info("[contact][load] response", {
+        trustId,
+        userId,
+        count: Array.isArray(payload.data) ? payload.data.length : 0,
+        permissions: payload.permissions || null
+      });
       setContacts(payload.data || []);
       setPermissions(payload.permissions || DEFAULT_PERMISSIONS);
       primeCachedQuery(

@@ -73,6 +73,13 @@ export const api = {
       body: JSON.stringify(subscription),
     }),
 
+  deactivateProductSubscription: (id, subscriptionId) =>
+    request(`/products/${id}/subscription/deactivate`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: subscriptionId }),
+    }),
+
   finalizeProduct: (id) => request(`/products/${id}/finalize`, { method: "PATCH" }),
 
   deleteProduct: (id) => request(`/products/${id}`, { method: "DELETE" }),

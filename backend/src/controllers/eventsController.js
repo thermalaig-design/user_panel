@@ -135,7 +135,7 @@ function normalizeEvent(row = {}) {
 }
 
 async function ensurePermissions(userId, action = "view") {
-  const permissions = await getUserFeaturePermissions(userId, "events");
+  const permissions = await getUserFeaturePermissions(userId, "feature_events");
   if (action === "add") return permissions.can_add;
   if (action === "edit") return permissions.can_edit;
   if (action === "delete") return permissions.can_delete;
@@ -153,7 +153,7 @@ export async function fetchEvents(req, res) {
     }
 
     const permissions = userId
-      ? await getUserFeaturePermissions(userId, "events")
+      ? await getUserFeaturePermissions(userId, "feature_events")
       : { can_view: true, can_add: true, can_edit: true, can_delete: true };
 
     if (userId) {

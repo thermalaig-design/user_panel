@@ -190,6 +190,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   min-height: 0;
+  overscroll-behavior: contain;
 }
 
 .page-shell-header .module-page-header {

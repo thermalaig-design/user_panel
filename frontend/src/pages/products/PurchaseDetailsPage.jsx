@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   CalendarX,
@@ -39,6 +39,14 @@ const INVOICE_STATUS_OPTIONS = ["unpaid", "paid", "cancelled"];
 const PAYMENT_MODE_OPTIONS = ["upi", "cash", "card", "netbanking", "cheque"];
 const PAYMENT_STATUS_OPTIONS = ["pending", "success", "failed", "refunded"];
 const RENEWAL_STATUS_OPTIONS = ["pending", "completed", "failed", "cancelled"];
+
+// Add Order mobile search: how many digits before we auto-search, and how long to
+// wait after the last keystroke — keeps typing from firing an RPC call per digit.
+const ADD_ORDER_SEARCH_MIN_LENGTH = 3;
+const ADD_ORDER_SEARCH_DEBOUNCE_MS = 400;
+const MOBILE_NUMBER_LENGTH = 10;
+
+const PURCHASES_PAGE_SIZE = 10;
 
 function StatusBadge({ status }) {
   const config = STATUS_CONFIG[status];
@@ -87,6 +95,15 @@ function formatSubscriptionDuration(sub) {
   if (unit === "custom" && sub.custom_duration_days) return `${sub.custom_duration_days} day(s)`;
   if (sub.duration && unit) return `${sub.duration} ${unit.replace(/_/g, " ")}`;
   return "-";
+}
+
+function formatSelectedAttributes(attrs) {
+  if (!attrs || typeof attrs !== "object") return "";
+  const entries = Object.entries(attrs).filter(([, value]) => String(value ?? "").trim());
+  if (entries.length === 0) return "";
+  return entries
+    .map(([key, value]) => `${key.charAt(0).toUpperCase()}${key.slice(1)}: ${value}`)
+    .join(", ");
 }
 
 function flattenPriceOptions(categories) {
@@ -165,17 +182,28 @@ function PurchaseDetailsPage() {
   const [selectedTrust, setSelectedTrust] = useState(() => readSelectedTrust());
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
 
-  const [mobileInput, setMobileInput] = useState("");
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState("");
-  const [member, setMember] = useState(null);
-  const [searchedOnce, setSearchedOnce] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const [addOrderOpen, setAddOrderOpen] = useState(false);
+  const [addOrderMobile, setAddOrderMobile] = useState("");
+  const [addOrderSearching, setAddOrderSearching] = useState(false);
+  const [addOrderError, setAddOrderError] = useState("");
+  const [addOrderMembers, setAddOrderMembers] = useState([]);
+  const [addOrderNotFound, setAddOrderNotFound] = useState(false);
+  const [addOrderSearchedEmpty, setAddOrderSearchedEmpty] = useState(false);
+  // Guards against out-of-order responses: only the response matching the latest
+  // fired request is applied, so a slow earlier keystroke's result can't overwrite
+  // a faster later one's. Debounce timer is tracked the same way so a manual
+  // Search click can cancel a pending auto-search instead of racing it.
+  const addOrderRequestIdRef = useRef(0);
+  const addOrderDebounceRef = useRef(null);
 
   const [purchases, setPurchases] = useState([]);
   const [purchasesLoading, setPurchasesLoading] = useState(false);
   const [purchasesError, setPurchasesError] = useState("");
 
   const [statusFilter, setStatusFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("updated_desc");
 
   const [priceOptions, setPriceOptions] = useState([]);
 
@@ -190,6 +218,10 @@ function PurchaseDetailsPage() {
   const [paymentData, setPaymentData] = useState(emptyPaymentFormData(null));
   const [formSaving, setFormSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  // Snapshot of formData/invoiceData/paymentData (+ their include-checkboxes) taken the
+  // moment the Add/Edit Purchase form opens, so closeForm can tell a real edit apart
+  // from an untouched form instead of silently discarding changes either way.
+  const formInitialSnapshotRef = useRef(null);
 
   // Renewal add/edit always targets an already-saved payment (and a purchase can carry
   // several renewals over time), so it stays a separate step from the single combined
@@ -214,20 +246,6 @@ function PurchaseDetailsPage() {
       .catch(() => setPriceOptions([]));
   }, [trustId]);
 
-  const loadPurchases = async (memberId) => {
-    setPurchasesLoading(true);
-    setPurchasesError("");
-    try {
-      const purchaseResult = await api.getMemberPurchases(memberId, trustId);
-      if (!purchaseResult?.ok) throw new Error(purchaseResult?.message || "Failed to load purchases.");
-      setPurchases(purchaseResult.purchases || []);
-    } catch (e) {
-      setPurchasesError(e.message || "Failed to load purchases.");
-    } finally {
-      setPurchasesLoading(false);
-    }
-  };
-
   const loadAllPurchases = async () => {
     setPurchasesLoading(true);
     setPurchasesError("");
@@ -251,43 +269,119 @@ function PurchaseDetailsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trustId]);
 
-  const handleSearch = async () => {
-    if (!mobileInput.trim() || !trustId) return;
-    setSearching(true);
-    setSearchError("");
-    setMember(null);
-    setPurchases([]);
-    setStatusFilter("all");
-    setSearchedOnce(true);
+  // "Add Order" flow: mobile lookup goes through the search_reg_members_by_purchase_details
+  // RPC (via /purchases/search), which does a partial mobile match scoped to this trust and
+  // returns every matching member — both "My" (home trust) and "Others" (registered here but
+  // their Members.trust_id points elsewhere), flagged via isHomeTrust.
+  //
+  // Search fires two ways — typing (debounced, auto) and the Search button/Enter (manual,
+  // immediate) — both funnel through this one function so there's never two independent
+  // request paths to race. `manual` only changes what a zero-result outcome does: a partial
+  // number (3–9 digits) that briefly matches nothing shouldn't pop the "add member?"
+  // confirmation mid-keystroke, since the user may still be typing — that just gets an
+  // inline "no match yet" hint. But once the field holds a full 10-digit number there's
+  // nothing left to type, so a zero-result auto-search is just as conclusive as a manual
+  // click and gets the same actionable popup instead of making the user press Search again.
+  const runAddOrderSearch = async (mobile, manual) => {
+    const trimmed = mobile.trim();
+    if (!trimmed || !trustId) return;
+    const requestId = ++addOrderRequestIdRef.current;
+    setAddOrderSearching(true);
+    setAddOrderError("");
     try {
-      const result = await api.searchMemberByMobile(mobileInput.trim(), trustId);
+      const result = await api.searchMemberByMobile(trimmed, trustId);
+      if (requestId !== addOrderRequestIdRef.current) return; // a newer search superseded this one
       if (!result?.ok) throw new Error(result?.message || "Search failed.");
-      if (!result.member) {
-        setMember(null);
+      const members = result.members || [];
+      setAddOrderMembers(members);
+      if (members.length === 0) {
+        setAddOrderSearchedEmpty(true);
+        if (manual || trimmed.length === MOBILE_NUMBER_LENGTH) setAddOrderNotFound(true);
       } else {
-        setMember(result.member);
-        await loadPurchases(result.member.id);
+        setAddOrderSearchedEmpty(false);
+        setAddOrderNotFound(false);
       }
     } catch (e) {
-      setSearchError(e.message || "Search failed.");
+      if (requestId !== addOrderRequestIdRef.current) return;
+      setAddOrderError(e.message || "Search failed.");
     } finally {
-      setSearching(false);
+      if (requestId === addOrderRequestIdRef.current) setAddOrderSearching(false);
     }
   };
 
-  const clearMemberSearch = () => {
-    setMember(null);
-    setMobileInput("");
-    setSearchedOnce(false);
-    setSearchError("");
-    setStatusFilter("all");
-    loadAllPurchases();
+  const handleAddOrderSearch = () => {
+    if (addOrderDebounceRef.current) {
+      clearTimeout(addOrderDebounceRef.current);
+      addOrderDebounceRef.current = null;
+    }
+    runAddOrderSearch(addOrderMobile, true);
+  };
+
+  // Debounced auto-search as the user types, once enough digits are in — same
+  // runAddOrderSearch as the manual button, just triggered on a timer instead of a click.
+  useEffect(() => {
+    if (!addOrderOpen) return undefined;
+    if (addOrderDebounceRef.current) {
+      clearTimeout(addOrderDebounceRef.current);
+      addOrderDebounceRef.current = null;
+    }
+    const trimmed = addOrderMobile.trim();
+    if (trimmed.length < ADD_ORDER_SEARCH_MIN_LENGTH) {
+      addOrderRequestIdRef.current += 1; // invalidate any in-flight request from a longer prior value
+      setAddOrderMembers([]);
+      setAddOrderSearchedEmpty(false);
+      setAddOrderSearching(false);
+      return undefined;
+    }
+    addOrderDebounceRef.current = setTimeout(() => {
+      runAddOrderSearch(trimmed, false);
+    }, ADD_ORDER_SEARCH_DEBOUNCE_MS);
+    return () => {
+      if (addOrderDebounceRef.current) clearTimeout(addOrderDebounceRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addOrderMobile, addOrderOpen, trustId]);
+
+  const selectAddOrderMember = (member) => {
+    const memberId = member.id;
+    closeAddOrderModal();
+    openAddForm(memberId);
+  };
+
+  const closeAddOrderModal = () => {
+    if (addOrderDebounceRef.current) {
+      clearTimeout(addOrderDebounceRef.current);
+      addOrderDebounceRef.current = null;
+    }
+    addOrderRequestIdRef.current += 1; // invalidate any in-flight request
+    setAddOrderOpen(false);
+    setAddOrderMobile("");
+    setAddOrderSearching(false);
+    setAddOrderError("");
+    setAddOrderMembers([]);
+    setAddOrderNotFound(false);
+    setAddOrderSearchedEmpty(false);
   };
 
   const filteredPurchases = useMemo(() => {
-    if (statusFilter === "all") return purchases;
-    return purchases.filter((p) => p.status === statusFilter);
-  }, [purchases, statusFilter]);
+    const query = searchQuery.trim().toLowerCase();
+    const searched = query
+      ? purchases.filter((p) => {
+          const name = String(p.member_name || "").toLowerCase();
+          const mobile = String(p.member_mobile || "").toLowerCase();
+          return name.includes(query) || mobile.includes(query);
+        })
+      : purchases;
+    const base = statusFilter === "all" ? searched : searched.filter((p) => p.status === statusFilter);
+    const sorted = [...base];
+    sorted.sort((a, b) => {
+      if (sortBy === "updated_asc") return new Date(a.updated_at || 0) - new Date(b.updated_at || 0);
+      if (sortBy === "name_asc") return (a.member_name || "").localeCompare(b.member_name || "");
+      if (sortBy === "name_desc") return (b.member_name || "").localeCompare(a.member_name || "");
+      return new Date(b.updated_at || 0) - new Date(a.updated_at || 0); // updated_desc (default)
+    });
+    return sorted;
+  }, [purchases, statusFilter, sortBy, searchQuery]);
 
   const statusCounts = useMemo(() => {
     const counts = {};
@@ -295,15 +389,48 @@ function PurchaseDetailsPage() {
     return counts;
   }, [purchases]);
 
-  const openAddForm = () => {
+  const [currentPage, setCurrentPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(filteredPurchases.length / PURCHASES_PAGE_SIZE));
+
+  // Whenever the filter/sort/search inputs change the underlying list, page 1 is the
+  // only page guaranteed to still make sense — jumping back avoids landing on a now
+  // out-of-range page (e.g. page 4 of a 45-item list that a new search shrinks to 3 items).
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [statusFilter, sortBy, searchQuery]);
+
+  useEffect(() => {
+    setCurrentPage((prev) => Math.min(prev, totalPages));
+  }, [totalPages]);
+
+  const paginatedPurchases = useMemo(() => {
+    const start = (currentPage - 1) * PURCHASES_PAGE_SIZE;
+    return filteredPurchases.slice(start, start + PURCHASES_PAGE_SIZE);
+  }, [filteredPurchases, currentPage]);
+
+  const openAddForm = (memberId) => {
     setFormMode("add");
     setFormError("");
     setEditingPurchase(null);
-    setFormData({ ...emptyForm, memberId: member?.id ?? null });
-    setIncludeInvoice(false);
-    setInvoiceData(emptyInvoiceFormData(null));
-    setIncludePayment(false);
-    setPaymentData(emptyPaymentFormData(null));
+
+    const initialFormData = { ...emptyForm, memberId: memberId ?? null };
+    const initialIncludeInvoice = false;
+    const initialInvoiceData = emptyInvoiceFormData(null);
+    const initialIncludePayment = false;
+    const initialPaymentData = emptyPaymentFormData(null);
+
+    setFormData(initialFormData);
+    setIncludeInvoice(initialIncludeInvoice);
+    setInvoiceData(initialInvoiceData);
+    setIncludePayment(initialIncludePayment);
+    setPaymentData(initialPaymentData);
+    formInitialSnapshotRef.current = JSON.stringify({
+      formData: initialFormData,
+      includeInvoice: initialIncludeInvoice,
+      invoiceData: initialInvoiceData,
+      includePayment: initialIncludePayment,
+      paymentData: initialPaymentData,
+    });
     setFormOpen(true);
   };
 
@@ -311,57 +438,76 @@ function PurchaseDetailsPage() {
     setFormMode("edit");
     setFormError("");
     setEditingPurchase(purchase);
-    setFormData({
+
+    const initialFormData = {
       id: purchase.id,
-      memberId: purchase.member_id ?? member?.id ?? null,
+      memberId: purchase.member_id ?? null,
       product_price_id: purchase.product_price_id ?? "",
       quantity: purchase.quantity ?? 1,
       unit_price: purchase.unit_price ?? "",
       status: purchase.status ?? "wishlist",
       start_date: toDateInputValue(purchase.start_date),
       end_date: toDateInputValue(purchase.end_date),
-    });
+    };
+    setFormData(initialFormData);
 
     const inv = purchase.invoice;
-    setIncludeInvoice(Boolean(inv));
-    setInvoiceData(
-      inv
-        ? {
-            id: inv.id,
-            purchase_id: purchase.id,
-            invoice_number: inv.invoice_number ?? "",
-            subtotal: inv.subtotal ?? "",
-            tax_amount: inv.tax_amount ?? "",
-            transport_fee: inv.transport_fee ?? "",
-            discount_amount: inv.discount_amount ?? "",
-            total_amount: inv.total_amount ?? "",
-            invoice_date: toDateInputValue(inv.invoice_date),
-            due_date: toDateInputValue(inv.due_date),
-            status: inv.status ?? "unpaid",
-          }
-        : emptyInvoiceFormData(purchase.id)
-    );
+    const initialIncludeInvoice = Boolean(inv);
+    const initialInvoiceData = inv
+      ? {
+          id: inv.id,
+          purchase_id: purchase.id,
+          invoice_number: inv.invoice_number ?? "",
+          subtotal: inv.subtotal ?? "",
+          tax_amount: inv.tax_amount ?? "",
+          transport_fee: inv.transport_fee ?? "",
+          discount_amount: inv.discount_amount ?? "",
+          total_amount: inv.total_amount ?? "",
+          invoice_date: toDateInputValue(inv.invoice_date),
+          due_date: toDateInputValue(inv.due_date),
+          status: inv.status ?? "unpaid",
+        }
+      : emptyInvoiceFormData(purchase.id);
+    setIncludeInvoice(initialIncludeInvoice);
+    setInvoiceData(initialInvoiceData);
 
     const firstPayment = inv?.payments?.[0] || null;
-    setIncludePayment(Boolean(firstPayment));
-    setPaymentData(
-      firstPayment
-        ? {
-            id: firstPayment.id,
-            invoice_id: inv.id,
-            payment_mode: firstPayment.payment_mode ?? "upi",
-            amount: firstPayment.amount ?? "",
-            status: firstPayment.status ?? "success",
-            transaction_id: firstPayment.transaction_id ?? "",
-          }
-        : emptyPaymentFormData(inv?.id ?? null)
-    );
+    const initialIncludePayment = Boolean(firstPayment);
+    const initialPaymentData = firstPayment
+      ? {
+          id: firstPayment.id,
+          invoice_id: inv.id,
+          payment_mode: firstPayment.payment_mode ?? "upi",
+          amount: firstPayment.amount ?? "",
+          status: firstPayment.status ?? "success",
+          transaction_id: firstPayment.transaction_id ?? "",
+        }
+      : emptyPaymentFormData(inv?.id ?? null);
+    setIncludePayment(initialIncludePayment);
+    setPaymentData(initialPaymentData);
 
+    formInitialSnapshotRef.current = JSON.stringify({
+      formData: initialFormData,
+      includeInvoice: initialIncludeInvoice,
+      invoiceData: initialInvoiceData,
+      includePayment: initialIncludePayment,
+      paymentData: initialPaymentData,
+    });
     setFormOpen(true);
   };
 
   const closeForm = () => {
     if (formSaving) return;
+    const currentSnapshot = JSON.stringify({
+      formData,
+      includeInvoice,
+      invoiceData,
+      includePayment,
+      paymentData,
+    });
+    if (currentSnapshot !== formInitialSnapshotRef.current && !window.confirm("Discard unsaved changes to this purchase?")) {
+      return;
+    }
     setFormOpen(false);
   };
 
@@ -380,7 +526,7 @@ function PurchaseDetailsPage() {
   // extends an existing payment, so it only makes sense once one has been saved.
   const submitForm = async (e) => {
     e.preventDefault();
-    const targetMemberId = formData.memberId ?? member?.id;
+    const targetMemberId = formData.memberId;
     if (!targetMemberId || !trustId) return;
     if (!formData.product_price_id) {
       setFormError("Please select a product.");
@@ -441,8 +587,7 @@ function PurchaseDetailsPage() {
       }
 
       setFormOpen(false);
-      if (member) await loadPurchases(member.id);
-      else await loadAllPurchases();
+      await loadAllPurchases();
     } catch (err) {
       setFormError(err.message || "Save failed.");
     } finally {
@@ -451,13 +596,12 @@ function PurchaseDetailsPage() {
   };
 
   const handleStatusChange = async (purchase, newStatus) => {
-    const targetMemberId = member?.id ?? purchase.member_id;
+    const targetMemberId = purchase.member_id;
     if (!targetMemberId || !trustId || newStatus === purchase.status) return;
     try {
       const result = await api.upsertPurchase(targetMemberId, trustId, { id: purchase.id, status: newStatus });
       if (!result?.ok) throw new Error(result?.message || "Status update failed.");
-      if (member) await loadPurchases(member.id);
-      else await loadAllPurchases();
+      await loadAllPurchases();
     } catch (e) {
       setPurchasesError(e.message || "Status update failed.");
     }
@@ -479,37 +623,48 @@ function PurchaseDetailsPage() {
   }, [purchases]);
 
   const openAddRenewalForm = (purchase, payment) => {
+    const data = emptyRenewalFormData(purchase.product_id, payment.id);
     setSubForm({
       mode: "add",
-      memberId: purchase.member_id ?? member?.id,
-      data: emptyRenewalFormData(purchase.product_id, payment.id),
+      memberId: purchase.member_id,
+      data,
+      initialData: data,
       saving: false,
       error: "",
     });
   };
 
   const openEditRenewalForm = (purchase, payment, renewal) => {
+    const data = {
+      id: renewal.id,
+      product_id: purchase.product_id,
+      payment_id: payment.id,
+      old_expiry: toDateInputValue(renewal.old_expiry),
+      new_expiry: toDateInputValue(renewal.new_expiry),
+      amount: renewal.amount ?? "",
+      payment_mode: renewal.payment_mode ?? "upi",
+      status: renewal.status ?? "completed",
+      remarks: renewal.remarks ?? "",
+    };
     setSubForm({
       mode: "edit",
-      memberId: purchase.member_id ?? member?.id,
-      data: {
-        id: renewal.id,
-        product_id: purchase.product_id,
-        payment_id: payment.id,
-        old_expiry: toDateInputValue(renewal.old_expiry),
-        new_expiry: toDateInputValue(renewal.new_expiry),
-        amount: renewal.amount ?? "",
-        payment_mode: renewal.payment_mode ?? "upi",
-        status: renewal.status ?? "completed",
-        remarks: renewal.remarks ?? "",
-      },
+      memberId: purchase.member_id,
+      data,
+      initialData: data,
       saving: false,
       error: "",
     });
   };
 
+  // Closing (X, overlay click, or Cancel) silently dropped in-progress edits before —
+  // a user could tweak a renewal, close without noticing nothing was saved, and then
+  // hit "Add Renewal" thinking they still needed to record it, creating a duplicate.
+  // Comparing against the snapshot taken when the form opened catches real edits
+  // without nagging on an untouched form.
   const closeSubForm = () => {
     if (subForm?.saving) return;
+    const isDirty = subForm && JSON.stringify(subForm.data) !== JSON.stringify(subForm.initialData);
+    if (isDirty && !window.confirm("Discard unsaved changes to this renewal?")) return;
     setSubForm(null);
   };
 
@@ -538,8 +693,7 @@ function PurchaseDetailsPage() {
       const result = await api.upsertPurchaseRenewal(memberId, trustId, payload);
       if (!result?.ok) throw new Error(result?.message || "Save failed.");
       setSubForm(null);
-      if (member) await loadPurchases(member.id);
-      else await loadAllPurchases();
+      await loadAllPurchases();
     } catch (err) {
       setSubForm((prev) => ({ ...prev, saving: false, error: err.message || "Save failed." }));
     }
@@ -568,145 +722,147 @@ function PurchaseDetailsPage() {
       }
     >
       <section className="products-shell purchase-details-shell">
-        <div className="purchase-search-bar">
-          <input
-            className="setu-input"
-            type="tel"
-            placeholder="Search by phone number"
-            value={mobileInput}
-            onChange={(e) => {
-              const value = e.target.value;
-              setMobileInput(value);
-              if (!value.trim() && (searchedOnce || member)) {
-                clearMemberSearch();
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") handleSearch();
-            }}
-          />
-          <button
-            type="button"
-            className="products-action-btn"
-            onClick={handleSearch}
-            disabled={searching || !mobileInput.trim()}
-          >
-            <Search size={16} />
-            {searching ? "Searching..." : "Search"}
+        <div className="purchase-toolbar-row">
+          <div className="purchase-filter-bar">
+            <button
+              type="button"
+              className={`purchase-filter-chip ${statusFilter === "all" ? "is-active" : ""}`}
+              onClick={() => setStatusFilter("all")}
+            >
+              All ({purchases.length})
+            </button>
+            {STATUS_ORDER.map((key) => {
+              const config = STATUS_CONFIG[key];
+              const Icon = config.icon;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className={`purchase-filter-chip ${config.className} ${statusFilter === key ? "is-active" : ""}`}
+                  onClick={() => setStatusFilter(key)}
+                >
+                  <Icon size={13} />
+                  {config.label} ({statusCounts[key] || 0})
+                </button>
+              );
+            })}
+          </div>
+
+          <button type="button" className="products-action-btn" onClick={() => setAddOrderOpen(true)}>
+            <Plus size={16} />
+            Add Order
           </button>
         </div>
 
-        {searchError ? <div className="products-error">{searchError}</div> : null}
+        <div className="purchase-search-sort-row">
+          <div className="purchase-search-bar">
+            <input
+              className="setu-input"
+              type="text"
+              placeholder="Search by name or mobile number"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
 
-        {searchedOnce && !searching && !searchError && !member ? (
-          <div className="products-empty">No member found with this phone number in the selected trust.</div>
-        ) : (
-          <>
-            {member ? (
-              <div className="purchase-member-card">
-                <div>
-                  <strong>{member.name || "Unnamed member"}</strong>
-                  <p>
-                    {member.mobile}
-                    {member.email ? ` • ${member.email}` : ""}
-                  </p>
+          <label className="purchase-sort-bar">
+            <span>Sort By</span>
+            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+              <option value="updated_desc">Updated: Newest first</option>
+              <option value="updated_asc">Updated: Oldest first</option>
+              <option value="name_asc">Member Name A-Z</option>
+              <option value="name_desc">Member Name Z-A</option>
+            </select>
+          </label>
+        </div>
+
+        {purchasesLoading ? <div className="products-empty">Loading purchases...</div> : null}
+        {purchasesError ? <div className="products-error">{purchasesError}</div> : null}
+
+        {!purchasesLoading && !purchasesError && filteredPurchases.length === 0 ? (
+          <div className="products-empty">No purchases found for this filter.</div>
+        ) : null}
+
+        <div className="purchase-card-grid">
+          {paginatedPurchases.map((purchase) => (
+            <div key={purchase.id} className="purchase-grid-card">
+              <div className="purchase-grid-card-main">
+                <div className="purchase-grid-card-top">
+                  <strong>{purchase.product_name || `Purchase #${purchase.id}`}</strong>
+                  <StatusBadge status={purchase.status} />
                 </div>
+                <div className="purchase-grid-card-meta">
+                  <span>{purchase.member_name || "Unnamed member"}</span>
+                  <span>{purchase.member_mobile}</span>
+                </div>
+                <div className="purchase-grid-card-meta">
+                  <span>Qty {purchase.quantity}</span>
+                  <span>Rs {purchase.amount ?? purchase.unit_price ?? "-"}</span>
+                </div>
+                <div className="purchase-grid-card-meta">
+                  <span>{formatDate(purchase.start_date)}</span>
+                  <span>→ {formatDate(purchase.end_date)}</span>
+                </div>
+                {formatSelectedAttributes(purchase.selected_attributes) ? (
+                  <div className="purchase-grid-card-meta">
+                    <span>{formatSelectedAttributes(purchase.selected_attributes)}</span>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="purchase-grid-card-side">
+                <div className="purchase-grid-card-status-select">
+                  <label>Change status</label>
+                  <select
+                    value={purchase.status || ""}
+                    onChange={(e) => handleStatusChange(purchase, e.target.value)}
+                  >
+                    {STATUS_ORDER.map((key) => (
+                      <option key={key} value={key}>
+                        {STATUS_CONFIG[key].label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 <div className="purchase-card-actions">
-                  <button type="button" className="products-action-btn" onClick={openAddForm}>
-                    <Plus size={16} />
-                    Add Purchase
+                  <button type="button" className="products-action-btn purchase-action-secondary" onClick={() => setDetailsPurchase(purchase)}>
+                    <Eye size={14} />
+                    Details
+                  </button>
+                  <button type="button" className="products-action-btn purchase-action-secondary" onClick={() => openEditForm(purchase)}>
+                    <Pencil size={14} />
+                    Edit
                   </button>
                 </div>
               </div>
-            ) : null}
-
-            <div className="purchase-filter-bar">
-              <button
-                type="button"
-                className={`purchase-filter-chip ${statusFilter === "all" ? "is-active" : ""}`}
-                onClick={() => setStatusFilter("all")}
-              >
-                All ({purchases.length})
-              </button>
-              {STATUS_ORDER.map((key) => {
-                const config = STATUS_CONFIG[key];
-                const Icon = config.icon;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`purchase-filter-chip ${config.className} ${statusFilter === key ? "is-active" : ""}`}
-                    onClick={() => setStatusFilter(key)}
-                  >
-                    <Icon size={13} />
-                    {config.label} ({statusCounts[key] || 0})
-                  </button>
-                );
-              })}
             </div>
+          ))}
+        </div>
 
-            {purchasesLoading ? <div className="products-empty">Loading purchases...</div> : null}
-            {purchasesError ? <div className="products-error">{purchasesError}</div> : null}
-
-            {!purchasesLoading && !purchasesError && filteredPurchases.length === 0 ? (
-              <div className="products-empty">No purchases found for this filter.</div>
-            ) : null}
-
-            <div className="purchase-card-grid">
-              {filteredPurchases.map((purchase) => (
-                <div key={purchase.id} className="purchase-grid-card">
-                  <div className="purchase-grid-card-main">
-                    <div className="purchase-grid-card-top">
-                      <strong>{purchase.product_name || `Purchase #${purchase.id}`}</strong>
-                      <StatusBadge status={purchase.status} />
-                    </div>
-                    {!member ? (
-                      <div className="purchase-grid-card-meta">
-                        <span>{purchase.member_name || "Unnamed member"}</span>
-                        <span>{purchase.member_mobile}</span>
-                      </div>
-                    ) : null}
-                    <div className="purchase-grid-card-meta">
-                      <span>Qty {purchase.quantity}</span>
-                      <span>Rs {purchase.amount ?? purchase.unit_price ?? "-"}</span>
-                    </div>
-                    <div className="purchase-grid-card-meta">
-                      <span>{formatDate(purchase.start_date)}</span>
-                      <span>→ {formatDate(purchase.end_date)}</span>
-                    </div>
-                  </div>
-
-                  <div className="purchase-grid-card-side">
-                  <div className="purchase-grid-card-status-select">
-                    <label>Change status</label>
-                    <select
-                      value={purchase.status || ""}
-                      onChange={(e) => handleStatusChange(purchase, e.target.value)}
-                    >
-                      {STATUS_ORDER.map((key) => (
-                        <option key={key} value={key}>
-                          {STATUS_CONFIG[key].label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="purchase-card-actions">
-                    <button type="button" className="products-action-btn purchase-action-secondary" onClick={() => setDetailsPurchase(purchase)}>
-                      <Eye size={14} />
-                      Details
-                    </button>
-                    <button type="button" className="products-action-btn purchase-action-secondary" onClick={() => openEditForm(purchase)}>
-                      <Pencil size={14} />
-                      Edit
-                    </button>
-                  </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
+        {filteredPurchases.length > 0 ? (
+          <div className="purchase-pagination-bar">
+            <button
+              type="button"
+              className="products-action-btn purchase-action-secondary"
+              onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+              disabled={currentPage === 1}
+            >
+              Prev
+            </button>
+            <span>
+              Page {currentPage} of {totalPages}
+            </span>
+            <button
+              type="button"
+              className="products-action-btn purchase-action-secondary"
+              onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+              disabled={currentPage === totalPages}
+            >
+              Next
+            </button>
+          </div>
+        ) : null}
       </section>
 
       {detailsPurchase ? (
@@ -737,6 +893,12 @@ function PurchaseDetailsPage() {
               <span>Amount</span>
               <strong>Rs {detailsPurchase.amount ?? detailsPurchase.unit_price ?? "-"}</strong>
             </div>
+            {formatSelectedAttributes(detailsPurchase.selected_attributes) ? (
+              <div className="purchase-detail-row">
+                <span>Attributes</span>
+                <strong>{formatSelectedAttributes(detailsPurchase.selected_attributes)}</strong>
+              </div>
+            ) : null}
 
             {detailsPurchase.subscription_plan ? (
               <div className="purchase-subsection">
@@ -907,6 +1069,7 @@ function PurchaseDetailsPage() {
                   type="date"
                   value={formData.start_date}
                   onChange={(e) => setFormData((prev) => ({ ...prev, start_date: e.target.value }))}
+                  onClick={(e) => e.currentTarget.showPicker?.()}
                 />
               </label>
               <label className="purchase-form-field">
@@ -915,6 +1078,7 @@ function PurchaseDetailsPage() {
                   type="date"
                   value={formData.end_date}
                   onChange={(e) => setFormData((prev) => ({ ...prev, end_date: e.target.value }))}
+                  onClick={(e) => e.currentTarget.showPicker?.()}
                 />
               </label>
             </div>
@@ -1009,6 +1173,7 @@ function PurchaseDetailsPage() {
                         type="date"
                         value={invoiceData.invoice_date}
                         onChange={(e) => setInvoiceData((prev) => ({ ...prev, invoice_date: e.target.value }))}
+                        onClick={(e) => e.currentTarget.showPicker?.()}
                         required
                       />
                     </label>
@@ -1018,6 +1183,7 @@ function PurchaseDetailsPage() {
                         type="date"
                         value={invoiceData.due_date}
                         onChange={(e) => setInvoiceData((prev) => ({ ...prev, due_date: e.target.value }))}
+                        onClick={(e) => e.currentTarget.showPicker?.()}
                         required
                       />
                     </label>
@@ -1182,6 +1348,7 @@ function PurchaseDetailsPage() {
                   type="date"
                   value={subForm.data.old_expiry}
                   onChange={(e) => updateSubFormField("old_expiry", e.target.value)}
+                  onClick={(e) => e.currentTarget.showPicker?.()}
                 />
               </label>
               <label className="purchase-form-field">
@@ -1190,6 +1357,7 @@ function PurchaseDetailsPage() {
                   type="date"
                   value={subForm.data.new_expiry}
                   onChange={(e) => updateSubFormField("new_expiry", e.target.value)}
+                  onClick={(e) => e.currentTarget.showPicker?.()}
                 />
               </label>
             </div>
@@ -1238,6 +1406,105 @@ function PurchaseDetailsPage() {
               </button>
             </div>
           </form>
+        </div>
+      ) : null}
+
+      {addOrderOpen ? (
+        <div className="purchase-modal-overlay" onClick={closeAddOrderModal}>
+          <div className="purchase-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="purchase-modal-head">
+              <h3>Add Order</h3>
+              <button type="button" className="purchase-modal-close" onClick={closeAddOrderModal}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="purchase-addorder-search-row">
+              <label className="purchase-form-field">
+                <span>Member Mobile Number</span>
+                <input
+                  className="setu-input"
+                  type="tel"
+                  inputMode="numeric"
+                  placeholder="Enter mobile number"
+                  value={addOrderMobile}
+                  maxLength={MOBILE_NUMBER_LENGTH}
+                  onChange={(e) => setAddOrderMobile(e.target.value.replace(/\D/g, "").slice(0, MOBILE_NUMBER_LENGTH))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") handleAddOrderSearch();
+                  }}
+                  autoFocus
+                />
+              </label>
+
+              <button
+                type="button"
+                className="products-action-btn"
+                onClick={handleAddOrderSearch}
+                disabled={addOrderSearching || !addOrderMobile.trim()}
+              >
+                <Search size={16} />
+                {addOrderSearching ? "Searching..." : "Search"}
+              </button>
+            </div>
+
+            {addOrderError ? <div className="products-error">{addOrderError}</div> : null}
+            {!addOrderError && addOrderSearchedEmpty && !addOrderSearching ? (
+              <div className="product-empty-line">No member found for this number yet.</div>
+            ) : null}
+
+            {addOrderMembers.length > 0 ? (
+              <div className="purchase-list">
+                {addOrderMembers.map((member) => (
+                  <div key={member.id} className="purchase-member-card">
+                    <div>
+                      <strong>{member.name || "Unnamed member"}</strong>
+                      <p>
+                        {member.mobile}
+                        {member.isHomeTrust ? " • My Member" : " • Other Trust"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="products-action-btn"
+                      onClick={() => selectAddOrderMember(member)}
+                    >
+                      <Plus size={16} />
+                      Create Order
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {addOrderNotFound ? (
+        <div className="purchase-modal-overlay" onClick={() => setAddOrderNotFound(false)}>
+          <div className="purchase-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="purchase-modal-head">
+              <h3>No Member Found</h3>
+            </div>
+            <p className="purchase-not-registered-text">
+              No member matches this mobile number for this trust. Please add them as a member first.
+            </p>
+            <div className="purchase-card-actions">
+              <button type="button" className="products-mini-btn" onClick={() => setAddOrderNotFound(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="products-action-btn"
+                onClick={() => {
+                  closeAddOrderModal();
+                  navigate("/member-details");
+                }}
+              >
+                OK
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
     </PageShell>

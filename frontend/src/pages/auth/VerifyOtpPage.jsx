@@ -84,6 +84,7 @@ function VerifyOtpPage() {
 
     try {
       const otpData = await verifyOtp(identifier, code);
+      if (otpData?.sessionToken) localStorage.setItem("sessionToken", otpData.sessionToken);
       localStorage.setItem("loginIdentifier", otpData?.identifier || identifier);
       if (otpData?.userId) localStorage.setItem("userId", otpData.userId);
       if (otpData?.trustId) localStorage.setItem("trustId", otpData.trustId);

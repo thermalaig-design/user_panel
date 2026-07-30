@@ -61,7 +61,7 @@ function normalizeDonation(row = {}) {
 }
 
 async function ensurePermissions(userId, action = "view") {
-  const permissions = await getUserFeaturePermissions(userId, "donations");
+  const permissions = await getUserFeaturePermissions(userId, "Donation");
   if (action === "add") return permissions.can_add;
   if (action === "edit") return permissions.can_edit;
   if (action === "delete") return permissions.can_delete;
@@ -81,7 +81,7 @@ export async function fetchDonations(req, res) {
     }
 
     const permissions = userId
-      ? await getUserFeaturePermissions(userId, "donations")
+      ? await getUserFeaturePermissions(userId, "Donation")
       : { can_view: true, can_add: true, can_edit: true, can_delete: true };
 
     if (userId) {

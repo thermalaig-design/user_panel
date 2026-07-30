@@ -4,14 +4,82 @@
   gap: 16px;
 }
 
+.purchase-toolbar-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.purchase-search-sort-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.purchase-search-sort-row .purchase-search-bar {
+  flex: 1 1 320px;
+  max-width: 520px;
+}
+
+.purchase-search-sort-row .purchase-sort-bar {
+  flex: 0 0 auto;
+  max-width: none;
+}
+
 .purchase-search-bar {
   display: flex;
   gap: 10px;
   max-width: 520px;
 }
 
+.purchase-not-registered-text {
+  color: #8b6f55;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  margin: 4px 0 8px;
+}
+
+.purchase-sort-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.8rem;
+  color: #8b6f55;
+  font-weight: 700;
+  max-width: 320px;
+}
+
+.purchase-sort-bar select {
+  flex: 1;
+  border-radius: 12px;
+  border: 1px solid rgba(168, 138, 102, 0.22);
+  padding: 8px 10px;
+  font-size: 0.85rem;
+  background: rgba(255, 255, 255, 0.95);
+  color: #2a1a12;
+  font-weight: 600;
+}
+
 .purchase-search-bar .setu-input {
   flex: 1;
+}
+
+.purchase-addorder-search-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.purchase-addorder-search-row .purchase-form-field {
+  flex: 1;
+}
+
+.purchase-addorder-search-row .products-action-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .purchase-member-card {
@@ -119,6 +187,22 @@
   gap: 12px;
 }
 
+.purchase-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding-top: 4px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #8b6f55;
+}
+
+.purchase-pagination-bar button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .purchase-grid-card {
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.92);
@@ -213,10 +297,11 @@
   width: min(560px, 100%);
   max-height: 86vh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   border-radius: 24px;
   background: rgba(255, 250, 244, 0.98);
   border: 1px solid rgba(168, 138, 102, 0.2);
-  padding: 22px 24px;
+  padding: 0 24px 22px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -227,6 +312,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 -24px;
+  padding: 22px 24px 12px;
+  background: rgba(255, 250, 244, 0.98);
+  border-bottom: 1px solid rgba(168, 138, 102, 0.14);
+  border-top-left-radius: 24px;
+  border-top-right-radius: 24px;
 }
 
 .purchase-modal-head h3 {

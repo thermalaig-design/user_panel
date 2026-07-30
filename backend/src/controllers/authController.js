@@ -123,7 +123,7 @@ function signAuthToken(payload) {
   if (!JWT_SECRET) {
     throw new Error("JWT_SECRET is not configured");
   }
-  return jwt.sign(payload, JWT_SECRET);
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: "7d" });
 }
 
 async function logUserSession({ sessionId, userId, userName, identifier, actionType, loginMethod, metadata }) {

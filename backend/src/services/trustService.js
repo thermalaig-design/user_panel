@@ -123,6 +123,44 @@ export async function getUserTrustIds(userId = "", fallbackTrustId = "", identif
   return uniqueStrings([...trustIds, fallbackTrustId]);
 }
 
+// Same matching logic as getUserTrustIds, but keeps each row's own `id` alongside
+// its trust_id — needed because this schema has one `users` row per (trust, person),
+// so the correct per-request userId depends on which trust is currently selected.
+// Kept separate from getUserTrustIds (which trustAccess.js relies on for the
+// flat trustId array) so that function's return shape stays unchanged.
+export async function getUserTrustIdentities(userId = "", identifier = "") {
+  const cleanUserId = String(userId || "").trim();
+  const cleanIdentifier = String(identifier || "").trim();
+  const identities = [];
+
+  if (!cleanUserId && !cleanIdentifier) {
+    return identities;
+  }
+
+  for (const table of USER_TABLE_CANDIDATES) {
+    const { data, error } = await supabase.from(table).select("*").limit(500);
+    if (error) {
+      if (isMissingTableError(error)) continue;
+      throw new Error(error.message);
+    }
+
+    const matchedRows = findMatchingUserRows(data || [], cleanUserId, cleanIdentifier);
+    if (!matchedRows.length) continue;
+
+    for (const row of matchedRows) {
+      const rowTrustId = String(
+        row.trust_id ?? row.trustId ?? row.primary_trust_id ?? row.primaryTrustId ?? ""
+      ).trim();
+      const rowUserId = String(row.id ?? "").trim();
+      if (rowTrustId && rowUserId) {
+        identities.push({ trustId: rowTrustId, userId: rowUserId });
+      }
+    }
+  }
+
+  return identities;
+}
+
 async function getTrustsByIds(trustIds = []) {
   const normalizedIds = uniqueStrings(trustIds);
   if (!normalizedIds.length) return [];
@@ -155,7 +193,16 @@ export async function getTrusts(search = "", trustId = "", userId = "", identifi
 
   if (cleanUserId || explicitTrustId || cleanIdentifier) {
     const assignedTrustIds = await getUserTrustIds(cleanUserId, explicitTrustId, cleanIdentifier);
-    const assignedTrusts = await getTrustsByIds(assignedTrustIds);
+    const rawAssignedTrusts = await getTrustsByIds(assignedTrustIds);
+
+    const identities = await getUserTrustIdentities(cleanUserId, cleanIdentifier);
+    const userIdByTrustId = new Map(identities.map((item) => [item.trustId, item.userId]));
+    // Fall back to the userId that was passed in when no per-trust match is found
+    // (e.g. the explicitTrustId-only case), so this never regresses existing behaviour.
+    const assignedTrusts = rawAssignedTrusts.map((trust) => ({
+      ...trust,
+      userId: userIdByTrustId.get(String(trust.id)) || cleanUserId || ""
+    }));
 
     if (!normalizedSearch) {
       return assignedTrusts;

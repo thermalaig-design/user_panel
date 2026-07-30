@@ -17,6 +17,7 @@ const SETU_TRUST_ID = process.env.SETU_TRUST_ID || "";
 const REMOVED_SPONSOR_TRUST_ID = "39d43f73-19f6-4f02-8950-f9f81c7706ce";
 const SPONSOR_FEATURE_KEYS = [
   process.env.SPONSOR_FEATURE_KEY,
+  "feature_sponsors",
   "sponsors",
   "sponsor"
 ].filter(Boolean);

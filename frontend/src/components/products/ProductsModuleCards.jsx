@@ -1,6 +1,6 @@
 import { ArrowRight, Boxes, LayoutGrid, PackagePlus, Receipt, SlidersHorizontal } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import "./ProductsModuleCards.css";
+import "../../pages/home/HomePage.css";
 
 const productModuleCards = [
   {
@@ -51,15 +51,17 @@ function ProductsModuleCards() {
   const navigate = useNavigate();
 
   return (
-    <div className="products-modules-grid">
-      {productModuleCards.map((card) => {
+    <div className="module-grid">
+      {productModuleCards
+        .filter((card) => !card.isDeactivated)
+        .map((card) => {
         const Icon = card.icon;
 
         return (
           <button
             key={card.id}
             type="button"
-            className={`products-module-card ${card.accentClass} ${card.isDeactivated ? "is-deactivated" : ""}`}
+            className={`module-card ${card.accentClass} ${card.isDeactivated ? "is-deactivated" : ""}`}
             onClick={() => {
               if (card.isDeactivated) return;
               navigate(card.path);
@@ -67,16 +69,16 @@ function ProductsModuleCards() {
             disabled={card.isDeactivated}
             aria-disabled={card.isDeactivated || undefined}
           >
-            {card.badge ? <span className="products-module-badge">{card.badge}</span> : null}
-            <span className="products-module-icon-wrap">
-              <Icon className="products-module-icon" />
+            {card.badge ? <span className="module-badge">{card.badge}</span> : null}
+            <span className="module-icon-wrap">
+              <Icon className="module-icon-svg" />
             </span>
-            <span className="products-module-copy">
-              <span className="products-module-title">{card.title}</span>
-              <span className="products-module-desc">{card.description}</span>
+            <span className="module-copy">
+              <span className="module-title">{card.title}</span>
+              <span className="module-desc">{card.description}</span>
             </span>
-            <span className="products-module-arrow">
-              <ArrowRight className="products-module-arrow-icon" />
+            <span className="module-arrow">
+              <ArrowRight className="module-arrow-svg" />
             </span>
           </button>
         );

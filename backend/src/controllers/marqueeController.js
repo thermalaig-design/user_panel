@@ -4,7 +4,7 @@ import { getOrSetServerCache, invalidateServerCache } from "../utils/serverRespo
 
 const MARQUEE_TABLE = process.env.MARQUEE_UPDATES_TABLE || "marquee_updates";
 const ACTIVE_STATUSES = new Set(["true", "1", "yes", "active"]);
-const MARQUEE_FEATURE_KEY = process.env.MARQUEE_FEATURE_KEY || "marquee_updates";
+const MARQUEE_FEATURE_KEY = process.env.MARQUEE_FEATURE_KEY || "feature_marquee";
 const MARQUEE_CACHE_TTL_MS = 60 * 1000;
 
 function parseActive(value, fallback = true) {

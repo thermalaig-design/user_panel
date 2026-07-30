@@ -271,7 +271,7 @@ function DashboardPage() {
       <section className="dashboard-page">
         <div className="dashboard-hero">
           <div>
-            <h2>{activeTrust?.name || "Selected Trust"} dashboard</h2>
+            <h2>{activeTrust?.name || "Selected Trust"}</h2>
           </div>
           <div className="dashboard-hero-meta">
             <strong>{formatDate(dashboard?.updated_at)}</strong>

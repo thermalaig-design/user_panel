@@ -8,7 +8,7 @@ const MEMBER_ROLES_TABLE = process.env.MEMBER_ROLES_TABLE || "member_roles";
 const MEMBER_TABLE_CANDIDATES = [...new Set([MEMBERS_TABLE, "Members", "members"].filter(Boolean))];
 const QUERY_BATCH_SIZE = 100;
 const EXECUTIVE_CACHE_TTL_MS = 5 * 60 * 1000;
-const EXECUTIVE_FEATURE_KEY = process.env.EXECUTIVE_FEATURE_KEY || "executive_body";
+const EXECUTIVE_FEATURE_KEY = process.env.EXECUTIVE_FEATURE_KEY || "Executive Body";
 
 const ROLE_TYPES = new Set(["committee", "elected"]);
 

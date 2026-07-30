@@ -196,10 +196,15 @@ router.get("/:id", async (req, res) => {
 
   let subscription = null;
   if (priceRows?.[0]?.id) {
+    // Only the active row should be treated as "the" subscription — a switch to
+    // Product type deactivates rather than deletes the old row (see the
+    // /subscription/deactivate route), so a stale inactive row must not resurface
+    // here as if it were still live.
     const { data: subscriptionRows, error: subscriptionError } = await supabaseAdmin
       .from("product_subscription")
-      .select("auto_renewal, duration, duration_unit, custom_duration_days, max_renewal_count")
+      .select("id, auto_renewal, duration, duration_unit, custom_duration_days, max_renewal_count")
       .eq("price_id", priceRows[0].id)
+      .eq("status", "active")
       .limit(1);
     if (subscriptionError) return res.status(500).json({ message: subscriptionError.message });
     subscription = subscriptionRows?.[0] || null;
@@ -238,6 +243,7 @@ router.get("/:id", async (req, res) => {
       })),
       subscription: subscription
         ? {
+            id: subscription.id,
             auto_renewal: subscription.auto_renewal ?? false,
             duration: subscription.duration ?? null,
             duration_unit: subscription.duration_unit ?? null,
@@ -374,18 +380,20 @@ router.patch("/:id/pricing", async (req, res) => {
 
   const pricing = req.body || {};
 
-  // product_subscription.price_id has ON DELETE RESTRICT, so any subscription row
-  // still pointing at this product's price must go before the price row can be deleted.
-  const { error: deleteSubscriptionError } = await supabaseAdmin
-    .from("product_subscription")
-    .delete()
-    .eq("product_id", productId);
-  if (deleteSubscriptionError) return res.status(500).json({ ok: false, message: deleteSubscriptionError.message });
-
-  const { error: deleteError } = await supabaseAdmin.from("product_price").delete().eq("product_id", productId);
-  if (deleteError) return res.status(500).json({ ok: false, message: deleteError.message });
+  // Updates the existing product_price row in place instead of delete-then-insert —
+  // product_subscription.price_id (RESTRICT) and product_purchases.product_price_id
+  // (NO ACTION) both reference this row, so keeping its id stable means neither ever
+  // needs to be touched or re-pointed by a pricing save.
+  const { data: existingPriceRows, error: existingPriceError } = await supabaseAdmin
+    .from("product_price")
+    .select("id")
+    .eq("product_id", productId)
+    .limit(1);
+  if (existingPriceError) return res.status(500).json({ ok: false, message: existingPriceError.message });
+  const existingPriceId = existingPriceRows?.[0]?.id ?? null;
 
   const { data: rpcData, error } = await callCatalogRpc("upsert_price", {
+    ...(existingPriceId ? { id: existingPriceId } : {}),
     product_id: Number(productId),
     mrp: pricing.mrp ?? 0,
     discount_pct: pricing.discount_pct ?? 0,
@@ -395,6 +403,17 @@ router.patch("/:id/pricing", async (req, res) => {
     billing_type: pricing.billing_type ?? "one_time",
   });
   if (error) return res.status(500).json({ ok: false, message: `Price save failed: ${error.message}` });
+
+  // The RPC's UPDATE branch uses coalesce(), which can't null out member_price once
+  // set — a direct update clears it when the caller explicitly sent an empty value,
+  // same pattern as category image removal below.
+  if (existingPriceId && (pricing.member_price === "" || pricing.member_price == null)) {
+    const { error: clearError } = await supabaseAdmin
+      .from("product_price")
+      .update({ member_price: null })
+      .eq("id", rpcData.id);
+    if (clearError) return res.status(500).json({ ok: false, message: clearError.message });
+  }
 
   const { data, error: fetchError } = await supabaseAdmin
     .from("product_price")
@@ -452,6 +471,27 @@ router.post("/:id/subscription", async (req, res) => {
   if (fetchError) return res.status(500).json({ ok: false, message: fetchError.message });
 
   res.json({ ok: true, subscription: data });
+});
+
+// Switching an existing Subscription product to Product type must not delete its
+// subscription history — it's soft-deactivated (status -> inactive) instead, same
+// pattern as category/attribute soft-delete elsewhere in this app.
+router.patch("/:id/subscription/deactivate", async (req, res) => {
+  const productId = req.params.id;
+  if (!(await ensureProductAccess(req, res, productId))) return;
+
+  const subscriptionId = req.body?.id;
+  if (!subscriptionId) {
+    return res.status(400).json({ ok: false, message: "Subscription id is required." });
+  }
+
+  const { error } = await callCatalogRpc("upsert_subscription", {
+    id: subscriptionId,
+    status: "inactive",
+  });
+  if (error) return res.status(500).json({ ok: false, message: `Failed to deactivate subscription: ${error.message}` });
+
+  res.json({ ok: true });
 });
 
 router.patch("/:id/finalize", async (req, res) => {

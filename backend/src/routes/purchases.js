@@ -8,6 +8,7 @@ router.use(requireAuth);
 
 const PURCHASE_RPC = "manage_purchase_by_member";
 const CATALOG_RPC = "get_products_by_trust_id";
+const REG_MEMBERS_TABLE = process.env.REG_MEMBERS_TABLE || "reg_members";
 
 async function callPurchaseRpc(memberId, trustId, action, payload) {
   const { data, error } = await supabaseAdmin.rpc(PURCHASE_RPC, {
@@ -51,9 +52,10 @@ function buildPriceLookup(catalogData) {
   return map;
 }
 
-// Member lookup is done as a direct, trust-filtered table query rather than the
-// member_details RPC — that RPC takes no trust_id at all and would return the
-// first match for a mobile number across every trust in the database.
+// Member lookup for the Add Order modal: partial mobile-number search scoped to this
+// trust via the search_reg_members_by_purchase_details RPC, which matches both "My"
+// members (home trust) and "Others" (registered here but their Members.trust_id points
+// elsewhere) in one call — replaces the old two-query (Members + reg_members) lookup.
 router.get("/search", async (req, res) => {
   const { mobile, trustId } = req.query;
   if (!mobile || !trustId) {
@@ -61,23 +63,48 @@ router.get("/search", async (req, res) => {
   }
   if (!(await ensureTrustAccess(req, res, trustId))) return;
 
-  const { data, error } = await supabaseAdmin
-    .from("Members")
-    .select("members_id, Name, Mobile, Email, trust_id")
-    .eq("Mobile", mobile)
-    .eq("trust_id", trustId)
-    .maybeSingle();
-  if (error) return res.status(500).json({ ok: false, message: error.message });
-  if (!data) return res.json({ ok: true, member: null });
+  // const { data: member, error: memberError } = await supabaseAdmin
+  //   .from("Members")
+  //   .select("members_id, Name, Mobile, Email, trust_id")
+  //   .eq("Mobile", mobile)
+  //   .maybeSingle();
+  // if (memberError) return res.status(500).json({ ok: false, message: memberError.message });
+  // if (!member) return res.json({ ok: true, member: null });
+  //
+  // const { data: regMember, error: regError } = await supabaseAdmin
+  //   .from(REG_MEMBERS_TABLE)
+  //   .select("id")
+  //   .eq("members_id", member.members_id)
+  //   .eq("trust_id", trustId)
+  //   .maybeSingle();
+  // if (regError) return res.status(500).json({ ok: false, message: regError.message });
+  // if (!regMember) return res.json({ ok: true, member: null });
+  //
+  // res.json({
+  //   ok: true,
+  //   member: {
+  //     id: member.members_id,
+  //     name: member.Name,
+  //     mobile: member.Mobile,
+  //     email: member.Email,
+  //   },
+  // });
+
+  const { data: members, error: searchError } = await supabaseAdmin.rpc(
+    "search_reg_members_by_purchase_details",
+    { p_trust_id: trustId, p_search: mobile },
+  );
+  if (searchError) return res.status(500).json({ ok: false, message: searchError.message });
 
   res.json({
     ok: true,
-    member: {
-      id: data.members_id,
-      name: data.Name,
-      mobile: data.Mobile,
-      email: data.Email,
-    },
+    members: (members || []).map((m) => ({
+      id: m.members_id,
+      name: m.name,
+      mobile: m.mobile,
+      email: m.email,
+      isHomeTrust: Boolean(m.is_home_trust),
+    })),
   });
 });
 
@@ -95,28 +122,39 @@ router.get("/catalog/list", async (req, res) => {
   res.json({ ok: true, categories: catalogData?.categories || [] });
 });
 
-// Default (pre-search) view on the Purchase Details page: every purchase for every
-// member in the trust, so the page has something to show before a phone search narrows
-// it down. manage_purchase_by_member only takes one member at a time, so this fetches
-// the trust's member list directly and fans out an RPC call per member.
+// Default (pre-search) view on the Purchase Details page: every purchase recorded
+// against this trust, for both "My" members (home trust matches) and "Others"
+// (registered elsewhere but purchased here) — driven off product_purchases.trust_id
+// via get_all_by_trust, not off Members.trust_id, which would miss "Others" entirely.
+// manage_purchase_by_member only returns nested invoice/payment/renewal data one
+// member at a time, so that detail is fanned out per member that actually has a
+// purchase here (not every member in the trust, unlike the old approach).
 router.get("/", async (req, res) => {
   const { trustId } = req.query;
   if (!trustId) return res.status(400).json({ ok: false, message: "trustId is required." });
   if (!(await ensureTrustAccess(req, res, trustId))) return;
 
+  const { data: allPurchases, error: allPurchasesError } = await callPurchaseRpc(null, trustId, "get_all_by_trust");
+  if (allPurchasesError) return res.status(500).json({ ok: false, message: allPurchasesError.message });
+
+  const memberIds = [...new Set((allPurchases?.purchases || []).map((p) => p.member_id).filter(Boolean))];
+  if (memberIds.length === 0) return res.json({ ok: true, purchases: [] });
+
   const { data: members, error: membersError } = await supabaseAdmin
     .from("Members")
     .select("members_id, Name, Mobile, Email")
-    .eq("trust_id", trustId);
+    .in("members_id", memberIds);
   if (membersError) return res.status(500).json({ ok: false, message: membersError.message });
+  const memberById = new Map((members || []).map((member) => [member.members_id, member]));
 
   const { data: catalogData, error: catalogError } = await callCatalogRpc(trustId, "get");
   if (catalogError) return res.status(500).json({ ok: false, message: catalogError.message });
   const priceLookup = buildPriceLookup(catalogData);
 
   const perMember = await Promise.all(
-    (members || []).map(async (member) => {
-      const { data: purchaseData, error: purchaseError } = await callPurchaseRpc(member.members_id, trustId, "get");
+    memberIds.map(async (memberId) => {
+      const member = memberById.get(memberId);
+      const { data: purchaseData, error: purchaseError } = await callPurchaseRpc(memberId, trustId, "get");
       if (purchaseError) return [];
       return (purchaseData?.purchases || []).map((purchase) => {
         const extra = priceLookup.get(purchase.product_price_id) || null;
@@ -125,9 +163,9 @@ router.get("/", async (req, res) => {
           product_id: extra?.productId ?? null,
           product_name: extra?.productName ?? null,
           subscription_plan: extra?.subscription ?? null,
-          member_id: member.members_id,
-          member_name: member.Name,
-          member_mobile: member.Mobile,
+          member_id: memberId,
+          member_name: member?.Name ?? null,
+          member_mobile: member?.Mobile ?? null,
         };
       });
     }),
