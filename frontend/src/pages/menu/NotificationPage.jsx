@@ -69,6 +69,7 @@ function NotificationPage() {
   const [loading, setLoading] = useState(() => !cachedPayload);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({ title: "", message: "", expiresAt: "" });
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [formState, setFormState] = useState(initialForm);
   const [permissions, setPermissions] = useState(() => cachedPayload?.permissions || DEFAULT_PERMISSIONS);
@@ -202,6 +203,7 @@ function NotificationPage() {
     setSelectedMemberIds([]);
     setMemberSearch("");
     setError("");
+    setFieldErrors({ title: "", message: "", expiresAt: "" });
     setIsFormOpen(true);
   };
 
@@ -214,6 +216,8 @@ function NotificationPage() {
     setIncludeNullRoles(false);
     setSelectedMemberIds([]);
     setMemberSearch("");
+    setError("");
+    setFieldErrors({ title: "", message: "", expiresAt: "" });
   };
 
   const openEditForm = (item) => {
@@ -234,6 +238,7 @@ function NotificationPage() {
     setSelectedMemberIds(Array.isArray(payload.member_ids) ? payload.member_ids.map((id) => String(id || "").trim()).filter(Boolean) : []);
     setMemberSearch("");
     setError("");
+    setFieldErrors({ title: "", message: "", expiresAt: "" });
     setIsFormOpen(true);
   };
 
@@ -249,17 +254,15 @@ function NotificationPage() {
 
     const title = formState.title.trim();
     const message = formState.message.trim();
+    const expiresAt = String(formState.expiresAt || "").trim();
 
-    if (!title) {
-      setError("Title is required");
-      return;
-    }
-    if (!message) {
-      setError("Message is required");
-      return;
-    }
-    if (!String(formState.expiresAt || "").trim()) {
-      setError("Expiry date/time is required");
+    const nextFieldErrors = {
+      title: title ? "" : "Title is required",
+      message: message ? "" : "Message is required",
+      expiresAt: expiresAt ? "" : "Expiry date/time is required"
+    };
+    setFieldErrors(nextFieldErrors);
+    if (nextFieldErrors.title || nextFieldErrors.message || nextFieldErrors.expiresAt) {
       return;
     }
 
@@ -468,19 +471,7 @@ function NotificationPage() {
                 </button>
               </div>
 
-              {error ? (
-                <div className="notification-error-popup" role="alert" aria-live="assertive">
-                  <div className="notification-error-popup-card">
-                    <button type="button" className="notification-error-popup-close" onClick={() => setError("")} aria-label="Close error popup">
-                      <X size={16} />
-                    </button>
-                    <strong>{error}</strong>
-                    <button type="button" className="notification-error-popup-action" onClick={() => setError("")}>
-                      Okay
-                    </button>
-                  </div>
-                </div>
-              ) : null}
+              {error ? <p className="notification-inline-error" role="alert" aria-live="assertive">{error}</p> : null}
 
               <label>
                 <span>Title *</span>
@@ -488,8 +479,13 @@ function NotificationPage() {
                   type="text"
                   placeholder="Enter notification title"
                   value={formState.title}
-                  onChange={(event) => setFormState((prev) => ({ ...prev, title: event.target.value }))}
+                  onChange={(event) => {
+                    const nextValue = event.target.value;
+                    setFormState((prev) => ({ ...prev, title: nextValue }));
+                    if (nextValue.trim()) setFieldErrors((prev) => ({ ...prev, title: "" }));
+                  }}
                 />
+                {fieldErrors.title ? <p className="notification-inline-error" role="alert" aria-live="assertive">{fieldErrors.title}</p> : null}
               </label>
               <label>
                 <span>Message *</span>
@@ -497,8 +493,13 @@ function NotificationPage() {
                   rows={5}
                   placeholder="Enter notification message"
                   value={formState.message}
-                  onChange={(event) => setFormState((prev) => ({ ...prev, message: event.target.value }))}
+                  onChange={(event) => {
+                    const nextValue = event.target.value;
+                    setFormState((prev) => ({ ...prev, message: nextValue }));
+                    if (nextValue.trim()) setFieldErrors((prev) => ({ ...prev, message: "" }));
+                  }}
                 />
+                {fieldErrors.message ? <p className="notification-inline-error" role="alert" aria-live="assertive">{fieldErrors.message}</p> : null}
               </label>
               <div className="notification-form-row">
                 <label>
@@ -549,9 +550,16 @@ function NotificationPage() {
                     type="datetime-local"
                     className="notification-datetime-input"
                     value={formState.expiresAt}
-                    onChange={(event) => setFormState((prev) => ({ ...prev, expiresAt: event.target.value }))}
+                    onClick={(event) => {
+                      try { event.target.showPicker(); } catch {}
+                    }}
+                    onChange={(event) => {
+                      const nextValue = event.target.value;
+                      setFormState((prev) => ({ ...prev, expiresAt: nextValue }));
+                      if (nextValue.trim()) setFieldErrors((prev) => ({ ...prev, expiresAt: "" }));
+                    }}
                   />
-                  {error ? <p className="notification-inline-error" role="alert" aria-live="assertive">{error}</p> : null}
+                  {fieldErrors.expiresAt ? <p className="notification-inline-error" role="alert" aria-live="assertive">{fieldErrors.expiresAt}</p> : null}
                 </label>
                 <div className="notification-audience-panel">
                   {formState.audienceType === "role" ? (

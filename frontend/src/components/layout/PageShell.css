@@ -317,7 +317,8 @@
 
   .page-shell-main {
     padding: 12px;
-    overflow: visible;
+    overflow-y: visible;
+    overflow-x: hidden;
   }
 
   .page-shell-header .module-page-header {

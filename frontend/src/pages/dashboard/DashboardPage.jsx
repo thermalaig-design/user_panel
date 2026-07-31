@@ -401,14 +401,14 @@ function DashboardPage() {
                     tone="teal"
                     label="Gallery Uploads"
                     value={displayValue(dashboard?.gallery_uploads || 0, showLoadingState)}
-                    helper="Count fetched from gallery photos table."
+                    helper="Total gallery photos count."
                   />
                   <InsightCard
                     icon={Megaphone}
                     tone="amber"
                     label="Announcements"
                     value={displayValue(dashboard?.announcements_sent || 0, showLoadingState)}
-                    helper="Count fetched from noticeboard table."
+                    helper="Total noticeboard count."
                   />
                   <InsightCard
                     icon={ShieldCheck}

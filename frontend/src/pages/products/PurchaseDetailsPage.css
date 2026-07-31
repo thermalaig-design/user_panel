@@ -29,6 +29,12 @@
   max-width: none;
 }
 
+.purchase-search-sort-row .products-action-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  margin-left: auto;
+}
+
 .purchase-search-bar {
   display: flex;
   gap: 10px;
@@ -169,6 +175,11 @@
   color: #4b5563;
 }
 
+.status-removed-cart {
+  background: rgba(100, 116, 139, 0.14);
+  color: #475569;
+}
+
 .status-cancelled {
   background: rgba(220, 38, 38, 0.14);
   color: #dc2626;
@@ -179,6 +190,7 @@
 .purchase-filter-chip.status-pending.is-active { background: linear-gradient(135deg, #d9770680, #d97706); color: #fff; }
 .purchase-filter-chip.status-done.is-active { background: linear-gradient(135deg, #16a34a80, #16a34a); color: #fff; }
 .purchase-filter-chip.status-expired.is-active { background: linear-gradient(135deg, #6b728080, #6b7280); color: #fff; }
+.purchase-filter-chip.status-removed-cart.is-active { background: linear-gradient(135deg, #64748b80, #64748b); color: #fff; }
 .purchase-filter-chip.status-cancelled.is-active { background: linear-gradient(135deg, #dc262680, #dc2626); color: #fff; }
 
 .purchase-card-grid {

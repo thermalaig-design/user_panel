@@ -274,58 +274,6 @@
   font-size: 0.98rem;
 }
 
-.notification-error-popup {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: grid;
-  place-items: start center;
-  padding-top: 18px;
-  background: transparent;
-}
-
-.notification-error-popup-card {
-  position: relative;
-  width: min(560px, calc(100% - 32px));
-  border: 1px solid #f2b8b8;
-  border-radius: 18px;
-  background: linear-gradient(180deg, #fff6f6 0%, #ffffff 100%);
-  box-shadow: 0 22px 44px rgba(184, 65, 65, 0.18);
-  padding: 18px 20px 16px;
-  display: grid;
-  gap: 10px;
-}
-
-.notification-error-popup-card strong {
-  color: #9f2f2f;
-  font-size: 1rem;
-  line-height: 1.45;
-}
-
-.notification-error-popup-action {
-  justify-self: end;
-  border: 1px solid #f0bcbc;
-  border-radius: 12px;
-  background: #ffffff;
-  color: #b23939;
-  padding: 10px 16px;
-  font-weight: 800;
-}
-
-.notification-error-popup-close {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.8);
-  color: #b23939;
-  display: grid;
-  place-items: center;
-}
-
 .notification-form-card h3 {
   margin: 0 46px 8px 0;
   color: #202044;
@@ -779,10 +727,6 @@
   .notification-form-row > .notification-audience-panel {
     padding: 14px;
     border-radius: 18px;
-  }
-
-  .notification-error-popup {
-    display: none;
   }
 
   .notification-inline-error {

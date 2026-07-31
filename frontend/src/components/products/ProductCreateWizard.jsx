@@ -130,7 +130,7 @@ export default function ProductCreateWizard({
   const [savedPriceId, setSavedPriceId] = useState(null);
   const [stepSaving, setStepSaving] = useState(false);
   const [stepError, setStepError] = useState("");
-  const [duplicateCodeError, setDuplicateCodeError] = useState("");
+  const [productCodeError, setProductCodeError] = useState("");
 
   const [categories, setCategories] = useState([]);
   const [attributesMaster, setAttributesMaster] = useState([]);
@@ -228,7 +228,7 @@ export default function ProductCreateWizard({
     setSubmitted(false);
     setStepError("");
     setSubmitError("");
-    setDuplicateCodeError("");
+    setProductCodeError("");
     setExistingSubscriptionId(initialProduct.subscription?.id ?? null);
     setSubscription((prev) =>
       creationMode === "subscription" && initialProduct.subscription
@@ -499,6 +499,7 @@ export default function ProductCreateWizard({
   const canNext = () => {
     if (stepSaving) return false;
     if (step === 1) return basic.product_name && basic.category_id;
+    if (step === 3) return images.length > 0;
     if (step === 4) {
       if (!pricing.mrp) return false;
       // DB check constraint (chk_duration_unit_pair) rejects any non-"lifetime"
@@ -516,9 +517,23 @@ export default function ProductCreateWizard({
     return true;
   };
 
-  const goNext = async () => {
+  const goNext = async (target = step + 1) => {
+    if (!canNext()) {
+      toast.error("Please fill all required fields before continuing.", {
+        toastId: "required-fields-warning",
+        position: "top-center",
+        autoClose: 3000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+        theme: "light",
+      });
+      return;
+    }
     setStepSaving(true);
     setStepError("");
+    setProductCodeError("");
 
     try {
       if (step === 1) {
@@ -535,16 +550,8 @@ export default function ProductCreateWizard({
           return;
         }
         const result = await onSaveDraft?.(basic, draftId);
-        if (!result?.ok) {
-          if (result?.code === "DUPLICATE_PRODUCT_CODE") {
-            setDuplicateCodeError(result.message || "This product code already exists. Please try a different product code.");
-          } else {
-            setStepError(result?.message || "Failed to save product draft.");
-          }
-          return;
-        }
         setDraftId(result.product.id);
-        goToStep(step + 1);
+        goToStep(target);
         return;
       }
 
@@ -560,14 +567,26 @@ export default function ProductCreateWizard({
           setStepError(result?.message || "Failed to save specifications.");
           return;
         }
-        goToStep(step + 1);
+        goToStep(target);
         return;
       }
 
       if (step === 3) {
+        if (images.length === 0) {
+          toast.error("At least one product image is required.", {
+            position: "top-center",
+            autoClose: 3000,
+            hideProgressBar: false,
+            closeOnClick: true,
+            pauseOnHover: true,
+            draggable: true,
+            theme: "light",
+          });
+          return;
+        }
         const newFiles = images.filter((img) => !img.uploaded).map((img) => img.file);
         if (newFiles.length === 0) {
-          goToStep(step + 1);
+          goToStep(target);
           return;
         }
         const result = await onUploadImages?.(draftId, newFiles);
@@ -576,7 +595,7 @@ export default function ProductCreateWizard({
           return;
         }
         setImages((prev) => prev.map((img) => ({ ...img, uploaded: true })));
-        goToStep(step + 1);
+        goToStep(target);
         return;
       }
 
@@ -599,13 +618,17 @@ export default function ProductCreateWizard({
           return;
         }
         setSavedPriceId(result?.price?.id ?? null);
-        goToStep(step + 1);
+        goToStep(target);
         return;
       }
 
-      goToStep(step + 1);
+      goToStep(target);
     } catch (error) {
-      setStepError(error?.message || "Failed to continue to the next step.");
+      if (error?.code === "DUPLICATE_PRODUCT_CODE") {
+        setProductCodeError(error.message || "This product code already exists. Please try a different product code.");
+      } else {
+        setStepError(error?.message || "Failed to continue to the next step.");
+      }
       if (import.meta.env?.DEV) {
         console.error("Product wizard step save failed:", error);
       }
@@ -785,6 +808,7 @@ export default function ProductCreateWizard({
     setImages([]);
     setDraftId(null);
     setStepError("");
+    setProductCodeError("");
   };
 
   if (submitted) {
@@ -814,7 +838,28 @@ export default function ProductCreateWizard({
           <div
             key={meta.label}
             className={`step-item ${step > i + 1 ? "done" : ""} ${step === i + 1 ? "active" : ""}`}
-            onClick={() => goToStep(i + 1)}
+            onClick={() => {
+              if (stepSaving) return;
+              const target = i + 1;
+              if (target <= step) {
+                goToStep(target);
+                return;
+              }
+              if (mode === "edit" || target === step + 1) {
+                goNext(target);
+                return;
+              }
+              toast.error("Please complete the current step first.", {
+                toastId: "step-lock-warning",
+                position: "top-center",
+                autoClose: 3000,
+                hideProgressBar: false,
+                closeOnClick: true,
+                pauseOnHover: true,
+                draggable: true,
+                theme: "light",
+              });
+            }}
           >
             <div className="step-circle">
               {step > i + 1 ? "✓" : meta.icon || (i + 1)}
@@ -891,13 +936,19 @@ export default function ProductCreateWizard({
                   />
                 </div>
                 <div className="form-group">
-                  <label>Product Code</label>
+                  <label>Product Code *</label>
                   <input
                     className="setu-input"
                     placeholder="e.g. PROD-001"
                     value={basic.code}
-                    onChange={(e) => updateBasic("code", e.target.value)}
+                    onChange={(e) => {
+                      updateBasic("code", e.target.value);
+                      if (productCodeError) setProductCodeError("");
+                    }}
                   />
+                  {productCodeError && (
+                    <div className="error-msg" style={{ marginTop: "8px" }}>{productCodeError}</div>
+                  )}
                 </div>
                 <div className="form-group">
                   <label>Product Type</label>
@@ -1108,7 +1159,7 @@ export default function ProductCreateWizard({
             <h3 className="section-title">🖼️ Product Images</h3>
             <div className="section-badge">{`Step ${step} of ${totalSteps}`}</div>
           </div>
-          <div className="form-layout" style={{ gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
+          <div className="form-layout" style={{ gridTemplateColumns: "1fr", gap: "20px" }}>
             <div>
               <label className="upload-zone">
                 <input type="file" multiple accept="image/*" onChange={handleImageUpload} hidden />
@@ -1120,15 +1171,6 @@ export default function ProductCreateWizard({
                   <span className="upload-hint">JPG, JPEG, PNG only (others auto-converted) — auto-compressed to 100KB max</span>
                 </div>
               </label>
-            </div>
-            <div className="upload-panel" style={{ padding: "16px" }}>
-              <h4 className="subsection-title">Tips for great photos</h4>
-              <ul style={{ margin: 0, padding: "0 0 0 16px", color: "var(--setu-text-2)", fontSize: "0.82rem", lineHeight: "1.7" }}>
-                <li>Use white or neutral background</li>
-                <li>Min resolution: 800×800px</li>
-                <li>Show product from multiple angles</li>
-                <li>First image = main display photo</li>
-              </ul>
             </div>
           </div>
           {images.length > 0 && (
@@ -1165,11 +1207,6 @@ export default function ProductCreateWizard({
                 </div>
               ))}
             </div>
-          )}
-          {images.length === 0 && (
-            <p style={{ textAlign: "center", color: "var(--setu-text-3)", fontSize: "0.84rem", marginTop: "12px" }}>
-              No images selected — you can skip this step.
-            </p>
           )}
         </div>
       )}
@@ -1250,7 +1287,7 @@ export default function ProductCreateWizard({
                   <h4>Subscription Settings</h4>
                   <div className="form-grid-2">
                     <div className="form-group">
-                      <label>Duration Unit</label>
+                      <label>Duration Unit *</label>
                       <select
                         className="setu-input"
                         value={subscription.duration_unit}
@@ -1428,7 +1465,7 @@ export default function ProductCreateWizard({
           <button
             className="btn-primary"
             disabled={!canNext()}
-            onClick={goNext}
+            onClick={() => goNext()}
             type="button"
           >
             {stepSaving ? "Saving…" : "Next →"}
@@ -1595,33 +1632,6 @@ export default function ProductCreateWizard({
         </div>
       )}
 
-      {/* ── Duplicate Product Code Popup ── */}
-      {duplicateCodeError && (
-        <div
-          className="category-modal-overlay"
-          onMouseDown={handleOverlayMouseDown}
-          onClick={(e) => handleOverlayClick(e, () => setDuplicateCodeError(""))}
-        >
-          <div className="category-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "420px" }}>
-            <div className="category-modal-header">
-              <div>
-                <h3>⚠️ Product Code In Use</h3>
-              </div>
-              <button className="category-modal-close" type="button" onClick={() => setDuplicateCodeError("")}>
-                ✕
-              </button>
-            </div>
-            <div className="category-manager category-manager-modal">
-              <p>{duplicateCodeError}</p>
-              <div className="category-manager-actions">
-                <button className="btn-primary" type="button" onClick={() => setDuplicateCodeError("")}>
-                  OK
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

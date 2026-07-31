@@ -16,7 +16,7 @@ const OTP_EXPIRY_MINUTES = Number(process.env.OTP_EXPIRY_MINUTES || 10);
 const RECOVERY_OTP_TTL_MS = OTP_EXPIRY_MINUTES * 60 * 1000;
 const RECOVERY_VERIFIED_TTL_MS = 15 * 60 * 1000;
 const LOGIN_OTP_TTL_MS = OTP_EXPIRY_MINUTES * 60 * 1000;
-const DEV_SECRET_CODE = String(process.env.DEV_SECRET_CODE || "123456").trim();
+const DEV_SECRET_CODE = String(process.env.DEV_SECRET_CODE || "").trim();
 const JWT_SECRET = String(process.env.JWT_SECRET || "").trim();
 const RECOVERY_OTP_DEBUG = String(process.env.RECOVERY_OTP_DEBUG || "").toLowerCase() === "true";
 const LOGIN_OTP_RESEND_COOLDOWN_MS = 60 * 1000;

@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
-  CalendarX,
   CheckCircle2,
   Clock,
   CreditCard,
   Eye,
   Heart,
+  HeartOff,
   Pencil,
   Plus,
   Receipt,
   RefreshCw,
   Search,
   ShoppingCart,
+  Trash2,
   X,
   XCircle,
 } from "lucide-react";
@@ -22,13 +23,17 @@ import { api } from "../../lib/apiClient";
 import "./ProductsPage.css";
 import "./PurchaseDetailsPage.css";
 
+// Kept in lockstep with the DB's product_purchase_status enum — a value here that
+// the enum doesn't have (or vice versa) fails silently in the UI vs loudly in the DB,
+// so this list must exactly mirror the enum's members.
 const STATUS_CONFIG = {
   wishlist: { label: "Wishlist", icon: Heart, className: "status-wishlist" },
   add_to_cart: { label: "Add to Cart", icon: ShoppingCart, className: "status-cart" },
   order_payment_pending: { label: "Payment Pending", icon: Clock, className: "status-pending" },
   order_payment_done: { label: "Payment Done", icon: CheckCircle2, className: "status-done" },
-  expired: { label: "Expired", icon: CalendarX, className: "status-expired" },
+  remove_from_cart: { label: "Removed from Cart", icon: Trash2, className: "status-removed-cart" },
   cancelled: { label: "Cancelled", icon: XCircle, className: "status-cancelled" },
+  remove_from_wishlist: { label: "Removed from Wishlist", icon: HeartOff, className: "status-expired" },
 };
 const STATUS_ORDER = Object.keys(STATUS_CONFIG);
 
@@ -747,11 +752,6 @@ function PurchaseDetailsPage() {
               );
             })}
           </div>
-
-          <button type="button" className="products-action-btn" onClick={() => setAddOrderOpen(true)}>
-            <Plus size={16} />
-            Add Order
-          </button>
         </div>
 
         <div className="purchase-search-sort-row">
@@ -774,6 +774,11 @@ function PurchaseDetailsPage() {
               <option value="name_desc">Member Name Z-A</option>
             </select>
           </label>
+
+          <button type="button" className="products-action-btn" onClick={() => setAddOrderOpen(true)}>
+            <Plus size={16} />
+            Add Order
+          </button>
         </div>
 
         {purchasesLoading ? <div className="products-empty">Loading purchases...</div> : null}
