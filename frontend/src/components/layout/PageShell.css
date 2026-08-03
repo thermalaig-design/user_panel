@@ -264,12 +264,14 @@
     top: 0;
     left: 0;
     width: min(82vw, 320px);
-    height: 100dvh;
+    height: 100svh;
+    max-height: 100dvh;
     z-index: 50;
     border-right: 1px solid #dfcfbb;
     border-bottom: none;
     overflow-y: auto;
     padding: 12px;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
     transform: translateX(-102%);
     transition: transform 0.22s ease;
     box-shadow: 0 12px 30px rgba(61, 42, 25, 0.22);
