@@ -5,15 +5,29 @@ import { processImage } from "../lib/imageProcessor.js";
 import { requireAuth } from "../middleware/authMiddleware.js";
 import { ensureTrustAccess } from "../middleware/trustAccess.js";
 
+const MAX_UPLOAD_BYTES = 1 * 1024 * 1024;
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: MAX_UPLOAD_BYTES },
   fileFilter: (req, file, cb) => cb(null, file.mimetype.startsWith("image/")),
 });
 const router = Router();
 router.use(requireAuth);
 const CATEGORY_BUCKET = "category-images";
 const CATALOG_RPC = "get_products_by_trust_id";
+
+// Catches errors multer throws before the route handler runs (e.g. oversized
+// files) and turns them into a JSON response instead of Express's default
+// non-JSON error page, which the frontend can't parse a message out of.
+function handleUploadError(err, req, res, next) {
+  if (err instanceof multer.MulterError && err.code === "LIMIT_FILE_SIZE") {
+    return res.status(400).json({ ok: false, message: "Image is too large. Maximum allowed size is 1MB." });
+  }
+  if (err) {
+    return res.status(400).json({ ok: false, message: err.message || "Image upload failed." });
+  }
+  next();
+}
 
 function normalizeCategoryId(value) {
   const n = Number(value);
@@ -127,7 +141,7 @@ router.get("/", async (req, res) => {
   res.json(rows);
 });
 
-router.post("/", upload.single("image"), async (req, res) => {
+router.post("/", upload.single("image"), handleUploadError, async (req, res) => {
   const { name, parentId, trustId } = req.body;
   if (!name || !name.trim()) {
     return res.status(400).json({ ok: false, message: "Category name is required." });
@@ -154,7 +168,7 @@ router.post("/", upload.single("image"), async (req, res) => {
   res.json({ ok: true, id: data.id });
 });
 
-router.patch("/:id/image", upload.single("image"), async (req, res) => {
+router.patch("/:id/image", upload.single("image"), handleUploadError, async (req, res) => {
   const categoryId = req.params.id;
   const shouldRemove = String(req.body.remove || "").toLowerCase() === "true";
 

@@ -4,6 +4,7 @@ import { supabaseAdmin } from "../supabaseAdmin.js";
 import { processImage } from "../lib/imageProcessor.js";
 import { requireAuth } from "../middleware/authMiddleware.js";
 import { ensureTrustAccess, getCategoryTrustId, getProductTrustId } from "../middleware/trustAccess.js";
+import { resolveFeatureId } from "../services/permissionService.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -164,6 +165,25 @@ router.get("/", async (req, res) => {
   products.sort((a, b) => Number(b.id) - Number(a.id));
 
   res.json(products);
+});
+
+router.get("/tab-visibility", async (req, res) => {
+  const trustId = String(req.query?.trustId || "").trim();
+  if (!trustId) return res.status(400).json({ success: false, message: "trustId is required" });
+
+  const featureId = await resolveFeatureId("Product");
+  if (!featureId) return res.json({ success: true, visible: false });
+
+  const { data, error } = await supabaseAdmin
+    .from(process.env.FEATURE_FLAGS_TABLE || "feature_flags")
+    .select("is_enabled")
+    .eq("trust_id", trustId)
+    .eq("tier", "general")
+    .eq("features_id", featureId)
+    .maybeSingle();
+
+  if (error) return res.status(500).json({ success: false, message: error.message });
+  res.json({ success: true, visible: Boolean(data?.is_enabled) });
 });
 
 router.get("/:id", async (req, res) => {

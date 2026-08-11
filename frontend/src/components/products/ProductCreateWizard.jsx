@@ -10,10 +10,12 @@ function formatSizeKb(kb) {
   return `${size.toFixed(size >= 100 ? 0 : 1)} KB`;
 }
 
+const MAX_IMAGE_BYTES = 1 * 1024 * 1024;
 const GST_OPTIONS = [0, 5, 12, 18, 28];
 const ADD_CATEGORY_OPTION = "__add_category__";
 const ADD_ATTRIBUTE_OPTION = "__add_attribute__";
 const SUBSCRIPTION_DURATION_OPTIONS = new Set(["days", "week", "month", "year", "lifetime"]);
+const SUBSCRIPTION_BILLING_TYPE_MESSAGE = "Subscriptions must be 1 month, 3 months, 6 months, 12 months, or 1 year.";
 
 const CATEGORY_EMOJI_RULES = [
   [/women|ladies|female/i, "👗"],
@@ -63,6 +65,24 @@ const EMPTY_PRICING = {
   member_price: "",
   billing_type: "one_time",
 };
+
+function deriveBillingType(typeChoice, subscription) {
+  if (typeChoice !== "subscription") return "one_time";
+
+  const duration = Number(subscription.duration);
+  const unit = String(subscription.duration_unit || "").toLowerCase();
+
+  if (unit === "month") {
+    if (duration === 1) return "monthly";
+    if (duration === 3) return "quarterly";
+    if (duration === 6) return "half_yearly";
+    if (duration === 12) return "yearly";
+  }
+
+  if (unit === "year" && duration === 1) return "yearly";
+
+  return "";
+}
 
 function calcBreakdown(p) {
   const mrp = parseFloat(p.mrp) || 0;
@@ -252,11 +272,15 @@ export default function ProductCreateWizard({
   useEffect(() => {
     if (typeChoice === "subscription") {
       setBasic((prev) => ({ ...prev, product_type: "Subscription" }));
+      setPricing((prev) => ({
+        ...prev,
+        billing_type: deriveBillingType(typeChoice, subscription) || prev.billing_type,
+      }));
     } else {
       setBasic((prev) => ({ ...prev, product_type: "Product" }));
       setPricing((prev) => ({ ...prev, billing_type: "one_time" }));
     }
-  }, [typeChoice]);
+  }, [typeChoice, subscription]);
 
   useEffect(() => {
     if (initialCategories.length > 0) {
@@ -487,9 +511,21 @@ export default function ProductCreateWizard({
 
   const handleImageUpload = (e) => {
     const files = Array.from(e.target.files || []);
-    const validFiles = files.filter((file) => file.type.startsWith("image/"));
-    const hasInvalidFiles = validFiles.length !== files.length;
-    setStepError(hasInvalidFiles ? "Only image files are allowed (PNG, JPG). PDF/DOC files cannot be uploaded." : "");
+    const imageFiles = files.filter((file) => file.type.startsWith("image/"));
+    const hasInvalidFiles = imageFiles.length !== files.length;
+    const oversizedFiles = imageFiles.filter((file) => file.size > MAX_IMAGE_BYTES);
+    const validFiles = imageFiles.filter((file) => file.size <= MAX_IMAGE_BYTES);
+
+    const errors = [];
+    if (hasInvalidFiles) {
+      errors.push("Only image files are allowed (PNG, JPG). PDF/DOC files cannot be uploaded.");
+    }
+    if (oversizedFiles.length > 0) {
+      const names = oversizedFiles.map((file) => `${file.name} (${formatSizeKb(file.size / 1024)})`).join(", ");
+      errors.push(`${names} exceed${oversizedFiles.length === 1 ? "s" : ""} the 1MB limit. Please upload images smaller than 1MB.`);
+    }
+    setStepError(errors.join(" "));
+
     if (validFiles.length > 0) {
       setImages((p) => [...p, ...validFiles.map((file) => ({ file, previewUrl: URL.createObjectURL(file), uploaded: false }))]);
     }
@@ -507,11 +543,11 @@ export default function ProductCreateWizard({
       // otherwise the failure only surfaces at final save, as an unhandled error.
       if (
         typeChoice === "subscription" &&
-        subscription.duration_unit !== "lifetime" &&
         !String(subscription.duration || "").trim()
       ) {
         return false;
       }
+      if (typeChoice === "subscription" && !deriveBillingType(typeChoice, subscription)) return false;
       return true;
     }
     return true;
@@ -604,13 +640,18 @@ export default function ProductCreateWizard({
           const parsed = value ? parser(value) : 0;
           return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
         };
+        const billingType = deriveBillingType(typeChoice, subscription);
+        if (!billingType) {
+          setStepError(SUBSCRIPTION_BILLING_TYPE_MESSAGE);
+          return;
+        }
         const pricingPayload = {
           mrp: nonNeg(pricing.mrp, parseFloat),
           discount_pct: Math.min(100, nonNeg(pricing.discount_pct, parseFloat)),
           transport_fee: nonNeg(pricing.transport_fee, parseFloat),
           gst_pct: pricing.gst_pct ? parseFloat(pricing.gst_pct) : 18,
           member_price: pricing.member_price ? Math.max(0, parseFloat(pricing.member_price)) : null,
-          billing_type: pricing.billing_type || "one_time",
+          billing_type: billingType,
         };
         const result = await onSavePricing?.(draftId, pricingPayload);
         if (!result?.ok) {
@@ -873,14 +914,14 @@ export default function ProductCreateWizard({
       {step === 1 && (
         <div className="form-card">
           <div className="form-card-head">
-            <h3 className="section-title">📦 Product Basic Info</h3>
+            <h3 className="section-title">{typeChoice === "subscription" ? "📦 Subscription Basic Info" : "📦 Product Basic Info"}</h3>
             <div className="section-badge">{`Step ${step} of ${totalSteps}`}</div>
           </div>
           <div className="form-layout form-layout-basic">
             <div className="form-main">
               <div className="form-grid-2">
                 <div className="form-group form-group-span-2">
-                  <label>Product Name *</label>
+                  <label>{typeChoice === "subscription" ? "Subscription Name *" : "Product Name *"}</label>
                   <input
                     className="setu-input"
                     placeholder="e.g. ASUS ROG Phone 9"
@@ -936,7 +977,7 @@ export default function ProductCreateWizard({
                   />
                 </div>
                 <div className="form-group">
-                  <label>Product Code *</label>
+                  <label>{typeChoice === "subscription" ? "Subscription Code *" : "Product Code *"}</label>
                   <input
                     className="setu-input"
                     placeholder="e.g. PROD-001"
@@ -951,7 +992,7 @@ export default function ProductCreateWizard({
                   )}
                 </div>
                 <div className="form-group">
-                  <label>Product Type</label>
+                  <label>Select Type</label>
                   <div className="pricing-gst-chips">
                     <button
                       type="button"
@@ -997,7 +1038,7 @@ export default function ProductCreateWizard({
               <div className="info-panel">
                 <span className="info-panel-label">✅ Selected Category</span>
                 <strong>{selectedCatName}</strong>
-                <p>Products can be mapped to any category, including parent categories.</p>
+                <p>{typeChoice === "subscription" ? "Subscription" : "Product"} can be mapped to any category, including parent categories.</p>
               </div>
             )}
           </div>
@@ -1008,7 +1049,7 @@ export default function ProductCreateWizard({
       {step === 2 && (
         <div className="form-card">
           <div className="form-card-head">
-            <h3 className="section-title">📋 Product Specification</h3>
+            <h3 className="section-title">{typeChoice === "subscription" ? "📋 Subscription Specification" : "📋 Product Specification"}</h3>
             <div className="section-badge">{`Step ${step} of ${totalSteps}`}</div>
           </div>
           {attributes.length === 0 && (
@@ -1156,7 +1197,7 @@ export default function ProductCreateWizard({
       {step === 3 && (
         <div className="form-card">
           <div className="form-card-head">
-            <h3 className="section-title">🖼️ Product Images</h3>
+            <h3 className="section-title">{typeChoice === "subscription" ? "🖼️ Subscription Images" : "🖼️ Product Images"}</h3>
             <div className="section-badge">{`Step ${step} of ${totalSteps}`}</div>
           </div>
           <div className="form-layout" style={{ gridTemplateColumns: "1fr", gap: "20px" }}>
@@ -1168,7 +1209,7 @@ export default function ProductCreateWizard({
                   <strong style={{ color: "var(--setu-gold-deep)", fontSize: "0.9rem" }}>
                     Click to upload photos
                   </strong>
-                  <span className="upload-hint">JPG, JPEG, PNG only (others auto-converted) — auto-compressed to 100KB max</span>
+                  <span className="upload-hint">JPG, JPEG, PNG only — max size 1MB per image</span>
                 </div>
               </label>
             </div>
@@ -1293,39 +1334,26 @@ export default function ProductCreateWizard({
                         value={subscription.duration_unit}
                         onChange={(e) => setSubscription((p) => ({ ...p, duration_unit: e.target.value }))}
                       >
-                        <option value="days">Days</option>
-                        <option value="week">Week</option>
                         <option value="month">Month</option>
                         <option value="year">Year</option>
-                        <option value="lifetime">Lifetime</option>
                       </select>
                     </div>
-                    {subscription.duration_unit !== "lifetime" && (
-                      <div className="form-group">
-                        <label>Duration</label>
-                        <input
-                          className="setu-input"
-                          type="number"
-                          min="1"
-                          placeholder="e.g. 1"
-                          value={subscription.duration}
-                          onChange={(e) => setSubscription((p) => ({ ...p, duration: e.target.value }))}
-                        />
+                    <div className="form-group">
+                      <label>Duration</label>
+                      <input
+                        className="setu-input"
+                        type="number"
+                        min="1"
+                        placeholder={subscription.duration_unit === "year" ? "e.g. 1" : "1, 3, 6, or 12"}
+                        value={subscription.duration}
+                        onChange={(e) => setSubscription((p) => ({ ...p, duration: e.target.value }))}
+                      />
+                    </div>
+                    {subscription.duration && !deriveBillingType(typeChoice, subscription) ? (
+                      <div className="error-msg" style={{ gridColumn: "1 / -1" }}>
+                        {SUBSCRIPTION_BILLING_TYPE_MESSAGE}
                       </div>
-                    )}
-                    {subscription.duration_unit === "days" && (
-                      <div className="form-group">
-                        <label>Custom Duration Days</label>
-                        <input
-                          className="setu-input"
-                          type="number"
-                          min="1"
-                          placeholder="e.g. 45"
-                          value={subscription.custom_duration_days}
-                          onChange={(e) => setSubscription((p) => ({ ...p, custom_duration_days: e.target.value }))}
-                        />
-                      </div>
-                    )}
+                    ) : null}
                     <div className="form-group">
                       <label>Auto Renewal</label>
                       <select
@@ -1388,7 +1416,7 @@ export default function ProductCreateWizard({
                     <strong>{basic.code || "—"}</strong>
                   </div>
                   <div className="review-item">
-                    <span>Product Type</span>
+                    <span>Type</span>
                     <strong>{basic.product_type || (typeChoice === "subscription" ? "Subscription" : "Product")}</strong>
                   </div>
                   <div className="review-item">

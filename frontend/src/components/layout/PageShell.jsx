@@ -15,6 +15,10 @@ import {
 import { useEffect, useState } from "react";
 import { fetchTrusts } from "../../services/trustService";
 import { logoutSession } from "../../services/authService";
+import { hasVisibleMenuModules } from "../../services/menuActionsService";
+import { hasVisibleHomeModules } from "../../services/homeActionsService";
+import { hasVisibleQuickActionsModules } from "../../services/quickActionsService";
+import { hasVisibleProductsTab } from "../../services/productsActionsService";
 import "./PageShell.css";
 
 const navItems = [
@@ -51,6 +55,17 @@ function getSelectedTrustName() {
   }
 }
 
+function getSelectedTrustId() {
+  try {
+    const raw = localStorage.getItem("selectedTrust");
+    if (!raw) return "";
+    const trust = JSON.parse(raw);
+    return String(trust?.id || "").trim();
+  } catch {
+    return "";
+  }
+}
+
 function clearAuthSession() {
   const keys = [
     "sessionToken",
@@ -73,6 +88,10 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
   const trustName = getSelectedTrustName();
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [switchingTrust, setSwitchingTrust] = useState(false);
+  const [menuTabVisible, setMenuTabVisible] = useState(true);
+  const [homeTabVisible, setHomeTabVisible] = useState(true);
+  const [quickActionsTabVisible, setQuickActionsTabVisible] = useState(true);
+  const [productsTabVisible, setProductsTabVisible] = useState(false);
 
   useEffect(() => {
     const onResize = () => {
@@ -81,6 +100,44 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const trustId = getSelectedTrustId();
+    if (!trustId) {
+      setMenuTabVisible(true);
+      setHomeTabVisible(true);
+      setQuickActionsTabVisible(true);
+      setProductsTabVisible(false);
+      return undefined;
+    }
+
+    Promise.all([
+      hasVisibleMenuModules(trustId),
+      hasVisibleHomeModules(trustId),
+      hasVisibleQuickActionsModules(trustId),
+      hasVisibleProductsTab(trustId)
+    ]).then(([menuVisible, homeVisible, quickActionsVisible, productsVisible]) => {
+      if (cancelled) return;
+      setMenuTabVisible(menuVisible);
+      setHomeTabVisible(homeVisible);
+      setQuickActionsTabVisible(quickActionsVisible);
+      setProductsTabVisible(productsVisible);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const visibleNavItems = navItems.filter((item) => {
+    if (item.to === "/menu") return menuTabVisible;
+    if (item.to === "/home") return homeTabVisible;
+    if (item.to === "/quick-access") return quickActionsTabVisible;
+    return true;
+  });
+
+  const visibleProductNavItems = productNavItems.filter((item) => item.to !== "/products" || productsTabVisible);
 
   return (
     <div className="page-shell">
@@ -96,7 +153,7 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
         <p className="menu-label">MAIN MENU</p>
 
         <nav className="sidebar-nav">
-          {navItems.map((item) => (
+          {visibleNavItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -113,25 +170,29 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
           ))}
         </nav>
 
-        <p className="menu-label sidebar-section-label">PRODUCTS</p>
+        {visibleProductNavItems.length > 0 ? (
+          <>
+            <p className="menu-label sidebar-section-label">PRODUCTS</p>
 
-        <nav className="sidebar-nav">
-          {productNavItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              onClick={() => setIsMobileSidebarOpen(false)}
-              className={({ isActive }) =>
-                isActive ? "sidebar-link active" : "sidebar-link"
-              }
-            >
-              <span className="nav-icon">
-                <Icon type={item.icon} />
-              </span>
-              <span>{item.label}</span>
-            </NavLink>
-          ))}
-        </nav>
+            <nav className="sidebar-nav">
+              {visibleProductNavItems.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  onClick={() => setIsMobileSidebarOpen(false)}
+                  className={({ isActive }) =>
+                    isActive ? "sidebar-link active" : "sidebar-link"
+                  }
+                >
+                  <span className="nav-icon">
+                    <Icon type={item.icon} />
+                  </span>
+                  <span>{item.label}</span>
+                </NavLink>
+              ))}
+            </nav>
+          </>
+        ) : null}
 
         <div className="sidebar-actions">
           <button

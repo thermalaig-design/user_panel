@@ -140,7 +140,8 @@ function SponsorPage() {
     can_delete: false
   });
   const [actionBusy, setActionBusy] = useState("");
-  const [actionError, setActionError] = useState("");
+  const [pageError, setPageError] = useState("");
+  const [launchError, setLaunchError] = useState("");
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isLaunchOpen, setIsLaunchOpen] = useState(false);
   const [isMobileView, setIsMobileView] = useState(false);
@@ -313,7 +314,7 @@ function SponsorPage() {
     if (!sponsor?.id || !trust.id || actionBusy) return;
     try {
       setActionBusy(`status-${sponsor.id}`);
-      setActionError("");
+      setPageError("");
       if (nextStatus === "active") {
         const hasStart = Boolean(sponsor.start_date);
         const hasEnd = Boolean(sponsor.end_date);
@@ -326,7 +327,7 @@ function SponsorPage() {
 
         if (!isValidRange || now < startDate || now > endDate) {
           const message = "Please schedule valid start and end dates before activating sponsor.";
-          setActionError(message);
+          setPageError(message);
           setIsLaunchOpen(false);
           setSelectedId(sponsor.id);
           setLaunchForm(createLaunchForm(sponsor));
@@ -354,7 +355,7 @@ function SponsorPage() {
         end_date: flash?.end_date ?? item.end_date
       }));
     } catch (error) {
-      setActionError(error.message || "Failed to update sponsor status");
+      setPageError(error.message || "Failed to update sponsor status");
     } finally {
       setActionBusy("");
     }
@@ -364,7 +365,7 @@ function SponsorPage() {
     if (!sponsor?.id || !trust.id || actionBusy) return;
     try {
       setActionBusy(`remove-${sponsor.id}`);
-      setActionError("");
+      setPageError("");
       const response = await removeSponsorFlash(sponsor.id, trust.id, userId);
       const updatedSponsor = response?.sponsor || null;
       setRows((prev) => {
@@ -393,7 +394,7 @@ function SponsorPage() {
 
       setSelectedId((prev) => (prev === sponsor.id ? "" : prev));
     } catch (error) {
-      setActionError(error.message || "Failed to remove sponsor from flash");
+      setPageError(error.message || "Failed to remove sponsor from flash");
     } finally {
       setActionBusy("");
     }
@@ -406,18 +407,19 @@ function SponsorPage() {
       launchForm.priority === "" || launchForm.priority === null ? null : Number(launchForm.priority);
 
     if (!Number.isFinite(durationValue) || durationValue <= 0) {
-      setActionError("Duration must be greater than 0 seconds.");
+      setLaunchError("Duration must be greater than 0 seconds.");
       return;
     }
     if (priorityValue !== null && !Number.isFinite(priorityValue)) {
-      setActionError("Priority must be a valid number.");
+      setLaunchError("Priority must be a valid number.");
       return;
     }
 
     const hasSchedule = Boolean(launchForm.start_date && launchForm.end_date);
     try {
       setActionBusy(`launch-${selected.id}`);
-      setActionError("");
+      setLaunchError("");
+      setPageError("");
       const flash = await updateSponsorFlash(selected.id, {
         trustId: trust.id,
         userId,
@@ -439,8 +441,8 @@ function SponsorPage() {
       setIsLaunchOpen(false);
       setIsDetailsOpen(false);
     } catch (error) {
-      setActionError(error.message || "Failed to save launch advertisement");
       setIsLaunchOpen(false);
+      setPageError(error.message || "Failed to save launch advertisement");
     } finally {
       setActionBusy("");
     }
@@ -637,7 +639,9 @@ function SponsorPage() {
               </div>
             ) : null}
           </div>
-          {actionError ? <p className="form-error sponsor-inline-error">{actionError}</p> : null}
+          {pageError && !isDetailsOpen && !isLaunchOpen ? (
+            <p className="form-error sponsor-inline-error">{pageError}</p>
+          ) : null}
           {selected ? (
             <>
               <article className="preview-card">
@@ -668,7 +672,10 @@ function SponsorPage() {
                     <button
                       type="button"
                       className="preview-secondary-btn"
-                      onClick={() => setIsDetailsOpen(true)}
+                      onClick={() => {
+                        setPageError("");
+                        setIsDetailsOpen(true);
+                      }}
                     >
                       <Eye size={16} />
                       View Details
@@ -756,6 +763,7 @@ function SponsorPage() {
                 type="button"
                 className="preview-secondary-btn launch-btn"
                 onClick={() => {
+                  setLaunchError("");
                   setLaunchForm(createLaunchForm(selected));
                   setIsLaunchOpen(true);
                 }}
@@ -792,7 +800,7 @@ function SponsorPage() {
               <h3>Activate Sponsor</h3>
               <p>Set schedule, duration, and priority.</p>
             </div>
-            {actionError ? <p className="form-error sponsor-inline-error">{actionError}</p> : null}
+            {launchError ? <p className="form-error sponsor-inline-error">{launchError}</p> : null}
             <div className="launch-form-grid">
               <label>
                 <span>Start Date</span>

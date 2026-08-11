@@ -44,6 +44,8 @@ function buildPriceLookup(catalogData) {
         map.set(price.id, {
           productId: product.id,
           productName: product.product_name,
+          productCode: product.product_code ?? product.productCode ?? null,
+          productType: product.product_type ?? product.productType ?? null,
           subscription: price.subscriptions?.[0] || null,
         });
       }
@@ -162,6 +164,8 @@ router.get("/", async (req, res) => {
           ...purchase,
           product_id: extra?.productId ?? null,
           product_name: extra?.productName ?? null,
+          product_code: extra?.productCode ?? null,
+          product_type: extra?.productType ?? null,
           subscription_plan: extra?.subscription ?? null,
           member_id: memberId,
           member_name: member?.Name ?? null,
@@ -246,6 +250,8 @@ router.get("/:memberId", async (req, res) => {
       ...purchase,
       product_id: extra?.productId ?? null,
       product_name: extra?.productName ?? null,
+      product_code: extra?.productCode ?? null,
+      product_type: extra?.productType ?? null,
       subscription_plan: extra?.subscription ?? null,
     };
   });

@@ -351,6 +351,46 @@
   cursor: pointer;
 }
 
+.purchase-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(35, 24, 14, 0.48);
+  backdrop-filter: blur(8px);
+}
+
+.purchase-confirm-card {
+  width: min(420px, 100%);
+  border-radius: 18px;
+  background: rgba(255, 250, 244, 0.98);
+  border: 1px solid rgba(168, 138, 102, 0.24);
+  box-shadow: 0 22px 70px rgba(42, 26, 18, 0.24);
+  padding: 22px;
+}
+
+.purchase-confirm-card h3 {
+  margin: 0 0 8px;
+  color: #2a1a12;
+  font-size: 1.05rem;
+}
+
+.purchase-confirm-card p {
+  margin: 0;
+  color: #6f543c;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.purchase-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
 .purchase-form-field {
   display: flex;
   flex-direction: column;
@@ -369,6 +409,96 @@
   background: rgba(255, 255, 255, 0.95);
   color: #2a1a12;
   font-weight: 500;
+  width: 100%;
+}
+
+.purchase-form-field small {
+  color: #9a7452;
+  font-weight: 600;
+}
+
+.purchase-type-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 5px;
+  border-radius: 14px;
+  border: 1px solid rgba(168, 138, 102, 0.18);
+  background: rgba(168, 138, 102, 0.08);
+}
+
+.purchase-type-toggle-btn {
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: transparent;
+  color: #8b6f55;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.purchase-type-toggle-btn:hover {
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.purchase-type-toggle-btn.is-active {
+  background: linear-gradient(135deg, #c47a2c, #a96524);
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(164, 97, 34, 0.2);
+}
+
+.purchase-product-picker {
+  position: relative;
+}
+
+.purchase-product-picker-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  border-radius: 14px;
+  border: 1px solid rgba(168, 138, 102, 0.22);
+  background: #fffaf4;
+  box-shadow: 0 18px 36px rgba(42, 26, 18, 0.16);
+  padding: 6px;
+}
+
+.purchase-product-picker-option {
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.purchase-product-picker-option:hover,
+.purchase-product-picker-option.is-selected {
+  background: rgba(196, 122, 44, 0.12);
+}
+
+.purchase-product-picker-option strong {
+  color: #2a1a12;
+  font-size: 0.92rem;
+}
+
+.purchase-product-picker-option span,
+.purchase-product-picker-empty {
+  color: #8b6f55;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.purchase-product-picker-empty {
+  padding: 12px;
 }
 
 .purchase-form-row {

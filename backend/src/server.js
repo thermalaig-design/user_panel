@@ -17,14 +17,17 @@ import executiveBodyRoutes from "./routes/executiveBodyRoutes.js";
 import eventsRoutes from "./routes/eventsRoutes.js";
 import facilitiesRoutes from "./routes/facilitiesRoutes.js";
 import galleryRoutes from "./routes/galleryRoutes.js";
+import homeActionsRoutes from "./routes/homeActionsRoutes.js";
 import marqueeRoutes from "./routes/marqueeRoutes.js";
 import memberProfileRoutes from "./routes/memberProfileRoutes.js";
+import menuActionsRoutes from "./routes/menuActionsRoutes.js";
 import noticeboardRoutes from "./routes/noticeboardRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import { ensureFeatureBuckets } from "./services/storageBucketService.js";
 import sponsorRoutes from "./routes/sponsorRoutes.js";
 import productsRoutes from "./routes/products.js";
 import purchasesRoutes from "./routes/purchases.js";
+import quickActionsRoutes from "./routes/quickActionsRoutes.js";
 import themeRoutes from "./routes/themeRoutes.js";
 import trustRoutes from "./routes/trustRoutes.js";
 
@@ -103,13 +106,16 @@ app.use("/api/events", eventsRoutes);
 app.use("/api/facilities", facilitiesRoutes);
 app.use("/api/marquee-updates", marqueeRoutes);
 app.use("/api/member-profile", memberProfileRoutes);
+app.use("/api/menu-actions", menuActionsRoutes);
 app.use("/api/gallery", galleryRoutes);
+app.use("/api/home-actions", homeActionsRoutes);
 app.use("/api/sponsors", sponsorRoutes);
 app.use("/api/themes", themeRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/noticeboard", noticeboardRoutes);
 app.use("/api/products", productsRoutes);
 app.use("/api/purchases", purchasesRoutes);
+app.use("/api/quick-actions", quickActionsRoutes);
 
 async function startServer() {
   try {

@@ -52,6 +52,22 @@ const ADD_ORDER_SEARCH_DEBOUNCE_MS = 400;
 const MOBILE_NUMBER_LENGTH = 10;
 
 const PURCHASES_PAGE_SIZE = 10;
+const PRODUCT_PICKER_MATCH_LIMIT = 100;
+const PRODUCT_TYPE_PRODUCT = "Product";
+const PRODUCT_TYPE_SUBSCRIPTION = "Subscription";
+
+function normalizeProductType(value) {
+  return String(value || PRODUCT_TYPE_PRODUCT).trim().toLowerCase() === "subscription"
+    ? PRODUCT_TYPE_SUBSCRIPTION
+    : PRODUCT_TYPE_PRODUCT;
+}
+
+function isSubscriptionProduct(item) {
+  return (
+    normalizeProductType(item?.product_type ?? item?.productType) === PRODUCT_TYPE_SUBSCRIPTION ||
+    Boolean(item?.subscription_plan ?? item?.subscription)
+  );
+}
 
 function StatusBadge({ status }) {
   const config = STATUS_CONFIG[status];
@@ -102,6 +118,55 @@ function formatSubscriptionDuration(sub) {
   return "-";
 }
 
+function capitalizeFirstLetter(value) {
+  const text = String(value || "").trim();
+  if (!text) return "";
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+}
+
+function formatBillingCycle(value) {
+  return capitalizeFirstLetter(String(value || "")
+    .replace(/_/g, " ")
+    .trim());
+}
+
+function formatPriceOptionLabel(option) {
+  if (!option) return "";
+  return [capitalizeFirstLetter(option.productName), option.productCode].filter(Boolean).join(" • ");
+}
+
+function addDays(date, days) {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+function calculateSubscriptionEndDate(startDate, subscription) {
+  if (!startDate || !subscription) return "";
+  const start = new Date(`${startDate}T00:00:00`);
+  if (Number.isNaN(start.getTime())) return "";
+
+  const unit = String(subscription.duration_unit || "").toLowerCase();
+  if (unit === "lifetime") return "";
+
+  let end = new Date(start);
+  if (unit === "custom") {
+    const days = Number(subscription.custom_duration_days) || 0;
+    if (!days) return "";
+    end = addDays(start, days);
+  } else {
+    const duration = Number(subscription.duration) || 0;
+    if (!duration) return "";
+    if (unit.includes("day")) end = addDays(start, duration);
+    else if (unit.includes("week")) end = addDays(start, duration * 7);
+    else if (unit.includes("month")) end.setMonth(end.getMonth() + duration);
+    else if (unit.includes("year")) end.setFullYear(end.getFullYear() + duration);
+    else return "";
+  }
+
+  return end.toISOString().slice(0, 10);
+}
+
 function formatSelectedAttributes(attrs) {
   if (!attrs || typeof attrs !== "object") return "";
   const entries = Object.entries(attrs).filter(([, value]) => String(value ?? "").trim());
@@ -120,6 +185,10 @@ function flattenPriceOptions(categories) {
           priceId: price.id,
           productId: product.id,
           productName: product.product_name,
+          productCode: product.product_code ?? product.productCode ?? "",
+          productType: normalizeProductType(
+            product.product_type ?? product.productType ?? (price.subscriptions?.[0] ? PRODUCT_TYPE_SUBSCRIPTION : PRODUCT_TYPE_PRODUCT),
+          ),
           billingType: price.billing_type,
           totalPayable: price.total_payable ?? price.member_price ?? price.mrp ?? 0,
           subscription: price.subscriptions?.[0] || null,
@@ -136,7 +205,7 @@ const emptyForm = {
   product_price_id: "",
   quantity: 1,
   unit_price: "",
-  status: "wishlist",
+  status: "order_payment_pending",
   start_date: "",
   end_date: "",
 };
@@ -217,16 +286,21 @@ function PurchaseDetailsPage() {
   const [formMode, setFormMode] = useState("add");
   const [editingPurchase, setEditingPurchase] = useState(null);
   const [formData, setFormData] = useState(emptyForm);
+  const [purchaseProductType, setPurchaseProductType] = useState(PRODUCT_TYPE_PRODUCT);
+  const [productSearch, setProductSearch] = useState("");
+  const [productPickerOpen, setProductPickerOpen] = useState(false);
   const [includeInvoice, setIncludeInvoice] = useState(false);
   const [invoiceData, setInvoiceData] = useState(emptyInvoiceFormData(null));
   const [includePayment, setIncludePayment] = useState(false);
   const [paymentData, setPaymentData] = useState(emptyPaymentFormData(null));
   const [formSaving, setFormSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  const [confirmDialog, setConfirmDialog] = useState(null);
   // Snapshot of formData/invoiceData/paymentData (+ their include-checkboxes) taken the
   // moment the Add/Edit Purchase form opens, so closeForm can tell a real edit apart
   // from an untouched form instead of silently discarding changes either way.
   const formInitialSnapshotRef = useRef(null);
+  const productPickerRef = useRef(null);
 
   // Renewal add/edit always targets an already-saved payment (and a purchase can carry
   // several renewals over time), so it stays a separate step from the single combined
@@ -413,24 +487,49 @@ function PurchaseDetailsPage() {
     return filteredPurchases.slice(start, start + PURCHASES_PAGE_SIZE);
   }, [filteredPurchases, currentPage]);
 
+  const filteredPriceOptions = useMemo(
+    () => priceOptions.filter((option) => normalizeProductType(option.productType) === purchaseProductType),
+    [priceOptions, purchaseProductType],
+  );
+  const searchedPriceOptions = useMemo(() => {
+    const query = productSearch.trim().toLowerCase();
+    if (!query) return filteredPriceOptions;
+    return filteredPriceOptions.filter((option) => {
+      const name = String(option.productName || "").toLowerCase();
+      const code = String(option.productCode || "").toLowerCase();
+      return name.includes(query) || code.includes(query);
+    });
+  }, [filteredPriceOptions, productSearch]);
+  const selectedPriceOption = useMemo(
+    () => priceOptions.find((option) => String(option.priceId) === String(formData.product_price_id)) || null,
+    [priceOptions, formData.product_price_id],
+  );
+
   const openAddForm = (memberId) => {
     setFormMode("add");
     setFormError("");
     setEditingPurchase(null);
 
     const initialFormData = { ...emptyForm, memberId: memberId ?? null };
+    const initialProductType = PRODUCT_TYPE_PRODUCT;
+    const initialProductSearch = "";
     const initialIncludeInvoice = false;
     const initialInvoiceData = emptyInvoiceFormData(null);
     const initialIncludePayment = false;
     const initialPaymentData = emptyPaymentFormData(null);
 
     setFormData(initialFormData);
+    setPurchaseProductType(initialProductType);
+    setProductSearch(initialProductSearch);
+    setProductPickerOpen(false);
     setIncludeInvoice(initialIncludeInvoice);
     setInvoiceData(initialInvoiceData);
     setIncludePayment(initialIncludePayment);
     setPaymentData(initialPaymentData);
     formInitialSnapshotRef.current = JSON.stringify({
       formData: initialFormData,
+      purchaseProductType: initialProductType,
+      productSearch: initialProductSearch,
       includeInvoice: initialIncludeInvoice,
       invoiceData: initialInvoiceData,
       includePayment: initialIncludePayment,
@@ -454,7 +553,12 @@ function PurchaseDetailsPage() {
       start_date: toDateInputValue(purchase.start_date),
       end_date: toDateInputValue(purchase.end_date),
     };
+    const initialProductType = isSubscriptionProduct(purchase) ? PRODUCT_TYPE_SUBSCRIPTION : PRODUCT_TYPE_PRODUCT;
+    const initialProductSearch = [capitalizeFirstLetter(purchase.product_name), purchase.product_code].filter(Boolean).join(" • ");
     setFormData(initialFormData);
+    setPurchaseProductType(initialProductType);
+    setProductSearch(initialProductSearch);
+    setProductPickerOpen(false);
 
     const inv = purchase.invoice;
     const initialIncludeInvoice = Boolean(inv);
@@ -493,6 +597,8 @@ function PurchaseDetailsPage() {
 
     formInitialSnapshotRef.current = JSON.stringify({
       formData: initialFormData,
+      purchaseProductType: initialProductType,
+      productSearch: initialProductSearch,
       includeInvoice: initialIncludeInvoice,
       invoiceData: initialInvoiceData,
       includePayment: initialIncludePayment,
@@ -505,12 +611,19 @@ function PurchaseDetailsPage() {
     if (formSaving) return;
     const currentSnapshot = JSON.stringify({
       formData,
+      purchaseProductType,
+      productSearch,
       includeInvoice,
       invoiceData,
       includePayment,
       paymentData,
     });
-    if (currentSnapshot !== formInitialSnapshotRef.current && !window.confirm("Discard unsaved changes to this purchase?")) {
+    if (currentSnapshot !== formInitialSnapshotRef.current) {
+      setConfirmDialog({
+        message: "Discard unsaved changes to this purchase?",
+        confirmLabel: "Discard",
+        onConfirm: () => setFormOpen(false),
+      });
       return;
     }
     setFormOpen(false);
@@ -522,8 +635,57 @@ function PurchaseDetailsPage() {
       ...prev,
       product_price_id: priceId,
       unit_price: option ? option.totalPayable : prev.unit_price,
+      end_date:
+        purchaseProductType === PRODUCT_TYPE_SUBSCRIPTION
+          ? calculateSubscriptionEndDate(prev.start_date, option?.subscription)
+          : "",
+    }));
+    setProductSearch(formatPriceOptionLabel(option));
+    setProductPickerOpen(false);
+  };
+
+  const handleProductSearchChange = (value) => {
+    setProductSearch(value);
+    setProductPickerOpen(true);
+    setFormData((prev) => ({ ...prev, product_price_id: "", unit_price: "" }));
+  };
+
+  const handlePurchaseProductTypeChange = (type) => {
+    const normalizedType = normalizeProductType(type);
+    setPurchaseProductType(normalizedType);
+    setProductSearch("");
+    setProductPickerOpen(false);
+    setFormData((prev) => ({
+      ...prev,
+      product_price_id: "",
+      unit_price: "",
+      start_date: normalizedType === PRODUCT_TYPE_SUBSCRIPTION ? prev.start_date : "",
+      end_date: "",
     }));
   };
+
+  const handlePurchaseFormClick = (e) => {
+    e.stopPropagation();
+    if (productPickerRef.current && !productPickerRef.current.contains(e.target)) {
+      setProductPickerOpen(false);
+    }
+  };
+
+  const handleSubscriptionStartDateChange = (startDate) => {
+    setFormData((prev) => ({
+      ...prev,
+      start_date: startDate,
+      end_date: calculateSubscriptionEndDate(startDate, selectedPriceOption?.subscription),
+    }));
+  };
+
+  useEffect(() => {
+    if (!formOpen || purchaseProductType !== PRODUCT_TYPE_SUBSCRIPTION || !formData.start_date) return;
+    const calculatedEndDate = calculateSubscriptionEndDate(formData.start_date, selectedPriceOption?.subscription);
+    if (calculatedEndDate !== formData.end_date) {
+      setFormData((prev) => ({ ...prev, end_date: calculatedEndDate }));
+    }
+  }, [formOpen, purchaseProductType, formData.start_date, formData.end_date, selectedPriceOption?.subscription]);
 
   // Saves Purchase, and (optionally) Invoice and Payment, as one action: create/update
   // the purchase first so its id exists for the invoice, then the invoice so its id
@@ -534,7 +696,11 @@ function PurchaseDetailsPage() {
     const targetMemberId = formData.memberId;
     if (!targetMemberId || !trustId) return;
     if (!formData.product_price_id) {
-      setFormError("Please select a product.");
+      setFormError(`Please select a ${purchaseProductType.toLowerCase()}.`);
+      return;
+    }
+    if (purchaseProductType === PRODUCT_TYPE_SUBSCRIPTION && !formData.start_date) {
+      setFormError("Please select a subscription start date.");
       return;
     }
     if (includePayment && !includeInvoice) {
@@ -546,12 +712,19 @@ function PurchaseDetailsPage() {
     try {
       const purchasePayload = {
         ...(formData.id ? { id: formData.id } : {}),
+        type: editingPurchase?.type || "order",
         product_price_id: Number(formData.product_price_id),
         quantity: Number(formData.quantity) || 1,
         unit_price: formData.unit_price === "" ? null : Number(formData.unit_price),
         status: formData.status,
-        start_date: formData.start_date ? new Date(formData.start_date).toISOString() : null,
-        end_date: formData.end_date ? new Date(formData.end_date).toISOString() : null,
+        start_date:
+          purchaseProductType === PRODUCT_TYPE_SUBSCRIPTION && formData.start_date
+            ? new Date(formData.start_date).toISOString()
+            : null,
+        end_date:
+          purchaseProductType === PRODUCT_TYPE_SUBSCRIPTION && formData.end_date
+            ? new Date(formData.end_date).toISOString()
+            : null,
       };
       const purchaseResult = await api.upsertPurchase(targetMemberId, trustId, purchasePayload);
       if (!purchaseResult?.ok) throw new Error(purchaseResult?.message || "Failed to save purchase.");
@@ -669,8 +842,25 @@ function PurchaseDetailsPage() {
   const closeSubForm = () => {
     if (subForm?.saving) return;
     const isDirty = subForm && JSON.stringify(subForm.data) !== JSON.stringify(subForm.initialData);
-    if (isDirty && !window.confirm("Discard unsaved changes to this renewal?")) return;
+    if (isDirty) {
+      setConfirmDialog({
+        message: "Discard unsaved changes to this renewal?",
+        confirmLabel: "Discard",
+        onConfirm: () => setSubForm(null),
+      });
+      return;
+    }
     setSubForm(null);
+  };
+
+  const closeConfirmDialog = () => {
+    setConfirmDialog(null);
+  };
+
+  const confirmDialogAction = () => {
+    const action = confirmDialog?.onConfirm;
+    setConfirmDialog(null);
+    action?.();
   };
 
   const updateSubFormField = (field, value) => {
@@ -793,7 +983,7 @@ function PurchaseDetailsPage() {
             <div key={purchase.id} className="purchase-grid-card">
               <div className="purchase-grid-card-main">
                 <div className="purchase-grid-card-top">
-                  <strong>{purchase.product_name || `Purchase #${purchase.id}`}</strong>
+                  <strong>{capitalizeFirstLetter(purchase.product_name) || `Purchase #${purchase.id}`}</strong>
                   <StatusBadge status={purchase.status} />
                 </div>
                 <div className="purchase-grid-card-meta">
@@ -874,7 +1064,7 @@ function PurchaseDetailsPage() {
         <div className="purchase-modal-overlay" onClick={() => setDetailsPurchase(null)}>
           <div className="purchase-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="purchase-modal-head">
-              <h3>{detailsPurchase.product_name || `Purchase #${detailsPurchase.id}`}</h3>
+              <h3>{capitalizeFirstLetter(detailsPurchase.product_name) || `Purchase #${detailsPurchase.id}`}</h3>
               <button type="button" className="purchase-modal-close" onClick={() => setDetailsPurchase(null)}>
                 <X size={18} />
               </button>
@@ -905,19 +1095,25 @@ function PurchaseDetailsPage() {
               </div>
             ) : null}
 
-            {detailsPurchase.subscription_plan ? (
+            {isSubscriptionProduct(detailsPurchase) ? (
               <div className="purchase-subsection">
                 <h4>
                   <RefreshCw size={13} /> Subscription Plan
                 </h4>
-                <div className="purchase-detail-row">
-                  <span>Duration</span>
-                  <strong>{formatSubscriptionDuration(detailsPurchase.subscription_plan)}</strong>
-                </div>
-                <div className="purchase-detail-row">
-                  <span>Auto Renewal</span>
-                  <strong>{detailsPurchase.subscription_plan.auto_renewal ? "Yes" : "No"}</strong>
-                </div>
+                {detailsPurchase.subscription_plan ? (
+                  <>
+                    <div className="purchase-detail-row">
+                      <span>Duration</span>
+                      <strong>{formatSubscriptionDuration(detailsPurchase.subscription_plan)}</strong>
+                    </div>
+                    <div className="purchase-detail-row">
+                      <span>Auto Renewal</span>
+                      <strong>{detailsPurchase.subscription_plan.auto_renewal ? "Yes" : "No"}</strong>
+                    </div>
+                  </>
+                ) : (
+                  <div className="product-empty-line">No subscription plan details found.</div>
+                )}
               </div>
             ) : null}
 
@@ -1002,7 +1198,7 @@ function PurchaseDetailsPage() {
 
       {formOpen ? (
         <div className="purchase-modal-overlay" onClick={closeForm}>
-          <form className="purchase-modal-card" onClick={(e) => e.stopPropagation()} onSubmit={submitForm}>
+          <form className="purchase-modal-card" onClick={handlePurchaseFormClick} onSubmit={submitForm}>
             <div className="purchase-modal-head">
               <h3>{formMode === "add" ? "Add Purchase" : "Edit Purchase"}</h3>
               <button type="button" className="purchase-modal-close" onClick={closeForm}>
@@ -1012,23 +1208,66 @@ function PurchaseDetailsPage() {
 
             {formError ? <div className="products-error">{formError}</div> : null}
 
+            <div className="purchase-type-toggle" role="group" aria-label="Purchase product type">
+              {[PRODUCT_TYPE_PRODUCT, PRODUCT_TYPE_SUBSCRIPTION].map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  className={`purchase-type-toggle-btn ${purchaseProductType === type ? "is-active" : ""}`}
+                  onClick={() => handlePurchaseProductTypeChange(type)}
+                >
+                  {type}
+                </button>
+              ))}
+            </div>
+
             <label className="purchase-form-field">
-              <span>Product</span>
-              <select
-                value={formData.product_price_id}
-                onChange={(e) => handlePriceChange(e.target.value)}
-                required
-              >
-                <option value="" disabled>
-                  Select a product
-                </option>
-                {priceOptions.map((option) => (
-                  <option key={option.priceId} value={option.priceId}>
-                    {option.productName} • Rs {option.totalPayable}
-                    {option.billingType ? ` • ${option.billingType}` : ""}
-                  </option>
-                ))}
-              </select>
+              <span>{purchaseProductType}</span>
+              <div className="purchase-product-picker" ref={productPickerRef}>
+                <input
+                  type="search"
+                  value={productSearch}
+                  placeholder={`Search ${purchaseProductType.toLowerCase()} by name or code`}
+                  onChange={(e) => handleProductSearchChange(e.target.value)}
+                  onFocus={() => setProductPickerOpen(true)}
+                  required
+                />
+                {productPickerOpen ? (
+                  <div className="purchase-product-picker-menu">
+                    {searchedPriceOptions.length === 0 ? (
+                      <div className="purchase-product-picker-empty">
+                        No {purchaseProductType.toLowerCase()} found{productSearch.trim() ? ` for "${productSearch.trim()}"` : ""}.
+                      </div>
+                    ) : (
+                      searchedPriceOptions.slice(0, PRODUCT_PICKER_MATCH_LIMIT).map((option) => (
+                        <button
+                          key={option.priceId}
+                          type="button"
+                          className={`purchase-product-picker-option ${
+                            String(formData.product_price_id) === String(option.priceId) ? "is-selected" : ""
+                          }`}
+                          onClick={() => handlePriceChange(option.priceId)}
+                        >
+                          <strong>{capitalizeFirstLetter(option.productName)}</strong>
+                          <span>
+                            {option.productCode ? `Code: ${option.productCode} • ` : ""}
+                            Rs {option.totalPayable}
+                            {normalizeProductType(option.productType) === PRODUCT_TYPE_SUBSCRIPTION && option.billingType
+                              ? ` • ${formatBillingCycle(option.billingType)}`
+                              : ""}
+                            {option.subscription ? ` • ${formatSubscriptionDuration(option.subscription)}` : ""}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                ) : null}
+              </div>
+              {filteredPriceOptions.length === 0 ? (
+                <small>No {purchaseProductType.toLowerCase()}s found for this trust.</small>
+              ) : productPickerOpen && searchedPriceOptions.length > PRODUCT_PICKER_MATCH_LIMIT ? (
+                <small>Showing first {PRODUCT_PICKER_MATCH_LIMIT} matches. Type more to narrow the list.</small>
+              ) : null}
             </label>
 
             <label className="purchase-form-field">
@@ -1067,26 +1306,34 @@ function PurchaseDetailsPage() {
               </select>
             </label>
 
-            <div className="purchase-form-row">
-              <label className="purchase-form-field">
-                <span>Start Date</span>
-                <input
-                  type="date"
-                  value={formData.start_date}
-                  onChange={(e) => setFormData((prev) => ({ ...prev, start_date: e.target.value }))}
-                  onClick={(e) => e.currentTarget.showPicker?.()}
-                />
-              </label>
-              <label className="purchase-form-field">
-                <span>End Date</span>
-                <input
-                  type="date"
-                  value={formData.end_date}
-                  onChange={(e) => setFormData((prev) => ({ ...prev, end_date: e.target.value }))}
-                  onClick={(e) => e.currentTarget.showPicker?.()}
-                />
-              </label>
-            </div>
+            {purchaseProductType === PRODUCT_TYPE_SUBSCRIPTION ? (
+              <div className="purchase-form-row">
+                <label className="purchase-form-field">
+                  <span>Start Date</span>
+                  <input
+                    type="date"
+                    value={formData.start_date}
+                    onChange={(e) => handleSubscriptionStartDateChange(e.target.value)}
+                    onClick={(e) => e.currentTarget.showPicker?.()}
+                    required
+                  />
+                </label>
+                <label className="purchase-form-field">
+                  <span>End Date</span>
+                  <input
+                    type="date"
+                    value={formData.end_date}
+                    readOnly
+                    title="Calculated from the selected subscription duration"
+                  />
+                  <small>
+                    {selectedPriceOption?.subscription
+                      ? `Calculated from ${formatSubscriptionDuration(selectedPriceOption.subscription)}`
+                      : "Select a subscription to calculate this."}
+                  </small>
+                </label>
+              </div>
+            ) : null}
 
             <div className="purchase-subsection">
               <label className="purchase-checkbox-field">
@@ -1507,6 +1754,23 @@ function PurchaseDetailsPage() {
                 }}
               >
                 OK
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {confirmDialog ? (
+        <div className="purchase-confirm-overlay" onClick={closeConfirmDialog}>
+          <div className="purchase-confirm-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <h3>Unsaved changes</h3>
+            <p>{confirmDialog.message}</p>
+            <div className="purchase-confirm-actions">
+              <button type="button" className="products-action-btn purchase-action-secondary" onClick={closeConfirmDialog}>
+                Cancel
+              </button>
+              <button type="button" className="products-action-btn" onClick={confirmDialogAction}>
+                {confirmDialog.confirmLabel || "Confirm"}
               </button>
             </div>
           </div>

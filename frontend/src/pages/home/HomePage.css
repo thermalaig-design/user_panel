@@ -13,6 +13,12 @@
   color: var(--muted);
 }
 
+.module-status {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
 .module-grid {
   display: grid;
   gap: 14px;
