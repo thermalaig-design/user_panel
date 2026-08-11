@@ -21,6 +21,27 @@ function getTrustId(trust) {
   return String(trust.id ?? trust.trust_id ?? trust.trustId ?? "").trim();
 }
 
+function getCategoryParentId(category) {
+  return category?.parent_id ?? category?.parentId ?? category?.parent_id_fk ?? null;
+}
+
+function buildCategoryPathLabel(category, categoryById) {
+  if (!category) return "";
+
+  const parts = [];
+  const visited = new Set();
+  let current = category;
+
+  while (current && !visited.has(String(current.id))) {
+    visited.add(String(current.id));
+    parts.unshift(current.name ?? `Category ${current.id}`);
+    const parentId = getCategoryParentId(current);
+    current = parentId == null ? null : categoryById.get(String(parentId));
+  }
+
+  return parts.join(" > ");
+}
+
 function ProductAppDisplayPage() {
   const navigate = useNavigate();
   const [selectedTrust, setSelectedTrust] = useState(() => readSelectedTrust());
@@ -89,16 +110,15 @@ function ProductAppDisplayPage() {
     };
   }, [trustId]);
 
-  const categoryOptions = useMemo(
-    () =>
-      (categories || [])
-        .map((cat) => ({
-          id: cat.id,
-          label: cat.name,
-        }))
-        .sort((a, b) => a.label.localeCompare(b.label)),
-    [categories],
-  );
+  const categoryOptions = useMemo(() => {
+    const categoryById = new Map((categories || []).map((cat) => [String(cat.id), cat]));
+    return (categories || [])
+      .map((cat) => ({
+        id: cat.id,
+        label: buildCategoryPathLabel(cat, categoryById),
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [categories]);
 
   const filteredItems = useMemo(
     () =>

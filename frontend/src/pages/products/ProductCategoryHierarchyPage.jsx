@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronDown, ChevronRight, FolderTree, Plus, Pencil, Trash2, Image as ImageIcon, SquarePen, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, ChevronDown, ChevronRight, FolderTree, Plus, Pencil, Trash2, Image as ImageIcon, SquarePen, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { api } from "../../lib/apiClient";
@@ -72,6 +72,7 @@ function ProductCategoryHierarchyPage() {
   const [newAttributeType, setNewAttributeType] = useState("display");
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [alertMessage, setAlertMessage] = useState("");
   const [showEditModal, setShowEditModal] = useState(false);
   const [showAttributeModal, setShowAttributeModal] = useState(false);
   const [showRemoveImageConfirm, setShowRemoveImageConfirm] = useState(false);
@@ -386,8 +387,13 @@ function ProductCategoryHierarchyPage() {
   };
 
   const handleSaveDisplay = async () => {
-    if (!selectedCategoryId || !displayType || displayOrderValue === "") {
-      setActionError(!displayType ? "Select a display type first." : "Order is required.");
+    if (!selectedCategoryId) return;
+    if (!displayType) {
+      setAlertMessage("Select a display type first.");
+      return;
+    }
+    if (displayOrderValue === "") {
+      setAlertMessage("Order is required.");
       return;
     }
     setBusy(true);
@@ -918,6 +924,59 @@ function ProductCategoryHierarchyPage() {
           </div>
         ) : null}
       </section>
+
+      {alertMessage ? (
+        <div className="products-modal-overlay">
+          <div className="products-modal" style={{ width: "min(100%, 400px)", textAlign: "center" }}>
+            <div
+              style={{
+                width: 56,
+                height: 56,
+                borderRadius: "50%",
+                background: "rgba(184, 122, 51, 0.14)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                margin: "0 auto 18px",
+              }}
+            >
+              <AlertCircle size={28} color="#8b5c1f" />
+            </div>
+            <div className="products-modal-body" style={{ marginTop: 0 }}>
+              <p
+                className="products-modal-message"
+                style={{
+                  fontSize: "16px",
+                  fontFamily: "Segoe UI, sans-serif",
+                  color: "#2a1a12",
+                  fontWeight: "600",
+                  lineHeight: 1.5,
+                  margin: 0,
+                }}
+              >
+                {alertMessage}
+              </p>
+            </div>
+            <div className="products-modal-actions" style={{ display: "flex", justifyContent: "center", gap: "12px", marginTop: "22px" }}>
+              <button
+                type="button"
+                className="products-action-btn small"
+                style={{
+                  minWidth: 160,
+                  padding: "14px 22px",
+                  fontSize: 15,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+                onClick={() => setAlertMessage("")}
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {showEditModal && selectedCategory ? (
         <div className="products-modal-overlay" onClick={() => setShowEditModal(false)}>
