@@ -408,9 +408,15 @@
   align-items: start;
 }
 
+.dashboard-insight-head > div:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .dashboard-insight-head span,
 .dashboard-insight-head strong {
   display: block;
+  overflow-wrap: break-word;
 }
 
 .dashboard-insight-head span {
@@ -425,6 +431,7 @@
 .dashboard-insight-icon {
   width: 42px;
   height: 42px;
+  flex-shrink: 0;
   border-radius: 14px;
   display: grid;
   place-items: center;

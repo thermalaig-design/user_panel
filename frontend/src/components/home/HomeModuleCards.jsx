@@ -1,7 +1,8 @@
 import { ArrowRight, Image, Megaphone, Star } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchFolders } from "../../services/galleryService";
+import { fetchHomeActionsByTrust } from "../../services/homeActionsService";
 import { fetchMarqueeUpdates } from "../../services/marqueeService";
 import { fetchSponsors } from "../../services/sponsorService";
 import { readModuleCache, writeModuleCache } from "../../utils/moduleCache";
@@ -27,6 +28,7 @@ function HomeModuleCards() {
   const navigate = useNavigate();
   const trustId = getSelectedTrustId();
   const userId = getUserId();
+  const [cardStates, setCardStates] = useState(null);
 
   const prefetchModule = async (moduleId) => {
     if (!trustId) return;
@@ -92,6 +94,37 @@ function HomeModuleCards() {
   };
 
   useEffect(() => {
+    let cancelled = false;
+
+    if (!trustId) {
+      setCardStates({});
+      return undefined;
+    }
+
+    fetchHomeActionsByTrust(trustId)
+      .then((data) => {
+        if (!cancelled) setCardStates(data && typeof data === "object" ? data : {});
+      })
+      .catch(() => {
+        if (!cancelled) setCardStates({});
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [trustId]);
+
+  const visibleCards = cardStates
+    ? cards
+        .filter((card) => cardStates[card.id]?.enabled !== false)
+        .map((card) => ({
+          ...card,
+          title: cardStates[card.id]?.display_name || card.title,
+          description: cardStates[card.id]?.tagline || card.description
+        }))
+    : [];
+
+  useEffect(() => {
     if (!trustId || !userId) return;
 
     const key = `sponsors:${trustId}:${userId}`;
@@ -123,9 +156,13 @@ function HomeModuleCards() {
     };
   }, [trustId, userId]);
 
+  if (cardStates === null) {
+    return <p className="module-status">Loading modules...</p>;
+  }
+
   return (
     <div className="module-grid">
-      {cards.map((card) => (
+      {visibleCards.map((card) => (
         <button
           key={card.id}
           type="button"

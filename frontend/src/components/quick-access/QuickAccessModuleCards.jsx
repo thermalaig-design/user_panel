@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   Award,
@@ -14,6 +15,7 @@ import { fetchEventsByTrust } from "../../services/eventsService";
 import { fetchExecutiveBodyByTrust } from "../../services/executiveBodyService";
 import { fetchFacilitiesByTrust } from "../../services/facilitiesService";
 import { fetchNoticeboard } from "../../services/noticeboardService";
+import { fetchQuickActionsByTrust } from "../../services/quickActionsService";
 import { useNavigate } from "react-router-dom";
 import "./QuickAccessModuleCards.css";
 
@@ -76,18 +78,71 @@ const quickActionCards = [
   }
 ];
 
+const PREFETCH_BY_ID = {
+  noticeboard: ({ trustId, userId }) =>
+    Promise.all([
+      import("../../pages/quick-access/NoticeboardPage"),
+      fetchNoticeboard({ trustId, userId, search: "", sortBy: "name_asc" })
+    ]),
+  events: ({ trustId, userId }) =>
+    Promise.all([import("../../pages/quick-access/EventsPage"), fetchEventsByTrust(trustId, userId)]),
+  facilities: ({ trustId, userId }) =>
+    Promise.all([
+      import("../../pages/quick-access/FacilitiesPage"),
+      fetchFacilitiesByTrust({ trustId, userId, search: "", sortBy: "newest", status: "all", type: "all" })
+    ]),
+  achievements: ({ trustId, userId }) =>
+    Promise.all([
+      import("../../pages/quick-access/AchievementsPage"),
+      fetchAchievementsByTrust({ trustId, userId, search: "", sortBy: "date_latest", status: "all", type: "all" })
+    ]),
+  donations: ({ trustId, userId }) =>
+    Promise.all([
+      import("../../pages/quick-access/DonationsPage"),
+      fetchDonationsByTrust({ trustId, userId, search: "", sortBy: "date_latest", status: "all" })
+    ]),
+  "executive-bodies": ({ trustId }) =>
+    Promise.all([import("../../pages/members/ExecutiveBodyPage"), fetchExecutiveBodyByTrust(trustId)]),
+  "directory-display": ({ trustId }) =>
+    Promise.all([import("../../pages/quick-access/DirectoryDisplayPage"), fetchDirectoryDisplayRoles(trustId)])
+};
+
+function getSelectedTrustState() {
+  try {
+    const raw = localStorage.getItem("selectedTrust");
+    const trust = raw ? JSON.parse(raw) : null;
+    return trust?.id ? { trustId: trust.id, trust } : {};
+  } catch {
+    return {};
+  }
+}
+
 function QuickAccessModuleCards() {
   const navigate = useNavigate();
+  const [cardStates, setCardStates] = useState(null);
 
-  const getSelectedTrustState = () => {
-    try {
-      const raw = localStorage.getItem("selectedTrust");
-      const trust = raw ? JSON.parse(raw) : null;
-      return trust?.id ? { trustId: trust.id, trust } : {};
-    } catch {
-      return {};
+  useEffect(() => {
+    let cancelled = false;
+    const trustState = getSelectedTrustState();
+    const trustId = String(trustState.trustId || "").trim();
+
+    if (!trustId) {
+      setCardStates({});
+      return undefined;
     }
-  };
+
+    fetchQuickActionsByTrust(trustId)
+      .then((data) => {
+        if (!cancelled) setCardStates(data && typeof data === "object" ? data : {});
+      })
+      .catch(() => {
+        if (!cancelled) setCardStates({});
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const prefetchModule = async (cardId) => {
     const trustState = getSelectedTrustState();
@@ -95,57 +150,31 @@ function QuickAccessModuleCards() {
     const userId = String(localStorage.getItem("userId") || "").trim();
     if (!trustId) return;
 
+    const prefetchFn = PREFETCH_BY_ID[cardId];
+    if (!prefetchFn) return;
+
     try {
-      if (cardId === "noticeboard") {
-        await Promise.all([
-          import("../../pages/quick-access/NoticeboardPage"),
-          fetchNoticeboard({ trustId, userId, search: "", sortBy: "name_asc" })
-        ]);
-        return;
-      }
-      if (cardId === "events") {
-        await Promise.all([import("../../pages/quick-access/EventsPage"), fetchEventsByTrust(trustId, userId)]);
-        return;
-      }
-      if (cardId === "facilities") {
-        await Promise.all([
-          import("../../pages/quick-access/FacilitiesPage"),
-          fetchFacilitiesByTrust({ trustId, userId, search: "", sortBy: "newest", status: "all", type: "all" })
-        ]);
-        return;
-      }
-      if (cardId === "achievements") {
-        await Promise.all([
-          import("../../pages/quick-access/AchievementsPage"),
-          fetchAchievementsByTrust({ trustId, userId, search: "", sortBy: "date_latest", status: "all", type: "all" })
-        ]);
-        return;
-      }
-      if (cardId === "donations") {
-        await Promise.all([
-          import("../../pages/quick-access/DonationsPage"),
-          fetchDonationsByTrust({ trustId, userId, search: "", sortBy: "date_latest", status: "all" })
-        ]);
-        return;
-      }
-      if (cardId === "executive-bodies") {
-        await Promise.all([import("../../pages/members/ExecutiveBodyPage"), fetchExecutiveBodyByTrust(trustId)]);
-        return;
-      }
-      if (cardId === "directory-display") {
-        await Promise.all([
-          import("../../pages/quick-access/DirectoryDisplayPage"),
-          fetchDirectoryDisplayRoles(trustId)
-        ]);
-      }
+      await prefetchFn({ trustId, userId });
     } catch {
       return;
     }
   };
 
+  if (cardStates === null) {
+    return <p className="quick-actions-status">Loading modules...</p>;
+  }
+
+  const visibleCards = quickActionCards
+    .filter((card) => cardStates[card.id]?.enabled !== false)
+    .map((card) => ({
+      ...card,
+      title: cardStates[card.id]?.display_name || card.title,
+      description: cardStates[card.id]?.tagline || card.description
+    }));
+
   return (
     <div className="quick-actions-grid">
-      {quickActionCards.map((card) => {
+      {visibleCards.map((card) => {
         const Icon = card.icon;
 
         return (

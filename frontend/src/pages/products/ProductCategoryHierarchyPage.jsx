@@ -74,12 +74,17 @@ function ProductCategoryHierarchyPage() {
   const [actionError, setActionError] = useState("");
   const [showEditModal, setShowEditModal] = useState(false);
   const [showAttributeModal, setShowAttributeModal] = useState(false);
+  const [showRemoveImageConfirm, setShowRemoveImageConfirm] = useState(false);
   const [attributeModal, setAttributeModal] = useState(null);
   const [editParentId, setEditParentId] = useState("");
   const [categoryDrafts, setCategoryDrafts] = useState({});
   const [isMobileLayout, setIsMobileLayout] = useState(false);
   const [mobileView, setMobileView] = useState("list");
   const [expandedProductGroups, setExpandedProductGroups] = useState(() => new Set());
+  const [displayOrders, setDisplayOrders] = useState([]);
+  const [displayType, setDisplayType] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [displayOrderValue, setDisplayOrderValue] = useState("");
   const detailRef = useRef(null);
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
 
@@ -114,13 +119,14 @@ function ProductCategoryHierarchyPage() {
 
       setLoading(true);
       try {
-        const catalog = await api.getCatalogSnapshot(trustId);
+        const [catalog, displayRows] = await Promise.all([api.getCatalogSnapshot(trustId), api.getAppDisplayOrder(trustId)]);
         if (!active) return;
         setSnapshot({
           categories: catalog?.categories || [],
           attributes: catalog?.attributes || [],
           products: catalog?.products || [],
         });
+        setDisplayOrders(displayRows || []);
         setError("");
       } catch (e) {
         if (!active) return;
@@ -220,6 +226,14 @@ function ProductCategoryHierarchyPage() {
 
   const selectedCategoryStatus = String(selectedCategory?.status || "active").toLowerCase();
   const isSelectedCategoryActive = selectedCategoryStatus === "active";
+
+  const currentDisplayEntry = useMemo(
+    () =>
+      displayOrders.find(
+        (row) => String(row.category_id) === String(selectedCategoryId) && String(row.display_type).toLowerCase() === displayType,
+      ) || null,
+    [displayOrders, selectedCategoryId, displayType],
+  );
 
   const categoryOptions = useMemo(
     () =>
@@ -371,6 +385,59 @@ function ProductCategoryHierarchyPage() {
     }
   };
 
+  const handleSaveDisplay = async () => {
+    if (!selectedCategoryId || !displayType || displayOrderValue === "") {
+      setActionError(!displayType ? "Select a display type first." : "Order is required.");
+      return;
+    }
+    setBusy(true);
+    setActionError("");
+    try {
+      if (currentDisplayEntry) {
+        const result = await api.updateAppDisplayItem(currentDisplayEntry.id, {
+          order: displayOrderValue,
+          display_name: displayName,
+        });
+        const updated = result?.item;
+        if (updated) {
+          setDisplayOrders((prev) => prev.map((row) => (String(row.id) === String(updated.id) ? updated : row)));
+        }
+      } else {
+        const result = await api.createAppDisplayItem({
+          category_id: selectedCategoryId,
+          display_type: displayType,
+          order: displayOrderValue,
+          display_name: displayName,
+        });
+        const created = result?.item;
+        if (created) {
+          setDisplayOrders((prev) => [...prev, created]);
+        }
+      }
+    } catch (e) {
+      setActionError(e.message || "Failed to save display settings.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemoveDisplay = async () => {
+    if (!currentDisplayEntry) return;
+    const label = displayType === "slider" ? "Slider" : "Cards";
+    const confirmRemove = window.confirm(`Remove "${selectedCategory?.name || "this category"}" from ${label}?`);
+    if (!confirmRemove) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      await api.deleteAppDisplayItem(currentDisplayEntry.id);
+      setDisplayOrders((prev) => prev.filter((row) => String(row.id) !== String(currentDisplayEntry.id)));
+    } catch (e) {
+      setActionError(e.message || "Failed to remove from display.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSaveCategory = async () => {
     if (!selectedCategoryId || !editName.trim()) return;
     setBusy(true);
@@ -446,6 +513,7 @@ function ProductCategoryHierarchyPage() {
       setActionError(e.message || "Failed to remove image.");
     } finally {
       setBusy(false);
+      setShowRemoveImageConfirm(false);
     }
   };
 
@@ -484,8 +552,14 @@ function ProductCategoryHierarchyPage() {
       setActionError("");
       setShowEditModal(false);
       setExpandedProductGroups(new Set());
+      setDisplayType("");
     }
   }, [selectedCategory, selectedDraft]);
+
+  useEffect(() => {
+    setDisplayName(currentDisplayEntry?.display_name || "");
+    setDisplayOrderValue(currentDisplayEntry ? String(currentDisplayEntry.order ?? "") : "");
+  }, [currentDisplayEntry]);
 
   useEffect(() => {
     if (!selectedCategoryId || typeof window === "undefined") return undefined;
@@ -626,7 +700,7 @@ function ProductCategoryHierarchyPage() {
                         )}
                       </div>
                       <div className="product-image-actions">
-                        <button type="button" className="products-mini-btn" onClick={handleRemoveImage}>
+                        <button type="button" className="products-mini-btn" onClick={() => setShowRemoveImageConfirm(true)}>
                           Remove Image
                         </button>
                         <label className="products-file-btn">
@@ -646,6 +720,47 @@ function ProductCategoryHierarchyPage() {
                         </span>
                       </div>
                     </div>
+                  </div>
+
+                  <div className="product-detail-block">
+                    <h3>APP DISPLAY</h3>
+                    <div className="product-add-row">
+                      <select className="setu-input" value={displayType} onChange={(e) => setDisplayType(e.target.value)}>
+                        <option value="">-- Select display type --</option>
+                        <option value="slider">Slider</option>
+                        <option value="cards">Cards</option>
+                      </select>
+                      <input
+                        className="setu-input products-display-name-input"
+                        type="text"
+                        placeholder="Display name (optional)"
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                      />
+                      <input
+                        className="setu-input products-display-order-input"
+                        type="number"
+                        min="0"
+                        placeholder="Order"
+                        value={displayOrderValue}
+                        onChange={(e) => setDisplayOrderValue(e.target.value)}
+                      />
+                      <button type="button" className="products-action-btn small" disabled={busy} onClick={handleSaveDisplay}>
+                        {currentDisplayEntry ? "Update" : "Save"}
+                      </button>
+                      {currentDisplayEntry ? (
+                        <button type="button" className="products-mini-btn danger" disabled={busy} onClick={handleRemoveDisplay}>
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
+                    <p className="product-empty-line">
+                      {!displayType
+                        ? "Select a display type to see its current status."
+                        : currentDisplayEntry
+                          ? `Currently shown in ${displayType === "slider" ? "Slider" : "Cards"} at position ${currentDisplayEntry.order}.`
+                          : `Not currently shown in ${displayType === "slider" ? "Slider" : "Cards"}.`}
+                    </p>
                   </div>
 
                   <div className="product-detail-block">
@@ -894,6 +1009,79 @@ function ProductCategoryHierarchyPage() {
               </button>
               <button type="button" className="products-action-btn small" onClick={handleSaveAttribute} disabled={busy}>
                 Save Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {showRemoveImageConfirm ? (
+        <div className="products-modal-overlay">
+          <div className="products-modal" style={{ width: "min(100%, 400px)", textAlign: "center" }}>
+            <div
+              style={{
+                width: 56,
+                height: 56,
+                borderRadius: "50%",
+                background: "rgba(196, 62, 62, 0.12)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                margin: "0 auto 18px",
+              }}
+            >
+              <Trash2 size={26} color="#c43e3e" />
+            </div>
+            <div className="products-modal-body" style={{ marginTop: 0 }}>
+              <p style={{ fontSize: "17px", fontWeight: 700, color: "#2a1a12", margin: "0 0 8px" }}>
+                Remove category image?
+              </p>
+              <p style={{ fontSize: "14px", color: "#6b5744", lineHeight: 1.5, margin: 0 }}>
+                This will remove the current image for "{selectedCategory?.name}".
+              </p>
+            </div>
+            <div className="products-modal-actions" style={{ display: "flex", justifyContent: "center", gap: "12px", marginTop: "22px" }}>
+              <button
+                type="button"
+                className="products-mini-btn danger"
+                style={{
+                  minWidth: 130,
+                  padding: "14px 22px",
+                  fontSize: 15,
+                  fontWeight: 700,
+                  color: "#fff7f5",
+                  background: "linear-gradient(135deg, #b15a4c, #d9836a)",
+                  border: "none",
+                  borderRadius: 14,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+                onClick={handleRemoveImage}
+                disabled={busy}
+              >
+                {busy ? "Removing..." : "Yes"}
+              </button>
+              <button
+                type="button"
+                className="products-mini-btn"
+                style={{
+                  minWidth: 130,
+                  padding: "14px 22px",
+                  fontSize: 15,
+                  fontWeight: 700,
+                  color: "#fff7ef",
+                  background: "linear-gradient(135deg, #b87a33, #d49a51)",
+                  border: "none",
+                  borderRadius: 14,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+                onClick={() => setShowRemoveImageConfirm(false)}
+                disabled={busy}
+              >
+                No
               </button>
             </div>
           </div>

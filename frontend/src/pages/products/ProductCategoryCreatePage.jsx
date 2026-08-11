@@ -8,6 +8,8 @@ import "react-toastify/dist/ReactToastify.css";
 import "../../components/products/ProductCreateWizard.css";
 import "./ProductsPage.css";
 
+const MAX_IMAGE_BYTES = 1024 * 1024;
+
 function readSelectedTrust() {
   try {
     const raw = localStorage.getItem("selectedTrust");
@@ -287,7 +289,7 @@ function ProductCategoryCreatePage() {
                 <>
                   <CloudUpload size={30} />
                   <strong>Click to upload image</strong>
-                  <span>PNG, JPG up to 100KB</span>
+                  <span>PNG, JPG — max 1MB</span>
                 </>
               )}
               <input
@@ -297,6 +299,12 @@ function ProductCategoryCreatePage() {
                   const file = e.target.files?.[0] || null;
                   if (file && !file.type.startsWith("image/")) {
                     setError("Only image files are allowed (PNG, JPG). PDF/DOC files cannot be uploaded.");
+                    e.target.value = "";
+                    setImageFile(null);
+                    return;
+                  }
+                  if (file && file.size > MAX_IMAGE_BYTES) {
+                    setError("Image size must be under 1MB.");
                     e.target.value = "";
                     setImageFile(null);
                     return;
