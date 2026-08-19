@@ -392,7 +392,8 @@ function NotificationPage() {
             <h2>Notification</h2>
             <p>Manage records from notification table</p>
           </div>
-          <button
+          {isFormOpen ? null : (
+            <button
             type="button"
             className="notification-create-btn"
             onClick={openCreateForm}
@@ -401,6 +402,8 @@ function NotificationPage() {
           >
             Create Notification
           </button>
+          ) }
+          
         </div>
       }
     >
