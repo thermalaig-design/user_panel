@@ -45,11 +45,11 @@ const PAYMENT_MODE_OPTIONS = ["upi", "cash", "card", "netbanking", "cheque"];
 const PAYMENT_STATUS_OPTIONS = ["pending", "success", "failed", "refunded"];
 const RENEWAL_STATUS_OPTIONS = ["pending", "completed", "failed", "cancelled"];
 
-// Add Order mobile search: how many digits before we auto-search, and how long to
-// wait after the last keystroke — keeps typing from firing an RPC call per digit.
+// Add Order member search: how many characters before we auto-search, and how long to
+// wait after the last keystroke — keeps typing from firing an RPC call per character.
 const ADD_ORDER_SEARCH_MIN_LENGTH = 3;
 const ADD_ORDER_SEARCH_DEBOUNCE_MS = 400;
-const MOBILE_NUMBER_LENGTH = 10;
+const ADD_ORDER_PAGE_SIZE = 5;
 
 const PURCHASES_PAGE_SIZE = 10;
 const PRODUCT_PICKER_MATCH_LIMIT = 100;
@@ -232,6 +232,7 @@ function emptyPaymentFormData(invoiceId) {
     invoice_id: invoiceId,
     payment_mode: "upi",
     amount: "",
+    payment_date: new Date().toISOString().slice(0, 10),
     status: "success",
     transaction_id: "",
   };
@@ -261,10 +262,14 @@ function PurchaseDetailsPage() {
   const [addOrderOpen, setAddOrderOpen] = useState(false);
   const [addOrderMobile, setAddOrderMobile] = useState("");
   const [addOrderSearching, setAddOrderSearching] = useState(false);
+  const [addOrderSearchButtonLoading, setAddOrderSearchButtonLoading] = useState(false);
   const [addOrderError, setAddOrderError] = useState("");
   const [addOrderMembers, setAddOrderMembers] = useState([]);
   const [addOrderNotFound, setAddOrderNotFound] = useState(false);
   const [addOrderSearchedEmpty, setAddOrderSearchedEmpty] = useState(false);
+  const [addOrderPage, setAddOrderPage] = useState(1);
+  const [addOrderTotalPages, setAddOrderTotalPages] = useState(1);
+  const [addOrderTotal, setAddOrderTotal] = useState(0);
   // Guards against out-of-order responses: only the response matching the latest
   // fired request is applied, so a slow earlier keystroke's result can't overwrite
   // a faster later one's. Debounce timer is tracked the same way so a manual
@@ -348,34 +353,37 @@ function PurchaseDetailsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trustId]);
 
-  // "Add Order" flow: mobile lookup goes through the search_reg_members_by_purchase_details
-  // RPC (via /purchases/search), which does a partial mobile match scoped to this trust and
+  // "Add Order" flow: member lookup goes through the search_reg_members_by_purchase_details
+  // RPC (via /purchases/search), which does a partial member match scoped to this trust and
   // returns every matching member — both "My" (home trust) and "Others" (registered here but
   // their Members.trust_id points elsewhere), flagged via isHomeTrust.
   //
   // Search fires two ways — typing (debounced, auto) and the Search button/Enter (manual,
   // immediate) — both funnel through this one function so there's never two independent
   // request paths to race. `manual` only changes what a zero-result outcome does: a partial
-  // number (3–9 digits) that briefly matches nothing shouldn't pop the "add member?"
-  // confirmation mid-keystroke, since the user may still be typing — that just gets an
-  // inline "no match yet" hint. But once the field holds a full 10-digit number there's
-  // nothing left to type, so a zero-result auto-search is just as conclusive as a manual
-  // click and gets the same actionable popup instead of making the user press Search again.
-  const runAddOrderSearch = async (mobile, manual) => {
-    const trimmed = mobile.trim();
-    if (!trimmed || !trustId) return;
+  // search that briefly matches nothing shouldn't pop the "add member?" confirmation
+  // mid-keystroke, since the user may still be typing — that just gets an inline
+  // "no match yet" hint. A full 10-digit numeric search is treated as conclusive.
+  const runAddOrderSearch = async (searchText, manual, page = 1) => {
+    const trimmed = searchText.trim();
+    if (!trustId) return;
     const requestId = ++addOrderRequestIdRef.current;
     setAddOrderSearching(true);
+    if (manual) setAddOrderSearchButtonLoading(true);
+    else setAddOrderSearchButtonLoading(false);
     setAddOrderError("");
     try {
-      const result = await api.searchMemberByMobile(trimmed, trustId);
+      const result = await api.searchMemberForPurchase(trimmed, trustId, { page, limit: ADD_ORDER_PAGE_SIZE });
       if (requestId !== addOrderRequestIdRef.current) return; // a newer search superseded this one
       if (!result?.ok) throw new Error(result?.message || "Search failed.");
       const members = result.members || [];
       setAddOrderMembers(members);
+      setAddOrderPage(result.page || page);
+      setAddOrderTotalPages(result.totalPages || 1);
+      setAddOrderTotal(result.total || members.length);
       if (members.length === 0) {
         setAddOrderSearchedEmpty(true);
-        if (manual || trimmed.length === MOBILE_NUMBER_LENGTH) setAddOrderNotFound(true);
+        if (manual || /^\d{10}$/.test(trimmed)) setAddOrderNotFound(true);
       } else {
         setAddOrderSearchedEmpty(false);
         setAddOrderNotFound(false);
@@ -384,7 +392,10 @@ function PurchaseDetailsPage() {
       if (requestId !== addOrderRequestIdRef.current) return;
       setAddOrderError(e.message || "Search failed.");
     } finally {
-      if (requestId === addOrderRequestIdRef.current) setAddOrderSearching(false);
+      if (requestId === addOrderRequestIdRef.current) {
+        setAddOrderSearching(false);
+        if (manual) setAddOrderSearchButtonLoading(false);
+      }
     }
   };
 
@@ -393,7 +404,27 @@ function PurchaseDetailsPage() {
       clearTimeout(addOrderDebounceRef.current);
       addOrderDebounceRef.current = null;
     }
-    runAddOrderSearch(addOrderMobile, true);
+    setAddOrderPage(1);
+    runAddOrderSearch(addOrderMobile, true, 1);
+  };
+
+  const handleAddOrderInputChange = (value) => {
+    const wasActiveSearch = addOrderMobile.trim().length >= ADD_ORDER_SEARCH_MIN_LENGTH;
+    const isActiveSearch = value.trim().length >= ADD_ORDER_SEARCH_MIN_LENGTH;
+    setAddOrderPage(1);
+    setAddOrderMobile(value);
+
+    if (wasActiveSearch && !isActiveSearch) {
+      addOrderRequestIdRef.current += 1;
+      setAddOrderMembers([]);
+      setAddOrderTotal(0);
+      setAddOrderTotalPages(1);
+      setAddOrderSearchedEmpty(false);
+      setAddOrderNotFound(false);
+      setAddOrderError("");
+      setAddOrderSearching(true);
+      setAddOrderSearchButtonLoading(false);
+    }
   };
 
   // Debounced auto-search as the user types, once enough digits are in — same
@@ -405,21 +436,15 @@ function PurchaseDetailsPage() {
       addOrderDebounceRef.current = null;
     }
     const trimmed = addOrderMobile.trim();
-    if (trimmed.length < ADD_ORDER_SEARCH_MIN_LENGTH) {
-      addOrderRequestIdRef.current += 1; // invalidate any in-flight request from a longer prior value
-      setAddOrderMembers([]);
-      setAddOrderSearchedEmpty(false);
-      setAddOrderSearching(false);
-      return undefined;
-    }
+    const effectiveSearch = trimmed.length >= ADD_ORDER_SEARCH_MIN_LENGTH ? trimmed : "";
     addOrderDebounceRef.current = setTimeout(() => {
-      runAddOrderSearch(trimmed, false);
+      runAddOrderSearch(effectiveSearch, false, addOrderPage);
     }, ADD_ORDER_SEARCH_DEBOUNCE_MS);
     return () => {
       if (addOrderDebounceRef.current) clearTimeout(addOrderDebounceRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [addOrderMobile, addOrderOpen, trustId]);
+  }, [addOrderMobile, addOrderOpen, trustId, addOrderPage]);
 
   const selectAddOrderMember = (member) => {
     const memberId = member.id;
@@ -436,10 +461,14 @@ function PurchaseDetailsPage() {
     setAddOrderOpen(false);
     setAddOrderMobile("");
     setAddOrderSearching(false);
+    setAddOrderSearchButtonLoading(false);
     setAddOrderError("");
     setAddOrderMembers([]);
     setAddOrderNotFound(false);
     setAddOrderSearchedEmpty(false);
+    setAddOrderPage(1);
+    setAddOrderTotalPages(1);
+    setAddOrderTotal(0);
   };
 
   const filteredPurchases = useMemo(() => {
@@ -504,6 +533,23 @@ function PurchaseDetailsPage() {
     () => priceOptions.find((option) => String(option.priceId) === String(formData.product_price_id)) || null,
     [priceOptions, formData.product_price_id],
   );
+
+  const getSubscriptionInvoiceDefaults = (currentInvoice = invoiceData) => {
+    const amount = selectedPriceOption?.totalPayable;
+    const invoiceAmount = amount === undefined || amount === null || amount === "" ? "" : String(amount);
+    const today = new Date().toISOString().slice(0, 10);
+    return {
+      ...currentInvoice,
+      subtotal: invoiceAmount,
+      total_amount: invoiceAmount,
+      tax_amount: currentInvoice.tax_amount === "" ? "0" : currentInvoice.tax_amount,
+      transport_fee: currentInvoice.transport_fee === "" ? "0" : currentInvoice.transport_fee,
+      discount_amount: currentInvoice.discount_amount === "" ? "0" : currentInvoice.discount_amount,
+      invoice_date: currentInvoice.invoice_date || today,
+      due_date: currentInvoice.due_date || formData.start_date || today,
+      status: currentInvoice.status || "unpaid",
+    };
+  };
 
   const openAddForm = (memberId) => {
     setFormMode("add");
@@ -588,6 +634,7 @@ function PurchaseDetailsPage() {
           invoice_id: inv.id,
           payment_mode: firstPayment.payment_mode ?? "upi",
           amount: firstPayment.amount ?? "",
+          payment_date: toDateInputValue(firstPayment.payment_date) || new Date().toISOString().slice(0, 10),
           status: firstPayment.status ?? "success",
           transaction_id: firstPayment.transaction_id ?? "",
         }
@@ -687,6 +734,28 @@ function PurchaseDetailsPage() {
     }
   }, [formOpen, purchaseProductType, formData.start_date, formData.end_date, selectedPriceOption?.subscription]);
 
+  useEffect(() => {
+    if (!formOpen || !includeInvoice || purchaseProductType !== PRODUCT_TYPE_SUBSCRIPTION || !selectedPriceOption) return;
+    setInvoiceData((prev) => getSubscriptionInvoiceDefaults(prev));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formOpen, includeInvoice, purchaseProductType, selectedPriceOption?.priceId, selectedPriceOption?.totalPayable]);
+
+  useEffect(() => {
+    if (!formOpen || !includeInvoice || purchaseProductType !== PRODUCT_TYPE_SUBSCRIPTION || !formData.start_date) return;
+    setInvoiceData((prev) => ({
+      ...prev,
+      due_date: prev.due_date || formData.start_date,
+    }));
+  }, [formOpen, includeInvoice, purchaseProductType, formData.start_date]);
+
+  useEffect(() => {
+    if (!formOpen || !includePayment || !includeInvoice || purchaseProductType !== PRODUCT_TYPE_SUBSCRIPTION) return;
+    setPaymentData((prev) => ({
+      ...prev,
+      amount: prev.amount || invoiceData.total_amount,
+    }));
+  }, [formOpen, includePayment, includeInvoice, purchaseProductType, invoiceData.total_amount]);
+
   // Saves Purchase, and (optionally) Invoice and Payment, as one action: create/update
   // the purchase first so its id exists for the invoice, then the invoice so its id
   // exists for the payment. Renewal is intentionally not part of this — it always
@@ -714,7 +783,7 @@ function PurchaseDetailsPage() {
         ...(formData.id ? { id: formData.id } : {}),
         type: editingPurchase?.type || "order",
         product_price_id: Number(formData.product_price_id),
-        quantity: Number(formData.quantity) || 1,
+        quantity: purchaseProductType === PRODUCT_TYPE_SUBSCRIPTION ? 1 : Number(formData.quantity) || 1,
         unit_price: formData.unit_price === "" ? null : Number(formData.unit_price),
         status: formData.status,
         start_date:
@@ -757,6 +826,7 @@ function PurchaseDetailsPage() {
           invoice_id: invoiceId,
           payment_mode: paymentData.payment_mode,
           amount: Number(paymentData.amount) || 0,
+          payment_date: paymentData.payment_date || null,
           status: paymentData.status,
           transaction_id: paymentData.transaction_id || null,
         };
@@ -1270,16 +1340,18 @@ function PurchaseDetailsPage() {
               ) : null}
             </label>
 
-            <label className="purchase-form-field">
-              <span>Quantity</span>
-              <input
-                type="number"
-                min="1"
-                value={formData.quantity}
-                onChange={(e) => setFormData((prev) => ({ ...prev, quantity: e.target.value }))}
-                required
-              />
-            </label>
+            {purchaseProductType === PRODUCT_TYPE_PRODUCT ? (
+              <label className="purchase-form-field">
+                <span>Quantity</span>
+                <input
+                  type="number"
+                  min="1"
+                  value={formData.quantity}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, quantity: e.target.value }))}
+                  required
+                />
+              </label>
+            ) : null}
 
             <label className="purchase-form-field">
               <span>Unit Price (Rs)</span>
@@ -1343,6 +1415,9 @@ function PurchaseDetailsPage() {
                   onChange={(e) => {
                     const checked = e.target.checked;
                     setIncludeInvoice(checked);
+                    if (checked && purchaseProductType === PRODUCT_TYPE_SUBSCRIPTION && selectedPriceOption) {
+                      setInvoiceData((prev) => getSubscriptionInvoiceDefaults(prev));
+                    }
                     if (!checked) setIncludePayment(false);
                   }}
                 />
@@ -1491,6 +1566,16 @@ function PurchaseDetailsPage() {
                       step="0.01"
                       value={paymentData.amount}
                       onChange={(e) => setPaymentData((prev) => ({ ...prev, amount: e.target.value }))}
+                      required
+                    />
+                  </label>
+                  <label className="purchase-form-field">
+                    <span>Payment Date</span>
+                    <input
+                      type="date"
+                      value={paymentData.payment_date}
+                      onChange={(e) => setPaymentData((prev) => ({ ...prev, payment_date: e.target.value }))}
+                      onClick={(e) => e.currentTarget.showPicker?.()}
                       required
                     />
                   </label>
@@ -1673,15 +1758,13 @@ function PurchaseDetailsPage() {
 
             <div className="purchase-addorder-search-row">
               <label className="purchase-form-field">
-                <span>Member Mobile Number</span>
+                <span>Member Name or Mobile Number</span>
                 <input
                   className="setu-input"
-                  type="tel"
-                  inputMode="numeric"
-                  placeholder="Enter mobile number"
+                  type="search"
+                  placeholder="Enter member name or mobile number"
                   value={addOrderMobile}
-                  maxLength={MOBILE_NUMBER_LENGTH}
-                  onChange={(e) => setAddOrderMobile(e.target.value.replace(/\D/g, "").slice(0, MOBILE_NUMBER_LENGTH))}
+                  onChange={(e) => handleAddOrderInputChange(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") handleAddOrderSearch();
                   }}
@@ -1696,18 +1779,40 @@ function PurchaseDetailsPage() {
                 disabled={addOrderSearching || !addOrderMobile.trim()}
               >
                 <Search size={16} />
-                {addOrderSearching ? "Searching..." : "Search"}
+                {addOrderSearchButtonLoading ? "Searching..." : "Search"}
               </button>
             </div>
 
-            {addOrderError ? <div className="products-error">{addOrderError}</div> : null}
-            {!addOrderError && addOrderSearchedEmpty && !addOrderSearching ? (
-              <div className="product-empty-line">No member found for this number yet.</div>
-            ) : null}
-
-            {addOrderMembers.length > 0 ? (
-              <div className="purchase-list">
-                {addOrderMembers.map((member) => (
+            <div className={`purchase-addorder-results ${addOrderMobile.trim().length >= ADD_ORDER_SEARCH_MIN_LENGTH ? "is-searching-list" : ""}`}>
+                <div className="purchase-addorder-results-head">
+                  <span>
+                    {addOrderSearching && addOrderMembers.length === 0
+                      ? "Loading members..."
+                      : addOrderError
+                        ? "Unable to load members"
+                        : `${addOrderTotal} member${addOrderTotal === 1 ? "" : "s"} found`}
+                  </span>
+                  <span>
+                    {addOrderSearching && addOrderMembers.length === 0
+                      ? "Page - of -"
+                      : `Page ${addOrderPage} of ${addOrderTotalPages}`}
+                  </span>
+                </div>
+                <div className="purchase-list purchase-addorder-list">
+                  {addOrderSearching && addOrderMembers.length === 0 ? (
+                    Array.from({ length: ADD_ORDER_PAGE_SIZE }).map((_, index) => (
+                      <div key={`add-order-skeleton-${index}`} className="purchase-member-card purchase-member-card-skeleton">
+                        <div>
+                          <span className="purchase-skeleton-line purchase-skeleton-name" />
+                          <span className="purchase-skeleton-line purchase-skeleton-meta" />
+                        </div>
+                        <span className="purchase-skeleton-button" />
+                      </div>
+                    ))
+                  ) : addOrderError ? (
+                    <div className="products-error">{addOrderError}</div>
+                  ) : addOrderMembers.length > 0 ? (
+                    addOrderMembers.map((member) => (
                   <div key={member.id} className="purchase-member-card">
                     <div>
                       <strong>{member.name || "Unnamed member"}</strong>
@@ -1725,9 +1830,33 @@ function PurchaseDetailsPage() {
                       Create Order
                     </button>
                   </div>
-                ))}
-              </div>
-            ) : null}
+                    ))
+                  ) : addOrderSearchedEmpty ? (
+                    <div className="product-empty-line">No member found for this search yet.</div>
+                  ) : null}
+                </div>
+                <div className="purchase-addorder-pagination">
+                  <button
+                    type="button"
+                    className="products-mini-btn"
+                    disabled={addOrderSearching || addOrderPage <= 1}
+                    onClick={() => setAddOrderPage((page) => Math.max(1, page - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span>
+                    {addOrderSearching && addOrderMembers.length === 0 ? "- / -" : `${addOrderPage} / ${addOrderTotalPages}`}
+                  </span>
+                  <button
+                    type="button"
+                    className="products-mini-btn"
+                    disabled={addOrderSearching || addOrderPage >= addOrderTotalPages}
+                    onClick={() => setAddOrderPage((page) => Math.min(addOrderTotalPages, page + 1))}
+                  >
+                    Next
+                  </button>
+                </div>
+            </div>
           </div>
         </div>
       ) : null}
@@ -1739,7 +1868,7 @@ function PurchaseDetailsPage() {
               <h3>No Member Found</h3>
             </div>
             <p className="purchase-not-registered-text">
-              No member matches this mobile number for this trust. Please add them as a member first.
+              No member matches this search for this trust. Please add them as a member first.
             </p>
             <div className="purchase-card-actions">
               <button type="button" className="products-mini-btn" onClick={() => setAddOrderNotFound(false)}>

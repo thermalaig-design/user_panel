@@ -27,6 +27,36 @@ function getTrustId(trust) {
   return String(trust.id ?? trust.trust_id ?? trust.trustId ?? "").trim();
 }
 
+// Builds a truncated page list like [1, "ellipsis-left", 4, 5, 6, "ellipsis-right", 12]
+// so the pagination bar stays compact regardless of how many pages there are.
+function buildPageList(current, total) {
+  const siblingCount = 1;
+  const totalNumbersToShow = siblingCount * 2 + 5;
+
+  if (total <= totalNumbersToShow) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+
+  const leftSibling = Math.max(current - siblingCount, 1);
+  const rightSibling = Math.min(current + siblingCount, total);
+  const showLeftEllipsis = leftSibling > 2;
+  const showRightEllipsis = rightSibling < total - 1;
+
+  if (!showLeftEllipsis && showRightEllipsis) {
+    const leftRange = Array.from({ length: 3 + siblingCount * 2 }, (_, i) => i + 1);
+    return [...leftRange, "ellipsis-right", total];
+  }
+
+  if (showLeftEllipsis && !showRightEllipsis) {
+    const rightCount = 3 + siblingCount * 2;
+    const rightRange = Array.from({ length: rightCount }, (_, i) => total - rightCount + i + 1);
+    return [1, "ellipsis-left", ...rightRange];
+  }
+
+  const middleRange = Array.from({ length: rightSibling - leftSibling + 1 }, (_, i) => leftSibling + i);
+  return [1, "ellipsis-left", ...middleRange, "ellipsis-right", total];
+}
+
 function formatSubscriptionDuration(sub) {
   if (!sub) return "-";
   const unit = String(sub.duration_unit || "").toLowerCase();
@@ -59,11 +89,11 @@ function ProductListPage() {
   const [previewDetails, setPreviewDetails] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState("");
+  const [heroIndex, setHeroIndex] = useState(0);
   const [zoomIndex, setZoomIndex] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchField, setSearchField] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
+  const pageSize = 12;
 
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
 
@@ -177,23 +207,22 @@ function ProductListPage() {
       const category = String(product.categoryName || "").toLowerCase();
       const code = String(product.productCode || "").toLowerCase();
 
-      if (searchField === "name") return name.includes(query);
-      if (searchField === "category") return category.includes(query);
-      if (searchField === "code") return code.includes(query);
-
       return name.includes(query) || category.includes(query) || code.includes(query);
     });
-  }, [productCards, searchField, searchQuery]);
+  }, [productCards, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
+  const rangeStart = filteredProducts.length ? (currentPage - 1) * pageSize + 1 : 0;
   const visibleProducts = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return filteredProducts.slice(start, start + pageSize);
   }, [currentPage, filteredProducts]);
+  const rangeEnd = rangeStart ? rangeStart + visibleProducts.length - 1 : 0;
+  const pageItems = useMemo(() => buildPageList(currentPage, totalPages), [currentPage, totalPages]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, searchField, trustId]);
+  }, [searchQuery, trustId]);
 
   useEffect(() => {
     if (currentPage > totalPages) {
@@ -205,6 +234,7 @@ function ProductListPage() {
     setPreviewProduct(product);
     setPreviewDetails(null);
     setPreviewError("");
+    setHeroIndex(0);
     setZoomIndex(null);
     setPreviewLoading(true);
     try {
@@ -222,6 +252,7 @@ function ProductListPage() {
     setPreviewProduct(null);
     setPreviewDetails(null);
     setPreviewError("");
+    setHeroIndex(0);
     setZoomIndex(null);
   };
 
@@ -230,6 +261,8 @@ function ProductListPage() {
     if (previewProduct?.imageUrl) return [{ id: "fallback", image_url: previewProduct.imageUrl }];
     return [];
   }, [previewDetails, previewProduct]);
+
+  const activeHeroIndex = galleryImages.length ? Math.min(heroIndex, galleryImages.length - 1) : 0;
 
   const openZoom = (index) => setZoomIndex(index);
   const closeZoom = () => setZoomIndex(null);
@@ -298,20 +331,6 @@ function ProductListPage() {
                 <strong>{snapshot.products?.length || 0}</strong>
                 <span>Total Products</span>
               </div>
-              <div className="products-search-filter">
-                <label htmlFor="product-search-mode">Search in</label>
-                <select
-                  id="product-search-mode"
-                  className="products-search-select"
-                  value={searchField}
-                  onChange={(e) => setSearchField(e.target.value)}
-                >
-                  <option value="all">All fields</option>
-                  <option value="name">Product name</option>
-                  <option value="category">Category</option>
-                  <option value="code">Product code</option>
-                </select>
-              </div>
               <div className="products-search-panel">
                 <div className="products-search-field">
                   <label htmlFor="product-search">Search products</label>
@@ -355,19 +374,8 @@ function ProductListPage() {
               <>
                 <div className="products-results-bar">
                   <span>
-                    Showing <strong>{visibleProducts.length}</strong> of <strong>{filteredProducts.length}</strong> products
+                    Showing <strong>{rangeStart}-{rangeEnd}</strong> of <strong>{filteredProducts.length}</strong> products
                   </span>
-                  <button
-                    type="button"
-                    className="products-results-clear"
-                    onClick={() => {
-                      setSearchQuery("");
-                      setSearchField("all");
-                    }}
-                    disabled={!searchQuery && searchField === "all"}
-                  >
-                    Clear filters
-                  </button>
                 </div>
                 {filteredProducts.length === 0 ? (
                   <div className="products-empty">No products match your search.</div>
@@ -412,16 +420,22 @@ function ProductListPage() {
                         Prev
                       </button>
                       <div className="products-pagination-pages">
-                        {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                          <button
-                            key={page}
-                            type="button"
-                            className={page === currentPage ? "products-pagination-btn active" : "products-pagination-btn"}
-                            onClick={() => setCurrentPage(page)}
-                        >
-                          {page}
-                        </button>
-                      ))}
+                        {pageItems.map((item) =>
+                          typeof item === "number" ? (
+                            <button
+                              key={item}
+                              type="button"
+                              className={item === currentPage ? "products-pagination-btn active" : "products-pagination-btn"}
+                              onClick={() => setCurrentPage(item)}
+                            >
+                              {item}
+                            </button>
+                          ) : (
+                            <span key={item} className="products-pagination-ellipsis">
+                              …
+                            </span>
+                          ),
+                        )}
                       </div>
                       <button
                         type="button"
@@ -471,16 +485,36 @@ function ProductListPage() {
               <div className="products-preview-body">
                 <div className="products-preview-gallery">
                   {galleryImages.length ? (
-                    galleryImages.map((img, index) => (
+                    <>
                       <button
-                        key={img.id}
                         type="button"
-                        className="products-preview-thumb"
-                        onClick={() => openZoom(index)}
+                        className="products-preview-hero"
+                        onClick={() => openZoom(activeHeroIndex)}
                       >
-                        <img src={img.image_url} alt={previewDetails?.product_name || previewProduct.name} />
+                        <img
+                          src={galleryImages[activeHeroIndex].image_url}
+                          alt={previewDetails?.product_name || previewProduct.name}
+                        />
                       </button>
-                    ))
+                      {galleryImages.length > 1 ? (
+                        <div className="products-preview-thumbs">
+                          {galleryImages.map((img, index) => (
+                            <button
+                              key={img.id}
+                              type="button"
+                              className={
+                                index === activeHeroIndex
+                                  ? "products-preview-thumb is-active"
+                                  : "products-preview-thumb"
+                              }
+                              onClick={() => setHeroIndex(index)}
+                            >
+                              <img src={img.image_url} alt="" />
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </>
                   ) : (
                     <div className="products-list-banner-fallback">No Image</div>
                   )}
