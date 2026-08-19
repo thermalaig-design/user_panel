@@ -3,6 +3,8 @@ import { ArrowRight, Bell, PhoneCall } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchMenuActionsByTrust } from "../../services/menuActionsService";
+import PermissionDeniedModal from "../../components/common/PermissionDeniedModal";
+import { canViewModule, usePermissions } from "../../context/PermissionsContext";
 import "./MenuPage.css";
 
 const menuCards = [
@@ -37,6 +39,8 @@ function getSelectedTrustId() {
 function MenuPage() {
   const navigate = useNavigate();
   const [cardStates, setCardStates] = useState(null);
+  const { permissions, loading: permissionsLoading } = usePermissions();
+  const [deniedCard, setDeniedCard] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -98,6 +102,11 @@ function MenuPage() {
                   type="button"
                   className={`menu-module-card ${card.accentClass}`}
                   onClick={() => {
+                    if (permissionsLoading) return;
+                    if (!canViewModule(permissions, card.id)) {
+                      setDeniedCard(card);
+                      return;
+                    }
                     if (card.path) navigate(card.path);
                   }}
                 >
@@ -117,6 +126,11 @@ function MenuPage() {
           </div>
         )}
       </section>
+      <PermissionDeniedModal
+        open={Boolean(deniedCard)}
+        featureLabel={deniedCard?.title}
+        onClose={() => setDeniedCard(null)}
+      />
     </PageShell>
   );
 }
