@@ -190,8 +190,8 @@ export const api = {
       body: JSON.stringify({ updates }),
     }),
 
-  searchMemberByMobile: (mobile, trustId) =>
-    request(`/purchases/search?mobile=${encodeURIComponent(mobile)}&trustId=${encodeURIComponent(trustId)}`),
+  searchMemberForPurchase: (search, trustId, { page = 1, limit = 5 } = {}) =>
+    request(`/purchases/search?search=${encodeURIComponent(search)}&trustId=${encodeURIComponent(trustId)}&page=${encodeURIComponent(page)}&limit=${encodeURIComponent(limit)}`),
 
   getAllPurchases: (trustId) =>
     trustId ? request(`/purchases?trustId=${encodeURIComponent(trustId)}`) : Promise.resolve({ ok: true, purchases: [] }),
