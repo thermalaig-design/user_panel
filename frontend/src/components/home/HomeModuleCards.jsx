@@ -6,6 +6,8 @@ import { fetchHomeActionsByTrust } from "../../services/homeActionsService";
 import { fetchMarqueeUpdates } from "../../services/marqueeService";
 import { fetchSponsors } from "../../services/sponsorService";
 import { readModuleCache, writeModuleCache } from "../../utils/moduleCache";
+import PermissionDeniedModal from "../common/PermissionDeniedModal";
+import { canViewModule, usePermissions } from "../../context/PermissionsContext";
 
 const preloadSponsorPage = () => import("../../pages/home/SponsorPage");
 const preloadSponsorCreatePage = () => import("../../pages/home/SponsorCreatePage");
@@ -29,9 +31,11 @@ function HomeModuleCards() {
   const trustId = getSelectedTrustId();
   const userId = getUserId();
   const [cardStates, setCardStates] = useState(null);
+  const { permissions, loading: permissionsLoading } = usePermissions();
+  const [deniedCard, setDeniedCard] = useState(null);
 
   const prefetchModule = async (moduleId) => {
-    if (!trustId) return;
+    if (!trustId || permissionsLoading || !canViewModule(permissions, moduleId)) return;
     try {
       if (moduleId === "sponsor") {
         const key = `sponsors:${trustId}:${userId}`;
@@ -125,7 +129,7 @@ function HomeModuleCards() {
     : [];
 
   useEffect(() => {
-    if (!trustId || !userId) return;
+    if (!trustId || !userId || permissionsLoading || !canViewModule(permissions, "sponsor")) return;
 
     const key = `sponsors:${trustId}:${userId}`;
     if (readModuleCache(key)) {
@@ -154,7 +158,7 @@ function HomeModuleCards() {
     return () => {
       ignore = true;
     };
-  }, [trustId, userId]);
+  }, [trustId, userId, permissionsLoading, permissions]);
 
   if (cardStates === null) {
     return <p className="module-status">Loading modules...</p>;
@@ -167,7 +171,14 @@ function HomeModuleCards() {
           key={card.id}
           type="button"
           className={`module-card ${card.accentClass}`}
-          onClick={card.onClick || (() => {})}
+          onClick={() => {
+            if (permissionsLoading) return;
+            if (!canViewModule(permissions, card.id)) {
+              setDeniedCard(card);
+              return;
+            }
+            (card.onClick || (() => {}))();
+          }}
           onMouseEnter={() => prefetchModule(card.id)}
           onFocus={() => prefetchModule(card.id)}
         >
@@ -181,6 +192,11 @@ function HomeModuleCards() {
           </span>
         </button>
       ))}
+      <PermissionDeniedModal
+        open={Boolean(deniedCard)}
+        featureLabel={deniedCard?.title}
+        onClose={() => setDeniedCard(null)}
+      />
     </div>
   );
 }
