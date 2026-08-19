@@ -1,0 +1,195 @@
+import { Router } from "express";
+import { supabaseAdmin } from "../supabaseAdmin.js";
+import { requireAuth } from "../middleware/authMiddleware.js";
+import { ensureTrustAccess, getCategoryTrustId } from "../middleware/trustAccess.js";
+
+const router = Router();
+router.use(requireAuth);
+const CATALOG_RPC = "get_products_by_trust_id";
+const ATTRIBUTE_TYPE_OPTIONS = new Set(["display", "select", "multiselect"]);
+
+function normalizeAttributeType(value) {
+  const normalized = String(value || "").trim().toLowerCase();
+  return ATTRIBUTE_TYPE_OPTIONS.has(normalized) ? normalized : null;
+}
+
+async function callCatalogRpc(action, payload) {
+  const { data, error } = await supabaseAdmin.rpc(CATALOG_RPC, {
+    p_trust_id: null,
+    p_action: action,
+    p_payload: payload ?? null,
+  });
+  if (error) return { data: null, error };
+  if (data?.success === false) return { data: null, error: new Error(data.error || `Failed action: ${action}`) };
+  return { data, error: null };
+}
+
+async function getAttributeCategoryId(attributeId) {
+  const { data, error } = await supabaseAdmin
+    .from("product_category_attributes")
+    .select("category_id")
+    .eq("id", attributeId)
+    .maybeSingle();
+  if (error) return { categoryId: null, error };
+  return { categoryId: data?.category_id ?? null, error: null };
+}
+
+// Looks up the trust that owns an existing category attribute (via its
+// category) and verifies the logged-in user is allowed to touch that trust.
+async function ensureAttributeAccess(req, res, attributeId) {
+  const { categoryId, error: lookupError } = await getAttributeCategoryId(attributeId);
+  if (lookupError) {
+    res.status(500).json({ ok: false, message: lookupError.message });
+    return false;
+  }
+  if (!categoryId) {
+    res.status(404).json({ ok: false, message: "Attribute not found." });
+    return false;
+  }
+  const { trustId, error: trustError } = await getCategoryTrustId(categoryId);
+  if (trustError) {
+    res.status(500).json({ ok: false, message: trustError.message });
+    return false;
+  }
+  return ensureTrustAccess(req, res, trustId);
+}
+
+// NOTE: this endpoint doesn't take a trustId (existing contract, used as a
+// global lookup) so it's only gated by login, not by trust membership.
+router.get("/", async (req, res) => {
+  const { data, error } = await supabaseAdmin
+    .from("product_category_attributes")
+    .select("id, category_id, attribute_name, status, attribute_type")
+    .order("id", { ascending: true });
+
+  if (error) {
+    return res.status(500).json({ message: error.message });
+  }
+
+  const rows = (data || []).map((row) => ({
+    id: row.id,
+    category_id: row.category_id,
+    attribute_name: row.attribute_name ?? `Attribute ${row.id}`,
+    status: row.status || "active",
+    attribute_type: normalizeAttributeType(row.attribute_type) || "display",
+  }));
+
+  res.json(rows);
+});
+
+router.get("/values", async (req, res) => {
+  const { trustId } = req.query;
+  if (!trustId) return res.json([]);
+  if (!(await ensureTrustAccess(req, res, trustId))) return;
+
+  const { data: categoryRows, error: categoryError } = await supabaseAdmin
+    .from("product_categories")
+    .select("id")
+    .eq("trust_id", trustId);
+  if (categoryError) return res.status(500).json({ message: categoryError.message });
+
+  const categoryIds = (categoryRows || []).map((row) => row.id);
+  if (categoryIds.length === 0) return res.json([]);
+
+  const { data: productRows, error: productError } = await supabaseAdmin
+    .from("product_catalog")
+    .select("id")
+    .in("category_id", categoryIds);
+  if (productError) return res.status(500).json({ message: productError.message });
+
+  const productIds = (productRows || []).map((row) => row.id);
+  if (productIds.length === 0) return res.json([]);
+
+  const { data: valueRows, error: valueError } = await supabaseAdmin
+    .from("product_attribute_values")
+    .select("attribute_id, value")
+    .in("product_id", productIds);
+  if (valueError) return res.status(500).json({ message: valueError.message });
+
+  const grouped = new Map();
+  for (const row of valueRows || []) {
+    const value = String(row.value ?? "").trim();
+    if (!value) continue;
+    if (!grouped.has(row.attribute_id)) grouped.set(row.attribute_id, new Set());
+    grouped.get(row.attribute_id).add(value);
+  }
+
+  const result = Array.from(grouped.entries()).map(([attribute_id, values]) => ({
+    attribute_id,
+    values: Array.from(values),
+  }));
+
+  res.json(result);
+});
+
+router.patch("/:id", async (req, res) => {
+  if (!(await ensureAttributeAccess(req, res, req.params.id))) return;
+
+  const name = String(req.body.attribute_name || "").trim();
+  if (!name) {
+    return res.status(400).json({ ok: false, message: "Attribute name is required." });
+  }
+
+  const hasAttributeType = Object.prototype.hasOwnProperty.call(req.body || {}, "attribute_type");
+  const attributeType = hasAttributeType ? normalizeAttributeType(req.body.attribute_type) : null;
+  if (hasAttributeType && !attributeType) {
+    return res.status(400).json({ ok: false, message: "Invalid attribute type." });
+  }
+
+  const { error } = await callCatalogRpc("upsert_category_attribute", {
+    id: Number(req.params.id),
+    attribute_name: name,
+    ...(attributeType ? { attribute_type: attributeType } : {}),
+  });
+  if (error) return res.status(500).json({ ok: false, message: error.message });
+
+  res.json({
+    ok: true,
+    attribute: { id: Number(req.params.id), attribute_name: name, ...(attributeType ? { attribute_type: attributeType } : {}) },
+  });
+});
+
+router.delete("/:id", async (req, res) => {
+  if (!(await ensureAttributeAccess(req, res, req.params.id))) return;
+
+  const attributeId = Number(req.params.id);
+
+  const { error } = await callCatalogRpc("upsert_category_attribute", {
+    id: attributeId,
+    status: "inactive",
+  });
+  if (error) return res.status(500).json({ ok: false, message: error.message });
+
+  res.json({ ok: true });
+});
+
+router.post("/", async (req, res) => {
+  const { category_id, attribute_name } = req.body;
+  const name = String(attribute_name || "").trim();
+  const categoryId = category_id != null ? Number(category_id) : null;
+
+  if (!name || !Number.isFinite(categoryId)) {
+    return res.status(400).json({ ok: false, message: "Category and attribute name are required." });
+  }
+
+  const hasAttributeType = Object.prototype.hasOwnProperty.call(req.body || {}, "attribute_type");
+  const attributeType = hasAttributeType ? normalizeAttributeType(req.body.attribute_type) : "display";
+  if (hasAttributeType && !attributeType) {
+    return res.status(400).json({ ok: false, message: "Invalid attribute type." });
+  }
+
+  const { trustId, error: trustLookupError } = await getCategoryTrustId(categoryId);
+  if (trustLookupError) return res.status(500).json({ ok: false, message: trustLookupError.message });
+  if (!(await ensureTrustAccess(req, res, trustId))) return;
+
+  const { data, error } = await callCatalogRpc("upsert_category_attribute", {
+    category_id: categoryId,
+    attribute_name: name,
+    attribute_type: attributeType,
+  });
+  if (error) return res.status(500).json({ ok: false, message: error.message });
+
+  res.json({ ok: true, attribute: { id: data.id, category_id: categoryId, attribute_name: name, attribute_type: attributeType } });
+});
+
+export default router;
