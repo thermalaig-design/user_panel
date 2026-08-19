@@ -1,7 +1,12 @@
 import AppRoutes from "./routes/AppRoutes";
+import { PermissionsProvider } from "./context/PermissionsContext";
 
 function App() {
-  return <AppRoutes />;
+  return (
+    <PermissionsProvider>
+      <AppRoutes />
+    </PermissionsProvider>
+  );
 }
 
 export default App;
