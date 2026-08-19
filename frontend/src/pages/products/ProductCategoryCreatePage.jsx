@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Box, CloudUpload, Image as ImageIcon, Sparkles, TreePine } from "lucide-react";
+import { ArrowLeft, Box, CloudUpload, Image as ImageIcon, LayoutPanelTop, Sparkles, TreePine } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
@@ -43,6 +43,9 @@ function ProductCategoryCreatePage() {
   const [parentId, setParentId] = useState(location.state?.parentId ?? "");
   const [imageFile, setImageFile] = useState(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState("");
+  const [displayType, setDisplayType] = useState("");
+  const [displayOrder, setDisplayOrder] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const redirectTimerRef = useRef(null);
@@ -135,6 +138,17 @@ function ProductCategoryCreatePage() {
       setError("Category name is required.");
       return;
     }
+    if (displayType && displayOrder === "") {
+      setError("Display order is required when a display type is selected.");
+      return;
+    }
+    if (displayType) {
+      const orderNumber = Number(displayOrder);
+      if (!Number.isFinite(orderNumber) || orderNumber < 0) {
+        setError("Display order must be a valid number greater than or equal to 0.");
+        return;
+      }
+    }
 
     setBusy(true);
     setError("");
@@ -147,11 +161,33 @@ function ProductCategoryCreatePage() {
         imageFile,
       });
       if (!result?.ok) throw new Error(result?.message || "Failed to create category.");
+      let displayWarning = "";
+      if (displayType) {
+        try {
+          const displayResult = await api.createAppDisplayItem({
+            category_id: result.id,
+            display_type: displayType,
+            order: displayOrder,
+            display_name: displayName.trim(),
+          });
+          if (!displayResult?.ok && !displayResult?.item) {
+            throw new Error(displayResult?.message || "Display setting failed to save.");
+          }
+        } catch (displayError) {
+          displayWarning =
+            displayError.message ||
+            "Category created, but display setting failed to save.";
+        }
+      }
       setName("");
       setParentId("");
       setImageFile(null);
       setImagePreviewUrl("");
-      toast.success("Category created successfully.", {
+      setDisplayType("");
+      setDisplayOrder("");
+      setDisplayName("");
+      const notify = displayWarning ? toast.warn : toast.success;
+      notify(displayWarning || "Category created successfully.", {
         position: "top-center",
         autoClose: 3000,
         hideProgressBar: false,
@@ -268,6 +304,46 @@ function ProductCategoryCreatePage() {
               ) : null}
             </select>
           </label>
+
+          <div className="category-create-display-block" style={{ display: "flex", gap: "12px" }}>
+            <label className="category-create-field" style={{ flex: 1 }}>
+              <span>
+                <LayoutPanelTop size={16} /> App Display
+              </span>
+              <select className="setu-input" value={displayType} onChange={(e) => setDisplayType(e.target.value)}>
+                <option value="">None</option>
+                <option value="slider">Slider</option>
+                <option value="cards">Cards</option>
+              </select>
+            </label>
+
+            <div className="category-create-display-grid">
+              <label className="category-create-field">
+                <span>Display Order</span>
+                <input
+                  className="setu-input"
+                  type="number"
+                  min="0"
+                  placeholder={displayType ? "Required" : "Optional"}
+                  value={displayOrder}
+                  onChange={(e) => setDisplayOrder(e.target.value)}
+                  disabled={!displayType}
+                />
+              </label>
+
+              <label className="category-create-field">
+                <span>Display Name</span>
+                <input
+                  className="setu-input"
+                  type="text"
+                  placeholder="Optional"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  disabled={!displayType}
+                />
+              </label>
+            </div>
+          </div>
 
           <label className="category-create-field">
             <span>

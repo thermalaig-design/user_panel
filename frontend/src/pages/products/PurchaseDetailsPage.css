@@ -523,6 +523,97 @@
   gap: 10px;
 }
 
+.purchase-addorder-results {
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.purchase-addorder-results.is-searching-list {
+  min-height: 0;
+}
+
+.purchase-addorder-results-head,
+.purchase-addorder-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #8b6f55;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.purchase-addorder-list {
+  flex: 1;
+  min-height: 260px;
+  max-height: 42vh;
+  overflow-y: auto;
+  padding-right: 4px;
+  overscroll-behavior: contain;
+}
+
+.purchase-addorder-results.is-searching-list .purchase-addorder-list {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.purchase-member-card-skeleton {
+  pointer-events: none;
+}
+
+.purchase-skeleton-line,
+.purchase-skeleton-button {
+  display: block;
+  overflow: hidden;
+  position: relative;
+  border-radius: 999px;
+  background: rgba(168, 138, 102, 0.16);
+}
+
+.purchase-skeleton-line::after,
+.purchase-skeleton-button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 250, 244, 0.82), transparent);
+  animation: purchaseSkeletonShimmer 1.25s infinite;
+}
+
+.purchase-skeleton-name {
+  width: 150px;
+  height: 18px;
+}
+
+.purchase-skeleton-meta {
+  width: 220px;
+  height: 13px;
+  margin-top: 9px;
+}
+
+.purchase-skeleton-button {
+  width: 165px;
+  height: 48px;
+  border-radius: 16px;
+}
+
+@keyframes purchaseSkeletonShimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.purchase-addorder-pagination {
+  padding-top: 2px;
+}
+
+.purchase-addorder-pagination .products-mini-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
 .purchase-card {
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.9);
