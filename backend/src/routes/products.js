@@ -4,7 +4,7 @@ import { supabaseAdmin } from "../supabaseAdmin.js";
 import { processImage } from "../lib/imageProcessor.js";
 import { requireAuth } from "../middleware/authMiddleware.js";
 import { ensureTrustAccess, getCategoryTrustId, getProductTrustId } from "../middleware/trustAccess.js";
-import { resolveFeatureId } from "../services/permissionService.js";
+import { getUserFeaturePermissions, resolveFeatureId } from "../services/permissionService.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -16,6 +16,23 @@ router.use(requireAuth);
 
 const PRODUCT_COLUMNS = "id, product_name, category_id, alias_name, product_code, product_type, attributes, status, sort_order";
 const CATALOG_RPC = "get_products_by_trust_id";
+const PRODUCT_FEATURE_KEY = "Product";
+
+// Sends the 403 response itself when access should be denied, mirroring
+// ensureTrustAccess/ensureProductAccess below so callers can just
+// `if (!(await ensureProductPermission(req, res, "view"))) return;`
+async function ensureProductPermission(req, res, action = "view") {
+  const permissions = await getUserFeaturePermissions(req.auth?.userId, PRODUCT_FEATURE_KEY);
+  const allowed = action === "add" ? permissions.can_add
+    : action === "edit" ? permissions.can_edit
+    : action === "delete" ? permissions.can_delete
+    : permissions.can_view;
+  if (!allowed) {
+    res.status(403).json({ ok: false, message: `You do not have ${action} access for products.` });
+    return false;
+  }
+  return true;
+}
 
 function isDuplicateCodeMessage(message) {
   return /product_catalog_code_unique/i.test(message || "") || /duplicate key/i.test(message || "");
@@ -121,6 +138,7 @@ router.get("/", async (req, res) => {
   const { trustId } = req.query;
   if (!trustId) return res.json([]);
   if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensureProductPermission(req, res, "view"))) return;
 
   const { data, error } = await supabaseAdmin.rpc(CATALOG_RPC, { p_trust_id: trustId, p_action: "get" });
   if (error) return res.status(500).json({ message: error.message });
@@ -189,6 +207,7 @@ router.get("/tab-visibility", async (req, res) => {
 router.get("/:id", async (req, res) => {
   const productId = req.params.id;
   if (!(await ensureProductAccess(req, res, productId))) return;
+  if (!(await ensureProductPermission(req, res, "view"))) return;
 
   const { data: product, error: productError } = await fetchProductRow(productId);
   if (productError) return res.status(500).json({ message: productError.message });
@@ -284,6 +303,7 @@ router.post("/draft", async (req, res) => {
   const { trustId: categoryTrustId, error: categoryLookupError } = await getCategoryTrustId(basic.category_id);
   if (categoryLookupError) return res.status(500).json({ ok: false, message: categoryLookupError.message });
   if (!(await ensureTrustAccess(req, res, categoryTrustId))) return;
+  if (!(await ensureProductPermission(req, res, "add"))) return;
 
   const { data, error } = await callCatalogRpc("upsert_product", { ...basic, status: "draft" });
   if (error) {
@@ -305,6 +325,7 @@ router.post("/draft", async (req, res) => {
 
 router.patch("/:id", async (req, res) => {
   if (!(await ensureProductAccess(req, res, req.params.id))) return;
+  if (!(await ensureProductPermission(req, res, "edit"))) return;
 
   const basic = normalizeBasicPayload(req.body);
   if (!basic.product_name || !basic.category_id) {
@@ -337,6 +358,7 @@ router.patch("/:id", async (req, res) => {
 
 router.patch("/:id/status", async (req, res) => {
   if (!(await ensureProductAccess(req, res, req.params.id))) return;
+  if (!(await ensureProductPermission(req, res, "edit"))) return;
 
   const status = String(req.body?.status || "").trim().toLowerCase();
   if (!["active", "inactive", "draft"].includes(status)) {
@@ -355,6 +377,7 @@ router.patch("/:id/status", async (req, res) => {
 router.patch("/:id/specs", async (req, res) => {
   const productId = req.params.id;
   if (!(await ensureProductAccess(req, res, productId))) return;
+  if (!(await ensureProductPermission(req, res, "edit"))) return;
 
   const specs = Array.isArray(req.body.specs) ? req.body.specs : [];
 
@@ -380,6 +403,7 @@ router.patch("/:id/specs", async (req, res) => {
 router.patch("/:id/images", upload.array("images"), async (req, res) => {
   const productId = req.params.id;
   if (!(await ensureProductAccess(req, res, productId))) return;
+  if (!(await ensureProductPermission(req, res, "edit"))) return;
 
   const files = req.files || [];
   if (files.length === 0) return res.json({ ok: true, urls: [] });
@@ -397,6 +421,7 @@ router.patch("/:id/images", upload.array("images"), async (req, res) => {
 router.patch("/:id/pricing", async (req, res) => {
   const productId = req.params.id;
   if (!(await ensureProductAccess(req, res, productId))) return;
+  if (!(await ensureProductPermission(req, res, "edit"))) return;
 
   const pricing = req.body || {};
 
@@ -448,6 +473,7 @@ router.patch("/:id/pricing", async (req, res) => {
 router.post("/:id/subscription", async (req, res) => {
   const productId = req.params.id;
   if (!(await ensureProductAccess(req, res, productId))) return;
+  if (!(await ensureProductPermission(req, res, "edit"))) return;
 
   const payload = req.body || {};
 
@@ -499,6 +525,7 @@ router.post("/:id/subscription", async (req, res) => {
 router.patch("/:id/subscription/deactivate", async (req, res) => {
   const productId = req.params.id;
   if (!(await ensureProductAccess(req, res, productId))) return;
+  if (!(await ensureProductPermission(req, res, "edit"))) return;
 
   const subscriptionId = req.body?.id;
   if (!subscriptionId) {
@@ -517,6 +544,7 @@ router.patch("/:id/subscription/deactivate", async (req, res) => {
 router.patch("/:id/finalize", async (req, res) => {
   const productId = req.params.id;
   if (!(await ensureProductAccess(req, res, productId))) return;
+  if (!(await ensureProductPermission(req, res, "edit"))) return;
 
   const { error } = await callCatalogRpc("upsert_product", { id: Number(productId), status: "active" });
   if (error) return res.status(500).json({ ok: false, message: error.message });
@@ -551,6 +579,7 @@ router.patch("/:id/finalize", async (req, res) => {
 router.delete("/:id", async (req, res) => {
   const productId = req.params.id;
   if (!(await ensureProductAccess(req, res, productId))) return;
+  if (!(await ensureProductPermission(req, res, "delete"))) return;
 
   const { error: imageDeleteError } = await supabaseAdmin.from("product_images").delete().eq("product_id", productId);
   if (imageDeleteError) return res.status(500).json({ ok: false, message: imageDeleteError.message });

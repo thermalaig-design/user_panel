@@ -8,6 +8,27 @@ const featureIdCache = new Map();
 const FULL_ACCESS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 const NO_ACCESS = { can_view: false, can_add: false, can_edit: false, can_delete: false };
 
+// Canonical module id (matches the ids already used by quickActionsController /
+// homeActionsController / menuActionsController and the frontend module cards)
+// -> candidate feature-key strings, in priority order, mirroring what each
+// feature's own controller already passes to getUserFeaturePermissions.
+const MODULE_FEATURE_KEYS = {
+  noticeboard: ["feature_noticeboard"],
+  events: ["feature_events"],
+  facilities: ["facilities"],
+  achievements: ["achievements"],
+  donations: ["Donation"],
+  "executive-bodies": [process.env.EXECUTIVE_FEATURE_KEY || "Executive Body"],
+  "directory-display": [process.env.DIRECTORY_FEATURE_KEY || "feature_directory"],
+  sponsor: [process.env.SPONSOR_FEATURE_KEY, "feature_sponsors", "sponsors", "sponsor"].filter(Boolean),
+  gallery: [process.env.GALLERY_FEATURE_KEY, "feature_gallery", "gallery", "gallery_folders", "gallery_photos"].filter(Boolean),
+  marquee: [process.env.MARQUEE_FEATURE_KEY || "feature_marquee"],
+  notifications: ["feature_notifications"],
+  "contact-us": ["ContactUs"],
+  "member-profile": [process.env.MEMBER_FEATURE_KEY || "User Profile"],
+  purchases: ["Product"]
+};
+
 function isMissingColumnError(error) {
   const msg = String(error?.message || "").toLowerCase();
   return msg.includes("column") && msg.includes("does not exist");
@@ -146,4 +167,71 @@ export async function getUserFeaturePermissions(userId, featureKey) {
     can_edit: Boolean(data.can_edit),
     can_delete: Boolean(data.can_delete)
   };
+}
+
+// Returns { [moduleId]: {can_view, can_add, can_edit, can_delete} } for every
+// module in MODULE_FEATURE_KEYS in a single pass — one user_roles query instead
+// of one per module — for the frontend to gate navigation before a page loads.
+export async function getAllUserFeaturePermissions(userId) {
+  const cleanUserId = String(userId || "").trim();
+  const moduleIds = Object.keys(MODULE_FEATURE_KEYS);
+
+  function fillAll(value) {
+    const result = {};
+    moduleIds.forEach((moduleId) => {
+      result[moduleId] = { ...value };
+    });
+    return result;
+  }
+
+  if (!cleanUserId) {
+    return fillAll(NO_ACCESS);
+  }
+
+  const rolesResp = await supabase
+    .from(USER_ROLES_TABLE)
+    .select("feature_id, can_view, can_add, can_edit, can_delete")
+    .eq("user_id", cleanUserId);
+
+  if (rolesResp.error) {
+    if (isMissingTableError(rolesResp.error)) {
+      return fillAll(FULL_ACCESS);
+    }
+    throw new Error(rolesResp.error.message);
+  }
+
+  const roles = rolesResp.data || [];
+  if (roles.length === 0) {
+    return fillAll(FULL_ACCESS);
+  }
+
+  // resolveFeatureId's cache is empty on a cold server start, so resolving all
+  // modules' candidate keys in parallel (instead of one at a time) keeps the
+  // first call from stacking up 10+ sequential Supabase round trips.
+  const entries = await Promise.all(
+    moduleIds.map(async (moduleId) => {
+      let matchedRow = null;
+      for (const featureKey of MODULE_FEATURE_KEYS[moduleId]) {
+        const featureId = await resolveFeatureId(featureKey);
+        if (!featureId) continue;
+        matchedRow = roles.find((item) => String(item.feature_id || "").trim() === featureId) || null;
+        if (matchedRow) break;
+      }
+      return [moduleId, matchedRow];
+    })
+  );
+
+  const result = {};
+  for (const [moduleId, matchedRow] of entries) {
+    result[moduleId] = matchedRow
+      ? {
+          can_view: Boolean(matchedRow.can_view),
+          can_add: Boolean(matchedRow.can_add),
+          can_edit: Boolean(matchedRow.can_edit),
+          can_delete: Boolean(matchedRow.can_delete)
+        }
+      : { ...NO_ACCESS };
+  }
+
+  return result;
 }

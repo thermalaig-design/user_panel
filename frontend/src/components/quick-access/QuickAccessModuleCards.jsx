@@ -17,6 +17,8 @@ import { fetchFacilitiesByTrust } from "../../services/facilitiesService";
 import { fetchNoticeboard } from "../../services/noticeboardService";
 import { fetchQuickActionsByTrust } from "../../services/quickActionsService";
 import { useNavigate } from "react-router-dom";
+import PermissionDeniedModal from "../common/PermissionDeniedModal";
+import { canViewModule, usePermissions } from "../../context/PermissionsContext";
 import "./QuickAccessModuleCards.css";
 
 const quickActionCards = [
@@ -120,6 +122,8 @@ function getSelectedTrustState() {
 function QuickAccessModuleCards() {
   const navigate = useNavigate();
   const [cardStates, setCardStates] = useState(null);
+  const { permissions, loading: permissionsLoading } = usePermissions();
+  const [deniedCard, setDeniedCard] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -145,6 +149,8 @@ function QuickAccessModuleCards() {
   }, []);
 
   const prefetchModule = async (cardId) => {
+    if (permissionsLoading || !canViewModule(permissions, cardId)) return;
+
     const trustState = getSelectedTrustState();
     const trustId = String(trustState.trustId || "").trim();
     const userId = String(localStorage.getItem("userId") || "").trim();
@@ -183,6 +189,11 @@ function QuickAccessModuleCards() {
             type="button"
             className={`quick-action-card ${card.accentClass}`}
             onClick={() => {
+              if (permissionsLoading) return;
+              if (!canViewModule(permissions, card.id)) {
+                setDeniedCard(card);
+                return;
+              }
               if (card.path) {
                 navigate(card.path, { state: getSelectedTrustState() });
               }
@@ -203,6 +214,11 @@ function QuickAccessModuleCards() {
           </button>
         );
       })}
+      <PermissionDeniedModal
+        open={Boolean(deniedCard)}
+        featureLabel={deniedCard?.title}
+        onClose={() => setDeniedCard(null)}
+      />
     </div>
   );
 }

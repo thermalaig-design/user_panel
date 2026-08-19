@@ -2,13 +2,116 @@ import { Router } from "express";
 import { supabaseAdmin } from "../supabaseAdmin.js";
 import { requireAuth } from "../middleware/authMiddleware.js";
 import { ensureTrustAccess } from "../middleware/trustAccess.js";
+import { getUserFeaturePermissions } from "../services/permissionService.js";
 
 const router = Router();
 router.use(requireAuth);
 
+const PURCHASE_FEATURE_KEY = "Product";
+
+// Sends the 403 response itself when access should be denied, mirroring
+// ensureTrustAccess/ensureProductAccess above so callers can just
+// `if (!(await ensurePurchaseAccess(req, res, "view"))) return;`
+async function ensurePurchaseAccess(req, res, action = "view") {
+  const permissions = await getUserFeaturePermissions(req.auth?.userId, PURCHASE_FEATURE_KEY);
+  const allowed = action === "add" ? permissions.can_add : permissions.can_view;
+  if (!allowed) {
+    res.status(403).json({ ok: false, message: `You do not have ${action} access for purchases.` });
+    return false;
+  }
+  return true;
+}
+
 const PURCHASE_RPC = "manage_purchase_by_member";
 const CATALOG_RPC = "get_products_by_trust_id";
 const REG_MEMBERS_TABLE = process.env.REG_MEMBERS_TABLE || "reg_members";
+const ADD_ORDER_DEFAULT_PAGE_SIZE = 5;
+
+function cleanText(value) {
+  return String(value || "").trim();
+}
+
+function normalizeSearchText(value) {
+  return cleanText(value).toLowerCase();
+}
+
+function normalizeMobile(value) {
+  return cleanText(value).replace(/[^\d]/g, "");
+}
+
+function pickFirst(row = {}, keys = []) {
+  for (const key of keys) {
+    if (row?.[key] !== undefined && row?.[key] !== null && String(row[key]).trim() !== "") return row[key];
+  }
+  return "";
+}
+
+function mapPurchaseSearchMember(registration = {}, member = {}, trustId = "") {
+  const memberId = cleanText(registration.members_id || member.members_id || member.member_id || member.id);
+  const memberTrustId = cleanText(member.trust_id || member.trustId || "");
+  return {
+    id: memberId || cleanText(registration.id),
+    name: cleanText(pickFirst(registration, ["name", "Name", "member_name", "members_name"])) ||
+      cleanText(pickFirst(member, ["Name", "name", "member_name"])),
+    mobile: normalizeMobile(pickFirst(registration, ["mobile", "Mobile", "mobile_no", "phone", "contact_no"])) ||
+      normalizeMobile(pickFirst(member, ["Mobile", "mobile", "mobile_no", "phone", "contact_no"])),
+    email: cleanText(pickFirst(member, ["Email", "email", "email_id"])),
+    isHomeTrust: Boolean(trustId && memberTrustId && memberTrustId.toLowerCase() === cleanText(trustId).toLowerCase()),
+  };
+}
+
+async function searchRegisteredMembersForPurchase(search, trustId, page = 1, limit = ADD_ORDER_DEFAULT_PAGE_SIZE) {
+  const query = normalizeSearchText(search);
+  const queryDigits = normalizeMobile(search);
+  const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
+  const safeLimit = Math.min(50, Math.max(1, Number.parseInt(limit, 10) || ADD_ORDER_DEFAULT_PAGE_SIZE));
+
+  const { data: registrations, error: regError } = await supabaseAdmin
+    .from(REG_MEMBERS_TABLE)
+    .select("*")
+    .eq("trust_id", trustId)
+    .limit(1000);
+  if (regError) throw new Error(regError.message);
+
+  const memberIds = [...new Set((registrations || []).map((row) => cleanText(row.members_id)).filter(Boolean))];
+  const { data: members, error: membersError } = memberIds.length
+    ? await supabaseAdmin
+      .from("Members")
+      .select("members_id, Name, Mobile, Email, trust_id")
+      .in("members_id", memberIds)
+    : { data: [], error: null };
+  if (membersError) throw new Error(membersError.message);
+
+  const memberById = new Map((members || []).map((member) => [cleanText(member.members_id), member]));
+  const matches = [];
+  const seen = new Set();
+
+  for (const registration of registrations || []) {
+    const member = memberById.get(cleanText(registration.members_id)) || {};
+    const item = mapPurchaseSearchMember(registration, member, trustId);
+    const searchableName = normalizeSearchText(item.name);
+    const searchableMobile = normalizeMobile(item.mobile);
+    const matched = (!query && !queryDigits) ||
+      (query && searchableName.includes(query)) ||
+      (queryDigits && searchableMobile.includes(queryDigits));
+
+    if (!matched || !item.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+    matches.push(item);
+  }
+
+  const total = matches.length;
+  const totalPages = Math.max(1, Math.ceil(total / safeLimit));
+  const start = (Math.min(safePage, totalPages) - 1) * safeLimit;
+
+  return {
+    members: matches.slice(start, start + safeLimit),
+    page: Math.min(safePage, totalPages),
+    limit: safeLimit,
+    total,
+    totalPages,
+  };
+}
 
 async function callPurchaseRpc(memberId, trustId, action, payload) {
   const { data, error } = await supabaseAdmin.rpc(PURCHASE_RPC, {
@@ -54,16 +157,17 @@ function buildPriceLookup(catalogData) {
   return map;
 }
 
-// Member lookup for the Add Order modal: partial mobile-number search scoped to this
-// trust via the search_reg_members_by_purchase_details RPC, which matches both "My"
-// members (home trust) and "Others" (registered here but their Members.trust_id points
-// elsewhere) in one call — replaces the old two-query (Members + reg_members) lookup.
+// Member lookup for the Add Order modal: partial name/mobile search scoped to this
+// trust. The RPC remains the fast path, and a scoped table search fills gaps where
+// that RPC only matches mobile values.
 router.get("/search", async (req, res) => {
-  const { mobile, trustId } = req.query;
-  if (!mobile || !trustId) {
-    return res.status(400).json({ ok: false, message: "mobile and trustId are required." });
+  const search = String(req.query.search ?? req.query.mobile ?? "").trim();
+  const { trustId, page, limit } = req.query;
+  if (!trustId) {
+    return res.status(400).json({ ok: false, message: "trustId is required." });
   }
   if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensurePurchaseAccess(req, res, "view"))) return;
 
   // const { data: member, error: memberError } = await supabaseAdmin
   //   .from("Members")
@@ -92,22 +196,39 @@ router.get("/search", async (req, res) => {
   //   },
   // });
 
-  const { data: members, error: searchError } = await supabaseAdmin.rpc(
-    "search_reg_members_by_purchase_details",
-    { p_trust_id: trustId, p_search: mobile },
-  );
-  if (searchError) return res.status(500).json({ ok: false, message: searchError.message });
+  try {
+    const fallbackResult = await searchRegisteredMembersForPurchase(search, trustId, page, limit);
+    if (!search) {
+      return res.json({ ok: true, ...fallbackResult });
+    }
 
-  res.json({
-    ok: true,
-    members: (members || []).map((m) => ({
+    const { data: rpcMembers, error: searchError } = await supabaseAdmin.rpc(
+      "search_reg_members_by_purchase_details",
+      { p_trust_id: trustId, p_search: search },
+    );
+    if (searchError) return res.status(500).json({ ok: false, message: searchError.message });
+
+    const rpcItems = (rpcMembers || []).map((m) => ({
       id: m.members_id,
       name: m.name,
       mobile: m.mobile,
       email: m.email,
       isHomeTrust: Boolean(m.is_home_trust),
-    })),
-  });
+    }));
+    const seen = new Set();
+    const members = [...rpcItems, ...fallbackResult.members]
+      .filter((item) => {
+        const key = cleanText(item.id || item.mobile);
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, fallbackResult.limit);
+
+    res.json({ ok: true, ...fallbackResult, members });
+  } catch (fallbackError) {
+    res.status(500).json({ ok: false, message: fallbackError.message });
+  }
 });
 
 // Catalog list for the Add/Edit Purchase product picker — same RPC buildPriceLookup
@@ -117,6 +238,7 @@ router.get("/catalog/list", async (req, res) => {
   const { trustId } = req.query;
   if (!trustId) return res.status(400).json({ ok: false, message: "trustId is required." });
   if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensurePurchaseAccess(req, res, "view"))) return;
 
   const { data: catalogData, error: catalogError } = await callCatalogRpc(trustId, "get");
   if (catalogError) return res.status(500).json({ ok: false, message: catalogError.message });
@@ -135,6 +257,7 @@ router.get("/", async (req, res) => {
   const { trustId } = req.query;
   if (!trustId) return res.status(400).json({ ok: false, message: "trustId is required." });
   if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensurePurchaseAccess(req, res, "view"))) return;
 
   const { data: allPurchases, error: allPurchasesError } = await callPurchaseRpc(null, trustId, "get_all_by_trust");
   if (allPurchasesError) return res.status(500).json({ ok: false, message: allPurchasesError.message });
@@ -184,6 +307,7 @@ router.post("/", async (req, res) => {
     return res.status(400).json({ ok: false, message: "memberId, trustId and purchase are required." });
   }
   if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensurePurchaseAccess(req, res, "add"))) return;
 
   const { data, error } = await callPurchaseRpc(memberId, trustId, "upsert_purchase", purchase);
   if (error) return res.status(500).json({ ok: false, message: error.message });
@@ -197,6 +321,7 @@ router.post("/invoice", async (req, res) => {
     return res.status(400).json({ ok: false, message: "memberId, trustId and invoice are required." });
   }
   if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensurePurchaseAccess(req, res, "add"))) return;
 
   const { data, error } = await callPurchaseRpc(memberId, trustId, "upsert_invoice", invoice);
   if (error) return res.status(500).json({ ok: false, message: error.message });
@@ -210,6 +335,7 @@ router.post("/payment", async (req, res) => {
     return res.status(400).json({ ok: false, message: "memberId, trustId and payment are required." });
   }
   if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensurePurchaseAccess(req, res, "add"))) return;
 
   const { data, error } = await callPurchaseRpc(memberId, trustId, "upsert_payment", payment);
   if (error) return res.status(500).json({ ok: false, message: error.message });
@@ -223,6 +349,7 @@ router.post("/renewal", async (req, res) => {
     return res.status(400).json({ ok: false, message: "memberId, trustId and renewal are required." });
   }
   if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensurePurchaseAccess(req, res, "add"))) return;
 
   const { data, error } = await callPurchaseRpc(memberId, trustId, "upsert_renewal", renewal);
   if (error) return res.status(500).json({ ok: false, message: error.message });
@@ -235,6 +362,7 @@ router.get("/:memberId", async (req, res) => {
   const { trustId } = req.query;
   if (!trustId) return res.status(400).json({ ok: false, message: "trustId is required." });
   if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensurePurchaseAccess(req, res, "view"))) return;
 
   const { data: purchaseData, error: purchaseError } = await callPurchaseRpc(memberId, trustId, "get");
   if (purchaseError) return res.status(500).json({ ok: false, message: purchaseError.message });

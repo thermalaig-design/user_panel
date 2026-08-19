@@ -1,0 +1,54 @@
+.permission-denied-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  background: rgba(17, 24, 44, 0.42);
+  padding: 20px;
+}
+
+.permission-denied-card {
+  width: min(420px, 100%);
+  border: 1px solid #dbe4ff;
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow: 0 28px 72px rgba(26, 37, 72, 0.24);
+  padding: 24px 22px 20px;
+  display: grid;
+  gap: 12px;
+}
+
+.permission-denied-card h3 {
+  margin: 0;
+  color: #1e2b51;
+  font-size: 1.05rem;
+}
+
+.permission-denied-card p {
+  margin: 0;
+  color: #44526f;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.permission-denied-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.permission-denied-ok-btn {
+  border: none;
+  border-radius: 12px;
+  background: #3352ff;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.88rem;
+  padding: 10px 22px;
+  cursor: pointer;
+}
+
+.permission-denied-ok-btn:hover {
+  background: #2743e0;
+}

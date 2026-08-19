@@ -1,7 +1,9 @@
 import { Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { lazyPage } from "../utils/lazyPage";
 import { MODULE_FLAGS } from "../config/moduleFlags";
+import PermissionDeniedModal from "../components/common/PermissionDeniedModal";
+import { canViewModule, usePermissions } from "../context/PermissionsContext";
 
 const LoginPage = lazyPage(() => import("../pages/auth/LoginPage"));
 const SelectTrustPage = lazyPage(() => import("../pages/auth/SelectTrustPage"));
@@ -59,8 +61,53 @@ function hasAuthSession() {
   );
 }
 
-function ProtectedRoute({ children }) {
-  return hasAuthSession() ? children : <Navigate to="/auth/login" replace />;
+// Canonical module id -> display label, matching the ids MODULE_FEATURE_KEYS
+// (backend permissionService.js) and the tile grids already use.
+const MODULE_LABELS = {
+  noticeboard: "Noticeboard",
+  events: "Events",
+  facilities: "Facilities",
+  achievements: "Achievements",
+  donations: "Donations",
+  "executive-bodies": "Executive Bodies",
+  "directory-display": "Directory Display",
+  sponsor: "Sponsor",
+  gallery: "Gallery",
+  marquee: "Marquee",
+  notifications: "Notifications",
+  "contact-us": "Contact Us",
+  "member-profile": "Member Profile",
+  products: "Product",
+  "order-history": "Order History",
+};
+
+// Shown in place of the page when the route's moduleId is view-restricted for
+// the current user; closing it sends them back to a safe landing page instead
+// of leaving them sitting on a blocked route.
+function AccessDeniedGate({ moduleId }) {
+  const navigate = useNavigate();
+  return (
+    <PermissionDeniedModal
+      open
+      featureLabel={MODULE_LABELS[moduleId] || moduleId}
+      onClose={() => navigate("/dashboard", { replace: true })}
+    />
+  );
+}
+
+function ProtectedRoute({ children, moduleId }) {
+  const { permissions, loading } = usePermissions();
+
+  if (!hasAuthSession()) return <Navigate to="/auth/login" replace />;
+  if (moduleId) {
+    // Don't render a gated page until permission state is actually known —
+    // failing open here (like the click-time checks do while nothing is
+    // rendered yet) would let a denied user's page mount and fetch data
+    // before the check catches up.
+    if (loading) return <RouteFallback />;
+    if (!canViewModule(permissions, moduleId)) return <AccessDeniedGate moduleId={moduleId} />;
+  }
+  return children;
 }
 
 function ProfileModuleRoute({ children }) {
@@ -81,56 +128,56 @@ function AppRoutes() {
       <Route path="/home" element={<ProtectedRoute>{withSuspense(HomePage)}</ProtectedRoute>} />
       <Route path="/dashboard" element={<ProtectedRoute>{withSuspense(DashboardPage)}</ProtectedRoute>} />
       <Route path="/quick-access" element={<ProtectedRoute>{withSuspense(QuickAccessPage)}</ProtectedRoute>} />
-      <Route path="/quick-access/noticeboard" element={<ProtectedRoute>{withSuspense(NoticeboardPage)}</ProtectedRoute>} />
-      <Route path="/quick-access/noticeboard/create_notice" element={<ProtectedRoute>{withSuspense(NoticeboardPage)}</ProtectedRoute>} />
-      <Route path="/quick-access/noticeboard/edit_details" element={<ProtectedRoute>{withSuspense(NoticeboardPage)}</ProtectedRoute>} />
+      <Route path="/quick-access/noticeboard" element={<ProtectedRoute moduleId="noticeboard">{withSuspense(NoticeboardPage)}</ProtectedRoute>} />
+      <Route path="/quick-access/noticeboard/create_notice" element={<ProtectedRoute moduleId="noticeboard">{withSuspense(NoticeboardPage)}</ProtectedRoute>} />
+      <Route path="/quick-access/noticeboard/edit_details" element={<ProtectedRoute moduleId="noticeboard">{withSuspense(NoticeboardPage)}</ProtectedRoute>} />
       <Route path="/quick-access/noticeboard/:noticeId" element={<Navigate to="/quick-access/noticeboard" replace />} />
-      <Route path="/quick-access/events" element={<ProtectedRoute>{withSuspense(EventsPage)}</ProtectedRoute>} />
-      <Route path="/quick-access/events/create_event" element={<ProtectedRoute>{withSuspense(EventsPage)}</ProtectedRoute>} />
-      <Route path="/quick-access/events/edit_details" element={<ProtectedRoute>{withSuspense(EventsPage)}</ProtectedRoute>} />
-      <Route path="/quick-access/events/:eventId" element={<ProtectedRoute>{withSuspense(EventsPage)}</ProtectedRoute>} />
-      <Route path="/facilities" element={<ProtectedRoute>{withSuspense(FacilitiesPage)}</ProtectedRoute>} />
-      <Route path="/facilities/create_facility" element={<ProtectedRoute>{withSuspense(FacilitiesPage)}</ProtectedRoute>} />
-      <Route path="/facilities/edit_details" element={<ProtectedRoute>{withSuspense(FacilitiesPage)}</ProtectedRoute>} />
+      <Route path="/quick-access/events" element={<ProtectedRoute moduleId="events">{withSuspense(EventsPage)}</ProtectedRoute>} />
+      <Route path="/quick-access/events/create_event" element={<ProtectedRoute moduleId="events">{withSuspense(EventsPage)}</ProtectedRoute>} />
+      <Route path="/quick-access/events/edit_details" element={<ProtectedRoute moduleId="events">{withSuspense(EventsPage)}</ProtectedRoute>} />
+      <Route path="/quick-access/events/:eventId" element={<ProtectedRoute moduleId="events">{withSuspense(EventsPage)}</ProtectedRoute>} />
+      <Route path="/facilities" element={<ProtectedRoute moduleId="facilities">{withSuspense(FacilitiesPage)}</ProtectedRoute>} />
+      <Route path="/facilities/create_facility" element={<ProtectedRoute moduleId="facilities">{withSuspense(FacilitiesPage)}</ProtectedRoute>} />
+      <Route path="/facilities/edit_details" element={<ProtectedRoute moduleId="facilities">{withSuspense(FacilitiesPage)}</ProtectedRoute>} />
       <Route path="/facilities/:facilityId" element={<Navigate to="/facilities" replace />} />
-      <Route path="/achievements" element={<ProtectedRoute>{withSuspense(AchievementsPage)}</ProtectedRoute>} />
-      <Route path="/achievements/create_achievement" element={<ProtectedRoute>{withSuspense(AchievementsPage)}</ProtectedRoute>} />
-      <Route path="/achievements/edit_details" element={<ProtectedRoute>{withSuspense(AchievementsPage)}</ProtectedRoute>} />
+      <Route path="/achievements" element={<ProtectedRoute moduleId="achievements">{withSuspense(AchievementsPage)}</ProtectedRoute>} />
+      <Route path="/achievements/create_achievement" element={<ProtectedRoute moduleId="achievements">{withSuspense(AchievementsPage)}</ProtectedRoute>} />
+      <Route path="/achievements/edit_details" element={<ProtectedRoute moduleId="achievements">{withSuspense(AchievementsPage)}</ProtectedRoute>} />
       <Route path="/achievements/:achievementId" element={<Navigate to="/achievements" replace />} />
-      <Route path="/donations" element={<ProtectedRoute>{withSuspense(DonationsPage)}</ProtectedRoute>} />
-      <Route path="/donations/create_donation" element={<ProtectedRoute>{withSuspense(DonationsPage)}</ProtectedRoute>} />
-      <Route path="/donations/edit_details" element={<ProtectedRoute>{withSuspense(DonationsPage)}</ProtectedRoute>} />
+      <Route path="/donations" element={<ProtectedRoute moduleId="donations">{withSuspense(DonationsPage)}</ProtectedRoute>} />
+      <Route path="/donations/create_donation" element={<ProtectedRoute moduleId="donations">{withSuspense(DonationsPage)}</ProtectedRoute>} />
+      <Route path="/donations/edit_details" element={<ProtectedRoute moduleId="donations">{withSuspense(DonationsPage)}</ProtectedRoute>} />
       <Route path="/donations/:donationId" element={<Navigate to="/donations" replace />} />
       <Route path="/menu" element={<ProtectedRoute>{withSuspense(MenuPage)}</ProtectedRoute>} />
-      <Route path="/notification" element={<ProtectedRoute>{withSuspense(NotificationPage)}</ProtectedRoute>} />
-      <Route path="/menu/notifications" element={<ProtectedRoute>{withSuspense(NotificationPage)}</ProtectedRoute>} />
-      <Route path="/contact-us" element={<ProtectedRoute>{withSuspense(ContactUsPage)}</ProtectedRoute>} />
-      <Route path="/contact-us/create_contact" element={<ProtectedRoute>{withSuspense(ContactUsPage)}</ProtectedRoute>} />
-      <Route path="/contact-us/edit_details" element={<ProtectedRoute>{withSuspense(ContactUsPage)}</ProtectedRoute>} />
-      <Route path="/menu/contact-us" element={<ProtectedRoute>{withSuspense(ContactUsPage)}</ProtectedRoute>} />
+      <Route path="/notification" element={<ProtectedRoute moduleId="notifications">{withSuspense(NotificationPage)}</ProtectedRoute>} />
+      <Route path="/menu/notifications" element={<ProtectedRoute moduleId="notifications">{withSuspense(NotificationPage)}</ProtectedRoute>} />
+      <Route path="/contact-us" element={<ProtectedRoute moduleId="contact-us">{withSuspense(ContactUsPage)}</ProtectedRoute>} />
+      <Route path="/contact-us/create_contact" element={<ProtectedRoute moduleId="contact-us">{withSuspense(ContactUsPage)}</ProtectedRoute>} />
+      <Route path="/contact-us/edit_details" element={<ProtectedRoute moduleId="contact-us">{withSuspense(ContactUsPage)}</ProtectedRoute>} />
+      <Route path="/menu/contact-us" element={<ProtectedRoute moduleId="contact-us">{withSuspense(ContactUsPage)}</ProtectedRoute>} />
       <Route path="/setting" element={<ProtectedRoute>{withSuspense(SettingPage)}</ProtectedRoute>} />
       <Route path="/setting/theme" element={<ProtectedRoute>{withSuspense(ThemePage)}</ProtectedRoute>} />
       <Route path="/products" element={<ProtectedRoute>{withSuspense(ProductsPage)}</ProtectedRoute>} />
-      <Route path="/products/create" element={<ProtectedRoute>{withSuspense(ProductCreatePage)}</ProtectedRoute>} />
-      <Route path="/products/category-create" element={<ProtectedRoute>{withSuspense(ProductCategoryCreatePage)}</ProtectedRoute>} />
-      <Route path="/products/category-hierarchy" element={<ProtectedRoute>{withSuspense(ProductCategoryHierarchyPage)}</ProtectedRoute>} />
-      <Route path="/products/list" element={<ProtectedRoute>{withSuspense(ProductListPage)}</ProtectedRoute>} />
-      <Route path="/products/app-display" element={<ProtectedRoute>{withSuspense(ProductAppDisplayPage)}</ProtectedRoute>} />
-      <Route path="/products/purchase-details" element={<ProtectedRoute>{withSuspense(PurchaseDetailsPage)}</ProtectedRoute>} />
+      <Route path="/products/create" element={<ProtectedRoute moduleId="products">{withSuspense(ProductCreatePage)}</ProtectedRoute>} />
+      <Route path="/products/category-create" element={<ProtectedRoute moduleId="products">{withSuspense(ProductCategoryCreatePage)}</ProtectedRoute>} />
+      <Route path="/products/category-hierarchy" element={<ProtectedRoute moduleId="products">{withSuspense(ProductCategoryHierarchyPage)}</ProtectedRoute>} />
+      <Route path="/products/list" element={<ProtectedRoute moduleId="products">{withSuspense(ProductListPage)}</ProtectedRoute>} />
+      <Route path="/products/app-display" element={<ProtectedRoute moduleId="products">{withSuspense(ProductAppDisplayPage)}</ProtectedRoute>} />
+      <Route path="/products/purchase-details" element={<ProtectedRoute moduleId="order-history">{withSuspense(PurchaseDetailsPage)}</ProtectedRoute>} />
       <Route path="/members" element={<ProtectedRoute>{withSuspense(MembersPage)}</ProtectedRoute>} />
       <Route path="/member-details" element={<ProtectedRoute>{withSuspense(MemberDetailsPage)}</ProtectedRoute>} />
-      <Route path="/member-profile" element={<ProtectedRoute><ProfileModuleRoute>{withSuspense(MemberProfilePage)}</ProfileModuleRoute></ProtectedRoute>} />
-      <Route path="/member/create_member" element={<ProtectedRoute><ProfileModuleRoute>{withSuspense(MemberProfilePage)}</ProfileModuleRoute></ProtectedRoute>} />
+      <Route path="/member-profile" element={<ProtectedRoute moduleId="member-profile"><ProfileModuleRoute>{withSuspense(MemberProfilePage)}</ProfileModuleRoute></ProtectedRoute>} />
+      <Route path="/member/create_member" element={<ProtectedRoute moduleId="member-profile"><ProfileModuleRoute>{withSuspense(MemberProfilePage)}</ProfileModuleRoute></ProtectedRoute>} />
       <Route path="/member-profile/:regId" element={<Navigate to="/member-profile" replace />} />
       <Route path="/member/create_member/:regId" element={<Navigate to="/member/create_member" replace />} />
-      <Route path="/executive-body" element={<ProtectedRoute>{withSuspense(ExecutiveBodyPage)}</ProtectedRoute>} />
-      <Route path="/directory-display" element={<ProtectedRoute>{withSuspense(DirectoryDisplayPage)}</ProtectedRoute>} />
-      <Route path="/home/marquee" element={<ProtectedRoute>{withSuspense(MarqueeUpdatesPage)}</ProtectedRoute>} />
-      <Route path="/home/gallery" element={<ProtectedRoute>{withSuspense(GalleryPage)}</ProtectedRoute>} />
-      <Route path="/home/gallery/:folderId" element={<ProtectedRoute>{withSuspense(GalleryFolderPage)}</ProtectedRoute>} />
-      <Route path="/home/sponsor" element={<ProtectedRoute>{withSuspense(SponsorPage)}</ProtectedRoute>} />
-      <Route path="/home/sponsor/create_sponsor" element={<ProtectedRoute>{withSuspense(SponsorCreatePage)}</ProtectedRoute>} />
-      <Route path="/home/sponsor/edit_details" element={<ProtectedRoute>{withSuspense(SponsorCreatePage)}</ProtectedRoute>} />
+      <Route path="/executive-body" element={<ProtectedRoute moduleId="executive-bodies">{withSuspense(ExecutiveBodyPage)}</ProtectedRoute>} />
+      <Route path="/directory-display" element={<ProtectedRoute moduleId="directory-display">{withSuspense(DirectoryDisplayPage)}</ProtectedRoute>} />
+      <Route path="/home/marquee" element={<ProtectedRoute moduleId="marquee">{withSuspense(MarqueeUpdatesPage)}</ProtectedRoute>} />
+      <Route path="/home/gallery" element={<ProtectedRoute moduleId="gallery">{withSuspense(GalleryPage)}</ProtectedRoute>} />
+      <Route path="/home/gallery/:folderId" element={<ProtectedRoute moduleId="gallery">{withSuspense(GalleryFolderPage)}</ProtectedRoute>} />
+      <Route path="/home/sponsor" element={<ProtectedRoute moduleId="sponsor">{withSuspense(SponsorPage)}</ProtectedRoute>} />
+      <Route path="/home/sponsor/create_sponsor" element={<ProtectedRoute moduleId="sponsor">{withSuspense(SponsorCreatePage)}</ProtectedRoute>} />
+      <Route path="/home/sponsor/edit_details" element={<ProtectedRoute moduleId="sponsor">{withSuspense(SponsorCreatePage)}</ProtectedRoute>} />
     </Routes>
   );
 }
