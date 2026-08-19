@@ -1,5 +1,5 @@
 import { supabase } from "../config/supabaseClient.js";
-import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { ensureModuleEnabledForTrust, getUserFeaturePermissions } from "../services/permissionService.js";
 
 const NOTIFICATIONS_TABLE = process.env.NOTIFICATIONS_TABLE || "notification";
 const NOTIFICATION_RECIPIENTS_TABLE = process.env.NOTIFICATION_RECIPIENTS_TABLE || "notification_recipients";
@@ -206,6 +206,7 @@ export async function fetchNotifications(req, res) {
     if (!trustId) {
       return res.status(400).json({ success: false, message: "trustId is required" });
     }
+    if (!(await ensureModuleEnabledForTrust(req, res, trustId, "notifications", "Notifications"))) return;
 
     const permissions = await getNotificationPermissions(userId);
     if (userId && !permissions.can_view) {

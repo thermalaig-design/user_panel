@@ -2,24 +2,21 @@ import { Router } from "express";
 import { supabaseAdmin } from "../supabaseAdmin.js";
 import { requireAuth } from "../middleware/authMiddleware.js";
 import { ensureTrustAccess } from "../middleware/trustAccess.js";
-import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { ensureFeatureAccess, ensureModuleEnabledForTrust } from "../services/permissionService.js";
 
 const router = Router();
 router.use(requireAuth);
 
-const PURCHASE_FEATURE_KEY = "Product";
+// Matches the dedicated "Order History" feature row and the "order-history"
+// moduleId Purchase Details is gated under on the frontend (AppRoutes.jsx /
+// ProductsModuleCards.jsx) — kept distinct from the "Product" feature.
+const PURCHASE_FEATURE_KEY = "Order History";
 
 // Sends the 403 response itself when access should be denied, mirroring
 // ensureTrustAccess/ensureProductAccess above so callers can just
 // `if (!(await ensurePurchaseAccess(req, res, "view"))) return;`
 async function ensurePurchaseAccess(req, res, action = "view") {
-  const permissions = await getUserFeaturePermissions(req.auth?.userId, PURCHASE_FEATURE_KEY);
-  const allowed = action === "add" ? permissions.can_add : permissions.can_view;
-  if (!allowed) {
-    res.status(403).json({ ok: false, message: `You do not have ${action} access for purchases.` });
-    return false;
-  }
-  return true;
+  return Boolean(await ensureFeatureAccess(req, res, PURCHASE_FEATURE_KEY, action, "purchases"));
 }
 
 const PURCHASE_RPC = "manage_purchase_by_member";
@@ -257,6 +254,7 @@ router.get("/", async (req, res) => {
   const { trustId } = req.query;
   if (!trustId) return res.status(400).json({ ok: false, message: "trustId is required." });
   if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensureModuleEnabledForTrust(req, res, trustId, "order-history", "Purchase Details"))) return;
   if (!(await ensurePurchaseAccess(req, res, "view"))) return;
 
   const { data: allPurchases, error: allPurchasesError } = await callPurchaseRpc(null, trustId, "get_all_by_trust");

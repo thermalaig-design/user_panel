@@ -4,7 +4,7 @@ import { supabaseAdmin } from "../supabaseAdmin.js";
 import { processImage } from "../lib/imageProcessor.js";
 import { requireAuth } from "../middleware/authMiddleware.js";
 import { ensureTrustAccess, getCategoryTrustId, getProductTrustId } from "../middleware/trustAccess.js";
-import { getUserFeaturePermissions, resolveFeatureId } from "../services/permissionService.js";
+import { ensureFeatureAccess, ensureModuleEnabledForTrust, resolveFeatureId } from "../services/permissionService.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -22,16 +22,7 @@ const PRODUCT_FEATURE_KEY = "Product";
 // ensureTrustAccess/ensureProductAccess below so callers can just
 // `if (!(await ensureProductPermission(req, res, "view"))) return;`
 async function ensureProductPermission(req, res, action = "view") {
-  const permissions = await getUserFeaturePermissions(req.auth?.userId, PRODUCT_FEATURE_KEY);
-  const allowed = action === "add" ? permissions.can_add
-    : action === "edit" ? permissions.can_edit
-    : action === "delete" ? permissions.can_delete
-    : permissions.can_view;
-  if (!allowed) {
-    res.status(403).json({ ok: false, message: `You do not have ${action} access for products.` });
-    return false;
-  }
-  return true;
+  return Boolean(await ensureFeatureAccess(req, res, PRODUCT_FEATURE_KEY, action, "products"));
 }
 
 function isDuplicateCodeMessage(message) {
@@ -138,6 +129,7 @@ router.get("/", async (req, res) => {
   const { trustId } = req.query;
   if (!trustId) return res.json([]);
   if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensureModuleEnabledForTrust(req, res, trustId, "products", "Products"))) return;
   if (!(await ensureProductPermission(req, res, "view"))) return;
 
   const { data, error } = await supabaseAdmin.rpc(CATALOG_RPC, { p_trust_id: trustId, p_action: "get" });

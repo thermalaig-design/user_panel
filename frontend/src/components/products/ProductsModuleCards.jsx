@@ -1,5 +1,8 @@
 import { ArrowRight, Boxes, LayoutGrid, PackagePlus, Receipt, SlidersHorizontal } from "lucide-react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import PermissionDeniedModal from "../common/PermissionDeniedModal";
+import { canViewModule, usePermissions } from "../../context/PermissionsContext";
 import "../../pages/home/HomePage.css";
 
 const productModuleCards = [
@@ -10,6 +13,7 @@ const productModuleCards = [
     accentClass: "teal",
     icon: Boxes,
     path: "/products/category-hierarchy",
+    moduleId: "products",
   },
   {
     id: "product-list",
@@ -18,6 +22,7 @@ const productModuleCards = [
     accentClass: "gold",
     icon: LayoutGrid,
     path: "/products/list",
+    moduleId: "products",
   },
   {
     id: "app-display",
@@ -26,6 +31,7 @@ const productModuleCards = [
     accentClass: "pink",
     icon: SlidersHorizontal,
     path: "/products/app-display",
+    moduleId: "products",
   },
   {
     id: "purchase-details",
@@ -34,6 +40,7 @@ const productModuleCards = [
     accentClass: "blue",
     icon: Receipt,
     path: "/products/purchase-details",
+    moduleId: "order-history",
   },
   {
     id: "create-product",
@@ -42,6 +49,7 @@ const productModuleCards = [
     accentClass: "violet",
     icon: PackagePlus,
     path: "/products/create",
+    moduleId: "products",
     badge: "Deactivated",
     isDeactivated: true,
   },
@@ -49,6 +57,8 @@ const productModuleCards = [
 
 function ProductsModuleCards() {
   const navigate = useNavigate();
+  const { permissions, loading: permissionsLoading } = usePermissions();
+  const [deniedCard, setDeniedCard] = useState(null);
 
   return (
     <div className="module-grid">
@@ -64,6 +74,11 @@ function ProductsModuleCards() {
             className={`module-card ${card.accentClass} ${card.isDeactivated ? "is-deactivated" : ""}`}
             onClick={() => {
               if (card.isDeactivated) return;
+              if (permissionsLoading) return;
+              if (!canViewModule(permissions, card.moduleId)) {
+                setDeniedCard(card);
+                return;
+              }
               navigate(card.path);
             }}
             disabled={card.isDeactivated}
@@ -83,6 +98,11 @@ function ProductsModuleCards() {
           </button>
         );
       })}
+      <PermissionDeniedModal
+        open={Boolean(deniedCard)}
+        featureLabel={deniedCard?.title}
+        onClose={() => setDeniedCard(null)}
+      />
     </div>
   );
 }

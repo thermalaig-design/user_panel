@@ -1,5 +1,5 @@
 import { supabase } from "../config/supabaseClient.js";
-import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { ensureModuleEnabledForTrust, getUserFeaturePermissions } from "../services/permissionService.js";
 import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
 import { prepareEventAttachments, serializeStoredEventAttachment, uploadEventAttachment } from "../utils/eventsAttachmentStorage.js";
 
@@ -151,6 +151,7 @@ export async function fetchEvents(req, res) {
     if (!trustId) {
       return res.status(400).json({ success: false, message: "trustId is required" });
     }
+    if (!(await ensureModuleEnabledForTrust(req, res, trustId, "events", "Events"))) return;
 
     const permissions = userId
       ? await getUserFeaturePermissions(userId, "feature_events")

@@ -1,10 +1,13 @@
 import AppRoutes from "./routes/AppRoutes";
 import { PermissionsProvider } from "./context/PermissionsContext";
+import { ModuleFlagsProvider } from "./context/ModuleFlagsContext";
 
 function App() {
   return (
     <PermissionsProvider>
-      <AppRoutes />
+      <ModuleFlagsProvider>
+        <AppRoutes />
+      </ModuleFlagsProvider>
     </PermissionsProvider>
   );
 }

@@ -1,5 +1,5 @@
 import { supabase } from "../config/supabaseClient.js";
-import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { ensureModuleEnabledForTrust, getUserFeaturePermissions } from "../services/permissionService.js";
 
 const DIRECTORY_TABLE = process.env.DIRECTORY_VIEW_ROLES_TABLE || "directory_view_roles";
 const DIRECTORY_FEATURE_KEY = process.env.DIRECTORY_FEATURE_KEY || "feature_directory";
@@ -47,6 +47,7 @@ export async function fetchDirectoryDisplayRoles(req, res) {
     if (!trustId) {
       return res.status(400).json({ success: false, message: "trustId is required" });
     }
+    if (!(await ensureModuleEnabledForTrust(req, res, trustId, "directory-display", "Directory Display"))) return;
 
     const permissions = await getDirectoryPermissions(userId);
     if (!permissions.can_view) {

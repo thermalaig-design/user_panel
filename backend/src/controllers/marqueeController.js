@@ -1,5 +1,5 @@
 import { supabase } from "../config/supabaseClient.js";
-import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { ensureModuleEnabledForTrust, getUserFeaturePermissions } from "../services/permissionService.js";
 import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
 
 const MARQUEE_TABLE = process.env.MARQUEE_UPDATES_TABLE || "marquee_updates";
@@ -20,6 +20,7 @@ export async function fetchMarqueeUpdates(req, res) {
     if (!trustId) {
       return res.status(400).json({ success: false, message: "trustId is required" });
     }
+    if (!(await ensureModuleEnabledForTrust(req, res, trustId, "marquee", "Marquee"))) return;
     const permissions = await getUserFeaturePermissions(userId, MARQUEE_FEATURE_KEY);
     if (!permissions.can_view) {
       return res.status(403).json({ success: false, message: "You do not have view access for marquee" });

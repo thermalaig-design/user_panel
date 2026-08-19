@@ -1,5 +1,5 @@
 import { supabase } from "../config/supabaseClient.js";
-import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { ensureModuleEnabledForTrust, getUserFeaturePermissions } from "../services/permissionService.js";
 import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
 import { prepareNoticeboardAttachments, serializeStoredAttachment } from "../utils/noticeboardAttachmentStorage.js";
 
@@ -157,6 +157,7 @@ export async function fetchNotices(req, res) {
     if (!trustId) {
       return res.status(400).json({ success: false, message: "trustId is required" });
     }
+    if (!(await ensureModuleEnabledForTrust(req, res, trustId, "noticeboard", "Noticeboard"))) return;
 
     const permissions = userId
       ? await getUserFeaturePermissions(userId, "feature_noticeboard")

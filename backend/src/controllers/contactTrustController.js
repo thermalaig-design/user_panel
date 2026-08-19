@@ -1,5 +1,5 @@
 import { supabase } from "../config/supabaseClient.js";
-import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { ensureModuleEnabledForTrust, getUserFeaturePermissions } from "../services/permissionService.js";
 
 const CONTACT_TRUST_TABLE = process.env.CONTACT_TRUST_TABLE || "ContactTrust";
 
@@ -41,6 +41,7 @@ export async function fetchContactTrust(req, res) {
     if (!trustId) {
       return res.status(400).json({ success: false, message: "trustId is required" });
     }
+    if (!(await ensureModuleEnabledForTrust(req, res, trustId, "contact-us", "Contact Us"))) return;
 
     const permissions = await getContactPermissions(userId);
     if (userId && !permissions.can_view) {

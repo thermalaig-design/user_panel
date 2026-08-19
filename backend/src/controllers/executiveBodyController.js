@@ -1,6 +1,6 @@
 import { supabase } from "../config/supabaseClient.js";
 import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
-import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { ensureModuleEnabledForTrust, getUserFeaturePermissions } from "../services/permissionService.js";
 
 const REG_MEMBERS_TABLE = process.env.REG_MEMBERS_TABLE || "reg_members";
 const MEMBERS_TABLE = process.env.MEMBERS_TABLE || "Members";
@@ -320,6 +320,7 @@ export async function fetchExecutiveBody(req, res) {
     if (!trustId) {
       return res.status(400).json({ success: false, message: "trustId is required" });
     }
+    if (!(await ensureModuleEnabledForTrust(req, res, trustId, "executive-bodies", "Executive Bodies"))) return;
     const permissions = await getExecutivePermissions(userId);
     if (!permissions.can_view) {
       return res.status(403).json({ success: false, message: "You do not have view access for executive body" });

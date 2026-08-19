@@ -11,7 +11,11 @@ async function readPayload(res, fallbackMessage) {
 }
 
 export async function fetchMyPermissions() {
-  const res = await fetch(`${API_BASE_URL}/permissions/me`, { headers: getAuthHeaders() });
+  const userId = String(localStorage.getItem("userId") || "").trim();
+  const params = new URLSearchParams();
+  if (userId) params.set("userId", userId);
+  const query = params.toString() ? `?${params.toString()}` : "";
+  const res = await fetch(`${API_BASE_URL}/permissions/me${query}`, { headers: getAuthHeaders() });
   const payload = await readPayload(res, "Failed to load permissions");
   return payload.permissions || {};
 }

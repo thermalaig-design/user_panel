@@ -2,11 +2,19 @@ import { Router } from "express";
 import { supabaseAdmin } from "../supabaseAdmin.js";
 import { requireAuth } from "../middleware/authMiddleware.js";
 import { ensureTrustAccess, getCategoryTrustId } from "../middleware/trustAccess.js";
+import { ensureFeatureAccess, ensureModuleEnabledForTrust } from "../services/permissionService.js";
 
 const router = Router();
 router.use(requireAuth);
 const CATALOG_RPC = "get_products_by_trust_id";
 const ATTRIBUTE_TYPE_OPTIONS = new Set(["display", "select", "multiselect"]);
+const PRODUCT_FEATURE_KEY = "Product";
+
+// Attributes are part of "Manage Products", gated under the same "products"
+// moduleId/feature as categories and the catalog snapshot.
+async function ensureAttributePermission(req, res, action = "view") {
+  return Boolean(await ensureFeatureAccess(req, res, PRODUCT_FEATURE_KEY, action, "products"));
+}
 
 function normalizeAttributeType(value) {
   const normalized = String(value || "").trim().toLowerCase();
@@ -57,6 +65,8 @@ async function ensureAttributeAccess(req, res, attributeId) {
 // NOTE: this endpoint doesn't take a trustId (existing contract, used as a
 // global lookup) so it's only gated by login, not by trust membership.
 router.get("/", async (req, res) => {
+  if (!(await ensureAttributePermission(req, res, "view"))) return;
+
   const { data, error } = await supabaseAdmin
     .from("product_category_attributes")
     .select("id, category_id, attribute_name, status, attribute_type")
@@ -81,6 +91,8 @@ router.get("/values", async (req, res) => {
   const { trustId } = req.query;
   if (!trustId) return res.json([]);
   if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensureModuleEnabledForTrust(req, res, trustId, "products", "Products"))) return;
+  if (!(await ensureAttributePermission(req, res, "view"))) return;
 
   const { data: categoryRows, error: categoryError } = await supabaseAdmin
     .from("product_categories")
@@ -124,6 +136,7 @@ router.get("/values", async (req, res) => {
 
 router.patch("/:id", async (req, res) => {
   if (!(await ensureAttributeAccess(req, res, req.params.id))) return;
+  if (!(await ensureAttributePermission(req, res, "edit"))) return;
 
   const name = String(req.body.attribute_name || "").trim();
   if (!name) {
@@ -151,6 +164,7 @@ router.patch("/:id", async (req, res) => {
 
 router.delete("/:id", async (req, res) => {
   if (!(await ensureAttributeAccess(req, res, req.params.id))) return;
+  if (!(await ensureAttributePermission(req, res, "delete"))) return;
 
   const attributeId = Number(req.params.id);
 
@@ -181,6 +195,7 @@ router.post("/", async (req, res) => {
   const { trustId, error: trustLookupError } = await getCategoryTrustId(categoryId);
   if (trustLookupError) return res.status(500).json({ ok: false, message: trustLookupError.message });
   if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensureAttributePermission(req, res, "add"))) return;
 
   const { data, error } = await callCatalogRpc("upsert_category_attribute", {
     category_id: categoryId,

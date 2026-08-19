@@ -26,7 +26,9 @@ const MODULE_FEATURE_KEYS = {
   notifications: ["feature_notifications"],
   "contact-us": ["ContactUs"],
   "member-profile": [process.env.MEMBER_FEATURE_KEY || "User Profile"],
-  purchases: ["Product"]
+  purchases: ["Product"],
+  products: ["Product"],
+  "order-history": ["Order History"]
 };
 
 function isMissingColumnError(error) {
@@ -234,4 +236,107 @@ export async function getAllUserFeaturePermissions(userId) {
   }
 
   return result;
+}
+
+// The JWT only carries the userId captured at login, but user_roles rows are
+// keyed to a trust-specific users.id that SelectTrustPage swaps in on the
+// frontend after a trust is picked (see SelectTrustPage.jsx handleTrustSelect).
+// Route handlers that need the *current* identity read it from this header
+// (set by frontend/src/services/authHeaders.js) instead of trusting the JWT.
+export function getEffectiveUserId(req) {
+  const headerUserId = String(req.headers?.["x-user-id"] || "").trim();
+  if (headerUserId) return headerUserId;
+  return String(req.auth?.userId || "").trim();
+}
+
+// Shared view/add/edit/delete gate for feature-permission checks across the
+// products/purchases/categories/attributes/app-display routes, which all key
+// off the same handful of features table rows. Sends the 403 itself and
+// returns null when access should be denied, so callers can do:
+// `const permissions = await ensureFeatureAccess(req, res, "Product", "view", "products");`
+// `if (!permissions) return;`
+export async function ensureFeatureAccess(req, res, featureKey, action, contextLabel) {
+  const userId = getEffectiveUserId(req);
+  const permissions = await getUserFeaturePermissions(userId, featureKey);
+  const allowed = action === "add" ? permissions.can_add
+    : action === "edit" ? permissions.can_edit
+    : action === "delete" ? permissions.can_delete
+    : permissions.can_view;
+  if (!allowed) {
+    res.status(403).json({ ok: false, success: false, message: `You do not have ${action} access for ${contextLabel}.` });
+    return null;
+  }
+  return permissions;
+}
+
+// --- Trust-level feature flags (feature_flags table) -----------------------
+// Separate axis from user_roles above: this is an admin on/off switch for a
+// module for an entire trust, independent of any one user's permissions.
+// Previously only read by the menu/home/quick-actions tile-grid endpoints
+// (purely to decide which cards to render) — nothing enforced it on the
+// route or the data endpoint itself, so a disabled module's page/API still
+// worked fine if you knew (or guessed) the URL. This closes that gap.
+const FEATURE_FLAGS_TABLE = process.env.FEATURE_FLAGS_TABLE || "feature_flags";
+const DEFAULT_FLAG_TIER = "general";
+
+// No flag row at all (trust never configured one) or an unresolvable feature
+// key both mean "nothing to disable" -> enabled, matching the existing
+// `flag ? Boolean(flag.is_enabled) : true` default already used by
+// menuActionsController/homeActionsController/quickActionsController.
+export async function isModuleEnabledForTrust(trustId, moduleId) {
+  const cleanTrustId = String(trustId || "").trim();
+  if (!cleanTrustId) return true;
+
+  const candidateKeys = MODULE_FEATURE_KEYS[moduleId];
+  if (!candidateKeys) return true;
+
+  let featureId = null;
+  for (const key of candidateKeys) {
+    featureId = await resolveFeatureId(key);
+    if (featureId) break;
+  }
+  if (!featureId) return true;
+
+  const { data, error } = await supabase
+    .from(FEATURE_FLAGS_TABLE)
+    .select("is_enabled")
+    .eq("trust_id", cleanTrustId)
+    .eq("tier", DEFAULT_FLAG_TIER)
+    .eq("features_id", featureId)
+    .maybeSingle();
+
+  if (error) return true; // fail open on infra errors, same posture as the tile-grid endpoints
+  return data ? Boolean(data.is_enabled) : true;
+}
+
+// Sends the 403 itself and returns false when the module is disabled for
+// this trust, so callers can do:
+// `if (!(await ensureModuleEnabledForTrust(req, res, trustId, "sponsor", "Sponsor"))) return;`
+export async function ensureModuleEnabledForTrust(req, res, trustId, moduleId, contextLabel) {
+  const enabled = await isModuleEnabledForTrust(trustId, moduleId);
+  if (!enabled) {
+    res.status(403).json({
+      ok: false,
+      success: false,
+      message: `${contextLabel} is not currently enabled for this trust.`
+    });
+    return false;
+  }
+  return true;
+}
+
+// Returns { [moduleId]: boolean } for every module in MODULE_FEATURE_KEYS —
+// the trust-level counterpart to getAllUserFeaturePermissions, for the
+// frontend to gate navigation the same way it already does for permissions.
+export async function getAllModuleFlagsForTrust(trustId) {
+  const moduleIds = Object.keys(MODULE_FEATURE_KEYS);
+  const cleanTrustId = String(trustId || "").trim();
+  if (!cleanTrustId) {
+    return Object.fromEntries(moduleIds.map((id) => [id, true]));
+  }
+
+  const entries = await Promise.all(
+    moduleIds.map(async (moduleId) => [moduleId, await isModuleEnabledForTrust(cleanTrustId, moduleId)])
+  );
+  return Object.fromEntries(entries);
 }
