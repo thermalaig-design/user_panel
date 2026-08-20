@@ -1,0 +1,1665 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "react-toastify";
+import { api } from "../../lib/apiClient";
+import "./ProductCreateWizard.css";
+
+function formatSizeKb(kb) {
+  const size = Number(kb);
+  if (!Number.isFinite(size) || size <= 0) return "";
+  if (size >= 1024) return `${(size / 1024).toFixed(2)} MB`;
+  return `${size.toFixed(size >= 100 ? 0 : 1)} KB`;
+}
+
+const MAX_IMAGE_BYTES = 1 * 1024 * 1024;
+const GST_OPTIONS = [0, 5, 12, 18, 28];
+const ADD_CATEGORY_OPTION = "__add_category__";
+const ADD_ATTRIBUTE_OPTION = "__add_attribute__";
+const SUBSCRIPTION_DURATION_OPTIONS = new Set(["days", "week", "month", "year", "lifetime"]);
+const SUBSCRIPTION_BILLING_TYPE_MESSAGE = "Subscriptions must be 1 month, 3 months, 6 months, 12 months, or 1 year.";
+
+const CATEGORY_EMOJI_RULES = [
+  [/women|ladies|female/i, "👗"],
+  [/\bmen\b|gents|male/i, "👔"],
+  [/kids?|children|infant|baby/i, "🧸"],
+  [/shoe|footwear|sandal|sneaker|heel/i, "👟"],
+  [/jewel|ring|necklace|bangle/i, "💍"],
+  [/bag|purse|handbag|clutch/i, "👜"],
+  [/watch/i, "⌚"],
+  [/electronic|gadget|mobile|phone|laptop|computer/i, "💻"],
+  [/food|grocery|snack|beverage|drink/i, "🍽️"],
+  [/medicine|medical|pharma|hospital|health/i, "💊"],
+  [/book|stationery|stationary/i, "📚"],
+  [/toy|game/i, "🧩"],
+  [/sport|fitness|gym/i, "🏋️"],
+  [/beauty|cosmetic|makeup|skincare/i, "💄"],
+  [/furniture|home|decor/i, "🛋️"],
+  [/western/i, "👖"],
+  [/ethnic|traditional|saree|kurti/i, "🥻"],
+  [/party|festive|wedding/i, "🎉"],
+  [/winter|jacket|coat|sweater/i, "🧥"],
+  [/summer/i, "☀️"],
+  [/curve|plus/i, "📏"],
+];
+
+function getCategoryEmoji(name, isTopLevel) {
+  const value = name || "";
+  for (const [pattern, emoji] of CATEGORY_EMOJI_RULES) {
+    if (pattern.test(value)) return emoji;
+  }
+  return isTopLevel ? "🗂️" : "🏷️";
+}
+
+const EMPTY_BASIC = {
+  product_name: "",
+  category_id: "",
+  alias_name: "",
+  code: "",
+  product_type: "Product",
+  sort_order: "",
+};
+const EMPTY_PRICING = {
+  mrp: "",
+  discount_pct: "0",
+  transport_fee: "0",
+  gst_pct: "18",
+  member_price: "",
+  billing_type: "one_time",
+};
+
+function deriveBillingType(typeChoice, subscription) {
+  if (typeChoice !== "subscription") return "one_time";
+
+  const duration = Number(subscription.duration);
+  const unit = String(subscription.duration_unit || "").toLowerCase();
+
+  if (unit === "month") {
+    if (duration === 1) return "monthly";
+    if (duration === 3) return "quarterly";
+    if (duration === 6) return "half_yearly";
+    if (duration === 12) return "yearly";
+  }
+
+  if (unit === "year" && duration === 1) return "yearly";
+
+  return "";
+}
+
+function calcBreakdown(p) {
+  const mrp = parseFloat(p.mrp) || 0;
+  const disc = parseFloat(p.discount_pct) || 0;
+  const transport = parseFloat(p.transport_fee) || 0;
+  const gst = parseFloat(p.gst_pct) || 0;
+  const discAmt = Math.round(((mrp * disc) / 100) * 100) / 100;
+  const afterDisc = Math.round((mrp - discAmt) * 100) / 100;
+  const gstAmt = Math.round((((afterDisc + transport) * gst) / 100) * 100) / 100;
+  const total = Math.round((afterDisc + transport + gstAmt) * 100) / 100;
+  return { mrp, discAmt, afterDisc, transport, gstAmt, total };
+}
+
+function PriceBreakdown({ pricing }) {
+  const b = calcBreakdown(pricing);
+  if (!b.mrp) return null;
+
+  return (
+    <div className="price-breakdown">
+      <h4 className="breakdown-title">Price Breakdown</h4>
+      <div className="breakdown-grid">
+        <div className="breakdown-row"><span>Total MRP</span><span>Rs {b.mrp.toFixed(2)}</span></div>
+        {b.discAmt > 0 && <div className="breakdown-row discount-row"><span>Discount ({pricing.discount_pct}%)</span><span>− Rs {b.discAmt.toFixed(2)}</span></div>}
+        {b.transport > 0 && <div className="breakdown-row"><span>Transport Fee</span><span>+ Rs {b.transport.toFixed(2)}</span></div>}
+        <div className="breakdown-row"><span>GST ({pricing.gst_pct}%)</span><span>+ Rs {b.gstAmt.toFixed(2)}</span></div>
+        <div className="breakdown-row total-row"><span>Total Payable</span><span>Rs {b.total.toFixed(2)}</span></div>
+        {pricing.member_price && <div className="breakdown-row member-row"><span>⭐ Member Price</span><span>Rs {parseFloat(pricing.member_price).toFixed(2)}</span></div>}
+      </div>
+    </div>
+  );
+}
+
+const STEP_META = [
+  { label: "Basic Info",    icon: "📦" },
+  { label: "Specification", icon: "📋" },
+  { label: "Images",        icon: "🖼️" },
+  { label: "Pricing",       icon: "💰" },
+  { label: "Review",        icon: "✅" },
+];
+
+export default function ProductCreateWizard({
+  onSaveDraft,
+  onSaveSpecs,
+  onUploadImages,
+  onSavePricing,
+  onProductCreated,
+  onProductUpdated,
+  initialCategories = [],
+  categoriesError = "",
+  onAddCategory,
+  trustId,
+  currentStep = null,
+  onStepChange,
+  initialCategoryId = null,
+  mode = "create",
+  creationMode = "product",
+  initialProduct = null,
+  onCloseEditor,
+}) {
+  const [step, setStep] = useState(1);
+  const [submitted, setSubmitted] = useState(false);
+  const [submitLoading, setSubmitLoading] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [draftId, setDraftId] = useState(null);
+  const [savedPriceId, setSavedPriceId] = useState(null);
+  const [stepSaving, setStepSaving] = useState(false);
+  const [stepError, setStepError] = useState("");
+  const [productCodeError, setProductCodeError] = useState("");
+
+  const [categories, setCategories] = useState([]);
+  const [attributesMaster, setAttributesMaster] = useState([]);
+  const [attributeValueSuggestions, setAttributeValueSuggestions] = useState({});
+  const [showCategoryManager, setShowCategoryManager] = useState(false);
+  const [categoryName, setCategoryName] = useState("");
+  const [parentCategoryId, setParentCategoryId] = useState("");
+  const [categoryImageFile, setCategoryImageFile] = useState(null);
+  const [categoryImageInputKey, setCategoryImageInputKey] = useState(0);
+  const [categorySaveLoading, setCategorySaveLoading] = useState(false);
+  const [categorySaveError, setCategorySaveError] = useState("");
+
+  const [attributeManagerRow, setAttributeManagerRow] = useState(null);
+  const [newAttributeName, setNewAttributeName] = useState("");
+  const [attributeSaveLoading, setAttributeSaveLoading] = useState(false);
+  const [attributeSaveError, setAttributeSaveError] = useState("");
+
+  const [basic, setBasic] = useState(() =>
+    initialCategoryId ? { ...EMPTY_BASIC, category_id: String(initialCategoryId) } : EMPTY_BASIC,
+  );
+  const [pricing, setPricing] = useState(EMPTY_PRICING);
+  const [subscription, setSubscription] = useState({
+    duration: "",
+    duration_unit: "month",
+    custom_duration_days: "",
+    auto_renewal: false,
+    max_renewal_count: "",
+  });
+  const [specs, setSpecs] = useState([{ attribute_id: "", value: "" }]);
+  const [images, setImages] = useState([]);
+
+  // Product Type toggles freely both ways: Product -> Subscription just adds a new
+  // product_subscription row on save, and Subscription -> Product soft-deactivates
+  // the existing row (status -> inactive) instead of deleting it — see handleSubmit.
+  const [typeChoice, setTypeChoice] = useState(creationMode);
+  const [existingSubscriptionId, setExistingSubscriptionId] = useState(null);
+
+  useEffect(() => {
+    setTypeChoice(creationMode);
+  }, [creationMode]);
+
+  const normalizeCategoryName = (value) => value.trim().toLowerCase();
+  const totalSteps = STEP_META.length;
+
+  const goToStep = (nextStep) => {
+    setStep(nextStep);
+    onStepChange?.(nextStep);
+  };
+
+  useEffect(() => {
+    if (currentStep != null && currentStep !== step) {
+      setStep(currentStep);
+    }
+  }, [currentStep, step]);
+
+  useEffect(() => {
+    if (!initialProduct) return;
+
+    setDraftId(initialProduct.id ?? null);
+    setBasic({
+      product_name: initialProduct.product_name ?? "",
+      category_id: initialProduct.category_id != null ? String(initialProduct.category_id) : "",
+      alias_name: initialProduct.alias_name ?? "",
+      code: initialProduct.code ?? "",
+      product_type: initialProduct.product_type ?? (creationMode === "subscription" ? "Subscription" : "Product"),
+      sort_order: initialProduct.sort_order != null && initialProduct.sort_order !== 0 ? String(initialProduct.sort_order) : "",
+    });
+    setPricing({
+      ...EMPTY_PRICING,
+      ...(initialProduct.pricing || {}),
+      mrp: initialProduct.pricing?.mrp != null ? String(initialProduct.pricing.mrp) : "",
+      discount_pct: initialProduct.pricing?.discount_pct != null ? String(initialProduct.pricing.discount_pct) : "0",
+      transport_fee: initialProduct.pricing?.transport_fee != null ? String(initialProduct.pricing.transport_fee) : "0",
+      gst_pct: initialProduct.pricing?.gst_pct != null ? String(initialProduct.pricing.gst_pct) : "18",
+      member_price: initialProduct.pricing?.member_price != null ? String(initialProduct.pricing.member_price) : "",
+    });
+    setSpecs(
+      initialProduct.specs?.length
+        ? initialProduct.specs.map((spec) => ({
+            attribute_id: String(spec.attribute_id ?? ""),
+            value: spec.value ?? "",
+          }))
+        : [{ attribute_id: "", value: "" }],
+    );
+    setImages(
+      initialProduct.images?.length
+        ? initialProduct.images.map((img) => ({
+            previewUrl: img.image_url,
+            uploaded: true,
+            existing: true,
+            imageSizeKb: img.imageSizeKb ?? null,
+          }))
+        : [],
+    );
+    setSubmitted(false);
+    setStepError("");
+    setSubmitError("");
+    setProductCodeError("");
+    setExistingSubscriptionId(initialProduct.subscription?.id ?? null);
+    setSubscription((prev) =>
+      creationMode === "subscription" && initialProduct.subscription
+        ? {
+            duration: initialProduct.subscription.duration != null ? String(initialProduct.subscription.duration) : "",
+            duration_unit: initialProduct.subscription.duration_unit || "month",
+            custom_duration_days:
+              initialProduct.subscription.custom_duration_days != null
+                ? String(initialProduct.subscription.custom_duration_days)
+                : "",
+            auto_renewal: Boolean(initialProduct.subscription.auto_renewal),
+            max_renewal_count:
+              initialProduct.subscription.max_renewal_count != null
+                ? String(initialProduct.subscription.max_renewal_count)
+                : "",
+          }
+        : { ...prev, auto_renewal: creationMode === "subscription" ? prev.auto_renewal : false },
+    );
+  }, [initialProduct]);
+
+  useEffect(() => {
+    if (typeChoice === "subscription") {
+      setBasic((prev) => ({ ...prev, product_type: "Subscription" }));
+      setPricing((prev) => ({
+        ...prev,
+        billing_type: deriveBillingType(typeChoice, subscription) || prev.billing_type,
+      }));
+    } else {
+      setBasic((prev) => ({ ...prev, product_type: "Product" }));
+      setPricing((prev) => ({ ...prev, billing_type: "one_time" }));
+    }
+  }, [typeChoice, subscription]);
+
+  useEffect(() => {
+    if (initialCategories.length > 0) {
+      setCategories(initialCategories);
+    }
+  }, [initialCategories]);
+
+  useEffect(() => {
+    if (step !== 1 || !basic.category_id || categories.length === 0) return;
+    const selectedId = parseInt(basic.category_id, 10);
+    const exists = categories.some((c) => c.id === selectedId);
+    if (!exists) {
+      setBasic((p) => ({ ...p, category_id: "" }));
+      setSubmitError("Selected category is no longer available. Please choose again.");
+    }
+  }, [categories, basic.category_id, step]);
+
+  useEffect(() => {
+    const fetchAttributes = async () => {
+      try {
+        const rows = await api.getAttributes();
+        setAttributesMaster(rows);
+      } catch {
+        // leave attributesMaster empty; specification step just shows no attributes
+      }
+    };
+
+    fetchAttributes();
+  }, []);
+
+  useEffect(() => {
+    const fetchValueSuggestions = async () => {
+      try {
+        const rows = await api.getAttributeValueSuggestions(trustId);
+        const byAttributeId = {};
+        for (const row of rows) {
+          byAttributeId[row.attribute_id] = row.values;
+        }
+        setAttributeValueSuggestions(byAttributeId);
+      } catch {
+        // leave attributeValueSuggestions empty; value field just has no suggestions
+      }
+    };
+
+    fetchValueSuggestions();
+  }, [trustId]);
+
+  const categoryRootId = useMemo(() => {
+    const byId = new Map(categories.map((c) => [c.id, c]));
+    const cache = new Map();
+
+    const findRoot = (id, visited = new Set()) => {
+      if (cache.has(id)) return cache.get(id);
+      const node = byId.get(id);
+      if (!node || !node.parent_id || visited.has(id)) {
+        cache.set(id, id);
+        return id;
+      }
+      visited.add(id);
+      const root = findRoot(node.parent_id, visited);
+      cache.set(id, root);
+      return root;
+    };
+
+    categories.forEach((c) => findRoot(c.id));
+    return cache;
+  }, [categories]);
+
+  const attributes = useMemo(() => {
+    if (!basic.category_id) return [];
+    const selectedId = parseInt(basic.category_id, 10);
+    const rootId = categoryRootId.get(selectedId) ?? selectedId;
+    const inTree = attributesMaster.filter(
+      (a) => a.status !== "inactive" && (categoryRootId.get(a.category_id) ?? a.category_id) === rootId,
+    );
+
+    // Same-named attributes may exist as separate rows under different categories
+    // in the tree (created before sharing was scoped tree-wide) — collapse to one.
+    // The row belonging to the exact selected category always wins over any other
+    // tree match (e.g. an inherited/ancestor duplicate with a smaller id) — otherwise
+    // an edit made directly on this category's own attribute (say, switching it to
+    // multiselect) could be silently shadowed by an older same-named row elsewhere
+    // in the tree just because that row happened to load first.
+    const byName = new Map();
+    for (const a of inTree) {
+      const key = a.attribute_name.trim().toLowerCase();
+      const existing = byName.get(key);
+      if (!existing || (a.category_id === selectedId && existing.category_id !== selectedId)) {
+        byName.set(key, a);
+      }
+    }
+    return Array.from(byName.values());
+  }, [attributesMaster, basic.category_id, categoryRootId]);
+
+  const topCategories = [...categories]
+    .filter((c) => !c.parent_id)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const getVisibleChildren = (parentId, parentName) =>
+    [...categories]
+      .filter((s) => s.parent_id === parentId && s.name.trim().toLowerCase() !== parentName.trim().toLowerCase())
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+  const renderCategoryNode = (cat, depth) => (
+    <div key={cat.id}>
+      <div
+        className={`category-manager-item ${depth > 0 ? "category-child" : ""}`}
+        style={depth > 0 ? { marginLeft: `${depth * 20}px` } : undefined}
+      >
+        <span className="cat-name">{getCategoryEmoji(cat.name, depth === 0)} {cat.name}</span>
+        <div className="cat-actions">
+          <button className="btn-sm btn-ghost" type="button" onClick={() => applyCategory(cat.id)}>
+            Use
+          </button>
+        </div>
+      </div>
+      {getVisibleChildren(cat.id, cat.name).map((child) => renderCategoryNode(child, depth + 1))}
+    </div>
+  );
+  const categoryPathById = useMemo(() => {
+    const byId = new Map(categories.map((c) => [c.id, c]));
+    const cache = new Map();
+
+    const buildPath = (id, visited = new Set()) => {
+      if (cache.has(id)) return cache.get(id);
+      const node = byId.get(id);
+      if (!node) return "";
+      if (visited.has(id)) return node.name;
+      visited.add(id);
+
+      const parentPath = node.parent_id ? buildPath(node.parent_id, visited) : "";
+      const path = parentPath ? `${parentPath} > ${node.name}` : node.name;
+      cache.set(id, path);
+      return path;
+    };
+
+    categories.forEach((c) => {
+      buildPath(c.id);
+    });
+
+    return cache;
+  }, [categories]);
+
+  const categoryOptionGroups = useMemo(() => {
+    const roots = categories
+      .filter((c) => !c.parent_id)
+      .map((c) => ({ id: c.id, label: categoryPathById.get(c.id) || c.name }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+
+    const children = categories
+      .filter((c) => c.parent_id)
+      .map((c) => ({ id: c.id, label: categoryPathById.get(c.id) || c.name }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+
+    return { roots, children };
+  }, [categories, categoryPathById]);
+
+  const selectedCatName = categoryPathById.get(parseInt(basic.category_id, 10)) || "-";
+  const selectedRootCategoryName = (() => {
+    const selectedId = parseInt(basic.category_id, 10);
+    const rootId = categoryRootId.get(selectedId) ?? selectedId;
+    return categories.find((c) => c.id === rootId)?.name || selectedCatName;
+  })();
+
+  const updateBasic = (k, v) => setBasic((p) => ({ ...p, [k]: v }));
+  const updatePricing = (k, v) => setPricing((p) => ({ ...p, [k]: v }));
+  const updatePricingNonNegative = (k, v, { min = 0, max } = {}) => {
+    if (v === "") {
+      updatePricing(k, "");
+      return;
+    }
+    const parsed = Number(v);
+    if (Number.isNaN(parsed) || parsed < min) return;
+    if (max != null && parsed > max) return;
+    updatePricing(k, v);
+  };
+  const addSpec = () => setSpecs((p) => [...p, { attribute_id: "", value: "" }]);
+  const removeSpec = (i) => setSpecs((p) => p.filter((_, idx) => idx !== i));
+  const removeSpecIndexes = (indexes) => {
+    const toRemove = new Set(indexes);
+    setSpecs((p) => p.filter((_, idx) => !toRemove.has(idx)));
+  };
+  const updateSpec = (i, k, v) => setSpecs((p) => p.map((s, idx) => (idx === i ? { ...s, [k]: v } : s)));
+
+  // Groups consecutive spec rows sharing the same attribute_id into one UI row
+  // when that attribute is multiselect — each chip is still its own separate
+  // { attribute_id, value } entry in `specs`, matching exactly how the backend
+  // already stores one row per value (verified: no uniqueness constraint on
+  // product_id+attribute_id, so multiple rows per attribute save cleanly).
+  const MAX_MULTISELECT_VALUES = 20;
+  const specGroups = useMemo(() => {
+    const groups = [];
+    const groupIndexByAttrId = new Map();
+    specs.forEach((spec, specIndex) => {
+      const attrId = spec.attribute_id;
+      const attrDef = attrId ? attributesMaster.find((a) => String(a.id) === String(attrId)) : null;
+      const isMultiselect = attrDef?.attribute_type === "multiselect";
+      if (isMultiselect && attrId && groupIndexByAttrId.has(attrId)) {
+        groups[groupIndexByAttrId.get(attrId)].specIndexes.push(specIndex);
+      } else {
+        const groupIndex = groups.length;
+        groups.push({ attribute_id: attrId, isMultiselect, specIndexes: [specIndex] });
+        if (isMultiselect && attrId) groupIndexByAttrId.set(attrId, groupIndex);
+      }
+    });
+    return groups;
+  }, [specs, attributesMaster]);
+
+  const [chipDrafts, setChipDrafts] = useState({});
+  const addSpecChip = (attributeId, rawValue) => {
+    const trimmed = String(rawValue || "").trim();
+    if (!trimmed || !attributeId) return;
+    setSpecs((prev) => {
+      const existingForAttr = prev.filter((s) => String(s.attribute_id) === String(attributeId));
+      const isDuplicate = existingForAttr.some((s) => s.value.trim().toLowerCase() === trimmed.toLowerCase());
+      if (isDuplicate || existingForAttr.length >= MAX_MULTISELECT_VALUES) return prev;
+      return [...prev, { attribute_id: attributeId, value: trimmed }];
+    });
+    setChipDrafts((prev) => ({ ...prev, [attributeId]: "" }));
+  };
+
+  const handleCategorySelect = (value) => {
+    if (value === ADD_CATEGORY_OPTION) {
+      setShowCategoryManager(true);
+      return;
+    }
+    updateBasic("category_id", value);
+  };
+
+  const handleImageUpload = (e) => {
+    const files = Array.from(e.target.files || []);
+    const imageFiles = files.filter((file) => file.type.startsWith("image/"));
+    const hasInvalidFiles = imageFiles.length !== files.length;
+    const oversizedFiles = imageFiles.filter((file) => file.size > MAX_IMAGE_BYTES);
+    const validFiles = imageFiles.filter((file) => file.size <= MAX_IMAGE_BYTES);
+
+    const errors = [];
+    if (hasInvalidFiles) {
+      errors.push("Only image files are allowed (PNG, JPG). PDF/DOC files cannot be uploaded.");
+    }
+    if (oversizedFiles.length > 0) {
+      const names = oversizedFiles.map((file) => `${file.name} (${formatSizeKb(file.size / 1024)})`).join(", ");
+      errors.push(`${names} exceed${oversizedFiles.length === 1 ? "s" : ""} the 1MB limit. Please upload images smaller than 1MB.`);
+    }
+    setStepError(errors.join(" "));
+
+    if (validFiles.length > 0) {
+      setImages((p) => [...p, ...validFiles.map((file) => ({ file, previewUrl: URL.createObjectURL(file), uploaded: false }))]);
+    }
+    e.target.value = "";
+  };
+
+  const canNext = () => {
+    if (stepSaving) return false;
+    if (step === 1) return basic.product_name && basic.category_id;
+    if (step === 3) return images.length > 0;
+    if (step === 4) {
+      if (!pricing.mrp) return false;
+      // DB check constraint (chk_duration_unit_pair) rejects any non-"lifetime"
+      // duration_unit with a null duration, so it must be required here too —
+      // otherwise the failure only surfaces at final save, as an unhandled error.
+      if (
+        typeChoice === "subscription" &&
+        !String(subscription.duration || "").trim()
+      ) {
+        return false;
+      }
+      if (typeChoice === "subscription" && !deriveBillingType(typeChoice, subscription)) return false;
+      return true;
+    }
+    return true;
+  };
+
+  const goNext = async (target = step + 1) => {
+    if (!canNext()) {
+      toast.error("Please fill all required fields before continuing.", {
+        toastId: "required-fields-warning",
+        position: "top-center",
+        autoClose: 3000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+        theme: "light",
+      });
+      return;
+    }
+    setStepSaving(true);
+    setStepError("");
+    setProductCodeError("");
+
+    try {
+      if (step === 1) {
+        if (!basic.code || !basic.code.trim()) {
+          toast.error("Product Code is required.", {
+            position: "top-center",
+            autoClose: 3000,
+            hideProgressBar: false,
+            closeOnClick: true,
+            pauseOnHover: true,
+            draggable: true,
+            theme: "light",
+          });
+          return;
+        }
+        const result = await onSaveDraft?.(basic, draftId);
+        setDraftId(result.product.id);
+        goToStep(target);
+        return;
+      }
+
+      if (step === 2) {
+        const specRows = specs
+          .filter((spec) => spec.attribute_id && String(spec.value || "").trim())
+          .map((spec) => ({
+            attribute_id: parseInt(spec.attribute_id, 10),
+            value: String(spec.value).trim(),
+          }));
+        const result = await onSaveSpecs?.(draftId, specRows);
+        if (!result?.ok) {
+          setStepError(result?.message || "Failed to save specifications.");
+          return;
+        }
+        goToStep(target);
+        return;
+      }
+
+      if (step === 3) {
+        if (images.length === 0) {
+          toast.error("At least one product image is required.", {
+            position: "top-center",
+            autoClose: 3000,
+            hideProgressBar: false,
+            closeOnClick: true,
+            pauseOnHover: true,
+            draggable: true,
+            theme: "light",
+          });
+          return;
+        }
+        const newFiles = images.filter((img) => !img.uploaded).map((img) => img.file);
+        if (newFiles.length === 0) {
+          goToStep(target);
+          return;
+        }
+        const result = await onUploadImages?.(draftId, newFiles);
+        if (!result?.ok) {
+          setStepError(result?.message || "Failed to upload images.");
+          return;
+        }
+        setImages((prev) => prev.map((img) => ({ ...img, uploaded: true })));
+        goToStep(target);
+        return;
+      }
+
+      if (step === 4) {
+        const nonNeg = (value, parser) => {
+          const parsed = value ? parser(value) : 0;
+          return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+        };
+        const billingType = deriveBillingType(typeChoice, subscription);
+        if (!billingType) {
+          setStepError(SUBSCRIPTION_BILLING_TYPE_MESSAGE);
+          return;
+        }
+        const pricingPayload = {
+          mrp: nonNeg(pricing.mrp, parseFloat),
+          discount_pct: Math.min(100, nonNeg(pricing.discount_pct, parseFloat)),
+          transport_fee: nonNeg(pricing.transport_fee, parseFloat),
+          gst_pct: pricing.gst_pct ? parseFloat(pricing.gst_pct) : 18,
+          member_price: pricing.member_price ? Math.max(0, parseFloat(pricing.member_price)) : null,
+          billing_type: billingType,
+        };
+        const result = await onSavePricing?.(draftId, pricingPayload);
+        if (!result?.ok) {
+          setStepError(result?.message || "Failed to save pricing.");
+          return;
+        }
+        setSavedPriceId(result?.price?.id ?? null);
+        goToStep(target);
+        return;
+      }
+
+      goToStep(target);
+    } catch (error) {
+      if (error?.code === "DUPLICATE_PRODUCT_CODE") {
+        setProductCodeError(error.message || "This product code already exists. Please try a different product code.");
+      } else {
+        setStepError(error?.message || "Failed to continue to the next step.");
+      }
+      if (import.meta.env?.DEV) {
+        console.error("Product wizard step save failed:", error);
+      }
+    } finally {
+      setStepSaving(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    setSubmitLoading(true);
+    setSubmitError("");
+    try {
+      const finalizeResult =
+        mode === "edit"
+          ? await onProductUpdated?.(draftId)
+          : await onProductCreated?.(draftId);
+      if (!finalizeResult?.ok) {
+        setSubmitError(finalizeResult?.message || "Failed to save product.");
+        return;
+      }
+      if (typeChoice === "subscription") {
+        const durationUnit = SUBSCRIPTION_DURATION_OPTIONS.has(subscription.duration_unit)
+          ? subscription.duration_unit
+          : "month";
+        const subscriptionPayload = {
+          price_id: savedPriceId,
+          duration: durationUnit === "lifetime" ? null : subscription.duration || null,
+          duration_unit: durationUnit,
+          custom_duration_days: durationUnit === "days" ? subscription.custom_duration_days || null : null,
+          auto_renewal: Boolean(subscription.auto_renewal),
+          max_renewal_count: subscription.auto_renewal ? subscription.max_renewal_count || null : null,
+        };
+        const subscriptionResult = await api.saveProductSubscription(draftId, subscriptionPayload);
+        if (!subscriptionResult?.ok) {
+          setSubmitError(subscriptionResult?.message || "Failed to save subscription.");
+          return;
+        }
+      } else if (mode === "edit" && creationMode === "subscription" && existingSubscriptionId) {
+        // Switched away from Subscription during this edit — deactivate the old
+        // subscription row instead of leaving it active-but-orphaned.
+        const deactivateResult = await api.deactivateProductSubscription(draftId, existingSubscriptionId);
+        if (!deactivateResult?.ok) {
+          setSubmitError(deactivateResult?.message || "Failed to update subscription.");
+          return;
+        }
+      }
+      setSubmitted(true);
+    } catch (error) {
+      setSubmitError(error?.message || "Failed to save product.");
+      if (import.meta.env?.DEV) {
+        console.error("Product wizard submit failed:", error);
+      }
+    } finally {
+      setSubmitLoading(false);
+    }
+  };
+
+  const handleCategoryCreate = async () => {
+    const name = categoryName.trim();
+    if (!name) return;
+    const normalizedName = normalizeCategoryName(name);
+    const parentId = parentCategoryId ? parseInt(parentCategoryId, 10) : null;
+
+    const duplicate = categories.some((cat) => {
+      const sameParent =
+        (cat.parent_id ?? null) === parentId;
+      return sameParent && normalizeCategoryName(cat.name) === normalizedName;
+    });
+
+    if (duplicate) {
+      setCategorySaveError("This category already exists under the selected parent.");
+      return;
+    }
+
+    setCategorySaveLoading(true);
+    setCategorySaveError("");
+    const result = await onAddCategory?.({
+      name,
+      parentId,
+      imageFile: categoryImageFile,
+    });
+    if (!result?.ok) {
+      setCategorySaveError(result?.message || "Failed to add category.");
+      setCategorySaveLoading(false);
+      return;
+    }
+    setCategories((prev) => [...prev, { id: result.id, name, parent_id: parentId }]);
+    setCategoryName("");
+    setParentCategoryId("");
+    setCategoryImageFile(null);
+    setCategoryImageInputKey((k) => k + 1);
+    setCategorySaveLoading(false);
+    toast.success("Category created successfully.", {
+      position: "top-center",
+      autoClose: 3000,
+      hideProgressBar: false,
+      closeOnClick: true,
+      pauseOnHover: true,
+      draggable: true,
+      theme: "light",
+    });
+    applyCategory(result.id);
+  };
+
+  const applyCategory = (id) => {
+    updateBasic("category_id", String(id));
+    setShowCategoryManager(false);
+  };
+
+  const closeCategoryManager = () => {
+    setShowCategoryManager(false);
+    setCategorySaveError("");
+  };
+
+  // Only close a modal when the press *starts and ends* on the backdrop —
+  // otherwise a text-select drag that starts inside the modal and ends up
+  // past its edge gets misread as a click on the backdrop (the click event's
+  // target is the nearest common ancestor, i.e. the backdrop itself), closing
+  // the modal mid-selection.
+  const overlayPressStartedOnBackdrop = useRef(false);
+  const handleOverlayMouseDown = (e) => {
+    overlayPressStartedOnBackdrop.current = e.target === e.currentTarget;
+  };
+  const handleOverlayClick = (e, onClose) => {
+    if (overlayPressStartedOnBackdrop.current && e.target === e.currentTarget) {
+      onClose();
+    }
+  };
+
+  const openAttributeManager = (rowIndex) => {
+    setAttributeManagerRow(rowIndex);
+    setNewAttributeName("");
+    setAttributeSaveError("");
+  };
+
+  const closeAttributeManager = () => {
+    setAttributeManagerRow(null);
+    setNewAttributeName("");
+    setAttributeSaveError("");
+  };
+
+  const handleAttributeCreate = async () => {
+    const name = newAttributeName.trim();
+    if (!name) return;
+
+    const duplicate = attributes.some((a) => a.attribute_name.trim().toLowerCase() === name.toLowerCase());
+    if (duplicate) {
+      setAttributeSaveError("This attribute already exists for the selected category.");
+      return;
+    }
+
+    setAttributeSaveLoading(true);
+    setAttributeSaveError("");
+    try {
+      const result = await api.createAttribute(basic.category_id, name);
+      if (!result.ok) {
+        setAttributeSaveError(result.message || "Failed to add attribute.");
+        setAttributeSaveLoading(false);
+        return;
+      }
+      setAttributesMaster((prev) => [...prev, result.attribute]);
+      updateSpec(attributeManagerRow, "attribute_id", String(result.attribute.id));
+      setAttributeSaveLoading(false);
+      closeAttributeManager();
+    } catch (error) {
+      setAttributeSaveError(error.message);
+      setAttributeSaveLoading(false);
+    }
+  };
+
+  const resetForm = () => {
+    setSubmitted(false);
+    goToStep(1);
+    setBasic(EMPTY_BASIC);
+    setPricing(EMPTY_PRICING);
+    setSpecs([{ attribute_id: "", value: "" }]);
+    setImages([]);
+    setDraftId(null);
+    setStepError("");
+    setProductCodeError("");
+  };
+
+  if (submitted) {
+    return (
+      <div className="wizard-container">
+        <div className="success-card">
+          <div className="success-icon">✓</div>
+          <h2>{mode === "edit" ? "Product Updated Successfully!" : "Product Created Successfully!"}</h2>
+          <p><strong>{basic.product_name}</strong> has been saved to your catalog.</p>
+          {mode === "edit" ? (
+            <button className="btn-primary" onClick={() => onCloseEditor?.()} type="button">
+              Back to Product List
+            </button>
+          ) : (
+            <button className="btn-primary" onClick={resetForm} type="button">+ Add New Product</button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="wizard-container">
+      {/* ── Step Bar ── */}
+      <div className="step-bar">
+        {STEP_META.map((meta, i) => (
+          <div
+            key={meta.label}
+            className={`step-item ${step > i + 1 ? "done" : ""} ${step === i + 1 ? "active" : ""}`}
+            onClick={() => {
+              if (stepSaving) return;
+              const target = i + 1;
+              if (target <= step) {
+                goToStep(target);
+                return;
+              }
+              if (mode === "edit" || target === step + 1) {
+                goNext(target);
+                return;
+              }
+              toast.error("Please complete the current step first.", {
+                toastId: "step-lock-warning",
+                position: "top-center",
+                autoClose: 3000,
+                hideProgressBar: false,
+                closeOnClick: true,
+                pauseOnHover: true,
+                draggable: true,
+                theme: "light",
+              });
+            }}
+          >
+            <div className="step-circle">
+              {step > i + 1 ? "✓" : meta.icon || (i + 1)}
+            </div>
+            <span className="step-label">{meta.label}</span>
+          </div>
+        ))}
+      </div>
+
+      {/* ── Step 1: Basic Info ── */}
+      {step === 1 && (
+        <div className="form-card">
+          <div className="form-card-head">
+            <h3 className="section-title">{typeChoice === "subscription" ? "📦 Subscription Basic Info" : "📦 Product Basic Info"}</h3>
+            <div className="section-badge">{`Step ${step} of ${totalSteps}`}</div>
+          </div>
+          <div className="form-layout form-layout-basic">
+            <div className="form-main">
+              <div className="form-grid-2">
+                <div className="form-group form-group-span-2">
+                  <label>{typeChoice === "subscription" ? "Subscription Name *" : "Product Name *"}</label>
+                  <input
+                    className="setu-input"
+                    placeholder="e.g. ASUS ROG Phone 9"
+                    value={basic.product_name}
+                    onChange={(e) => updateBasic("product_name", e.target.value)}
+                  />
+                </div>
+                <div className="form-group form-group-span-2">
+                  <label>Category *</label>
+                  <div className="category-select-row">
+                    <select
+                      className="setu-input"
+                      value={basic.category_id}
+                      onChange={(e) => handleCategorySelect(e.target.value)}
+                    >
+                      <option value="">-- Select a Category --</option>
+                      {categoryOptionGroups.roots.length > 0 && (
+                        <optgroup label="Root Categories">
+                          {categoryOptionGroups.roots.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {categoryOptionGroups.children.length > 0 && (
+                        <optgroup label="Child Categories">
+                          {categoryOptionGroups.children.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      <option value={ADD_CATEGORY_OPTION}>+ Add Category</option>
+                    </select>
+                    <button
+                      className="btn-manage"
+                      type="button"
+                      onClick={() => setShowCategoryManager((p) => !p)}
+                    >
+                      🗂 Manage
+                    </button>
+                  </div>
+                </div>
+                <div className="form-group">
+                  <label>Alias Name</label>
+                  <input
+                    className="setu-input"
+                    placeholder="e.g. ROG Phone"
+                    value={basic.alias_name}
+                    onChange={(e) => updateBasic("alias_name", e.target.value)}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>{typeChoice === "subscription" ? "Subscription Code *" : "Product Code *"}</label>
+                  <input
+                    className="setu-input"
+                    placeholder="e.g. PROD-001"
+                    value={basic.code}
+                    onChange={(e) => {
+                      updateBasic("code", e.target.value);
+                      if (productCodeError) setProductCodeError("");
+                    }}
+                  />
+                  {productCodeError && (
+                    <div className="error-msg" style={{ marginTop: "8px" }}>{productCodeError}</div>
+                  )}
+                </div>
+                <div className="form-group">
+                  <label>Select Type</label>
+                  <div className="pricing-gst-chips">
+                    <button
+                      type="button"
+                      className={`gst-chip ${typeChoice === "product" ? "active" : ""}`}
+                      onClick={() => setTypeChoice("product")}
+                    >
+                      Product
+                    </button>
+                    <button
+                      type="button"
+                      className={`gst-chip ${typeChoice === "subscription" ? "active" : ""}`}
+                      onClick={() => setTypeChoice("subscription")}
+                    >
+                      Subscription
+                    </button>
+                  </div>
+                </div>
+                <div className="form-group">
+                  <label>Sort Order</label>
+                  <input
+                    className="setu-input"
+                    type="number"
+                    min="1"
+                    step="1"
+                    placeholder="Optional"
+                    value={basic.sort_order}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (value === "") {
+                        updateBasic("sort_order", "");
+                        return;
+                      }
+                      const parsed = Number(value);
+                      if (Number.isInteger(parsed) && parsed >= 1) {
+                        updateBasic("sort_order", String(parsed));
+                      }
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+            {basic.category_id && (
+              <div className="info-panel">
+                <span className="info-panel-label">✅ Selected Category</span>
+                <strong>{selectedCatName}</strong>
+                <p>{typeChoice === "subscription" ? "Subscription" : "Product"} can be mapped to any category, including parent categories.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Step 2: Specification ── */}
+      {step === 2 && (
+        <div className="form-card">
+          <div className="form-card-head">
+            <h3 className="section-title">{typeChoice === "subscription" ? "📋 Subscription Specification" : "📋 Product Specification"}</h3>
+            <div className="section-badge">{`Step ${step} of ${totalSteps}`}</div>
+          </div>
+          {attributes.length === 0 && (
+            <p className="no-attrs">
+              No attributes configured for this category yet. Add one below, or skip this step.
+            </p>
+          )}
+          {specGroups.map((group, groupIndex) => {
+            const i = group.specIndexes[0];
+            const spec = specs[i];
+            // A spec saved before its attribute was made inactive won't be in
+            // `attributes` (active-only) — inject it so the row still shows
+            // its current selection instead of appearing blank.
+            const selectedInactiveAttr =
+              spec.attribute_id && !attributes.some((a) => String(a.id) === String(spec.attribute_id))
+                ? attributesMaster.find((a) => String(a.id) === String(spec.attribute_id))
+                : null;
+
+            // Surfaces the attribute's type (display/select/multiselect) right next to
+            // its picker, so it's obvious why the value field below behaves the way it
+            // does (single text box vs. chip list) before the user starts typing.
+            const selectedAttrDef =
+              selectedInactiveAttr ||
+              (spec.attribute_id ? attributesMaster.find((a) => String(a.id) === String(spec.attribute_id)) : null);
+            const attributeTypeBadge = selectedAttrDef ? (
+              <span className="product-attribute-type-tag">{selectedAttrDef.attribute_type || "display"}</span>
+            ) : null;
+
+            const attributeSelect = (
+              <select
+                className="setu-input"
+                value={spec.attribute_id}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (value === ADD_ATTRIBUTE_OPTION) {
+                    openAttributeManager(i);
+                    return;
+                  }
+                  updateSpec(i, "attribute_id", value);
+                }}
+              >
+                <option value="">Select Attribute</option>
+                {selectedInactiveAttr && (
+                  <option key={selectedInactiveAttr.id} value={selectedInactiveAttr.id}>
+                    {selectedInactiveAttr.attribute_name} (Inactive)
+                  </option>
+                )}
+                {attributes.map((a) => (
+                  <option key={a.id} value={a.id}>{a.attribute_name}</option>
+                ))}
+                <option value={ADD_ATTRIBUTE_OPTION}>+ Create New Attribute</option>
+              </select>
+            );
+
+            if (!group.isMultiselect) {
+              return (
+                <div className="spec-row" key={groupIndex}>
+                  <div className="spec-attribute-cell">
+                    {attributeSelect}
+                    {attributeTypeBadge}
+                  </div>
+                  <input
+                    className="setu-input"
+                    placeholder="Value"
+                    value={spec.value}
+                    list={`attr-value-suggestions-${spec.attribute_id || i}`}
+                    onChange={(e) => updateSpec(i, "value", e.target.value)}
+                  />
+                  <datalist id={`attr-value-suggestions-${spec.attribute_id || i}`}>
+                    {(attributeValueSuggestions[spec.attribute_id] || []).map((value) => (
+                      <option key={value} value={value} />
+                    ))}
+                  </datalist>
+                  {specGroups.length > 1 && (
+                    <button className="btn-sm btn-danger" onClick={() => removeSpec(i)} type="button">✕</button>
+                  )}
+                </div>
+              );
+            }
+
+            const attributeId = spec.attribute_id;
+            const chipValues = group.specIndexes
+              .map((idx) => ({ idx, value: specs[idx].value }))
+              .filter((entry) => entry.value.trim() !== "");
+            const draftValue = chipDrafts[attributeId] || "";
+
+            return (
+              <div className="spec-row spec-row-multiselect" key={groupIndex}>
+                <div className="spec-attribute-cell">
+                  {attributeSelect}
+                  {attributeTypeBadge}
+                </div>
+                <div className="spec-chip-field">
+                  <div className="spec-chip-list">
+                    {chipValues.map(({ idx, value }) => (
+                      <span className="spec-chip" key={idx}>
+                        {value}
+                        <button
+                          type="button"
+                          className="spec-chip-remove"
+                          onClick={() => removeSpec(idx)}
+                          aria-label={`Remove ${value}`}
+                        >
+                          ✕
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <input
+                    className="setu-input"
+                    placeholder="Type a value and press Enter"
+                    value={draftValue}
+                    list={`attr-value-suggestions-${attributeId}`}
+                    onChange={(e) => setChipDrafts((prev) => ({ ...prev, [attributeId]: e.target.value }))}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === ",") {
+                        e.preventDefault();
+                        addSpecChip(attributeId, draftValue);
+                      }
+                    }}
+                  />
+                  <datalist id={`attr-value-suggestions-${attributeId}`}>
+                    {(attributeValueSuggestions[attributeId] || []).map((value) => (
+                      <option key={value} value={value} />
+                    ))}
+                  </datalist>
+                </div>
+                {specGroups.length > 1 && (
+                  <button
+                    className="btn-sm btn-danger"
+                    onClick={() => removeSpecIndexes(group.specIndexes)}
+                    type="button"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            );
+          })}
+          <button className="btn-outline" onClick={addSpec} type="button">+ Add Row</button>
+        </div>
+      )}
+
+      {/* ── Step 3: Images ── */}
+      {step === 3 && (
+        <div className="form-card">
+          <div className="form-card-head">
+            <h3 className="section-title">{typeChoice === "subscription" ? "🖼️ Subscription Images" : "🖼️ Product Images"}</h3>
+            <div className="section-badge">{`Step ${step} of ${totalSteps}`}</div>
+          </div>
+          <div className="form-layout" style={{ gridTemplateColumns: "1fr", gap: "20px" }}>
+            <div>
+              <label className="upload-zone">
+                <input type="file" multiple accept="image/*" onChange={handleImageUpload} hidden />
+                <div className="upload-inner">
+                  <span className="upload-icon">📷</span>
+                  <strong style={{ color: "var(--setu-gold-deep)", fontSize: "0.9rem" }}>
+                    Click to upload photos
+                  </strong>
+                  <span className="upload-hint">JPG, JPEG, PNG only — max size 1MB per image</span>
+                </div>
+              </label>
+            </div>
+          </div>
+          {images.length > 0 && (
+            <div className="image-grid" style={{ marginTop: "16px" }}>
+              {images.map((img, i) => (
+                <div key={i} className="image-thumb">
+                  <img src={img.previewUrl} alt={`p-${i}`} />
+                  <button
+                    className="thumb-remove"
+                    onClick={() => setImages((p) => p.filter((_, idx) => idx !== i))}
+                    type="button"
+                  >
+                    ✕
+                  </button>
+                  {i === 0 && (
+                    <span style={{
+                      position: "absolute", bottom: "4px", left: "4px",
+                      background: "rgba(181,122,56,0.85)", color: "#fff",
+                      fontSize: "0.6rem", fontWeight: 800, padding: "2px 5px",
+                      borderRadius: "5px",
+                    }}>MAIN</span>
+                  )}
+                  {(() => {
+                    const sizeLabel = img.file ? formatSizeKb(img.file.size / 1024) : formatSizeKb(img.imageSizeKb);
+                    return sizeLabel ? (
+                      <span style={{
+                        position: "absolute", bottom: "4px", right: "4px",
+                        background: "rgba(0,0,0,0.65)", color: "#fff",
+                        fontSize: "0.6rem", fontWeight: 700, padding: "2px 5px",
+                        borderRadius: "5px",
+                      }}>{sizeLabel}</span>
+                    ) : null;
+                  })()}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Step 4: Pricing ── */}
+      {step === 4 && (
+        <div className="form-card">
+          <div className="form-card-head">
+            <h3 className="section-title">💰 Pricing Setup</h3>
+            <div className="section-badge">{`Step ${step} of ${totalSteps}`}</div>
+          </div>
+          <div className="form-layout form-layout-pricing">
+            <div className="form-main">
+              <div className="pricing-field-group">
+                <div className="form-group">
+                  <label>Total MRP (Rs) *</label>
+                  <input
+                    className="setu-input"
+                    type="number"
+                    min="0"
+                    placeholder="0.00"
+                    value={pricing.mrp}
+                    onChange={(e) => updatePricingNonNegative("mrp", e.target.value)}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Discount (%)</label>
+                  <input
+                    className="setu-input"
+                    type="number"
+                    min="0"
+                    max="100"
+                    placeholder="0"
+                    value={pricing.discount_pct}
+                    onChange={(e) => updatePricingNonNegative("discount_pct", e.target.value, { max: 100 })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Transport Fee (Rs)</label>
+                  <input
+                    className="setu-input"
+                    type="number"
+                    min="0"
+                    placeholder="0.00"
+                    value={pricing.transport_fee}
+                    onChange={(e) => updatePricingNonNegative("transport_fee", e.target.value)}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Member Price (Rs) — Optional</label>
+                  <input
+                    className="setu-input"
+                    type="number"
+                    min="0"
+                    placeholder="Special member rate"
+                    value={pricing.member_price}
+                    onChange={(e) => updatePricingNonNegative("member_price", e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="form-group">
+                <label>GST Rate</label>
+                <div className="pricing-gst-chips">
+                  {GST_OPTIONS.map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      className={`gst-chip ${String(g) === String(pricing.gst_pct) ? "active" : ""}`}
+                      onClick={() => updatePricing("gst_pct", String(g))}
+                    >
+                      {g}%
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {typeChoice === "subscription" && (
+                <div className="subscription-panel">
+                  <h4>Subscription Settings</h4>
+                  <div className="form-grid-2">
+                    <div className="form-group">
+                      <label>Duration Unit *</label>
+                      <select
+                        className="setu-input"
+                        value={subscription.duration_unit}
+                        onChange={(e) => setSubscription((p) => ({ ...p, duration_unit: e.target.value }))}
+                      >
+                        <option value="month">Month</option>
+                        <option value="year">Year</option>
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label>Duration</label>
+                      <input
+                        className="setu-input"
+                        type="number"
+                        min="1"
+                        placeholder={subscription.duration_unit === "year" ? "e.g. 1" : "1, 3, 6, or 12"}
+                        value={subscription.duration}
+                        onChange={(e) => setSubscription((p) => ({ ...p, duration: e.target.value }))}
+                      />
+                    </div>
+                    {subscription.duration && !deriveBillingType(typeChoice, subscription) ? (
+                      <div className="error-msg" style={{ gridColumn: "1 / -1" }}>
+                        {SUBSCRIPTION_BILLING_TYPE_MESSAGE}
+                      </div>
+                    ) : null}
+                    <div className="form-group">
+                      <label>Auto Renewal</label>
+                      <select
+                        className="setu-input"
+                        value={subscription.auto_renewal ? "yes" : "no"}
+                        onChange={(e) => setSubscription((p) => ({ ...p, auto_renewal: e.target.value === "yes" }))}
+                      >
+                        <option value="no">No</option>
+                        <option value="yes">Yes</option>
+                      </select>
+                    </div>
+                    {subscription.auto_renewal && (
+                      <div className="form-group">
+                        <label>Max Renewal Count</label>
+                        <input
+                          className="setu-input"
+                          type="number"
+                          min="1"
+                          placeholder="e.g. 12"
+                          value={subscription.max_renewal_count}
+                          onChange={(e) => setSubscription((p) => ({ ...p, max_renewal_count: e.target.value }))}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+            <PriceBreakdown pricing={pricing} />
+          </div>
+        </div>
+      )}
+
+      {/* ── Step 5: Review ── */}
+      {step === 5 && (
+        <div className="form-card">
+          <div className="form-card-head">
+            <h3 className="section-title">✅ Review & Confirm</h3>
+            <div className="section-badge">{`Step ${step} of ${totalSteps}`}</div>
+          </div>
+          <div className="review-layout">
+            <div className="review-layout-main">
+              <div className="review-section review-section-basic">
+                <h4>Basic Info</h4>
+                <div className="review-grid">
+                  <div className="review-item">
+                    <span>Product Name</span>
+                    <strong>{basic.product_name || "—"}</strong>
+                  </div>
+                  <div className="review-item">
+                    <span>Category</span>
+                    <strong>{selectedCatName}</strong>
+                  </div>
+                  <div className="review-item">
+                    <span>Alias Name</span>
+                    <strong>{basic.alias_name || "—"}</strong>
+                  </div>
+                  <div className="review-item">
+                    <span>Code</span>
+                    <strong>{basic.code || "—"}</strong>
+                  </div>
+                  <div className="review-item">
+                    <span>Type</span>
+                    <strong>{basic.product_type || (typeChoice === "subscription" ? "Subscription" : "Product")}</strong>
+                  </div>
+                  <div className="review-item">
+                    <span>Sort Order</span>
+                    <strong>{basic.sort_order || "0"}</strong>
+                  </div>
+                </div>
+              </div>
+              {typeChoice === "subscription" && (
+                <div className="review-section">
+                  <h4>Subscription Details</h4>
+                  <div className="review-grid">
+                    <div className="review-item">
+                      <span>Duration Unit</span>
+                      <strong>{subscription.duration_unit || "month"}</strong>
+                    </div>
+                    <div className="review-item">
+                      <span>Duration</span>
+                      <strong>{subscription.duration || "—"}</strong>
+                    </div>
+                    <div className="review-item">
+                      <span>Custom Duration Days</span>
+                      <strong>{subscription.custom_duration_days || "—"}</strong>
+                    </div>
+                    <div className="review-item">
+                      <span>Auto Renewal</span>
+                      <strong>{subscription.auto_renewal ? "Yes" : "No"}</strong>
+                    </div>
+                    {subscription.auto_renewal && (
+                      <div className="review-item">
+                        <span>Max Renewal Count</span>
+                        <strong>{subscription.max_renewal_count || "—"}</strong>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+              {images.length > 0 && (
+                <div className="review-section">
+                  <h4>Images ({images.length})</h4>
+                  <div className="review-images-grid">
+                    {images.map((img, i) => (
+                      <img key={i} className="review-image-thumb" src={img.previewUrl} alt={`img-${i}`} />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="review-layout-side">
+              <PriceBreakdown pricing={pricing} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Navigation ── */}
+      <div className="wizard-nav">
+        <button
+          className="btn-outline"
+          onClick={() => {
+            if (step > 1) {
+              goToStep(step - 1);
+              return;
+            }
+            onCloseEditor?.();
+          }}
+          type="button"
+        >
+          ← Back
+        </button>
+        <span className="wizard-nav-step-hint">Step {step} of {totalSteps}</span>
+        <div style={{ flex: 1 }} />
+        {step < 5 ? (
+          <button
+            className="btn-primary"
+            disabled={!canNext()}
+            onClick={() => goNext()}
+            type="button"
+          >
+            {stepSaving ? "Saving…" : "Next →"}
+          </button>
+        ) : (
+          <button
+            className="btn-success-lg"
+            disabled={submitLoading}
+            onClick={handleSubmit}
+            type="button"
+          >
+            {submitLoading ? "Saving…" : "🚀 Save Product"}
+          </button>
+        )}
+      </div>
+      {stepError && <div className="error-msg">{stepError}</div>}
+      {submitError && <div className="error-msg">{submitError}</div>}
+      {categoriesError && (
+        <div className="error-msg">Categories could not be loaded: {categoriesError}</div>
+      )}
+
+      {/* ── Category Manager Modal ── */}
+      {showCategoryManager && (
+        <div
+          className="category-modal-overlay"
+          onMouseDown={handleOverlayMouseDown}
+          onClick={(e) => handleOverlayClick(e, closeCategoryManager)}
+        >
+          <div className="category-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="category-modal-header">
+              <div>
+                <h3>🗂 Manage Categories</h3>
+                <p>Select an existing category or add a new one.</p>
+              </div>
+              <button className="category-modal-close" type="button" onClick={closeCategoryManager}>
+                ✕
+              </button>
+            </div>
+
+            <div className="category-manager category-manager-modal">
+              <div className="category-manager-head">
+                <h4>Available Categories</h4>
+              </div>
+              <div className="category-manager-list">
+                {topCategories.map((parent) => renderCategoryNode(parent, 0))}
+              </div>
+              <div className="category-manager-add">
+                <div className="form-grid-3">
+                  <input
+                    className="setu-input"
+                    placeholder="Category Name *"
+                    value={categoryName}
+                    onChange={(e) => setCategoryName(e.target.value)}
+                  />
+                  <select
+                    className="setu-input"
+                    value={parentCategoryId}
+                    onChange={(e) => setParentCategoryId(e.target.value)}
+                  >
+                    <option value="">-- Add as Parent --</option>
+                    {categories
+                      .slice()
+                      .sort((a, b) =>
+                        (categoryPathById.get(a.id) || a.name).localeCompare(categoryPathById.get(b.id) || b.name),
+                      )
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>{categoryPathById.get(c.id) || c.name}</option>
+                      ))}
+                  </select>
+                  <input
+                    key={categoryImageInputKey}
+                    className="setu-input"
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      if (file && !file.type.startsWith("image/")) {
+                        setCategorySaveError("Only image files are allowed (PNG, JPG). PDF/DOC files cannot be uploaded.");
+                        e.target.value = "";
+                        setCategoryImageFile(null);
+                        return;
+                      }
+                      setCategorySaveError("");
+                      setCategoryImageFile(file);
+                    }}
+                  />
+                </div>
+                <div className="category-manager-actions">
+                  <button
+                    className="btn-primary"
+                    type="button"
+                    disabled={categorySaveLoading}
+                    onClick={handleCategoryCreate}
+                  >
+                    {categorySaveLoading ? "Saving…" : "+ Add Category"}
+                  </button>
+                  <button
+                    className="btn-outline"
+                    type="button"
+                    onClick={() => {
+                      setCategoryName("");
+                      setParentCategoryId("");
+                      setCategoryImageFile(null);
+                      setCategoryImageInputKey((k) => k + 1);
+                      setCategorySaveError("");
+                    }}
+                  >
+                    Clear
+                  </button>
+                </div>
+                {categorySaveError && <div className="error-msg">{categorySaveError}</div>}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Attribute Manager Modal ── */}
+      {attributeManagerRow !== null && (
+        <div
+          className="category-modal-overlay"
+          onMouseDown={handleOverlayMouseDown}
+          onClick={(e) => handleOverlayClick(e, closeAttributeManager)}
+        >
+          <div className="category-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="category-modal-header">
+              <div>
+                <h3>📋 Create Attribute</h3>
+                <p>
+                  Add a new attribute for <strong>{selectedCatName}</strong>. It will be available for every
+                  category under <strong>{selectedRootCategoryName}</strong>.
+                </p>
+              </div>
+              <button className="category-modal-close" type="button" onClick={closeAttributeManager}>
+                ✕
+              </button>
+            </div>
+
+            <div className="category-manager category-manager-modal">
+              <div className="form-grid-2">
+                <input
+                  className="setu-input form-group-span-2"
+                  placeholder="Attribute Name *"
+                  value={newAttributeName}
+                  onChange={(e) => setNewAttributeName(e.target.value)}
+                />
+              </div>
+              <div className="category-manager-actions">
+                <button
+                  className="btn-primary"
+                  type="button"
+                  disabled={attributeSaveLoading || !newAttributeName.trim()}
+                  onClick={handleAttributeCreate}
+                >
+                  {attributeSaveLoading ? "Saving…" : "+ Add Attribute"}
+                </button>
+                <button className="btn-outline" type="button" onClick={closeAttributeManager}>
+                  Cancel
+                </button>
+              </div>
+              {attributeSaveError && <div className="error-msg">{attributeSaveError}</div>}
+            </div>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+}
