@@ -1,0 +1,376 @@
+.auth-flow-screen.dark-theme {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #f3eadc;
+  color: #20160f;
+}
+
+.auth-flow-screen.dark-theme,
+.auth-flow-screen.dark-theme * {
+  box-sizing: border-box;
+}
+
+.auth-left-panel {
+  position: relative;
+  background: linear-gradient(155deg, #f3eadc 0%, #eee1d1 54%, #e7d7c3 100%);
+  padding: clamp(28px, 6vw, 56px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 18px;
+  border-right: 1px solid #dfcfbb;
+}
+
+.left-brand {
+  font-size: 18px;
+  font-weight: 700;
+  color: #a97642;
+}
+
+.left-badge {
+  width: fit-content;
+  border: 1px solid #caa57c;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  letter-spacing: 1.2px;
+  color: #a97642;
+}
+
+.auth-left-panel h1 {
+  margin: 0;
+  font-size: clamp(2rem, 4.2vw, 3.7rem);
+  font-family: Georgia, "Times New Roman", serif;
+  line-height: 1.05;
+}
+
+.auth-left-panel p {
+  margin: 0;
+  max-width: 28ch;
+  color: #8b6f55;
+  font-size: clamp(1rem, 1.6vw, 1.35rem);
+}
+
+.auth-right-panel {
+  background: linear-gradient(145deg, #f6eadc, #efe1d0);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.auth-box {
+  width: min(100%, 440px);
+  max-width: 100%;
+  background: linear-gradient(155deg, #fffaf3 0%, #f7efe4 100%);
+  border: 1px solid #dfcfbb;
+  border-radius: 22px;
+  padding: 26px;
+  box-shadow: 0 14px 34px rgba(61, 42, 25, 0.12);
+}
+
+.auth-box h3 {
+  margin: 0;
+  font-size: clamp(2rem, 2.8vw, 3rem);
+  color: #20160f;
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.auth-box p {
+  color: #8b6f55;
+  margin: 8px 0 0;
+}
+
+.masked-text {
+  display: block;
+  margin-top: 8px;
+  color: #a97642;
+}
+
+.auth-form-stack {
+  display: grid;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.auth-form-stack label {
+  color: #9a7049;
+  letter-spacing: 0.6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.auth-form-stack input {
+  width: 100%;
+  height: 54px;
+  border-radius: 14px;
+  border: 1px solid #dfcfbb;
+  background: #fffaf3;
+  color: #20160f;
+  padding: 0 16px;
+  font-size: 18px;
+}
+
+.auth-form-stack input::placeholder {
+  color: #b9a084;
+}
+
+.auth-form-stack input:focus {
+  outline: 2px solid #d8b98f;
+  border-color: #a97642;
+}
+
+.auth-or-divider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 2px 0;
+}
+
+.auth-or-divider::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px solid #dfcfbb;
+  transform: translateY(-50%);
+}
+
+.auth-or-divider span {
+  position: relative;
+  padding: 0 12px;
+  background: #f9f1e7;
+  color: #a97642;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.primary-btn {
+  margin-top: 10px;
+  height: 54px;
+  border-radius: 14px;
+  border: 1px solid #8b5a2b;
+  background: linear-gradient(135deg, #b9854f, #8b5a2b);
+  color: #fffaf3;
+  font-size: 24px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.primary-btn svg {
+  order: 2;
+}
+
+.link-btn {
+  margin-top: 12px;
+  background: transparent;
+  border: none;
+  color: #a97642;
+  padding: 0;
+  cursor: pointer;
+}
+
+.link-btn:disabled {
+  color: #c9b299;
+  cursor: not-allowed;
+}
+
+.primary-btn:hover {
+  background: linear-gradient(135deg, #a97642, #6f3f1f);
+}
+
+.auth-link-row {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.auth-link-row .link-btn {
+  margin-top: 0;
+}
+
+.forgot-link-btn {
+  color: #c62828;
+}
+
+.state-text {
+  margin: 4px 2px;
+  color: #8b6f55;
+}
+
+.auth-error-text {
+  margin: 2px 0 0;
+  color: #c62828;
+  font-size: 14px;
+}
+
+.auth-info-text {
+  margin: 2px 0 0;
+  color: #7a552f;
+  font-size: 14px;
+}
+
+.code-input-field {
+  display: grid;
+  gap: 10px;
+}
+
+.code-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 420px);
+}
+
+.code-boxes {
+  width: 100%;
+  border: 2px solid #a97642;
+  border-radius: 18px;
+  background: #fffaf3;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  padding: 10px;
+}
+
+.code-boxes input {
+  height: 54px;
+  width: 100%;
+  border: 2px solid #ead7bf;
+  border-radius: 14px;
+  background: #f7efe4;
+  color: #20160f;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-size: 1.35rem;
+  font-weight: 900;
+  font-family: inherit;
+  caret-color: #a97642;
+  outline: none;
+}
+
+.code-boxes input:focus {
+  border-color: #a97642;
+  background: #fffaf3;
+  box-shadow: 0 0 0 3px rgba(169, 118, 66, 0.18);
+}
+
+.code-boxes input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.code-visibility-btn {
+  width: 48px;
+  height: 48px;
+  border: 1px solid #dfcfbb;
+  border-radius: 14px;
+  background: #fffaf3;
+  color: #8b5a2b;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.code-visibility-btn:hover {
+  background: #f7efe4;
+  border-color: #caa57c;
+}
+
+.code-visibility-btn:focus-visible {
+  outline: 2px solid rgba(169, 118, 66, 0.24);
+  outline-offset: 2px;
+}
+
+@media (max-width: 960px) {
+  .auth-flow-screen.dark-theme {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-left-panel {
+    display: none;
+  }
+
+  .auth-right-panel {
+    min-height: 100dvh;
+    padding: 24px 16px;
+    align-items: center;
+  }
+
+  .primary-btn {
+    font-size: 20px;
+  }
+
+  .auth-form-stack input {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .auth-right-panel {
+    padding: 16px 10px;
+  }
+
+  .auth-box {
+    width: 100%;
+    border-radius: 18px;
+    padding: 18px 14px;
+  }
+
+  .auth-box h3 {
+    font-size: clamp(1.8rem, 9vw, 2.5rem);
+    line-height: 1.05;
+  }
+
+  .auth-box p {
+    font-size: 15px;
+    line-height: 1.45;
+  }
+
+  .auth-form-stack {
+    gap: 10px;
+    margin-top: 18px;
+  }
+
+  .auth-form-stack label {
+    font-size: 12px;
+  }
+
+  .auth-form-stack input {
+    height: 50px;
+    padding: 0 14px;
+    font-size: 15px;
+  }
+
+  .auth-or-divider span {
+    padding: 0 10px;
+    font-size: 11px;
+  }
+
+  .primary-btn {
+    height: 50px;
+    margin-top: 6px;
+    font-size: 18px;
+  }
+
+  .code-input-row {
+    gap: 8px;
+  }
+
+  .code-visibility-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+}
