@@ -4,6 +4,7 @@ import { lazyPage } from "../utils/lazyPage";
 import { MODULE_FLAGS } from "../config/moduleFlags";
 import PermissionDeniedModal from "../components/common/PermissionDeniedModal";
 import { canViewModule, usePermissions } from "../context/PermissionsContext";
+import { isModuleEnabled, useModuleFlags } from "../context/ModuleFlagsContext";
 
 const LoginPage = lazyPage(() => import("../pages/auth/LoginPage"));
 const SelectTrustPage = lazyPage(() => import("../pages/auth/SelectTrustPage"));
@@ -81,31 +82,40 @@ const MODULE_LABELS = {
   "order-history": "Order History",
 };
 
-// Shown in place of the page when the route's moduleId is view-restricted for
-// the current user; closing it sends them back to a safe landing page instead
-// of leaving them sitting on a blocked route.
-function AccessDeniedGate({ moduleId }) {
+// Shown in place of the page when the route's moduleId is either disabled for
+// the trust or view-restricted for the current user; closing it sends them
+// back to a safe landing page instead of leaving them sitting on a blocked route.
+function AccessDeniedGate({ moduleId, reason }) {
   const navigate = useNavigate();
   return (
     <PermissionDeniedModal
       open
       featureLabel={MODULE_LABELS[moduleId] || moduleId}
+      reason={reason}
       onClose={() => navigate("/dashboard", { replace: true })}
     />
   );
 }
 
-function ProtectedRoute({ children, moduleId }) {
-  const { permissions, loading } = usePermissions();
+function ProtectedRoute({ children, moduleId, moduleIds }) {
+  const { permissions, loading: permissionsLoading } = usePermissions();
+  const { flags, loading: flagsLoading } = useModuleFlags();
+  const gatedModuleIds = moduleIds || (moduleId ? [moduleId] : []);
 
   if (!hasAuthSession()) return <Navigate to="/auth/login" replace />;
-  if (moduleId) {
-    // Don't render a gated page until permission state is actually known —
+  if (gatedModuleIds.length > 0) {
+    // Don't render a gated page until both checks are actually known —
     // failing open here (like the click-time checks do while nothing is
-    // rendered yet) would let a denied user's page mount and fetch data
+    // rendered yet) would let a blocked user's page mount and fetch data
     // before the check catches up.
-    if (loading) return <RouteFallback />;
-    if (!canViewModule(permissions, moduleId)) return <AccessDeniedGate moduleId={moduleId} />;
+    if (permissionsLoading || flagsLoading) return <RouteFallback />;
+    // Trust-level disable takes priority: a feature the trust turned off
+    // isn't available to anyone, regardless of an individual's permissions.
+    const enabledModuleIds = gatedModuleIds.filter((id) => isModuleEnabled(flags, id));
+    if (enabledModuleIds.length === 0) return <AccessDeniedGate moduleId={gatedModuleIds[0]} reason="disabled" />;
+    if (!enabledModuleIds.some((id) => canViewModule(permissions, id))) {
+      return <AccessDeniedGate moduleId={enabledModuleIds[0]} reason="permission" />;
+    }
   }
   return children;
 }
@@ -157,7 +167,7 @@ function AppRoutes() {
       <Route path="/menu/contact-us" element={<ProtectedRoute moduleId="contact-us">{withSuspense(ContactUsPage)}</ProtectedRoute>} />
       <Route path="/setting" element={<ProtectedRoute>{withSuspense(SettingPage)}</ProtectedRoute>} />
       <Route path="/setting/theme" element={<ProtectedRoute>{withSuspense(ThemePage)}</ProtectedRoute>} />
-      <Route path="/products" element={<ProtectedRoute>{withSuspense(ProductsPage)}</ProtectedRoute>} />
+      <Route path="/products" element={<ProtectedRoute moduleIds={["products", "order-history"]}>{withSuspense(ProductsPage)}</ProtectedRoute>} />
       <Route path="/products/create" element={<ProtectedRoute moduleId="products">{withSuspense(ProductCreatePage)}</ProtectedRoute>} />
       <Route path="/products/category-create" element={<ProtectedRoute moduleId="products">{withSuspense(ProductCategoryCreatePage)}</ProtectedRoute>} />
       <Route path="/products/category-hierarchy" element={<ProtectedRoute moduleId="products">{withSuspense(ProductCategoryHierarchyPage)}</ProtectedRoute>} />
