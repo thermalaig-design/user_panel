@@ -2,11 +2,19 @@ import { Router } from "express";
 import { supabaseAdmin } from "../supabaseAdmin.js";
 import { requireAuth } from "../middleware/authMiddleware.js";
 import { ensureTrustAccess, getCategoryTrustId } from "../middleware/trustAccess.js";
+import { ensureFeatureAccess, ensureModuleEnabledForTrust } from "../services/permissionService.js";
 
 const router = Router();
 router.use(requireAuth);
 const DISPLAY_TYPES = ["slider", "cards"];
 const CATALOG_RPC = "get_products_by_trust_id";
+const PRODUCT_FEATURE_KEY = "Product";
+
+// App Display is gated under the same "products" moduleId/feature as
+// categories, attributes, and the catalog snapshot.
+async function ensureAppDisplayPermission(req, res, action = "view") {
+  return Boolean(await ensureFeatureAccess(req, res, PRODUCT_FEATURE_KEY, action, "products"));
+}
 
 // p_trust_id isn't enforced by the RPC for display-order actions, so null is safe here.
 async function callCatalogRpc(action, payload) {
@@ -71,6 +79,8 @@ router.get("/", async (req, res) => {
   const { trustId } = req.query;
   if (!trustId) return res.json([]);
   if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensureModuleEnabledForTrust(req, res, trustId, "products", "Products"))) return;
+  if (!(await ensureAppDisplayPermission(req, res, "view"))) return;
 
   const { data, error } = await supabaseAdmin.rpc(CATALOG_RPC, { p_trust_id: trustId, p_action: "get" });
   if (error) return res.status(500).json({ message: error.message });
@@ -112,6 +122,7 @@ router.post("/", async (req, res) => {
   const { trustId, error: trustLookupError } = await getCategoryTrustId(categoryId);
   if (trustLookupError) return res.status(500).json({ ok: false, message: trustLookupError.message });
   if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensureAppDisplayPermission(req, res, "add"))) return;
 
   const { data: rpcData, error } = await callCatalogRpc("upsert_display_order", {
     category_id: categoryId,
@@ -129,6 +140,7 @@ router.post("/", async (req, res) => {
 
 router.patch("/:id", async (req, res) => {
   if (!(await ensureDisplayOrderAccess(req, res, Number(req.params.id)))) return;
+  if (!(await ensureAppDisplayPermission(req, res, "edit"))) return;
 
   const updates = { id: Number(req.params.id) };
 
@@ -178,6 +190,7 @@ router.patch("/:id", async (req, res) => {
 
 router.delete("/:id", async (req, res) => {
   if (!(await ensureDisplayOrderAccess(req, res, Number(req.params.id)))) return;
+  if (!(await ensureAppDisplayPermission(req, res, "delete"))) return;
 
   const { error } = await callCatalogRpc("upsert_display_order", {
     id: Number(req.params.id),
@@ -192,6 +205,7 @@ router.patch("/", async (req, res) => {
   if (!Array.isArray(updates) || updates.length === 0) {
     return res.status(400).json({ ok: false, message: "No updates provided." });
   }
+  if (!(await ensureAppDisplayPermission(req, res, "edit"))) return;
 
   for (const update of updates) {
     const categoryId = Number(update.category_id);

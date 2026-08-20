@@ -1,9 +1,11 @@
 import { Router } from "express";
 import { supabaseAdmin } from "../supabaseAdmin.js";
 import { requireAuth } from "../middleware/authMiddleware.js";
+import { ensureFeatureAccess, ensureModuleEnabledForTrust } from "../services/permissionService.js";
 
 const router = Router();
 router.use(requireAuth);
+const PRODUCT_FEATURE_KEY = "Product";
 
 function flattenCatalogSnapshot(snapshot, { categorySizeById, productSizeById }) {
   const categoriesList = snapshot?.categories || [];
@@ -49,6 +51,8 @@ function flattenCatalogSnapshot(snapshot, { categorySizeById, productSizeById })
 router.get("/", async (req, res) => {
   const { trustId } = req.query;
   if (!trustId) return res.json({ categories: [], attributes: [], products: [] });
+  if (!(await ensureModuleEnabledForTrust(req, res, trustId, "products", "Products"))) return;
+  if (!(await ensureFeatureAccess(req, res, PRODUCT_FEATURE_KEY, "view", "products"))) return;
 
   const { data, error } = await supabaseAdmin.rpc("get_products_by_trust_id", { p_trust_id: trustId });
   if (error) {

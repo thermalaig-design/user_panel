@@ -4,6 +4,7 @@ import { supabaseAdmin } from "../supabaseAdmin.js";
 import { processImage } from "../lib/imageProcessor.js";
 import { requireAuth } from "../middleware/authMiddleware.js";
 import { ensureTrustAccess } from "../middleware/trustAccess.js";
+import { ensureFeatureAccess, ensureModuleEnabledForTrust } from "../services/permissionService.js";
 
 const MAX_UPLOAD_BYTES = 1 * 1024 * 1024;
 const upload = multer({
@@ -15,6 +16,14 @@ const router = Router();
 router.use(requireAuth);
 const CATEGORY_BUCKET = "category-images";
 const CATALOG_RPC = "get_products_by_trust_id";
+const PRODUCT_FEATURE_KEY = "Product";
+
+// Categories/attributes/app-display are all part of "Manage Products" and
+// "App Display" on the frontend, which are both gated under the "products"
+// moduleId — so they all share this one "Product" feature permission.
+async function ensureCategoryPermission(req, res, action = "view") {
+  return Boolean(await ensureFeatureAccess(req, res, PRODUCT_FEATURE_KEY, action, "products"));
+}
 
 // Catches errors multer throws before the route handler runs (e.g. oversized
 // files) and turns them into a JSON response instead of Express's default
@@ -117,6 +126,8 @@ router.get("/", async (req, res) => {
   const { trustId } = req.query;
   if (!trustId) return res.json([]);
   if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensureModuleEnabledForTrust(req, res, trustId, "products", "Products"))) return;
+  if (!(await ensureCategoryPermission(req, res, "view"))) return;
 
   const { data, error } = await callCatalogRpc(trustId, "get");
   if (error) return res.status(500).json({ message: error.message });
@@ -147,6 +158,7 @@ router.post("/", upload.single("image"), handleUploadError, async (req, res) => 
     return res.status(400).json({ ok: false, message: "Category name is required." });
   }
   if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensureCategoryPermission(req, res, "add"))) return;
 
   const { imageUrl, size, error: imageError } = await uploadCategoryImage(name, req.file);
   if (imageError) {
@@ -176,6 +188,7 @@ router.patch("/:id/image", upload.single("image"), handleUploadError, async (req
   if (existingError) return res.status(500).json({ ok: false, message: existingError.message });
   if (!existingCategory) return res.status(404).json({ ok: false, message: "Category not found." });
   if (!(await ensureTrustAccess(req, res, existingCategory.trust_id))) return;
+  if (!(await ensureCategoryPermission(req, res, "edit"))) return;
 
   // Removing an image means setting image_url to NULL. The RPC's upsert_category
   // uses coalesce() internally, so it can never clear a field to NULL — a direct
@@ -232,6 +245,7 @@ router.patch("/:id", async (req, res) => {
   if (currentError) return res.status(500).json({ ok: false, message: currentError.message });
   if (!currentCategory) return res.status(404).json({ ok: false, message: "Category not found." });
   if (!(await ensureTrustAccess(req, res, currentCategory.trust_id))) return;
+  if (!(await ensureCategoryPermission(req, res, "edit"))) return;
 
   if (normalizedParentId !== null) {
     const { data: parentCategory, error: parentError } = await getCategoryById(normalizedParentId);
@@ -295,6 +309,7 @@ router.patch("/:id/status", async (req, res) => {
   if (fetchError) return res.status(500).json({ ok: false, message: fetchError.message });
   if (!existing) return res.status(404).json({ ok: false, message: "Category not found." });
   if (!(await ensureTrustAccess(req, res, existing.trust_id))) return;
+  if (!(await ensureCategoryPermission(req, res, "edit"))) return;
 
   const { error } = await callCatalogRpc(existing.trust_id, "upsert_category", {
     id: categoryId,
@@ -315,6 +330,7 @@ router.delete("/:id", async (req, res) => {
   if (categoryError) return res.status(500).json({ ok: false, message: categoryError.message });
   if (!category) return res.status(404).json({ ok: false, message: "Category not found." });
   if (!(await ensureTrustAccess(req, res, category.trust_id))) return;
+  if (!(await ensureCategoryPermission(req, res, "delete"))) return;
 
   const { rows: descendantIds, error: descendantError } = await getCategoryDescendants(categoryId);
   if (descendantError) return res.status(500).json({ ok: false, message: descendantError.message });

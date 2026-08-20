@@ -3,7 +3,10 @@ import { AlertCircle, ArrowLeft, ChevronDown, ChevronRight, FolderTree, Plus, Pe
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { api } from "../../lib/apiClient";
+import { usePermissions } from "../../context/PermissionsContext";
 import "./ProductsPage.css";
+
+const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 
 const ATTRIBUTE_TYPE_OPTIONS = [
   { value: "display", label: "Display" },
@@ -58,6 +61,8 @@ function getDescendantIds(tree, parentId) {
 
 function ProductCategoryHierarchyPage() {
   const navigate = useNavigate();
+  const { permissions: allPermissions } = usePermissions();
+  const permissions = allPermissions?.products || DEFAULT_PERMISSIONS;
   const [selectedTrust, setSelectedTrust] = useState(() => readSelectedTrust());
   const [snapshot, setSnapshot] = useState({ categories: [], attributes: [], products: [] });
   const [error, setError] = useState("");
@@ -621,6 +626,8 @@ function ProductCategoryHierarchyPage() {
             type="button"
             className="products-action-btn"
             onClick={() => navigate("/products/category-create", { state: { parentId: selectedCategoryId } })}
+            disabled={!permissions.can_add}
+            title={!permissions.can_add ? "You do not have add access for products" : ""}
           >
             <Plus size={16} />
             Add Category
@@ -663,7 +670,13 @@ function ProductCategoryHierarchyPage() {
                       <p>{selectedCategory.parent_id ? "Sub-category" : "Root category"}</p>
                     </div>
                     <div className="product-category-actions">
-                      <button type="button" className="products-mini-btn" onClick={() => setShowEditModal(true)}>
+                      <button
+                        type="button"
+                        className="products-mini-btn"
+                        onClick={() => setShowEditModal(true)}
+                        disabled={!permissions.can_edit}
+                        title={!permissions.can_edit ? "You do not have edit access for products" : ""}
+                      >
                         <Pencil size={14} />
                         Edit
                       </button>
@@ -671,6 +684,7 @@ function ProductCategoryHierarchyPage() {
                         <FolderTree size={14} />
                         <select
                           value={selectedCategoryStatus}
+                          disabled={!permissions.can_edit}
                           onChange={async (e) => {
                             const nextStatus = e.target.value;
                             setBusy(true);
@@ -706,7 +720,13 @@ function ProductCategoryHierarchyPage() {
                         )}
                       </div>
                       <div className="product-image-actions">
-                        <button type="button" className="products-mini-btn" onClick={() => setShowRemoveImageConfirm(true)}>
+                        <button
+                          type="button"
+                          className="products-mini-btn"
+                          onClick={() => setShowRemoveImageConfirm(true)}
+                          disabled={!permissions.can_edit}
+                          title={!permissions.can_edit ? "You do not have edit access for products" : ""}
+                        >
                           Remove Image
                         </button>
                         <label className="products-file-btn">
@@ -714,6 +734,7 @@ function ProductCategoryHierarchyPage() {
                           <input
                             type="file"
                             accept="image/*"
+                            disabled={!permissions.can_edit}
                             onChange={(e) => handleSelectCategoryImage(e.target.files?.[0] || null)}
                           />
                         </label>
@@ -751,11 +772,21 @@ function ProductCategoryHierarchyPage() {
                         value={displayOrderValue}
                         onChange={(e) => setDisplayOrderValue(e.target.value)}
                       />
-                      <button type="button" className="products-action-btn small" disabled={busy} onClick={handleSaveDisplay}>
+                      <button
+                        type="button"
+                        className="products-action-btn small"
+                        disabled={busy || (currentDisplayEntry ? !permissions.can_edit : !permissions.can_add)}
+                        onClick={handleSaveDisplay}
+                      >
                         {currentDisplayEntry ? "Update" : "Save"}
                       </button>
                       {currentDisplayEntry ? (
-                        <button type="button" className="products-mini-btn danger" disabled={busy} onClick={handleRemoveDisplay}>
+                        <button
+                          type="button"
+                          className="products-mini-btn danger"
+                          disabled={busy || !permissions.can_delete}
+                          onClick={handleRemoveDisplay}
+                        >
                           Remove
                         </button>
                       ) : null}
@@ -782,11 +813,23 @@ function ProductCategoryHierarchyPage() {
                               <small className="product-attribute-type-tag">{attr.attribute_type || "display"}</small>
                             </span>
                             <div className="product-attribute-actions">
-                              <button type="button" className="products-mini-btn" onClick={() => openAttributeModal(attr)}>
+                              <button
+                                type="button"
+                                className="products-mini-btn"
+                                onClick={() => openAttributeModal(attr)}
+                                disabled={!permissions.can_edit}
+                                title={!permissions.can_edit ? "You do not have edit access for products" : ""}
+                              >
                                 <SquarePen size={14} />
                                 Edit
                               </button>
-                              <button type="button" className="products-mini-btn danger" onClick={() => handleDeleteAttribute(attr.id)}>
+                              <button
+                                type="button"
+                                className="products-mini-btn danger"
+                                onClick={() => handleDeleteAttribute(attr.id)}
+                                disabled={!permissions.can_delete}
+                                title={!permissions.can_delete ? "You do not have delete access for products" : ""}
+                              >
                                 <Trash2 size={14} />
                                 Remove
                               </button>
@@ -811,7 +854,12 @@ function ProductCategoryHierarchyPage() {
                           <option key={opt.value} value={opt.value}>{opt.label}</option>
                         ))}
                       </select>
-                      <button type="button" className="products-action-btn small" disabled={busy} onClick={handleAddAttribute}>
+                      <button
+                        type="button"
+                        className="products-action-btn small"
+                        disabled={busy || !permissions.can_add}
+                        onClick={handleAddAttribute}
+                      >
                         + Add
                       </button>
                     </div>
@@ -830,6 +878,8 @@ function ProductCategoryHierarchyPage() {
                           },
                         })
                       }
+                      disabled={!permissions.can_add}
+                      title={!permissions.can_add ? "You do not have add access for products" : ""}
                     >
                       + Create Product
                     </button>
@@ -845,6 +895,8 @@ function ProductCategoryHierarchyPage() {
                           },
                         })
                       }
+                      disabled={!permissions.can_add}
+                      title={!permissions.can_add ? "You do not have add access for products" : ""}
                     >
                       + Add Subscription
                     </button>
@@ -884,6 +936,8 @@ function ProductCategoryHierarchyPage() {
                                     type="button"
                                     className="products-mini-btn"
                                     onClick={() => openEditProduct(product)}
+                                    disabled={!permissions.can_edit}
+                                    title={!permissions.can_edit ? "You do not have edit access for products" : ""}
                                   >
                                     <Pencil size={14} />
                                     Edit
@@ -1023,7 +1077,13 @@ function ProductCategoryHierarchyPage() {
               <button type="button" className="products-mini-btn" onClick={() => setShowEditModal(false)}>
                 Cancel
               </button>
-              <button type="button" className="products-action-btn small" onClick={handleSaveCategory} disabled={busy}>
+              <button
+                type="button"
+                className="products-action-btn small"
+                onClick={handleSaveCategory}
+                disabled={busy || !permissions.can_edit}
+                title={!permissions.can_edit ? "You do not have edit access for products" : ""}
+              >
                 Save Changes
               </button>
             </div>
@@ -1066,7 +1126,13 @@ function ProductCategoryHierarchyPage() {
               <button type="button" className="products-mini-btn" onClick={() => setShowAttributeModal(false)}>
                 Cancel
               </button>
-              <button type="button" className="products-action-btn small" onClick={handleSaveAttribute} disabled={busy}>
+              <button
+                type="button"
+                className="products-action-btn small"
+                onClick={handleSaveAttribute}
+                disabled={busy || !permissions.can_edit}
+                title={!permissions.can_edit ? "You do not have edit access for products" : ""}
+              >
                 Save Changes
               </button>
             </div>

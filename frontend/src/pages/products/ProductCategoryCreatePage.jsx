@@ -4,7 +4,10 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
 import { api } from "../../lib/apiClient";
+import { usePermissions } from "../../context/PermissionsContext";
 import "react-toastify/dist/ReactToastify.css";
+
+const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 import "../../components/products/ProductCreateWizard.css";
 import "./ProductsPage.css";
 
@@ -35,6 +38,8 @@ function getTrustId(trust) {
 
 function ProductCategoryCreatePage() {
   const navigate = useNavigate();
+  const { permissions: allPermissions } = usePermissions();
+  const permissions = allPermissions?.products || DEFAULT_PERMISSIONS;
   const location = useLocation();
   const returnTo = location.state?.returnTo ?? "/products/category-hierarchy";
   const [selectedTrust, setSelectedTrust] = useState(() => readSelectedTrust());
@@ -393,7 +398,13 @@ function ProductCategoryCreatePage() {
           </label>
 
           <div className="category-create-actions">
-            <button type="button" className="products-action-btn" onClick={handleCreate} disabled={busy}>
+            <button
+              type="button"
+              className="products-action-btn"
+              onClick={handleCreate}
+              disabled={busy || !permissions.can_add}
+              title={!permissions.can_add ? "You do not have add access for products" : ""}
+            >
               <Sparkles size={16} />
               {busy ? "Saving..." : "Add Category"}
             </button>
