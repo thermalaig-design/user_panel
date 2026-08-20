@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PermissionDeniedModal from "../common/PermissionDeniedModal";
 import { canViewModule, usePermissions } from "../../context/PermissionsContext";
+import { isModuleEnabled, useModuleFlags } from "../../context/ModuleFlagsContext";
 import "../../pages/home/HomePage.css";
 
 const productModuleCards = [
@@ -58,13 +59,15 @@ const productModuleCards = [
 function ProductsModuleCards() {
   const navigate = useNavigate();
   const { permissions, loading: permissionsLoading } = usePermissions();
+  const { flags, loading: flagsLoading } = useModuleFlags();
   const [deniedCard, setDeniedCard] = useState(null);
+  const visibleCards = productModuleCards.filter(
+    (card) => !card.isDeactivated && isModuleEnabled(flags, card.moduleId)
+  );
 
   return (
     <div className="module-grid">
-      {productModuleCards
-        .filter((card) => !card.isDeactivated)
-        .map((card) => {
+      {visibleCards.map((card) => {
         const Icon = card.icon;
 
         return (
@@ -74,7 +77,8 @@ function ProductsModuleCards() {
             className={`module-card ${card.accentClass} ${card.isDeactivated ? "is-deactivated" : ""}`}
             onClick={() => {
               if (card.isDeactivated) return;
-              if (permissionsLoading) return;
+              if (permissionsLoading || flagsLoading) return;
+              if (!isModuleEnabled(flags, card.moduleId)) return;
               if (!canViewModule(permissions, card.moduleId)) {
                 setDeniedCard(card);
                 return;
