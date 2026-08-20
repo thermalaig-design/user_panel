@@ -20,8 +20,11 @@ import {
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { api } from "../../lib/apiClient";
+import { usePermissions } from "../../context/PermissionsContext";
 import "./ProductsPage.css";
 import "./PurchaseDetailsPage.css";
+
+const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 
 // Kept in lockstep with the DB's product_purchase_status enum — a value here that
 // the enum doesn't have (or vice versa) fails silently in the UI vs loudly in the DB,
@@ -254,6 +257,8 @@ function emptyRenewalFormData(productId, paymentId) {
 
 function PurchaseDetailsPage() {
   const navigate = useNavigate();
+  const { permissions: allPermissions } = usePermissions();
+  const permissions = allPermissions?.["order-history"] || DEFAULT_PERMISSIONS;
   const [selectedTrust, setSelectedTrust] = useState(() => readSelectedTrust());
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
 
@@ -1035,7 +1040,13 @@ function PurchaseDetailsPage() {
             </select>
           </label>
 
-          <button type="button" className="products-action-btn" onClick={() => setAddOrderOpen(true)}>
+          <button
+            type="button"
+            className="products-action-btn"
+            onClick={() => setAddOrderOpen(true)}
+            disabled={!permissions.can_add}
+            title={!permissions.can_add ? "You do not have add access for purchases" : ""}
+          >
             <Plus size={16} />
             Add Order
           </button>
@@ -1081,6 +1092,8 @@ function PurchaseDetailsPage() {
                   <select
                     value={purchase.status || ""}
                     onChange={(e) => handleStatusChange(purchase, e.target.value)}
+                    disabled={!permissions.can_add}
+                    title={!permissions.can_add ? "You do not have add access for purchases" : ""}
                   >
                     {STATUS_ORDER.map((key) => (
                       <option key={key} value={key}>
@@ -1095,7 +1108,13 @@ function PurchaseDetailsPage() {
                     <Eye size={14} />
                     Details
                   </button>
-                  <button type="button" className="products-action-btn purchase-action-secondary" onClick={() => openEditForm(purchase)}>
+                  <button
+                    type="button"
+                    className="products-action-btn purchase-action-secondary"
+                    onClick={() => openEditForm(purchase)}
+                    disabled={!permissions.can_edit}
+                    title={!permissions.can_edit ? "You do not have edit access for purchases" : ""}
+                  >
                     <Pencil size={14} />
                     Edit
                   </button>
@@ -1646,6 +1665,8 @@ function PurchaseDetailsPage() {
                           type="button"
                           className="products-action-btn purchase-action-secondary"
                           onClick={() => openAddRenewalForm(editingPurchase, savedPayment)}
+                          disabled={!permissions.can_add}
+                          title={!permissions.can_add ? "You do not have add access for purchases" : ""}
                         >
                           <Plus size={13} />
                           Add Renewal
@@ -1658,7 +1679,16 @@ function PurchaseDetailsPage() {
             ) : null}
 
             <div className="purchase-card-actions">
-              <button type="submit" className="products-action-btn" disabled={formSaving}>
+              <button
+                type="submit"
+                className="products-action-btn"
+                disabled={formSaving || (formMode === "add" ? !permissions.can_add : !permissions.can_edit)}
+                title={
+                  (formMode === "add" ? !permissions.can_add : !permissions.can_edit)
+                    ? `You do not have ${formMode === "add" ? "add" : "edit"} access for purchases`
+                    : ""
+                }
+              >
                 {formSaving ? "Saving..." : formMode === "add" ? "Add Purchase" : "Save Changes"}
               </button>
             </div>
@@ -1738,7 +1768,12 @@ function PurchaseDetailsPage() {
             </label>
 
             <div className="purchase-card-actions">
-              <button type="submit" className="products-action-btn" disabled={subForm.saving}>
+              <button
+                type="submit"
+                className="products-action-btn"
+                disabled={subForm.saving || !permissions.can_add}
+                title={!permissions.can_add ? "You do not have add access for purchases" : ""}
+              >
                 {subForm.saving ? "Saving..." : subForm.mode === "add" ? "Add" : "Save Changes"}
               </button>
             </div>
@@ -1825,6 +1860,8 @@ function PurchaseDetailsPage() {
                       type="button"
                       className="products-action-btn"
                       onClick={() => selectAddOrderMember(member)}
+                      disabled={!permissions.can_add}
+                      title={!permissions.can_add ? "You do not have add access for purchases" : ""}
                     >
                       <Plus size={16} />
                       Create Order

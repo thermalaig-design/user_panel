@@ -3,7 +3,10 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Edit2, Info, List, Plus, Power, R
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { api } from "../../lib/apiClient";
+import { usePermissions } from "../../context/PermissionsContext";
 import "./ProductsPage.css";
+
+const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 
 function readSelectedTrust() {
   try {
@@ -80,6 +83,8 @@ function calcPriceBreakdown(p) {
 
 function ProductListPage() {
   const navigate = useNavigate();
+  const { permissions: allPermissions } = usePermissions();
+  const permissions = allPermissions?.products || DEFAULT_PERMISSIONS;
   const [selectedTrust, setSelectedTrust] = useState(() => readSelectedTrust());
   const [snapshot, setSnapshot] = useState({ categories: [], attributes: [], products: [] });
   const [error, setError] = useState("");
@@ -349,6 +354,8 @@ function ProductListPage() {
                   type="button"
                   className="products-action-btn"
                   onClick={() => navigate("/products/create", { state: { returnTo: "/products/list" } })}
+                  disabled={!permissions.can_add}
+                  title={!permissions.can_add ? "You do not have add access for products" : ""}
                 >
                   <Plus size={16} />
                   Create Product
@@ -357,6 +364,8 @@ function ProductListPage() {
                   type="button"
                   className="products-action-btn products-action-btn-secondary"
                   onClick={() => navigate("/products/category-create", { state: { returnTo: "/products/list" } })}
+                  disabled={!permissions.can_add}
+                  title={!permissions.can_add ? "You do not have add access for products" : ""}
                 >
                   <Plus size={16} />
                   Create Category
@@ -623,6 +632,8 @@ function ProductListPage() {
                       state: { editProductId: previewProduct.id, returnTo: "/products/list" },
                     })
                   }
+                  disabled={!permissions.can_edit}
+                  title={!permissions.can_edit ? "You do not have edit access for products" : ""}
                 >
                   <Edit2 size={14} />
                   Edit
@@ -631,7 +642,8 @@ function ProductListPage() {
                   type="button"
                   className={previewProduct.isActive ? "products-mini-btn danger" : "products-mini-btn"}
                   onClick={() => handleToggleStatus(previewProduct)}
-                  disabled={busyId === String(previewProduct.id)}
+                  disabled={busyId === String(previewProduct.id) || !permissions.can_edit}
+                  title={!permissions.can_edit ? "You do not have edit access for products" : ""}
                 >
                   <Power size={14} />
                   {busyId === String(previewProduct.id) ? "Saving..." : previewProduct.isActive ? "Deactivate" : "Activate"}

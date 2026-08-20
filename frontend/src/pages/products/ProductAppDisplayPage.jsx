@@ -4,7 +4,10 @@ import { useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
 import { api } from "../../lib/apiClient";
+import { usePermissions } from "../../context/PermissionsContext";
 import "./ProductsPage.css";
+
+const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 
 function readSelectedTrust() {
   try {
@@ -44,6 +47,8 @@ function buildCategoryPathLabel(category, categoryById) {
 
 function ProductAppDisplayPage() {
   const navigate = useNavigate();
+  const { permissions: allPermissions } = usePermissions();
+  const permissions = allPermissions?.products || DEFAULT_PERMISSIONS;
   const [selectedTrust, setSelectedTrust] = useState(() => readSelectedTrust());
   const [categories, setCategories] = useState([]);
   const [items, setItems] = useState([]);
@@ -633,7 +638,8 @@ function ProductAppDisplayPage() {
                     }
                     handleAdd();
                   }}
-                  disabled={busyId === "new"}
+                  disabled={busyId === "new" || !permissions.can_add}
+                  title={!permissions.can_add ? "You do not have add access for products" : ""}
                 >
                   <Plus size={16} />
                   {busyId === "new" ? "Adding..." : `Add to ${displayLabel}`}
@@ -694,7 +700,8 @@ function ProductAppDisplayPage() {
                               type="button"
                               className="products-mini-btn success"
                               onClick={() => handleUpdate(item)}
-                              disabled={busyId === String(item.id)}
+                              disabled={busyId === String(item.id) || !permissions.can_edit}
+                              title={!permissions.can_edit ? "You do not have edit access for products" : ""}
                             >
                               {busyId === String(item.id) ? "Saving..." : "Save"}
                             </button>
@@ -722,7 +729,8 @@ function ProductAppDisplayPage() {
                               }
                               setMode({ type: "editing", rowId: String(item.id) });
                             }}
-                            disabled={busyId === String(item.id)}
+                            disabled={busyId === String(item.id) || !permissions.can_edit}
+                            title={!permissions.can_edit ? "You do not have edit access for products" : ""}
                           >
                             Edit
                           </button>
@@ -737,7 +745,8 @@ function ProductAppDisplayPage() {
                             }
                             handleDelete(item);
                           }}
-                          disabled={busyId === String(item.id)}
+                          disabled={busyId === String(item.id) || !permissions.can_delete}
+                          title={!permissions.can_delete ? "You do not have delete access for products" : ""}
                         >
                           <Trash2 size={14} />
                           {busyId === String(item.id) ? "Deleting..." : "Remove"}
