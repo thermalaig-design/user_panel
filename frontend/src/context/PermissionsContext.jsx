@@ -8,11 +8,12 @@ function getUserId() {
 
 const PermissionsContext = createContext({ permissions: {}, loading: true });
 
-// Permissions are tied to the logged-in user (not the selected trust), so this
-// only needs to (re)fetch when the userId in localStorage changes — e.g. right
-// after login. Route changes are used as the trigger since there's no login
-// event to hook into; the lastUserIdRef guard keeps this a no-op on every other
-// navigation once permissions for the current user are loaded.
+// user_roles rows are keyed to a trust-specific users.id (see SelectTrustPage's
+// handleTrustSelect), and localStorage.userId is overwritten with that id on
+// trust switch — so this needs to (re)fetch whenever it changes, not just on
+// login. Route changes are used as the trigger since there's no login/trust-
+// switch event to hook into; the lastUserIdRef guard keeps this a no-op on
+// every other navigation once permissions for the current id are loaded.
 export function PermissionsProvider({ children }) {
   const location = useLocation();
   const [state, setState] = useState({ permissions: {}, loading: true });

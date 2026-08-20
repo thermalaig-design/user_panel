@@ -21,6 +21,7 @@ import homeActionsRoutes from "./routes/homeActionsRoutes.js";
 import marqueeRoutes from "./routes/marqueeRoutes.js";
 import memberProfileRoutes from "./routes/memberProfileRoutes.js";
 import menuActionsRoutes from "./routes/menuActionsRoutes.js";
+import moduleFlagsRoutes from "./routes/moduleFlagsRoutes.js";
 import noticeboardRoutes from "./routes/noticeboardRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import permissionsRoutes from "./routes/permissionsRoutes.js";
@@ -63,7 +64,7 @@ const corsOptions = {
     return callback(new Error(`CORS blocked for origin: ${origin}`));
   },
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization", "Accept", "Origin", "X-Requested-With"],
+  allowedHeaders: ["Content-Type", "Authorization", "Accept", "Origin", "X-Requested-With", "X-User-Id"],
   optionsSuccessStatus: 204
 };
 
@@ -115,6 +116,7 @@ app.use("/api/themes", themeRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/noticeboard", noticeboardRoutes);
 app.use("/api/permissions", permissionsRoutes);
+app.use("/api/module-flags", moduleFlagsRoutes);
 app.use("/api/products", productsRoutes);
 app.use("/api/purchases", purchasesRoutes);
 app.use("/api/quick-actions", quickActionsRoutes);
