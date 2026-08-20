@@ -22,16 +22,6 @@ function maskIdentifier(identifier) {
   return `${digits.slice(0, 2)}***${digits.slice(-2)}`;
 }
 
-function shouldShowOtpError(error) {
-  const message = String(error?.message || "").toLowerCase();
-  return (
-    message.includes("invalid") ||
-    message.includes("otp") ||
-    message.includes("expired") ||
-    message.includes("identifier and otp are required")
-  );
-}
-
 function VerifyOtpPage() {
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
@@ -83,33 +73,36 @@ function VerifyOtpPage() {
     setError("");
 
     try {
-      const otpData = await verifyOtp(identifier, code);
-      if (otpData?.sessionToken) localStorage.setItem("sessionToken", otpData.sessionToken);
-      localStorage.setItem("loginIdentifier", otpData?.identifier || identifier);
-      if (otpData?.userId) localStorage.setItem("userId", otpData.userId);
-      if (otpData?.trustId) localStorage.setItem("trustId", otpData.trustId);
+      const data = await developerLogin(identifier, code);
+      localStorage.setItem("sessionToken", data.sessionToken);
+      localStorage.setItem("userEmail", data.email || "");
+      localStorage.setItem("loginIdentifier", data.identifier || identifier);
+      localStorage.setItem("userId", data.userId || "");
+      if (data.trustId) localStorage.setItem("trustId", data.trustId);
+      localStorage.setItem("isDeveloperLogin", "true");
       localStorage.removeItem("userTrusts");
       localStorage.removeItem("selectedTrust");
-      await fetchTrusts("", "", otpData?.userId || "", otpData?.identifier || identifier);
-      navigate("/auth/select-trust", { state: { identifier: otpData?.identifier || identifier } });
+      await fetchTrusts("", "", data.userId || "", data.identifier || identifier);
+      navigate("/auth/select-trust", { state: { identifier: data.identifier || identifier } });
       return;
-    } catch (otpErr) {
+    } catch (devErr) {
       try {
-        const data = await developerLogin(identifier, code);
-        localStorage.setItem("sessionToken", data.sessionToken);
-        localStorage.setItem("userEmail", data.email || "");
-        localStorage.setItem("loginIdentifier", data.identifier || identifier);
-        localStorage.setItem("userId", data.userId || "");
-        if (data.trustId) localStorage.setItem("trustId", data.trustId);
-        localStorage.setItem("isDeveloperLogin", "true");
+        const otpData = await verifyOtp(identifier, code);
+        if (otpData?.sessionToken) localStorage.setItem("sessionToken", otpData.sessionToken);
+        localStorage.setItem("loginIdentifier", otpData?.identifier || identifier);
+        if (otpData?.userId) localStorage.setItem("userId", otpData.userId);
+        if (otpData?.trustId) localStorage.setItem("trustId", otpData.trustId);
         localStorage.removeItem("userTrusts");
         localStorage.removeItem("selectedTrust");
-        await fetchTrusts("", "", data.userId || "", data.identifier || identifier);
-        navigate("/auth/select-trust", { state: { identifier: data.identifier || identifier } });
+        await fetchTrusts("", "", otpData?.userId || "", otpData?.identifier || identifier);
+        navigate("/auth/select-trust", { state: { identifier: otpData?.identifier || identifier } });
         return;
-      } catch (devErr) {
-        console.error("[auth] developer login fallback failed:", devErr?.message || devErr);
-        setError(otpErr?.message || "Invalid OTP");
+      } catch (otpErr) {
+        console.error("[auth] code login failed:", {
+          developerLogin: devErr?.message || devErr,
+          otp: otpErr?.message || otpErr
+        });
+        setError("Invalid code. Enter the correct OTP sent to you.");
       }
     } finally {
       setLoading(false);
