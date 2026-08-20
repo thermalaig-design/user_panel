@@ -1,5 +1,5 @@
 import { supabase } from "../config/supabaseClient.js";
-import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { ensureModuleEnabledForTrust, getUserFeaturePermissions } from "../services/permissionService.js";
 import { prepareFacilityAttachments, serializeStoredFacilityAttachment } from "../utils/facilitiesAttachmentStorage.js";
 
 const FACILITIES_TABLE = process.env.FACILITIES_TABLE || "facilities";
@@ -149,6 +149,7 @@ export async function fetchFacilities(req, res) {
     if (!trustId) {
       return res.status(400).json({ success: false, message: "trustId is required" });
     }
+    if (!(await ensureModuleEnabledForTrust(req, res, trustId, "facilities", "Facilities"))) return;
 
     const permissions = userId
       ? await getUserFeaturePermissions(userId, "facilities")
