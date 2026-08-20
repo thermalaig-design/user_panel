@@ -1,5 +1,5 @@
 import { supabase } from "../config/supabaseClient.js";
-import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { ensureModuleEnabledForTrust, getUserFeaturePermissions } from "../services/permissionService.js";
 import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
 import { uploadSponsorImageToBucket } from "../utils/sponsorImageStorage.js";
 
@@ -143,6 +143,7 @@ export async function fetchSponsors(req, res) {
     if (!trustId) {
       return res.status(400).json({ success: false, message: "trustId is required" });
     }
+    if (!(await ensureModuleEnabledForTrust(req, res, trustId, "sponsor", "Sponsor"))) return;
     const permissions = await getSponsorPermissions(userId);
     if (!permissions.can_view) {
       return res.status(403).json({ success: false, message: "You do not have view access for sponsors" });
