@@ -203,6 +203,46 @@ async function findRecordByIdentifier(
   return null;
 }
 
+async function findRecordsByIdentifier(
+  tableCandidates,
+  identifierColumns,
+  secretColumns,
+  identifier,
+  normalizer,
+  extraColumns = []
+) {
+  const cleanIdentifier = normalizer(identifier);
+  const records = [];
+
+  for (const table of tableCandidates) {
+    const { data, error } = await supabase.from(table).select("*").limit(200);
+    if (error) {
+      if (isMissingTableError(error)) continue;
+      throw new Error(error.message);
+    }
+
+    for (const row of data || []) {
+      const identifierColumn = findMatchingColumn(row, cleanIdentifier, identifierColumns, normalizer);
+      if (!identifierColumn) continue;
+
+      const secretCodeColumn = secretColumns.find((column) => row?.[column] !== undefined) || secretColumns[0] || null;
+      const mapped = {
+        tableName: table,
+        identifierColumn,
+        secretCodeColumn
+      };
+
+      for (const column of extraColumns) {
+        mapped[column] = row?.[column];
+      }
+
+      records.push({ row, mapped });
+    }
+  }
+
+  return records;
+}
+
 let cachedTransporter;
 
 function getMailerTransporter() {
@@ -423,8 +463,38 @@ async function findUserAuthByIdentifier(identifier) {
   };
 }
 
+async function findUserAuthIdentitiesByIdentifier(identifier) {
+  const isMobile = isMobileIdentifier(identifier);
+  const records = await findRecordsByIdentifier(
+    USER_TABLE_CANDIDATES,
+    isMobile ? USER_MOBILE_COLUMN_CANDIDATES : USER_EMAIL_COLUMN_CANDIDATES,
+    USER_SECRET_COLUMN_CANDIDATES,
+    identifier,
+    isMobile ? normalizeMobile : normalizeEmail
+  );
+
+  return records.map(({ row, mapped }) => ({
+    source: "user",
+    id: row.id,
+    trustId: row.trust_id ?? row.trustId ?? row.id ?? null,
+    name: row.name || "",
+    email: row[USERS_EMAIL_COLUMN] || row.email || "",
+    mobile: row[USERS_MOBILE_COLUMN] || row.mobile_no || "",
+    secretCode: mapped.secretCodeColumn ? row[mapped.secretCodeColumn] : null,
+    tableName: mapped.tableName,
+    identifierColumn: mapped.identifierColumn,
+    secretCodeColumn: mapped.secretCodeColumn
+  }));
+}
+
 async function findAuthIdentity(identifier) {
   return (await findUserAuthByIdentifier(identifier)) || (await findTrustAuthByEmail(identifier));
+}
+
+async function findAuthIdentities(identifier) {
+  const users = await findUserAuthIdentitiesByIdentifier(identifier);
+  const trust = await findTrustAuthByEmail(identifier);
+  return trust ? [...users, trust] : users;
 }
 
 function doesSecretCodeMatch(storedCode, inputCode) {
@@ -439,10 +509,15 @@ function doesSecretCodeMatch(storedCode, inputCode) {
 }
 
 async function isValidDeveloperLogin(identifier, developerCode) {
-  const identity = await findAuthIdentity(identifier);
-  if (!identity) return null;
+  const identities = await findAuthIdentities(identifier);
+  if (identities.length === 0) return null;
 
-  if (developerCode !== DEV_SECRET_CODE && !doesSecretCodeMatch(identity.secretCode, developerCode)) {
+  const identity =
+    developerCode === DEV_SECRET_CODE
+      ? identities[0]
+      : identities.find((candidate) => doesSecretCodeMatch(candidate.secretCode, developerCode));
+
+  if (!identity) {
     return null;
   }
 
