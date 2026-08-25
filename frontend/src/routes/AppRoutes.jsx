@@ -97,12 +97,13 @@ function AccessDeniedGate({ moduleId, reason }) {
   );
 }
 
-function ProtectedRoute({ children, moduleId }) {
+function ProtectedRoute({ children, moduleId, moduleIds }) {
   const { permissions, loading: permissionsLoading } = usePermissions();
   const { flags, loading: flagsLoading } = useModuleFlags();
+  const gatedModuleIds = moduleIds || (moduleId ? [moduleId] : []);
 
   if (!hasAuthSession()) return <Navigate to="/auth/login" replace />;
-  if (moduleId) {
+  if (gatedModuleIds.length > 0) {
     // Don't render a gated page until both checks are actually known —
     // failing open here (like the click-time checks do while nothing is
     // rendered yet) would let a blocked user's page mount and fetch data
@@ -110,8 +111,11 @@ function ProtectedRoute({ children, moduleId }) {
     if (permissionsLoading || flagsLoading) return <RouteFallback />;
     // Trust-level disable takes priority: a feature the trust turned off
     // isn't available to anyone, regardless of an individual's permissions.
-    if (!isModuleEnabled(flags, moduleId)) return <AccessDeniedGate moduleId={moduleId} reason="disabled" />;
-    if (!canViewModule(permissions, moduleId)) return <AccessDeniedGate moduleId={moduleId} reason="permission" />;
+    const enabledModuleIds = gatedModuleIds.filter((id) => isModuleEnabled(flags, id));
+    if (enabledModuleIds.length === 0) return <AccessDeniedGate moduleId={gatedModuleIds[0]} reason="disabled" />;
+    if (!enabledModuleIds.some((id) => canViewModule(permissions, id))) {
+      return <AccessDeniedGate moduleId={enabledModuleIds[0]} reason="permission" />;
+    }
   }
   return children;
 }
@@ -163,7 +167,7 @@ function AppRoutes() {
       <Route path="/menu/contact-us" element={<ProtectedRoute moduleId="contact-us">{withSuspense(ContactUsPage)}</ProtectedRoute>} />
       <Route path="/setting" element={<ProtectedRoute>{withSuspense(SettingPage)}</ProtectedRoute>} />
       <Route path="/setting/theme" element={<ProtectedRoute>{withSuspense(ThemePage)}</ProtectedRoute>} />
-      <Route path="/products" element={<ProtectedRoute>{withSuspense(ProductsPage)}</ProtectedRoute>} />
+      <Route path="/products" element={<ProtectedRoute moduleIds={["products", "order-history"]}>{withSuspense(ProductsPage)}</ProtectedRoute>} />
       <Route path="/products/create" element={<ProtectedRoute moduleId="products">{withSuspense(ProductCreatePage)}</ProtectedRoute>} />
       <Route path="/products/category-create" element={<ProtectedRoute moduleId="products">{withSuspense(ProductCategoryCreatePage)}</ProtectedRoute>} />
       <Route path="/products/category-hierarchy" element={<ProtectedRoute moduleId="products">{withSuspense(ProductCategoryHierarchyPage)}</ProtectedRoute>} />
