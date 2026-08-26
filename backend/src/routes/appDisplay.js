@@ -174,6 +174,7 @@ router.patch("/:id", async (req, res) => {
   if (req.body?.display_name != null) {
     updates.display_name = String(req.body.display_name).trim() || null;
   }
+  const hasDisplayNameUpdate = Object.prototype.hasOwnProperty.call(updates, "display_name");
 
   if (Object.keys(updates).length === 1) {
     return res.status(400).json({ ok: false, message: "No updates provided." });
@@ -181,6 +182,14 @@ router.patch("/:id", async (req, res) => {
 
   const { error } = await callCatalogRpc("upsert_display_order", updates);
   if (error) return res.status(500).json({ ok: false, message: error.message });
+
+  if (hasDisplayNameUpdate) {
+    const { error: displayNameError } = await supabaseAdmin
+      .from("product_category_display_order")
+      .update({ display_name: updates.display_name })
+      .eq("id", updates.id);
+    if (displayNameError) return res.status(500).json({ ok: false, message: displayNameError.message });
+  }
 
   const { data, error: fetchError } = await fetchDisplayOrderRow(updates.id);
   if (fetchError) return res.status(500).json({ ok: false, message: fetchError.message });
