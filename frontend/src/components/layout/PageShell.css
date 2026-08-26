@@ -180,12 +180,13 @@
 
 .page-shell-header h1 {
   margin: 0;
-  font-size: 28px;
+  font-size: clamp(1.47rem, 2.1vw, 1.95rem);
   color: #20160f;
   font-family: Georgia, "Times New Roman", serif;
 }
 
 .page-shell-main {
+  flex: 1 1 auto;
   padding: 14px;
   overflow-y: auto;
   overflow-x: hidden;
