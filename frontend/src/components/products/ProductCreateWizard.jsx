@@ -180,7 +180,9 @@ export default function ProductCreateWizard({
     max_renewal_count: "",
   });
   const [specs, setSpecs] = useState([{ attribute_id: "", value: "" }]);
+  const [removedSpecIds, setRemovedSpecIds] = useState([]);
   const [images, setImages] = useState([]);
+  const [removedImageIds, setRemovedImageIds] = useState([]);
 
   // Product Type toggles freely both ways: Product -> Subscription just adds a new
   // product_subscription row on save, and Subscription -> Product soft-deactivates
@@ -230,14 +232,17 @@ export default function ProductCreateWizard({
     setSpecs(
       initialProduct.specs?.length
         ? initialProduct.specs.map((spec) => ({
+            id: spec.id ?? null,
             attribute_id: String(spec.attribute_id ?? ""),
             value: spec.value ?? "",
           }))
         : [{ attribute_id: "", value: "" }],
     );
+    setRemovedSpecIds([]);
     setImages(
       initialProduct.images?.length
         ? initialProduct.images.map((img) => ({
+            id: img.id ?? null,
             previewUrl: img.image_url,
             uploaded: true,
             existing: true,
@@ -245,6 +250,7 @@ export default function ProductCreateWizard({
           }))
         : [],
     );
+    setRemovedImageIds([]);
     setSubmitted(false);
     setStepError("");
     setSubmitError("");
@@ -456,11 +462,24 @@ export default function ProductCreateWizard({
     if (max != null && parsed > max) return;
     updatePricing(k, v);
   };
+  const rememberRemovedSpec = (spec) => {
+    if (!spec?.id) return;
+    setRemovedSpecIds((prev) => (prev.includes(spec.id) ? prev : [...prev, spec.id]));
+  };
   const addSpec = () => setSpecs((p) => [...p, { attribute_id: "", value: "" }]);
-  const removeSpec = (i) => setSpecs((p) => p.filter((_, idx) => idx !== i));
+  const removeSpec = (i) =>
+    setSpecs((p) => {
+      rememberRemovedSpec(p[i]);
+      return p.filter((_, idx) => idx !== i);
+    });
   const removeSpecIndexes = (indexes) => {
     const toRemove = new Set(indexes);
-    setSpecs((p) => p.filter((_, idx) => !toRemove.has(idx)));
+    setSpecs((p) => {
+      p.forEach((spec, idx) => {
+        if (toRemove.has(idx)) rememberRemovedSpec(spec);
+      });
+      return p.filter((_, idx) => !toRemove.has(idx));
+    });
   };
   const updateSpec = (i, k, v) => setSpecs((p) => p.map((s, idx) => (idx === i ? { ...s, [k]: v } : s)));
 
@@ -595,14 +614,16 @@ export default function ProductCreateWizard({
         const specRows = specs
           .filter((spec) => spec.attribute_id && String(spec.value || "").trim())
           .map((spec) => ({
+            id: spec.id || null,
             attribute_id: parseInt(spec.attribute_id, 10),
             value: String(spec.value).trim(),
           }));
-        const result = await onSaveSpecs?.(draftId, specRows);
+        const result = await onSaveSpecs?.(draftId, specRows, removedSpecIds);
         if (!result?.ok) {
           setStepError(result?.message || "Failed to save specifications.");
           return;
         }
+        setRemovedSpecIds([]);
         goToStep(target);
         return;
       }
@@ -621,16 +642,17 @@ export default function ProductCreateWizard({
           return;
         }
         const newFiles = images.filter((img) => !img.uploaded).map((img) => img.file);
-        if (newFiles.length === 0) {
+        if (newFiles.length === 0 && removedImageIds.length === 0) {
           goToStep(target);
           return;
         }
-        const result = await onUploadImages?.(draftId, newFiles);
+        const result = await onUploadImages?.(draftId, newFiles, removedImageIds);
         if (!result?.ok) {
           setStepError(result?.message || "Failed to upload images.");
           return;
         }
         setImages((prev) => prev.map((img) => ({ ...img, uploaded: true })));
+        setRemovedImageIds([]);
         goToStep(target);
         return;
       }
@@ -846,7 +868,9 @@ export default function ProductCreateWizard({
     setBasic(EMPTY_BASIC);
     setPricing(EMPTY_PRICING);
     setSpecs([{ attribute_id: "", value: "" }]);
+    setRemovedSpecIds([]);
     setImages([]);
+    setRemovedImageIds([]);
     setDraftId(null);
     setStepError("");
     setProductCodeError("");
@@ -1221,7 +1245,12 @@ export default function ProductCreateWizard({
                   <img src={img.previewUrl} alt={`p-${i}`} />
                   <button
                     className="thumb-remove"
-                    onClick={() => setImages((p) => p.filter((_, idx) => idx !== i))}
+                    onClick={() => {
+                      if (img.existing && img.id) {
+                        setRemovedImageIds((prev) => (prev.includes(img.id) ? prev : [...prev, img.id]));
+                      }
+                      setImages((p) => p.filter((_, idx) => idx !== i));
+                    }}
                     type="button"
                   >
                     ✕
