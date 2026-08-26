@@ -75,14 +75,7 @@ function MenuPage() {
     : [];
 
   return (
-    <PageShell
-      title="Menu"
-      headerContent={
-        <div className="menu-page-header">
-          <h1>Menu</h1>
-        </div>
-      }
-    >
+    <PageShell title="Menu">
       <section className="menu-shell">
         <div className="menu-head">
           <h2>Modules</h2>

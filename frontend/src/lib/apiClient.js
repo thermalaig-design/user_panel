@@ -46,16 +46,19 @@ export const api = {
 
   getProduct: (id) => request(`/products/${id}`),
 
-  saveProductSpecs: (id, specs) =>
+  saveProductSpecs: (id, specs, removedSpecIds = []) =>
     request(`/products/${id}/specs`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ specs }),
+      body: JSON.stringify({ specs, removedSpecIds }),
     }),
 
-  uploadProductImages: (id, imageFiles = []) => {
+  uploadProductImages: (id, imageFiles = [], removedImageIds = []) => {
     const formData = new FormData();
     imageFiles.forEach((file) => formData.append("images", file));
+    if (removedImageIds.length > 0) {
+      formData.append("removedImageIds", JSON.stringify(removedImageIds));
+    }
     return request(`/products/${id}/images`, { method: "PATCH", body: formData });
   },
 

@@ -7,14 +7,7 @@ function SettingPage() {
   const navigate = useNavigate();
 
   return (
-    <PageShell
-      title="Setting"
-      headerContent={
-        <div className="setting-page-header">
-          <h1>Setting</h1>
-        </div>
-      }
-    >
+    <PageShell title="Setting">
       <section className="setting-shell">
         <div className="setting-head">
           <h2>Modules</h2>

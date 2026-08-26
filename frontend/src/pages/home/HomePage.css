@@ -3,14 +3,22 @@
   gap: 18px;
 }
 
+.home-head {
+  display: grid;
+  gap: 6px;
+}
+
 .home-head h2 {
   margin: 0;
-  font-size: clamp(1.4rem, 2.6vw, 2rem);
+  font-size: clamp(1.3rem, 1.9vw, 1.65rem);
+  line-height: 1;
 }
 
 .home-head p {
-  margin: 4px 0 0;
+  margin: 0;
   color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 500;
 }
 
 .module-status {
@@ -158,6 +166,7 @@
   color: rgba(244, 255, 240, 0.92);
   min-height: 2.16rem;
   display: -webkit-box;
+  line-clamp: 2;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;

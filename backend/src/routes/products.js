@@ -125,6 +125,32 @@ async function uploadProductImages(productId, files) {
   return { urls, error: null };
 }
 
+function parseRemovedImageIds(value) {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return [...new Set(parsed.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))];
+  } catch {
+    return [];
+  }
+}
+
+function parsePositiveIds(value) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))];
+}
+
+function getActiveProductImages(product = {}) {
+  return (product.images || [])
+    .filter((image) => image?.status !== "inactive")
+    .sort(
+      (left, right) =>
+        Number(left.sort_order ?? 0) - Number(right.sort_order ?? 0) ||
+        Number(left.id ?? 0) - Number(right.id ?? 0),
+    );
+}
+
 router.get("/", async (req, res) => {
   const { trustId } = req.query;
   if (!trustId) return res.json([]);
@@ -139,6 +165,7 @@ router.get("/", async (req, res) => {
   const products = [];
   for (const category of data.categories || []) {
     for (const product of category.products || []) {
+      const activeImages = getActiveProductImages(product);
       products.push({
         id: product.id,
         name: product.product_name,
@@ -149,27 +176,10 @@ router.get("/", async (req, res) => {
         attributes: product.attributes ?? {},
         status: product.status ?? null,
         sortOrder: product.sort_order ?? 0,
-        imageUrl: product.images?.[0]?.image_url ?? null,
+        imageUrl: activeImages[0]?.image_url ?? null,
+        imageSizeKb: activeImages[0]?.size ?? null,
       });
     }
-  }
-
-  const productIds = products.map((p) => p.id);
-  const { data: imageSizeRows, error: imageSizeError } = await supabaseAdmin
-    .from("product_images")
-    .select("product_id, size, sort_order")
-    .in("product_id", productIds.length ? productIds : [0])
-    .order("sort_order", { ascending: true });
-  if (imageSizeError) return res.status(500).json({ message: imageSizeError.message });
-
-  const firstImageSizeByProduct = new Map();
-  for (const row of imageSizeRows || []) {
-    if (!firstImageSizeByProduct.has(row.product_id)) {
-      firstImageSizeByProduct.set(row.product_id, row.size);
-    }
-  }
-  for (const product of products) {
-    product.imageSizeKb = firstImageSizeByProduct.has(product.id) ? firstImageSizeByProduct.get(product.id) : null;
   }
 
   products.sort((a, b) => Number(b.id) - Number(a.id));
@@ -208,14 +218,16 @@ router.get("/:id", async (req, res) => {
     .from("product_images")
     .select("id, image_url, sort_order, size")
     .eq("product_id", productId)
+    .eq("status", "active")
     .order("sort_order", { ascending: true })
     .order("id", { ascending: true });
   if (imageError) return res.status(500).json({ message: imageError.message });
 
   const { data: specRows, error: specError } = await supabaseAdmin
     .from("product_attribute_values")
-    .select("attribute_id, value")
-    .eq("product_id", productId);
+    .select("id, attribute_id, value")
+    .eq("product_id", productId)
+    .eq("status", "active");
   if (specError) return res.status(500).json({ message: specError.message });
 
   const { data: priceRows, error: priceError } = await supabaseAdmin
@@ -253,6 +265,7 @@ router.get("/:id", async (req, res) => {
       sort_order: product.sort_order ?? 0,
       status: product.status ?? null,
       specs: (specRows || []).map((row) => ({
+        id: row.id,
         attribute_id: row.attribute_id,
         value: row.value,
       })),
@@ -372,13 +385,17 @@ router.patch("/:id/specs", async (req, res) => {
   if (!(await ensureProductPermission(req, res, "edit"))) return;
 
   const specs = Array.isArray(req.body.specs) ? req.body.specs : [];
+  const removedSpecIds = parsePositiveIds(req.body.removedSpecIds);
 
-  const { error: deleteError } = await supabaseAdmin.from("product_attribute_values").delete().eq("product_id", productId);
-  if (deleteError) return res.status(500).json({ ok: false, message: deleteError.message });
+  for (const specId of removedSpecIds) {
+    const { error } = await callCatalogRpc("delete_attribute_value", { id: specId });
+    if (error) return res.status(500).json({ ok: false, message: `Specification delete failed: ${error.message}` });
+  }
 
   const specRows = specs
     .filter((spec) => spec.attribute_id && String(spec.value || "").trim())
     .map((spec) => ({
+      ...(spec.id ? { id: Number(spec.id) } : {}),
       product_id: Number(productId),
       attribute_id: spec.attribute_id,
       value: String(spec.value).trim(),
@@ -389,7 +406,7 @@ router.patch("/:id/specs", async (req, res) => {
     if (error) return res.status(500).json({ ok: false, message: `Specification save failed: ${error.message}` });
   }
 
-  res.json({ ok: true });
+  res.json({ ok: true, removedSpecIds });
 });
 
 router.patch("/:id/images", upload.array("images"), async (req, res) => {
@@ -398,16 +415,37 @@ router.patch("/:id/images", upload.array("images"), async (req, res) => {
   if (!(await ensureProductPermission(req, res, "edit"))) return;
 
   const files = req.files || [];
-  if (files.length === 0) return res.json({ ok: true, urls: [] });
+  const removedImageIds = parseRemovedImageIds(req.body?.removedImageIds);
+
+  if (removedImageIds.length > 0) {
+    const { data: ownedImageRows, error: ownershipError } = await supabaseAdmin
+      .from("product_images")
+      .select("id")
+      .eq("product_id", productId)
+      .in("id", removedImageIds);
+    if (ownershipError) return res.status(500).json({ ok: false, message: ownershipError.message });
+
+    const ownedImageIds = new Set((ownedImageRows || []).map((row) => Number(row.id)));
+    if (ownedImageIds.size !== removedImageIds.length) {
+      return res.status(400).json({ ok: false, message: "One or more image ids do not belong to this product." });
+    }
+  }
+
+  for (const imageId of removedImageIds) {
+    const { error } = await callCatalogRpc("delete_image", { id: imageId });
+    if (error) return res.status(500).json({ ok: false, message: `Image delete failed: ${error.message}` });
+  }
+
+  if (files.length === 0) return res.json({ ok: true, urls: [], removedImageIds });
 
   const { urls, error } = await uploadProductImages(productId, files);
   if (error && urls.length === 0) {
     return res.status(500).json({ ok: false, message: error });
   }
   if (error) {
-    return res.json({ ok: false, message: error, urls });
+    return res.json({ ok: false, message: error, urls, removedImageIds });
   }
-  res.json({ ok: true, urls });
+  res.json({ ok: true, urls, removedImageIds });
 });
 
 router.patch("/:id/pricing", async (req, res) => {
@@ -548,6 +586,7 @@ router.patch("/:id/finalize", async (req, res) => {
     .from("product_images")
     .select("image_url")
     .eq("product_id", productId)
+    .eq("status", "active")
     .order("sort_order", { ascending: true })
     .order("id", { ascending: true })
     .limit(1);
