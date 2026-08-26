@@ -7,7 +7,17 @@ const router = Router();
 router.use(requireAuth);
 const PRODUCT_FEATURE_KEY = "Product";
 
-function flattenCatalogSnapshot(snapshot, { categorySizeById, productSizeById }) {
+function getActiveImages(product = {}) {
+  return (product.images || [])
+    .filter((image) => image?.status !== "inactive")
+    .sort(
+      (left, right) =>
+        Number(left.sort_order ?? 0) - Number(right.sort_order ?? 0) ||
+        Number(left.id ?? 0) - Number(right.id ?? 0),
+    );
+}
+
+function flattenCatalogSnapshot(snapshot) {
   const categoriesList = snapshot?.categories || [];
 
   const categories = categoriesList.map((cat) => ({
@@ -16,7 +26,7 @@ function flattenCatalogSnapshot(snapshot, { categorySizeById, productSizeById })
     parent_id: cat.parent_id,
     image_url: cat.image_url ?? null,
     status: cat.status ?? null,
-    imageSizeKb: categorySizeById.has(cat.id) ? categorySizeById.get(cat.id) : null,
+    imageSizeKb: cat.size ?? cat.img_size ?? null,
   }));
 
   const attributes = categoriesList.flatMap((cat) =>
@@ -30,19 +40,23 @@ function flattenCatalogSnapshot(snapshot, { categorySizeById, productSizeById })
   );
 
   const products = categoriesList.flatMap((cat) =>
-    (cat.products || []).map((product) => ({
-      id: product.id,
-      name: product.product_name,
-      categoryId: cat.id,
-      aliasName: product.alias_name ?? null,
-      productCode: product.product_code ?? null,
-      productType: product.product_type ?? null,
-      attributes: product.attributes ?? {},
-      status: product.status ?? null,
-      sortOrder: product.sort_order ?? 0,
-      imageUrl: product.images?.[0]?.image_url ?? null,
-      imageSizeKb: productSizeById.has(product.id) ? productSizeById.get(product.id) : null,
-    })),
+    (cat.products || []).map((product) => {
+      const activeImages = getActiveImages(product);
+
+      return {
+        id: product.id,
+        name: product.product_name,
+        categoryId: cat.id,
+        aliasName: product.alias_name ?? null,
+        productCode: product.product_code ?? null,
+        productType: product.product_type ?? null,
+        attributes: product.attributes ?? {},
+        status: product.status ?? null,
+        sortOrder: product.sort_order ?? 0,
+        imageUrl: activeImages[0]?.image_url ?? null,
+        imageSizeKb: activeImages[0]?.size ?? null,
+      };
+    }),
   );
 
   return { categories, attributes, products };
@@ -59,36 +73,7 @@ router.get("/", async (req, res) => {
     return res.status(500).json({ message: error.message });
   }
 
-  const categoriesList = data?.categories || [];
-  const categoryIds = categoriesList.map((cat) => cat.id);
-  const productIds = categoriesList.flatMap((cat) => (cat.products || []).map((product) => product.id));
-
-  const { data: sizeRows, error: sizeError } = await supabaseAdmin
-    .from("product_categories")
-    .select("id, img_size")
-    .in("id", categoryIds.length ? categoryIds : [0]);
-  if (sizeError) {
-    return res.status(500).json({ message: sizeError.message });
-  }
-
-  const { data: imageSizeRows, error: imageSizeError } = await supabaseAdmin
-    .from("product_images")
-    .select("product_id, size, sort_order")
-    .in("product_id", productIds.length ? productIds : [0])
-    .order("sort_order", { ascending: true });
-  if (imageSizeError) {
-    return res.status(500).json({ message: imageSizeError.message });
-  }
-
-  const categorySizeById = new Map((sizeRows || []).map((row) => [row.id, row.img_size]));
-  const productSizeById = new Map();
-  for (const row of imageSizeRows || []) {
-    if (!productSizeById.has(row.product_id)) {
-      productSizeById.set(row.product_id, row.size);
-    }
-  }
-
-  res.json(flattenCatalogSnapshot(data, { categorySizeById, productSizeById }));
+  res.json(flattenCatalogSnapshot(data));
 });
 
 export default router;

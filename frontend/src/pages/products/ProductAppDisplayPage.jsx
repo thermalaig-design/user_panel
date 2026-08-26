@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, ArrowLeft, Plus, ScreenShare, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Pencil, Plus, ScreenShare, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
@@ -732,7 +732,8 @@ function ProductAppDisplayPage() {
                             disabled={busyId === String(item.id) || !permissions.can_edit}
                             title={!permissions.can_edit ? "You do not have edit access for products" : ""}
                           >
-                            Edit
+                            <Pencil size={14} />
+                            <span className="products-display-action-label">Edit</span>
                           </button>
                         )}
                         <button
@@ -749,7 +750,7 @@ function ProductAppDisplayPage() {
                           title={!permissions.can_delete ? "You do not have delete access for products" : ""}
                         >
                           <Trash2 size={14} />
-                          {busyId === String(item.id) ? "Deleting..." : "Remove"}
+                          <span className="products-display-action-label">{busyId === String(item.id) ? "Deleting..." : "Remove"}</span>
                         </button>
                       </div>
                     </article>

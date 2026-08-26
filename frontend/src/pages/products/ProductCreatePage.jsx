@@ -122,8 +122,8 @@ function ProductCreatePage() {
 
   const wizardHandlers = {
     onSaveDraft: (basic, draftId) => (draftId ? api.updateDraftProduct(draftId, basic) : api.createDraftProduct(basic)),
-    onSaveSpecs: (id, specs) => api.saveProductSpecs(id, specs),
-    onUploadImages: (id, imageFiles) => api.uploadProductImages(id, imageFiles),
+    onSaveSpecs: (id, specs, removedSpecIds) => api.saveProductSpecs(id, specs, removedSpecIds),
+    onUploadImages: (id, imageFiles, removedImageIds) => api.uploadProductImages(id, imageFiles, removedImageIds),
     onSavePricing: (id, pricing) => api.saveProductPricing(id, pricing),
     onProductCreated: (draftId) => {
       if (!draftId) {

@@ -4,14 +4,7 @@ import "./ProductsPage.css";
 
 function ProductsPage() {
   return (
-    <PageShell
-      title="Products"
-      headerContent={
-        <div className="products-page-header">
-          <h1>Product Management</h1>
-        </div>
-      }
-    >
+    <PageShell title="Product Management">
       <section className="products-shell">
         <div className="products-head">
           <h2>Modules</h2>
