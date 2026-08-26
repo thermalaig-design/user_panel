@@ -4,14 +4,7 @@ import "./QuickAccessPage.css";
 
 function QuickAccessPage() {
   return (
-    <PageShell
-      title="Quick Actions"
-      headerContent={
-        <div className="quick-actions-page-header">
-          <h1>Quick Actions</h1>
-        </div>
-      }
-    >
+    <PageShell title="Quick Actions">
       <section className="quick-actions-shell">
         <div className="quick-actions-head">
           <h2>Modules</h2>
