@@ -699,6 +699,7 @@ function ExecutiveBodyPage() {
               </button>
               <h3>{editingRole ? "Edit Executive Member" : "Create Executive Member"}</h3>
 
+              <div className="executive-modal-body">
               {!editingRole ? (
                 <div className="executive-member-picker">
                   <label>
@@ -855,6 +856,7 @@ function ExecutiveBodyPage() {
               </label>
 
               {error ? <p className="executive-state error">{error}</p> : null}
+              </div>
 
               <div className="executive-modal-actions">
                 <button type="button" className="executive-soft-btn" onClick={closeModal}>Cancel</button>

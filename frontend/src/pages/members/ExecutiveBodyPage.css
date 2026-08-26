@@ -645,21 +645,71 @@
   inset: 0;
   z-index: 1000;
   display: grid;
-  place-items: center;
+  align-items: center;
+  justify-items: center;
   background: rgba(17, 24, 44, 0.42);
   padding: 20px;
+  overflow: hidden;
 }
 
 .executive-modal-card {
   width: min(700px, 100%);
+  max-height: calc(100vh - 40px);
   border: 1px solid #dbe4ff;
   border-radius: 24px;
   background: #ffffff;
   box-shadow: 0 28px 72px rgba(26, 37, 72, 0.24);
   padding: 28px 24px 22px;
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 18px;
   position: relative;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.executive-modal-card > h3 {
+  z-index: 3;
+  margin: -28px -24px 0;
+  padding: 28px 64px 18px 24px;
+  border-bottom: 1px solid #eef2ff;
+  background: #ffffff;
+}
+
+.executive-modal-body {
+  display: grid;
+  gap: 18px;
+  min-height: 0;
+  overflow-y: auto;
+  margin-right: -24px;
+  padding-right: 24px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #56627f transparent;
+}
+
+.executive-modal-body::-webkit-scrollbar {
+  width: 10px;
+}
+
+.executive-modal-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.executive-modal-body::-webkit-scrollbar-thumb {
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  background: #56627f;
+}
+
+.executive-modal-body::-webkit-scrollbar-thumb:hover {
+  background: #4c5874;
+}
+
+.executive-modal-body::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .executive-modal-head {
@@ -687,6 +737,7 @@
   color: #6b7894;
   display: grid;
   place-items: center;
+  z-index: 2;
 }
 
 .executive-modal-card label {
@@ -982,8 +1033,20 @@
   }
 
   .executive-modal-card {
+    max-height: calc(100vh - 24px);
     padding: 20px 14px 14px;
     border-radius: 18px;
+  }
+
+  .executive-modal-card > h3 {
+    top: -20px;
+    margin: -20px -14px 0;
+    padding: 20px 56px 16px 14px;
+  }
+
+  .executive-modal-body {
+    margin-right: -14px;
+    padding-right: 14px;
   }
 
   .executive-modal-card h3 {
