@@ -60,6 +60,56 @@ async function fetchProductRow(productId) {
   return supabaseAdmin.from("product_catalog").select(PRODUCT_COLUMNS).eq("id", productId).single();
 }
 
+async function countActiveProductImages(productId, excludedImageIds = []) {
+  let query = supabaseAdmin
+    .from("product_images")
+    .select("id", { count: "exact", head: true })
+    .eq("product_id", productId)
+    .eq("status", "active");
+
+  if (excludedImageIds.length > 0) {
+    query = query.not("id", "in", `(${excludedImageIds.join(",")})`);
+  }
+
+  return query;
+}
+
+async function ensureProductHasActiveImage(productId) {
+  const { count, error } = await countActiveProductImages(productId);
+  if (error) return { ok: false, error };
+  if (!count) {
+    return {
+      ok: false,
+      status: 400,
+      message: "At least one product image is required before activating this product.",
+    };
+  }
+  return { ok: true };
+}
+
+async function ensureProductHasPrice(productId) {
+  const { count, error } = await supabaseAdmin
+    .from("product_price")
+    .select("id", { count: "exact", head: true })
+    .eq("product_id", productId);
+
+  if (error) return { ok: false, error };
+  if (!count) {
+    return {
+      ok: false,
+      status: 400,
+      message: "Product pricing is required before activating this product.",
+    };
+  }
+  return { ok: true };
+}
+
+async function ensureProductCanActivate(productId) {
+  const imageCheck = await ensureProductHasActiveImage(productId);
+  if (!imageCheck.ok || imageCheck.error) return imageCheck;
+  return ensureProductHasPrice(productId);
+}
+
 // Looks up the trust that owns an existing product (via its category) and
 // verifies the logged-in user is allowed to touch that trust. Sends the
 // 403/404 response itself when access should be denied.
@@ -370,6 +420,12 @@ router.patch("/:id/status", async (req, res) => {
     return res.status(400).json({ ok: false, message: "Invalid status." });
   }
 
+  if (status === "active") {
+    const activationCheck = await ensureProductCanActivate(req.params.id);
+    if (activationCheck.error) return res.status(500).json({ ok: false, message: activationCheck.error.message });
+    if (!activationCheck.ok) return res.status(activationCheck.status).json({ ok: false, message: activationCheck.message });
+  }
+
   const { error } = await callCatalogRpc("upsert_product", { id: Number(req.params.id), status });
   if (error) return res.status(500).json({ ok: false, message: error.message });
 
@@ -417,6 +473,9 @@ router.patch("/:id/images", upload.array("images"), async (req, res) => {
   const files = req.files || [];
   const removedImageIds = parseRemovedImageIds(req.body?.removedImageIds);
 
+  const { data: product, error: productError } = await fetchProductRow(productId);
+  if (productError) return res.status(500).json({ ok: false, message: productError.message });
+
   if (removedImageIds.length > 0) {
     const { data: ownedImageRows, error: ownershipError } = await supabaseAdmin
       .from("product_images")
@@ -431,21 +490,31 @@ router.patch("/:id/images", upload.array("images"), async (req, res) => {
     }
   }
 
+  if (String(product?.status || "").toLowerCase() === "active") {
+    const { count: remainingImageCount, error: imageCountError } = await countActiveProductImages(productId, removedImageIds);
+    if (imageCountError) return res.status(500).json({ ok: false, message: imageCountError.message });
+    if ((remainingImageCount || 0) + files.length === 0) {
+      return res.status(400).json({
+        ok: false,
+        message: "Active products must keep at least one image. Add a replacement image before removing the last one.",
+      });
+    }
+  }
+
+  const uploadResult = files.length > 0 ? await uploadProductImages(productId, files) : { urls: [], error: null };
+  if (uploadResult.error && uploadResult.urls.length === 0) {
+    return res.status(500).json({ ok: false, message: uploadResult.error });
+  }
+
   for (const imageId of removedImageIds) {
     const { error } = await callCatalogRpc("delete_image", { id: imageId });
     if (error) return res.status(500).json({ ok: false, message: `Image delete failed: ${error.message}` });
   }
 
-  if (files.length === 0) return res.json({ ok: true, urls: [], removedImageIds });
-
-  const { urls, error } = await uploadProductImages(productId, files);
-  if (error && urls.length === 0) {
-    return res.status(500).json({ ok: false, message: error });
+  if (uploadResult.error) {
+    return res.json({ ok: false, message: uploadResult.error, urls: uploadResult.urls, removedImageIds });
   }
-  if (error) {
-    return res.json({ ok: false, message: error, urls, removedImageIds });
-  }
-  res.json({ ok: true, urls, removedImageIds });
+  res.json({ ok: true, urls: uploadResult.urls, removedImageIds });
 });
 
 router.patch("/:id/pricing", async (req, res) => {
@@ -575,6 +644,10 @@ router.patch("/:id/finalize", async (req, res) => {
   const productId = req.params.id;
   if (!(await ensureProductAccess(req, res, productId))) return;
   if (!(await ensureProductPermission(req, res, "edit"))) return;
+
+  const activationCheck = await ensureProductCanActivate(productId);
+  if (activationCheck.error) return res.status(500).json({ ok: false, message: activationCheck.error.message });
+  if (!activationCheck.ok) return res.status(activationCheck.status).json({ ok: false, message: activationCheck.message });
 
   const { error } = await callCatalogRpc("upsert_product", { id: Number(productId), status: "active" });
   if (error) return res.status(500).json({ ok: false, message: error.message });
