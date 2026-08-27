@@ -606,6 +606,15 @@ export default function ProductCreateWizard({
         }
         const result = await onSaveDraft?.(basic, draftId);
         setDraftId(result.product.id);
+        toast.success("Product saved as draft.", {
+          position: "top-center",
+          autoClose: 3000,
+          hideProgressBar: false,
+          closeOnClick: true,
+          pauseOnHover: true,
+          draggable: true,
+          theme: "light",
+        });
         goToStep(target);
         return;
       }
