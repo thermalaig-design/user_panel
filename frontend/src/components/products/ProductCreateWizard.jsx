@@ -10,7 +10,9 @@ function formatSizeKb(kb) {
   return `${size.toFixed(size >= 100 ? 0 : 1)} KB`;
 }
 
-const MAX_IMAGE_BYTES = 1 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const PRODUCT_IMAGE_WIDTH = 1200;
+const PRODUCT_IMAGE_HEIGHT = 1600;
 const GST_OPTIONS = [0, 5, 12, 18, 28];
 const ADD_CATEGORY_OPTION = "__add_category__";
 const ADD_ATTRIBUTE_OPTION = "__add_attribute__";
@@ -65,6 +67,44 @@ const EMPTY_PRICING = {
   member_price: "",
   billing_type: "one_time",
 };
+
+function loadImageElement(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Image could not be loaded."));
+    img.src = src;
+  });
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+async function createCroppedProductImage({ file, previewUrl, focusX, focusY, zoom }) {
+  const sourceImage = await loadImageElement(previewUrl);
+  const sourceWidth = sourceImage.naturalWidth || sourceImage.width;
+  const sourceHeight = sourceImage.naturalHeight || sourceImage.height;
+  const coverScale = Math.max(PRODUCT_IMAGE_WIDTH / sourceWidth, PRODUCT_IMAGE_HEIGHT / sourceHeight) * zoom;
+  const cropWidth = PRODUCT_IMAGE_WIDTH / coverScale;
+  const cropHeight = PRODUCT_IMAGE_HEIGHT / coverScale;
+  const centerX = (focusX / 100) * sourceWidth;
+  const centerY = (focusY / 100) * sourceHeight;
+  const sourceX = clamp(centerX - cropWidth / 2, 0, Math.max(0, sourceWidth - cropWidth));
+  const sourceY = clamp(centerY - cropHeight / 2, 0, Math.max(0, sourceHeight - cropHeight));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = PRODUCT_IMAGE_WIDTH;
+  canvas.height = PRODUCT_IMAGE_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(sourceImage, sourceX, sourceY, cropWidth, cropHeight, 0, 0, PRODUCT_IMAGE_WIDTH, PRODUCT_IMAGE_HEIGHT);
+
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+  if (!blob) throw new Error("Cropped image could not be created.");
+
+  const baseName = file.name.replace(/\.[^.]+$/, "") || "product-image";
+  return new File([blob], `${baseName}-1200x1600.jpg`, { type: "image/jpeg" });
+}
 
 function deriveBillingType(typeChoice, subscription) {
   if (typeChoice !== "subscription") return "one_time";
@@ -183,6 +223,9 @@ export default function ProductCreateWizard({
   const [removedSpecIds, setRemovedSpecIds] = useState([]);
   const [images, setImages] = useState([]);
   const [removedImageIds, setRemovedImageIds] = useState([]);
+  const [cropQueue, setCropQueue] = useState([]);
+  const [cropDraft, setCropDraft] = useState(null);
+  const [cropSaving, setCropSaving] = useState(false);
 
   // Product Type toggles freely both ways: Product -> Subscription just adds a new
   // product_subscription row on save, and Subscription -> Product soft-deactivates
@@ -541,14 +584,72 @@ export default function ProductCreateWizard({
     }
     if (oversizedFiles.length > 0) {
       const names = oversizedFiles.map((file) => `${file.name} (${formatSizeKb(file.size / 1024)})`).join(", ");
-      errors.push(`${names} exceed${oversizedFiles.length === 1 ? "s" : ""} the 1MB limit. Please upload images smaller than 1MB.`);
+      errors.push(`${names} exceed${oversizedFiles.length === 1 ? "s" : ""} the 5MB limit. Please upload images smaller than 5MB.`);
     }
     setStepError(errors.join(" "));
 
     if (validFiles.length > 0) {
-      setImages((p) => [...p, ...validFiles.map((file) => ({ file, previewUrl: URL.createObjectURL(file), uploaded: false }))]);
+      const queuedFiles = validFiles.map((file) => ({
+        file,
+        previewUrl: URL.createObjectURL(file),
+        focusX: 50,
+        focusY: 50,
+        zoom: 1,
+      }));
+      setCropQueue((prev) => {
+        if (!cropDraft && prev.length === 0) {
+          const [first, ...rest] = queuedFiles;
+          setCropDraft(first);
+          return rest;
+        }
+        return [...prev, ...queuedFiles];
+      });
     }
     e.target.value = "";
+  };
+
+  const openNextCrop = (queue) => {
+    const [next, ...rest] = queue;
+    setCropDraft(next || null);
+    setCropQueue(rest);
+  };
+
+  const cancelCropQueue = () => {
+    if (cropDraft?.previewUrl) URL.revokeObjectURL(cropDraft.previewUrl);
+    cropQueue.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+    setCropDraft(null);
+    setCropQueue([]);
+    setCropSaving(false);
+  };
+
+  const confirmProductCrop = async () => {
+    if (!cropDraft || cropSaving) return;
+    setCropSaving(true);
+    setStepError("");
+    try {
+      const croppedFile = await createCroppedProductImage(cropDraft);
+      const croppedPreviewUrl = URL.createObjectURL(croppedFile);
+      setImages((prev) => [
+        ...prev,
+        {
+          file: croppedFile,
+          previewUrl: croppedPreviewUrl,
+          uploaded: false,
+          cropMeta: {
+            originalName: cropDraft.file.name,
+            focusX: cropDraft.focusX,
+            focusY: cropDraft.focusY,
+            zoom: cropDraft.zoom,
+          },
+        },
+      ]);
+      URL.revokeObjectURL(cropDraft.previewUrl);
+      openNextCrop(cropQueue);
+    } catch (error) {
+      setStepError(error.message || "Could not crop image. Please try another photo.");
+    } finally {
+      setCropSaving(false);
+    }
   };
 
   const canNext = () => {
@@ -1242,7 +1343,7 @@ export default function ProductCreateWizard({
                   <strong style={{ color: "var(--setu-gold-deep)", fontSize: "0.9rem" }}>
                     Click to upload photos
                   </strong>
-                  <span className="upload-hint">JPG, JPEG, PNG only — max size 1MB per image</span>
+                  <span className="upload-hint">Crop to 3:4 portrait, exported at 1200 x 1600 px - max 5MB per image</span>
                 </div>
               </label>
             </div>
@@ -1258,6 +1359,7 @@ export default function ProductCreateWizard({
                       if (img.existing && img.id) {
                         setRemovedImageIds((prev) => (prev.includes(img.id) ? prev : [...prev, img.id]));
                       }
+                      if (!img.existing && img.previewUrl) URL.revokeObjectURL(img.previewUrl);
                       setImages((p) => p.filter((_, idx) => idx !== i));
                     }}
                     type="button"
@@ -1554,6 +1656,102 @@ export default function ProductCreateWizard({
       )}
 
       {/* ── Category Manager Modal ── */}
+      {cropDraft && (
+        <div className="category-modal-overlay">
+          <div className="category-modal crop-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="category-modal-header">
+              <div>
+                <h3>Adjust Product Photo</h3>
+                <p>Set the 3:4 product-card crop before upload. The smaller preview shows the detail hero crop.</p>
+              </div>
+              <button className="category-modal-close" type="button" onClick={cancelCropQueue}>
+                x
+              </button>
+            </div>
+
+            <div className="crop-modal-body">
+              <div className="crop-editor">
+                <div className="crop-frame crop-frame-list">
+                  <img
+                    src={cropDraft.previewUrl}
+                    alt="Selected product crop"
+                    style={{
+                      objectPosition: `${cropDraft.focusX}% ${cropDraft.focusY}%`,
+                      transform: `scale(${cropDraft.zoom})`,
+                    }}
+                  />
+                  <div className="crop-shade" />
+                  <span className="crop-ratio-label">3:4 listing</span>
+                </div>
+                <div className="crop-controls">
+                  <label>
+                    Horizontal position
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={cropDraft.focusX}
+                      onChange={(e) => setCropDraft((prev) => ({ ...prev, focusX: Number(e.target.value) }))}
+                    />
+                  </label>
+                  <label>
+                    Vertical position
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={cropDraft.focusY}
+                      onChange={(e) => setCropDraft((prev) => ({ ...prev, focusY: Number(e.target.value) }))}
+                    />
+                  </label>
+                  <label>
+                    Zoom
+                    <input
+                      type="range"
+                      min="1"
+                      max="2.5"
+                      step="0.01"
+                      value={cropDraft.zoom}
+                      onChange={(e) => setCropDraft((prev) => ({ ...prev, zoom: Number(e.target.value) }))}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="crop-side-preview">
+                <div className="crop-frame crop-frame-detail">
+                  <img
+                    src={cropDraft.previewUrl}
+                    alt="Detail crop preview"
+                    style={{
+                      objectPosition: `${cropDraft.focusX}% ${cropDraft.focusY}%`,
+                      transform: `scale(${cropDraft.zoom})`,
+                    }}
+                  />
+                  <span className="crop-ratio-label">4:5 detail</span>
+                </div>
+                <div className="crop-guidance">
+                  <strong>Upload standard</strong>
+                  <span>1200 x 1600 px</span>
+                  <span>3:4 portrait</span>
+                  <span>Keep product centered with 8-10% breathing room</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="crop-modal-actions">
+              <span>{cropQueue.length > 0 ? `${cropQueue.length} more selected` : "Ready to add"}</span>
+              <button className="btn-outline" type="button" onClick={cancelCropQueue} disabled={cropSaving}>
+                Cancel
+              </button>
+              <button className="btn-primary" type="button" onClick={confirmProductCrop} disabled={cropSaving}>
+                {cropSaving ? "Preparing..." : "Use This Crop"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showCategoryManager && (
         <div
           className="category-modal-overlay"
