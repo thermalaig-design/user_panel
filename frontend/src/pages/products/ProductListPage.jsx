@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Edit2, Info, List, Plus, Power, Ruler, Receipt, RefreshCw, Tag, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Edit2, Info, List, Plus, Power, RotateCcw, Ruler, Receipt, RefreshCw, Tag, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
 import { api } from "../../lib/apiClient";
 import { usePermissions } from "../../context/PermissionsContext";
+import "react-toastify/dist/ReactToastify.css";
 import "./ProductsPage.css";
 
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
@@ -29,6 +31,16 @@ function getTrustId(trust) {
   if (!trust) return "";
   return String(trust.id ?? trust.trust_id ?? trust.trustId ?? "").trim();
 }
+
+const STATUS_TOAST_OPTIONS = {
+  position: "top-center",
+  autoClose: 3000,
+  hideProgressBar: false,
+  closeOnClick: true,
+  pauseOnHover: true,
+  draggable: true,
+  theme: "light",
+};
 
 // Builds a truncated page list like [1, "ellipsis-left", 4, 5, 6, "ellipsis-right", 12]
 // so the pagination bar stays compact regardless of how many pages there are.
@@ -97,6 +109,10 @@ function ProductListPage() {
   const [heroIndex, setHeroIndex] = useState(0);
   const [zoomIndex, setZoomIndex] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("newest");
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 12;
 
@@ -203,18 +219,49 @@ function ProductListPage() {
     [snapshot.products, categoryPathById],
   );
 
+  const categoryFilterOptions = useMemo(() => {
+    const categoryIdsWithProducts = new Set(productCards.map((product) => String(product.categoryId || "")));
+    return (snapshot.categories || [])
+      .filter((category) => categoryIdsWithProducts.has(String(category.id)))
+      .map((category) => ({
+        id: String(category.id),
+        name: categoryPathById.get(category.id) || category.name || "Unassigned category",
+      }))
+      .sort((left, right) => left.name.localeCompare(right.name));
+  }, [snapshot.categories, productCards, categoryPathById]);
+
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    if (!query) return productCards;
-
-    return productCards.filter((product) => {
+    const products = productCards.filter((product) => {
       const name = String(product.name || "").toLowerCase();
       const category = String(product.categoryName || "").toLowerCase();
       const code = String(product.productCode || "").toLowerCase();
+      const status = String(product.status || "").toLowerCase();
+      const productType = String(product.productType || "").toLowerCase();
 
-      return name.includes(query) || category.includes(query) || code.includes(query);
+      if (query && !name.includes(query) && !category.includes(query) && !code.includes(query)) {
+        return false;
+      }
+      if (statusFilter !== "all" && status !== statusFilter) {
+        return false;
+      }
+      if (typeFilter !== "all" && productType !== typeFilter) {
+        return false;
+      }
+      if (categoryFilter !== "all" && String(product.categoryId) !== categoryFilter) {
+        return false;
+      }
+
+      return true;
     });
-  }, [productCards, searchQuery]);
+
+    return [...products].sort((left, right) => {
+      if (sortBy === "oldest") return Number(left.id || 0) - Number(right.id || 0);
+      if (sortBy === "name_asc") return String(left.name || "").localeCompare(String(right.name || ""));
+      if (sortBy === "name_desc") return String(right.name || "").localeCompare(String(left.name || ""));
+      return Number(right.id || 0) - Number(left.id || 0);
+    });
+  }, [categoryFilter, productCards, searchQuery, sortBy, statusFilter, typeFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
   const rangeStart = filteredProducts.length ? (currentPage - 1) * pageSize + 1 : 0;
@@ -227,7 +274,7 @@ function ProductListPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, trustId]);
+  }, [categoryFilter, searchQuery, sortBy, statusFilter, trustId, typeFilter]);
 
   useEffect(() => {
     if (currentPage > totalPages) {
@@ -299,11 +346,21 @@ function ProductListPage() {
       setPreviewDetails((prev) =>
         prev && String(prev.id) === String(product.id) ? { ...prev, status: updatedStatus } : prev,
       );
+      toast.success(updatedIsActive ? "Product activated successfully." : "Product deactivated successfully.", STATUS_TOAST_OPTIONS);
     } catch (e) {
-      setError(e.message || "Failed to update product status.");
+      const message = e.message || "Failed to update product status.";
+      toast.error(message, STATUS_TOAST_OPTIONS);
     } finally {
       setBusyId("");
     }
+  };
+
+  const resetFilters = () => {
+    setSearchQuery("");
+    setStatusFilter("all");
+    setTypeFilter("all");
+    setCategoryFilter("all");
+    setSortBy("newest");
   };
 
   return (
@@ -347,6 +404,48 @@ function ProductListPage() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
+                </div>
+                <div className="products-filter-row">
+                  <label className="products-filter-field" htmlFor="product-status-filter">
+                    <span>Status</span>
+                    <select id="product-status-filter" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                      <option value="all">All Status</option>
+                      <option value="active">Active</option>
+                      <option value="draft">Draft</option>
+                      <option value="inactive">Inactive</option>
+                    </select>
+                  </label>
+                  <label className="products-filter-field" htmlFor="product-type-filter">
+                    <span>Type</span>
+                    <select id="product-type-filter" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+                      <option value="all">All Types</option>
+                      <option value="product">Products</option>
+                      <option value="subscription">Subscriptions</option>
+                    </select>
+                  </label>
+                  <label className="products-filter-field products-filter-field-category" htmlFor="product-category-filter">
+                    <span>Category</span>
+                    <select id="product-category-filter" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+                      <option value="all">All Categories</option>
+                      {categoryFilterOptions.map((category) => (
+                        <option key={category.id} value={category.id}>
+                          {category.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="products-filter-field" htmlFor="product-sort-filter">
+                    <span>Sort</span>
+                    <select id="product-sort-filter" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+                      <option value="newest">Newest</option>
+                      <option value="oldest">Oldest</option>
+                      <option value="name_asc">Name A-Z</option>
+                      <option value="name_desc">Name Z-A</option>
+                    </select>
+                  </label>
+                  <button type="button" className="products-filter-reset" onClick={resetFilters} title="Reset filters" aria-label="Reset filters">
+                    <RotateCcw size={16} />
+                  </button>
                 </div>
               </div>
               <div className="products-toolbar-actions">
@@ -700,6 +799,7 @@ function ProductListPage() {
           ) : null}
         </div>
       ) : null}
+      <ToastContainer />
     </PageShell>
   );
 }
