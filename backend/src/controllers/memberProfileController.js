@@ -512,6 +512,30 @@ function buildLowercaseMemberNamePayload(body = {}) {
   };
 }
 
+function hasOwnValue(body = {}, key) {
+  return Object.prototype.hasOwnProperty.call(body, key);
+}
+
+function buildRegisteredMemberUpdatePayload(body = {}, namePayloadBuilder = getNamePayload) {
+  let payload = {};
+  if (hasOwnValue(body, "membership_number")) {
+    payload = buildMembershipNumberPayload(body.membership_number, payload);
+  }
+  if (hasOwnValue(body, "name")) {
+    payload = { ...payload, ...namePayloadBuilder(body) };
+  }
+  if (hasOwnValue(body, "role")) {
+    payload.role = cleanDisplayText(body.role);
+  }
+  if (hasOwnValue(body, "joined_date")) {
+    payload.joined_date = body.joined_date || null;
+  }
+  if (hasOwnValue(body, "is_active")) {
+    payload.is_active = body.is_active !== false;
+  }
+  return payload;
+}
+
 async function getMemberPermissions(userId) {
   const cleanUserId = cleanText(userId);
   if (!cleanUserId) {
@@ -1035,29 +1059,20 @@ export async function updateRegisteredMember(req, res) {
     if (!hasMemberPermission(permissions, "edit")) {
       return res.status(403).json({ success: false, message: "You do not have edit access for members" });
     }
-    const payload = buildMembershipNumberPayload(req.body?.membership_number, {
-      ...getNamePayload(req.body),
-      role: cleanDisplayText(req.body?.role),
-      joined_date: req.body?.joined_date || null,
-      is_active: req.body?.is_active !== false
-    });
+    const payload = buildRegisteredMemberUpdatePayload(req.body, getNamePayload);
+    if (Object.keys(payload).length === 0) {
+      return res.status(400).json({ success: false, message: "No updates provided" });
+    }
     let result = await supabase.from(REG_MEMBERS_TABLE).update(payload).eq("id", regId).select("*").maybeSingle();
     if (result.error && (isMissingColumnError(result.error, "Name") || isMissingColumnError(result.error, "name"))) {
-      const fallbackPayload = buildMembershipNumberPayload(req.body?.membership_number, {
-        ...buildLowercaseMemberNamePayload(req.body),
-        role: cleanDisplayText(req.body?.role),
-        joined_date: req.body?.joined_date || null,
-        is_active: req.body?.is_active !== false
-      });
+      const fallbackPayload = buildRegisteredMemberUpdatePayload(req.body, buildLowercaseMemberNamePayload);
       result = await supabase.from(REG_MEMBERS_TABLE).update(fallbackPayload).eq("id", regId).select("*").maybeSingle();
     }
     if (result.error && isMissingColumnError(result.error, "Membership number")) {
-      const fallbackPayload = {
-        ...buildLowercaseMemberNamePayload(req.body),
-        role: cleanDisplayText(req.body?.role),
-        joined_date: req.body?.joined_date || null,
-        is_active: req.body?.is_active !== false
-      };
+      const fallbackPayload = buildRegisteredMemberUpdatePayload(
+        Object.fromEntries(Object.entries(req.body || {}).filter(([key]) => key !== "membership_number")),
+        buildLowercaseMemberNamePayload
+      );
       result = await supabase.from(REG_MEMBERS_TABLE).update(fallbackPayload).eq("id", regId).select("*").maybeSingle();
     }
     const { data, error } = result;
