@@ -44,7 +44,7 @@ export async function fetchQuickActions(req, res) {
       const featureId = featureIds[index];
       const flag = featureId ? flagsByFeatureId.get(featureId) : null;
       result[cardId] = {
-        enabled: flag ? Boolean(flag.is_enabled) : true,
+        enabled: flag ? Boolean(flag.is_enabled) : false,
         display_name: flag?.display_name || null,
         tagline: flag?.tagline || null
       };
