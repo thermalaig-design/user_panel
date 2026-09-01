@@ -588,38 +588,45 @@ function MemberDetailsPage() {
   async function handleSave() {
     if (!selected) return;
 
-    const phoneFields = [
-      { key: "mobile", label: "Mobile" },
-      { key: "resident_landline", label: "Resident Landline" },
-      { key: "office_landline", label: "Office Landline" },
-      { key: "whatsapp", label: "WhatsApp" },
-      { key: "emergency_number", label: "Emergency Number" }
-    ];
-    const invalidPhoneField = phoneFields.find(({ key }) => String(editForm[key] || "").trim() && !isStrictTenDigitNumber(editForm[key]));
-    if (invalidPhoneField) {
-      setError(`${invalidPhoneField.label} must be exactly 10 digits.`);
-      if (import.meta.env?.MODE !== "production") {
-        console.warn("[MemberDetailsPage] validation failed", {
-          selectedId,
-          selectedName: selected?.name || "",
-          invalidField: invalidPhoneField.label,
-          value: editForm[invalidPhoneField.key]
-        });
+    if (isMyMember) {
+      const phoneFields = [
+        { key: "mobile", label: "Mobile" },
+        { key: "resident_landline", label: "Resident Landline" },
+        { key: "office_landline", label: "Office Landline" },
+        { key: "whatsapp", label: "WhatsApp" },
+        { key: "emergency_number", label: "Emergency Number" }
+      ];
+      const invalidPhoneField = phoneFields.find(({ key }) => String(editForm[key] || "").trim() && !isStrictTenDigitNumber(editForm[key]));
+      if (invalidPhoneField) {
+        setError(`${invalidPhoneField.label} must be exactly 10 digits.`);
+        if (import.meta.env?.MODE !== "production") {
+          console.warn("[MemberDetailsPage] validation failed", {
+            selectedId,
+            selectedName: selected?.name || "",
+            invalidField: invalidPhoneField.label,
+            value: editForm[invalidPhoneField.key]
+          });
+        }
+        return;
       }
-      return;
     }
 
     setSaving(true);
     try {
       const regId = selected.reg_id || "";
       const memberId = selected.member_id || "";
-      const regPayload = {
-        membership_number: editForm.membership_no,
-        role: roleInputMode === "custom" ? String(customRole || "").trim() : String(editForm.member_role || "").trim(),
-        joined_date: editForm.joined_date,
-        is_active: editForm.is_active,
-        userId: ""
-      };
+      const regPayload = isMyMember
+        ? {
+            membership_number: editForm.membership_no,
+            role: roleInputMode === "custom" ? String(customRole || "").trim() : String(editForm.member_role || "").trim(),
+            joined_date: editForm.joined_date,
+            is_active: editForm.is_active,
+            userId: ""
+          }
+        : {
+            is_active: editForm.is_active,
+            userId: ""
+          };
       if (import.meta.env?.MODE !== "production") {
         console.groupCollapsed("[MemberDetailsPage] save attempt");
         console.log("selected", {
@@ -713,37 +720,41 @@ function MemberDetailsPage() {
         }
       }
       const optimisticSelectedId = String(selected.member_id || selected.reg_id || "");
-      const optimisticPatch = {
-        name: editForm.name,
-        mobile: editForm.mobile,
-        email: editForm.email,
-        home_address: editForm.home_address,
-        office_address: editForm.office_address,
-        company_name: editForm.company_name,
-        resident_landline: editForm.resident_landline,
-        office_landline: editForm.office_landline,
-        gender: editForm.gender,
-        marital_status: editForm.marital_status,
-        dob: editForm.dob,
-        blood_group: editForm.blood_group,
-        nationality: editForm.nationality,
-        aadhaar_id: editForm.aadhaar_id,
-        whatsapp: editForm.whatsapp,
-        instagram: editForm.instagram,
-        linkedin: editForm.linkedin,
-        facebook: editForm.facebook,
-        twitter: editForm.twitter,
-        emergency_name: editForm.emergency_name,
-        emergency_number: editForm.emergency_number,
-        spouse_name: editForm.spouse_name,
-        spouse_contact: editForm.spouse_contact,
-        no_of_children: editForm.no_of_children,
-        membership_no: editForm.membership_no,
-        member_role: roleInputMode === "custom" ? String(customRole || "").trim() : String(editForm.member_role || "").trim(),
-        joined_date: editForm.joined_date,
-        is_active: editForm.is_active,
-        profile_photo_url: editForm.profile_photo_url
-      };
+      const optimisticPatch = isMyMember
+        ? {
+            name: editForm.name,
+            mobile: editForm.mobile,
+            email: editForm.email,
+            home_address: editForm.home_address,
+            office_address: editForm.office_address,
+            company_name: editForm.company_name,
+            resident_landline: editForm.resident_landline,
+            office_landline: editForm.office_landline,
+            gender: editForm.gender,
+            marital_status: editForm.marital_status,
+            dob: editForm.dob,
+            blood_group: editForm.blood_group,
+            nationality: editForm.nationality,
+            aadhaar_id: editForm.aadhaar_id,
+            whatsapp: editForm.whatsapp,
+            instagram: editForm.instagram,
+            linkedin: editForm.linkedin,
+            facebook: editForm.facebook,
+            twitter: editForm.twitter,
+            emergency_name: editForm.emergency_name,
+            emergency_number: editForm.emergency_number,
+            spouse_name: editForm.spouse_name,
+            spouse_contact: editForm.spouse_contact,
+            no_of_children: editForm.no_of_children,
+            membership_no: editForm.membership_no,
+            member_role: roleInputMode === "custom" ? String(customRole || "").trim() : String(editForm.member_role || "").trim(),
+            joined_date: editForm.joined_date,
+            is_active: editForm.is_active,
+            profile_photo_url: editForm.profile_photo_url
+          }
+        : {
+            is_active: editForm.is_active
+          };
       setItems((currentItems) =>
         currentItems.map((item) =>
           String(item.member_id || item.reg_id || "") === optimisticSelectedId
