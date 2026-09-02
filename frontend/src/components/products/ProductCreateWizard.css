@@ -621,6 +621,31 @@
   min-width: 0;
 }
 
+.product-attribute-type-control {
+  display: inline-flex;
+  align-items: center;
+  width: 132px;
+  min-width: 132px;
+  border-radius: 999px;
+  border: 1px solid rgba(184, 122, 51, 0.22);
+  background: rgba(184, 122, 51, 0.1);
+  color: #8b5c1f;
+}
+
+.product-attribute-type-control select {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  outline: none;
+  cursor: pointer;
+  padding: 4px 8px;
+}
+
 .spec-chip-field {
   display: grid;
   gap: 8px;

@@ -70,6 +70,7 @@ function ProductAppDisplayPage() {
   const [categorySearchText, setCategorySearchText] = useState("");
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const [statusFilter, setStatusFilter] = useState("all");
 
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
   const editingRowId = mode.type === "editing" ? mode.rowId : "";
@@ -115,17 +116,18 @@ function ProductAppDisplayPage() {
     };
   }, [trustId]);
 
+  const categoryById = useMemo(() => new Map((categories || []).map((cat) => [String(cat.id), cat])), [categories]);
+
   const categoryOptions = useMemo(() => {
-    const categoryById = new Map((categories || []).map((cat) => [String(cat.id), cat]));
     return (categories || [])
       .map((cat) => ({
         id: cat.id,
         label: buildCategoryPathLabel(cat, categoryById),
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
-  }, [categories]);
+  }, [categories, categoryById]);
 
-  const filteredItems = useMemo(
+  const displayTypeItems = useMemo(
     () =>
       (items || [])
         .filter((item) => String(item.display_type).toLowerCase() === activeDisplayType)
@@ -133,9 +135,32 @@ function ProductAppDisplayPage() {
     [items, activeDisplayType],
   );
 
+  const statusCounts = useMemo(
+    () =>
+      displayTypeItems.reduce(
+        (counts, item) => {
+          const category = categoryById.get(String(item.category_id));
+          const status = String(category?.status || "active").toLowerCase() === "inactive" ? "inactive" : "active";
+          counts[status] += 1;
+          return counts;
+        },
+        { all: displayTypeItems.length, active: 0, inactive: 0 },
+      ),
+    [categoryById, displayTypeItems],
+  );
+
+  const filteredItems = useMemo(() => {
+    if (statusFilter === "all") return displayTypeItems;
+    return displayTypeItems.filter((item) => {
+      const category = categoryById.get(String(item.category_id));
+      const status = String(category?.status || "active").toLowerCase() === "inactive" ? "inactive" : "active";
+      return status === statusFilter;
+    });
+  }, [categoryById, displayTypeItems, statusFilter]);
+
   const usedCategoryIds = useMemo(
-    () => new Set(filteredItems.map((item) => String(item.category_id))),
-    [filteredItems],
+    () => new Set(displayTypeItems.map((item) => String(item.category_id))),
+    [displayTypeItems],
   );
 
   const availableCategoryOptions = useMemo(
@@ -149,6 +174,11 @@ function ProductAppDisplayPage() {
     return availableCategoryOptions.filter((cat) => cat.label.toLowerCase().includes(query));
   }, [availableCategoryOptions, categorySearchText]);
 
+  const selectedNewCategory = useMemo(
+    () => (newRow.category_id ? categoryById.get(String(newRow.category_id)) || null : null),
+    [categoryById, newRow.category_id],
+  );
+
   useEffect(() => {
     setNewRow({ category_id: "", order: "", display_name: "" });
     setDraftOrders({});
@@ -157,6 +187,7 @@ function ProductAppDisplayPage() {
     setCategorySearchText("");
     setIsCategoryDropdownOpen(false);
     setHighlightedIndex(0);
+    setStatusFilter("all");
   }, [activeDisplayType]);
 
   useEffect(() => {
@@ -178,6 +209,11 @@ function ProductAppDisplayPage() {
     }
     if (!newRow.category_id || newRow.order === "") {
       showAlert("Category and order are required.");
+      return;
+    }
+    const selectedCategory = categoryById.get(String(newRow.category_id));
+    if (String(selectedCategory?.status || "active").toLowerCase() !== "active") {
+      showAlert("Activate the category first before assigning display settings.");
       return;
     }
 
@@ -211,6 +247,11 @@ function ProductAppDisplayPage() {
       showAlert("Order is required.");
       return;
     }
+    const category = categoryById.get(String(item.category_id));
+    if (String(category?.status || "active").toLowerCase() !== "active") {
+      showAlert("Activate the category first before updating display settings.");
+      return;
+    }
 
     setBusyId(String(item.id));
     try {
@@ -226,6 +267,31 @@ function ProductAppDisplayPage() {
       toast.success("Update successfully.", { autoClose: 3000 });
     } catch (e) {
       showAlert(e.message || "Failed to update row.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const handleCategoryStatusChange = async (categoryId, nextStatus, busyKey) => {
+    const status = String(nextStatus || "").trim().toLowerCase();
+    if (!["active", "inactive"].includes(status)) return;
+
+    setBusyId(busyKey);
+    try {
+      const result = await api.updateCategoryStatus(categoryId, status);
+      const updatedCategory = result?.category;
+      setCategories((prev) =>
+        prev.map((category) =>
+          String(category.id) === String(categoryId)
+            ? { ...category, status: updatedCategory?.status ?? status }
+            : category,
+        ),
+      );
+      toast.success(status === "active" ? "Category activated successfully." : "Category inactivated successfully.", {
+        autoClose: 3000,
+      });
+    } catch (e) {
+      showAlert(e.message || "Failed to update category status.");
     } finally {
       setBusyId("");
     }
@@ -516,6 +582,18 @@ function ProductAppDisplayPage() {
                 Cards
               </button>
             </div>
+            <label className="products-display-status-filter" htmlFor="app-display-status-filter">
+              <span>Status</span>
+              <select
+                id="app-display-status-filter"
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+              >
+                <option value="all">All Status ({statusCounts.all})</option>
+                <option value="active">Active ({statusCounts.active})</option>
+                <option value="inactive">Inactive ({statusCounts.inactive})</option>
+              </select>
+            </label>
           </div>
 
           {loading ? <div className="products-empty">Loading display order...</div> : null}
@@ -614,6 +692,23 @@ function ProductAppDisplayPage() {
                   onChange={(e) => setNewRow((prev) => ({ ...prev, display_name: e.target.value }))}
                   placeholder="Display name (optional)"
                 />
+                {selectedNewCategory ? (
+                  <label
+                    className={`products-mini-btn status-chip ${
+                      String(selectedNewCategory.status || "active").toLowerCase() === "active" ? "success" : "danger"
+                    }`}
+                    title={!permissions.can_edit ? "You do not have edit access for products" : "Selected category status"}
+                  >
+                    <select
+                      value={String(selectedNewCategory.status || "active").toLowerCase()}
+                      disabled={busyId === "new-status" || !permissions.can_edit}
+                      onChange={(e) => handleCategoryStatusChange(selectedNewCategory.id, e.target.value, "new-status")}
+                    >
+                      <option value="active">Active</option>
+                      <option value="inactive">Inactive</option>
+                    </select>
+                  </label>
+                ) : null}
                 <input
                   className="setu-input products-display-order-input"
                   type="number"
@@ -651,6 +746,8 @@ function ProductAppDisplayPage() {
                   {filteredItems.map((item) => {
                     const isThisRowEditing = editingRowId === String(item.id);
                     const isRowBusy = busyId === String(item.id);
+                    const category = categoryById.get(String(item.category_id));
+                    const categoryStatus = String(category?.status || "active").toLowerCase();
                     const blockedByOther = isLocked && !isThisRowEditing;
                     const handleFieldFocus = (e) => {
                       if (isThisRowEditing) return;
@@ -668,10 +765,23 @@ function ProductAppDisplayPage() {
                           <ScreenShare size={16} />
                         </div>
                         <div>
-                          <h3>{categoryOptions.find((cat) => String(cat.id) === String(item.category_id))?.label || item.display_name || item.display_type}</h3>
+                          <h3>{category ? buildCategoryPathLabel(category, categoryById) : item.display_name || item.display_type}</h3>
                         </div>
                       </div>
                       <div className="products-display-row-actions">
+                        <label
+                          className={`products-mini-btn status-chip ${categoryStatus === "active" ? "success" : "danger"}`}
+                          title={!permissions.can_edit ? "You do not have edit access for products" : "Category status"}
+                        >
+                          <select
+                            value={categoryStatus}
+                            disabled={busyId === `status-${item.id}` || !permissions.can_edit}
+                            onChange={(e) => handleCategoryStatusChange(item.category_id, e.target.value, `status-${item.id}`)}
+                          >
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                          </select>
+                        </label>
                         <input
                           className="setu-input products-display-name-input"
                           type="text"
