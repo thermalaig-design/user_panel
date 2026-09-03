@@ -1,4 +1,6 @@
 import { getAuthHeaders } from "./authHeaders";
+import { getTrustsCacheKey } from "./trustService";
+import { invalidateCache } from "../utils/responseCache";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
@@ -23,17 +25,25 @@ export async function assignTemplateToTrust(trustId, templateId) {
   if (!normalizedTrustId) throw new Error("Trust id is required");
   if (!normalizedTemplateId) throw new Error("Template id is required");
 
-  const rawTrust = typeof window !== "undefined" ? window.localStorage.getItem("selectedTrust") : "";
-  const trust = rawTrust ? safeParse(rawTrust, null) : null;
-  if (!trust || String(trust?.id || "") !== normalizedTrustId) {
-    throw new Error("Trust not found");
+  const res = await fetch(`${API_BASE_URL}/trusts/${encodeURIComponent(normalizedTrustId)}/theme`, {
+    method: "PATCH",
+    headers: getAuthHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ template_id: normalizedTemplateId })
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || payload.success === false) {
+    throw new Error(payload.message || "Failed to apply theme");
   }
 
-  const updatedTrust = { ...trust, template_id: normalizedTemplateId };
+  const rawTrust = typeof window !== "undefined" ? window.localStorage.getItem("selectedTrust") : "";
+  const trust = rawTrust ? safeParse(rawTrust, null) : null;
+  const updatedTrust = { ...(trust || {}), ...(payload.data || {}), id: normalizedTrustId, template_id: normalizedTemplateId };
   if (typeof window !== "undefined") {
     window.localStorage.setItem("selectedTrust", JSON.stringify(updatedTrust));
     window.localStorage.setItem("trustId", normalizedTrustId);
   }
+  invalidateCache(getTrustsCacheKey("", normalizedTrustId));
+  invalidateCache("trusts:list:");
 
   return { success: true, data: updatedTrust };
 }

@@ -247,7 +247,7 @@ export default function ThemePage() {
   const [detailTheme, setDetailTheme] = useState(null);
   const [applyingId, setApplyingId] = useState("");
   const [setuTrustId, setSetuTrustId] = useState("");
-  const [themeFilter, setThemeFilter] = useState("my");
+  const [themeFilter, setThemeFilter] = useState("all");
 
   useEffect(() => {
     if (!locationTrustId) {
@@ -395,6 +395,13 @@ export default function ThemePage() {
         <div className="theme-filter-bar" role="tablist" aria-label="Theme filters">
           <button
             type="button"
+            className={themeFilter === "all" ? "theme-filter-btn active" : "theme-filter-btn"}
+            onClick={() => setThemeFilter("all")}
+          >
+            All <span>{visibleTemplateCount}</span>
+          </button>
+          <button
+            type="button"
             className={themeFilter === "my" ? "theme-filter-btn active" : "theme-filter-btn"}
             onClick={() => setThemeFilter("my")}
           >
@@ -406,13 +413,6 @@ export default function ThemePage() {
             onClick={() => setThemeFilter("setu")}
           >
             Setu <span>{otherThemes.length}</span>
-          </button>
-          <button
-            type="button"
-            className={themeFilter === "all" ? "theme-filter-btn active" : "theme-filter-btn"}
-            onClick={() => setThemeFilter("all")}
-          >
-            All <span>{visibleTemplateCount}</span>
           </button>
         </div>
 
