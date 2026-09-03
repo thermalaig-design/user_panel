@@ -336,6 +336,7 @@ function MemberDetailsPage() {
   const [memberScope, setMemberScope] = useState("my");
   const [sortBy, setSortBy] = useState("name_asc");
   const [roleFilter, setRoleFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [editMode, setEditMode] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -474,6 +475,18 @@ function MemberDetailsPage() {
       .map(([role, count]) => ({ role, count }));
   }, [items]);
   const roleSelectOptions = useMemo(() => roleOptions.map((item) => item.role), [roleOptions]);
+  const statusCounts = useMemo(
+    () =>
+      items.reduce(
+        (counts, item) => {
+          if (item.is_active === false) counts.inactive += 1;
+          else counts.active += 1;
+          return counts;
+        },
+        { all: items.length, active: 0, inactive: 0 }
+      ),
+    [items]
+  );
   const scrollToTop = () => {
     if (typeof window === "undefined") return;
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -529,9 +542,14 @@ function MemberDetailsPage() {
         .some((value) => String(value).toLowerCase().includes(query))
     );
     const roleQuery = String(roleFilter || "").trim().toLowerCase();
-    if (roleQuery === "all") return searchedItems;
-    return searchedItems.filter((item) => String(item.member_role || "").trim().toLowerCase() === roleQuery);
-  }, [memberScope, myMembers, otherMembers, search, roleFilter]);
+    const roleFilteredItems =
+      roleQuery === "all"
+        ? searchedItems
+        : searchedItems.filter((item) => String(item.member_role || "").trim().toLowerCase() === roleQuery);
+    if (statusFilter === "active") return roleFilteredItems.filter((item) => item.is_active !== false);
+    if (statusFilter === "inactive") return roleFilteredItems.filter((item) => item.is_active === false);
+    return roleFilteredItems;
+  }, [memberScope, myMembers, otherMembers, search, roleFilter, statusFilter]);
   const visibleItems = useMemo(() => {
     return [...searchFilteredItems].sort((left, right) => compareMembers(left, right, sortBy));
   }, [searchFilteredItems, sortBy]);
@@ -550,7 +568,7 @@ function MemberDetailsPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [memberScope, search, roleFilter, sortBy]);
+  }, [memberScope, search, roleFilter, statusFilter, sortBy]);
 
   useEffect(() => {
     const firstVisible = visibleItems[0] || null;
@@ -1109,6 +1127,26 @@ function MemberDetailsPage() {
                     {role} ({count})
                   </option>
                 ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="member-details-role-row">
+            <label className="member-details-role-count">
+              <span>Status</span>
+              <strong>{statusCounts[statusFilter] ?? statusCounts.all}</strong>
+            </label>
+            <label className="member-details-role-select">
+              <select
+                value={statusFilter}
+                onChange={(event) => {
+                  setStatusFilter(event.target.value);
+                  setCurrentPage(1);
+                }}
+              >
+                <option value="all">All Status ({statusCounts.all})</option>
+                <option value="active">Active ({statusCounts.active})</option>
+                <option value="inactive">Inactive ({statusCounts.inactive})</option>
               </select>
             </label>
           </div>

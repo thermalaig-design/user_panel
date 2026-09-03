@@ -1,5 +1,6 @@
 
 import { supabase } from "../config/supabaseClient.js";
+import { supabaseAdmin } from "../supabaseAdmin.js";
 
 const TRUST_TABLE_CANDIDATES = [
   process.env.TRUSTS_TABLE,
@@ -35,7 +36,8 @@ function mapTrustRow(row, index) {
   return {
     id: row.id ?? row.trust_id ?? index + 1,
     name: pickValue(row, nameKeys, "Unnamed Trust"),
-    note: pickValue(row, noteKeys, "")
+    note: pickValue(row, noteKeys, ""),
+    template_id: row.template_id ?? row.templateId ?? null
   };
 }
 
@@ -250,4 +252,37 @@ export async function getTrusts(search = "", trustId = "", userId = "", identifi
   }
 
   return [];
+}
+
+export async function updateTrustTemplate(trustId = "", templateId = "") {
+  const normalizedTrustId = String(trustId || "").trim();
+  const normalizedTemplateId = String(templateId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+  if (!normalizedTemplateId) throw new Error("Template id is required");
+
+  let lastError = null;
+  for (const table of TRUST_TABLE_CANDIDATES) {
+    const { data, error } = await supabaseAdmin
+      .from(table)
+      .update({ template_id: normalizedTemplateId })
+      .eq("id", normalizedTrustId)
+      .select("*")
+      .maybeSingle();
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        lastError = error;
+        continue;
+      }
+      throw new Error(error.message);
+    }
+
+    if (data) return mapTrustRow(data, 0);
+  }
+
+  if (lastError) {
+    throw new Error("No trust table found. Set TRUSTS_TABLE in backend/.env to your actual table name.");
+  }
+
+  throw new Error("Trust not found");
 }
