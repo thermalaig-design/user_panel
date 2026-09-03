@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, ArrowLeft, ChevronDown, ChevronRight, FolderTree, Plus, Pencil, Trash2, Image as ImageIcon, SquarePen, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { ToastContainer, toast } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 import PageShell from "../../components/layout/PageShell";
 import { api } from "../../lib/apiClient";
 import { usePermissions } from "../../context/PermissionsContext";
@@ -401,6 +403,10 @@ function ProductCategoryHierarchyPage() {
       setAlertMessage("Order is required.");
       return;
     }
+    if (!isSelectedCategoryActive) {
+      setAlertMessage("Activate the category first before assigning display settings.");
+      return;
+    }
     setBusy(true);
     setActionError("");
     try {
@@ -413,6 +419,7 @@ function ProductCategoryHierarchyPage() {
         if (updated) {
           setDisplayOrders((prev) => prev.map((row) => (String(row.id) === String(updated.id) ? updated : row)));
         }
+        toast.success("Display order updated successfully.", { autoClose: 3000 });
       } else {
         const result = await api.createAppDisplayItem({
           category_id: selectedCategoryId,
@@ -605,6 +612,7 @@ function ProductCategoryHierarchyPage() {
       }
     >
       <section className="products-shell">
+        <ToastContainer position="top-center" />
         <div className="products-view-toolbar">
           <div className="products-stat">
             <strong>{snapshot.categories?.length || 0}</strong>
