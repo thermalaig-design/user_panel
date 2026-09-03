@@ -721,7 +721,7 @@ function ProductAppDisplayPage() {
                     }
                   }}
                   onChange={(e) => setNewRow((prev) => ({ ...prev, order: e.target.value }))}
-                  placeholder="Order"
+                  placeholder="Display order"
                 />
                 <button
                   type="button"
@@ -737,7 +737,7 @@ function ProductAppDisplayPage() {
                   title={!permissions.can_add ? "You do not have add access for products" : ""}
                 >
                   <Plus size={16} />
-                  {busyId === "new" ? "Adding..." : `Add to ${displayLabel}`}
+                  {busyId === "new" ? "Saving..." : `Save to ${displayLabel}`}
                 </button>
               </div>
 
