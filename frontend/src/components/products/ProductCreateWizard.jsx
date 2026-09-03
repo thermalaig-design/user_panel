@@ -207,6 +207,7 @@ export default function ProductCreateWizard({
   const [newAttributeName, setNewAttributeName] = useState("");
   const [attributeSaveLoading, setAttributeSaveLoading] = useState(false);
   const [attributeSaveError, setAttributeSaveError] = useState("");
+  const [attributeTypeSavingId, setAttributeTypeSavingId] = useState("");
 
   const [basic, setBasic] = useState(() =>
     initialCategoryId ? { ...EMPTY_BASIC, category_id: String(initialCategoryId) } : EMPTY_BASIC,
@@ -524,7 +525,14 @@ export default function ProductCreateWizard({
       return p.filter((_, idx) => !toRemove.has(idx));
     });
   };
-  const updateSpec = (i, k, v) => setSpecs((p) => p.map((s, idx) => (idx === i ? { ...s, [k]: v } : s)));
+  const updateSpec = (i, k, v) => {
+    if (k === "value" && String(v || "").includes(",")) {
+      setStepError("Commas are not allowed in specification values. Add each value separately.");
+      return;
+    }
+    setStepError("");
+    setSpecs((p) => p.map((s, idx) => (idx === i ? { ...s, [k]: v } : s)));
+  };
 
   // Groups consecutive spec rows sharing the same attribute_id into one UI row
   // when that attribute is multiselect — each chip is still its own separate
@@ -554,6 +562,11 @@ export default function ProductCreateWizard({
   const addSpecChip = (attributeId, rawValue) => {
     const trimmed = String(rawValue || "").trim();
     if (!trimmed || !attributeId) return;
+    if (trimmed.includes(",")) {
+      setStepError("Commas are not allowed in specification values. Add each value separately.");
+      return;
+    }
+    setStepError("");
     setSpecs((prev) => {
       const existingForAttr = prev.filter((s) => String(s.attribute_id) === String(attributeId));
       const isDuplicate = existingForAttr.some((s) => s.value.trim().toLowerCase() === trimmed.toLowerCase());
@@ -561,6 +574,42 @@ export default function ProductCreateWizard({
       return [...prev, { attribute_id: attributeId, value: trimmed }];
     });
     setChipDrafts((prev) => ({ ...prev, [attributeId]: "" }));
+  };
+
+  const handleAttributeTypeChange = async (attribute, nextType) => {
+    const attributeId = attribute?.id;
+    const attributeName = String(attribute?.attribute_name || "").trim();
+    if (!attributeId || !attributeName || !nextType || nextType === attribute.attribute_type) return;
+
+    setAttributeTypeSavingId(String(attributeId));
+    setStepError("");
+    try {
+      const result = await api.updateAttribute(attributeId, attributeName, nextType);
+      if (!result?.ok) {
+        setStepError(result?.message || "Failed to update attribute type.");
+        return;
+      }
+      setAttributesMaster((prev) =>
+        prev.map((item) =>
+          String(item.id) === String(attributeId)
+            ? { ...item, attribute_type: result.attribute?.attribute_type || nextType }
+            : item,
+        ),
+      );
+      toast.success("Attribute type updated successfully.", {
+        position: "top-center",
+        autoClose: 3000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+        theme: "light",
+      });
+    } catch (error) {
+      setStepError(error.message || "Failed to update attribute type.");
+    } finally {
+      setAttributeTypeSavingId("");
+    }
   };
 
   const handleCategorySelect = (value) => {
@@ -721,6 +770,11 @@ export default function ProductCreateWizard({
       }
 
       if (step === 2) {
+        const hasCommaValue = specs.some((spec) => spec.attribute_id && String(spec.value || "").includes(","));
+        if (hasCommaValue) {
+          setStepError("Commas are not allowed in specification values. Add each value separately.");
+          return;
+        }
         const specRows = specs
           .filter((spec) => spec.attribute_id && String(spec.value || "").trim())
           .map((spec) => ({
@@ -1208,8 +1262,18 @@ export default function ProductCreateWizard({
             const selectedAttrDef =
               selectedInactiveAttr ||
               (spec.attribute_id ? attributesMaster.find((a) => String(a.id) === String(spec.attribute_id)) : null);
-            const attributeTypeBadge = selectedAttrDef ? (
-              <span className="product-attribute-type-tag">{selectedAttrDef.attribute_type || "display"}</span>
+            const attributeTypeControl = selectedAttrDef ? (
+              <label className="product-attribute-type-control">
+                <select
+                  value={selectedAttrDef.attribute_type || "display"}
+                  disabled={attributeTypeSavingId === String(selectedAttrDef.id)}
+                  onChange={(e) => handleAttributeTypeChange(selectedAttrDef, e.target.value)}
+                >
+                  <option value="display">Display</option>
+                  <option value="select">Select</option>
+                  <option value="multiselect">Multiselect</option>
+                </select>
+              </label>
             ) : null;
 
             const attributeSelect = (
@@ -1243,7 +1307,7 @@ export default function ProductCreateWizard({
                 <div className="spec-row" key={groupIndex}>
                   <div className="spec-attribute-cell">
                     {attributeSelect}
-                    {attributeTypeBadge}
+                    {attributeTypeControl}
                   </div>
                   <input
                     className="setu-input"
@@ -1251,6 +1315,12 @@ export default function ProductCreateWizard({
                     value={spec.value}
                     list={`attr-value-suggestions-${spec.attribute_id || i}`}
                     onChange={(e) => updateSpec(i, "value", e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === ",") {
+                        e.preventDefault();
+                        setStepError("Commas are not allowed in specification values. Add each value separately.");
+                      }
+                    }}
                   />
                   <datalist id={`attr-value-suggestions-${spec.attribute_id || i}`}>
                     {(attributeValueSuggestions[spec.attribute_id] || []).map((value) => (
@@ -1274,7 +1344,7 @@ export default function ProductCreateWizard({
               <div className="spec-row spec-row-multiselect" key={groupIndex}>
                 <div className="spec-attribute-cell">
                   {attributeSelect}
-                  {attributeTypeBadge}
+                  {attributeTypeControl}
                 </div>
                 <div className="spec-chip-field">
                   <div className="spec-chip-list">
@@ -1297,9 +1367,21 @@ export default function ProductCreateWizard({
                     placeholder="Type a value and press Enter"
                     value={draftValue}
                     list={`attr-value-suggestions-${attributeId}`}
-                    onChange={(e) => setChipDrafts((prev) => ({ ...prev, [attributeId]: e.target.value }))}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (value.includes(",")) {
+                        setStepError("Commas are not allowed in specification values. Add each value separately.");
+                        return;
+                      }
+                      setStepError("");
+                      setChipDrafts((prev) => ({ ...prev, [attributeId]: value }));
+                    }}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === ",") {
+                      if (e.key === ",") {
+                        e.preventDefault();
+                        setStepError("Commas are not allowed in specification values. Add each value separately.");
+                      }
+                      if (e.key === "Enter") {
                         e.preventDefault();
                         addSpecChip(attributeId, draftValue);
                       }

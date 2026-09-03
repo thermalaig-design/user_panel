@@ -442,6 +442,13 @@ router.patch("/:id/specs", async (req, res) => {
 
   const specs = Array.isArray(req.body.specs) ? req.body.specs : [];
   const removedSpecIds = parsePositiveIds(req.body.removedSpecIds);
+  const commaSeparatedSpec = specs.find((spec) => String(spec?.value || "").includes(","));
+  if (commaSeparatedSpec) {
+    return res.status(400).json({
+      ok: false,
+      message: "Commas are not allowed in specification values. Add each value separately.",
+    });
+  }
 
   for (const specId of removedSpecIds) {
     const { error } = await callCatalogRpc("delete_attribute_value", { id: specId });

@@ -45,6 +45,33 @@ async function fetchDisplayOrderRow(id) {
     .single();
 }
 
+async function ensureCategoryIsActive(req, res, categoryId) {
+  const { data, error } = await supabaseAdmin
+    .from("product_categories")
+    .select("id, status")
+    .eq("id", categoryId)
+    .maybeSingle();
+
+  if (error) {
+    res.status(500).json({ ok: false, message: error.message });
+    return false;
+  }
+  if (!data) {
+    res.status(404).json({ ok: false, message: "Category not found." });
+    return false;
+  }
+  if (String(data.status || "active").toLowerCase() !== "active") {
+    res.status(400).json({
+      ok: false,
+      code: "CATEGORY_INACTIVE",
+      message: "Activate the category first before assigning display settings.",
+    });
+    return false;
+  }
+
+  return true;
+}
+
 async function getDisplayOrderCategoryId(id) {
   const { data, error } = await supabaseAdmin
     .from("product_category_display_order")
@@ -123,6 +150,7 @@ router.post("/", async (req, res) => {
   if (trustLookupError) return res.status(500).json({ ok: false, message: trustLookupError.message });
   if (!(await ensureTrustAccess(req, res, trustId))) return;
   if (!(await ensureAppDisplayPermission(req, res, "add"))) return;
+  if (!(await ensureCategoryIsActive(req, res, categoryId))) return;
 
   const { data: rpcData, error } = await callCatalogRpc("upsert_display_order", {
     category_id: categoryId,
@@ -180,6 +208,14 @@ router.patch("/:id", async (req, res) => {
     return res.status(400).json({ ok: false, message: "No updates provided." });
   }
 
+  let displayCategoryId = updates.category_id;
+  if (displayCategoryId == null) {
+    const { categoryId, error: categoryLookupError } = await getDisplayOrderCategoryId(updates.id);
+    if (categoryLookupError) return res.status(500).json({ ok: false, message: categoryLookupError.message });
+    displayCategoryId = categoryId;
+  }
+  if (!(await ensureCategoryIsActive(req, res, displayCategoryId))) return;
+
   const { error } = await callCatalogRpc("upsert_display_order", updates);
   if (error) return res.status(500).json({ ok: false, message: error.message });
 
@@ -224,6 +260,7 @@ router.patch("/", async (req, res) => {
     const { trustId, error: trustLookupError } = await getCategoryTrustId(categoryId);
     if (trustLookupError) return res.status(500).json({ ok: false, message: trustLookupError.message });
     if (!(await ensureTrustAccess(req, res, trustId))) return;
+    if (!(await ensureCategoryIsActive(req, res, categoryId))) return;
 
     const { data: existingRows, error: existingError } = await supabaseAdmin
       .from("product_category_display_order")
