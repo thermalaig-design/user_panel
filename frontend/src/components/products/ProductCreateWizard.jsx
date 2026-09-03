@@ -526,8 +526,11 @@ export default function ProductCreateWizard({
     });
   };
   const updateSpec = (i, k, v) => {
-    if (k === "value" && String(v || "").includes(",")) {
-      setStepError("Commas are not allowed in specification values. Add each value separately.");
+    const attrDef = attributesMaster.find((attr) => String(attr.id) === String(specs[i]?.attribute_id));
+    const attrType = String(attrDef?.attribute_type || "display").toLowerCase();
+    const shouldBlockComma = ["select", "multiselect"].includes(attrType);
+    if (k === "value" && shouldBlockComma && String(v || "").includes(",")) {
+      setStepError("Commas are not allowed in select or multiselect specification values. Add each value separately.");
       return;
     }
     setStepError("");
@@ -770,9 +773,13 @@ export default function ProductCreateWizard({
       }
 
       if (step === 2) {
-        const hasCommaValue = specs.some((spec) => spec.attribute_id && String(spec.value || "").includes(","));
+        const hasCommaValue = specs.some((spec) => {
+          const attrDef = attributesMaster.find((attr) => String(attr.id) === String(spec.attribute_id));
+          const attrType = String(attrDef?.attribute_type || "display").toLowerCase();
+          return ["select", "multiselect"].includes(attrType) && String(spec.value || "").includes(",");
+        });
         if (hasCommaValue) {
-          setStepError("Commas are not allowed in specification values. Add each value separately.");
+          setStepError("Commas are not allowed in select or multiselect specification values. Add each value separately.");
           return;
         }
         const specRows = specs
@@ -1316,9 +1323,10 @@ export default function ProductCreateWizard({
                     list={`attr-value-suggestions-${spec.attribute_id || i}`}
                     onChange={(e) => updateSpec(i, "value", e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === ",") {
+                      const attrType = String(selectedAttrDef?.attribute_type || "display").toLowerCase();
+                      if (e.key === "," && attrType === "select") {
                         e.preventDefault();
-                        setStepError("Commas are not allowed in specification values. Add each value separately.");
+                        setStepError("Commas are not allowed in select specification values. Add each value separately.");
                       }
                     }}
                   />

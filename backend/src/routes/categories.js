@@ -6,7 +6,8 @@ import { requireAuth } from "../middleware/authMiddleware.js";
 import { ensureTrustAccess } from "../middleware/trustAccess.js";
 import { ensureFeatureAccess, ensureModuleEnabledForTrust } from "../services/permissionService.js";
 
-const MAX_UPLOAD_BYTES = 1 * 1024 * 1024;
+const MAX_UPLOAD_MB = 5;
+const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_UPLOAD_BYTES },
@@ -30,7 +31,7 @@ async function ensureCategoryPermission(req, res, action = "view") {
 // non-JSON error page, which the frontend can't parse a message out of.
 function handleUploadError(err, req, res, next) {
   if (err instanceof multer.MulterError && err.code === "LIMIT_FILE_SIZE") {
-    return res.status(400).json({ ok: false, message: "Image is too large. Maximum allowed size is 1MB." });
+    return res.status(400).json({ ok: false, message: `Image is too large. Maximum allowed size is ${MAX_UPLOAD_MB}MB.` });
   }
   if (err) {
     return res.status(400).json({ ok: false, message: err.message || "Image upload failed." });
@@ -63,7 +64,9 @@ async function uploadCategoryImage(name, file) {
   const { error: uploadError } = await supabaseAdmin.storage
     .from(CATEGORY_BUCKET)
     .upload(path, processed.buffer, { contentType: processed.mimetype, upsert: true });
-  if (uploadError) return { imageUrl: null, size: null, error: uploadError.message };
+  if (uploadError) {
+    return { imageUrl: null, size: null, error: uploadError.message || uploadError.error || "Storage upload failed." };
+  }
 
   const { data } = supabaseAdmin.storage.from(CATEGORY_BUCKET).getPublicUrl(path);
   return { imageUrl: data?.publicUrl ?? null, size: processed.sizeKb, error: null };

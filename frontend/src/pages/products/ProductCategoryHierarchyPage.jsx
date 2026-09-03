@@ -9,6 +9,10 @@ import { usePermissions } from "../../context/PermissionsContext";
 import "./ProductsPage.css";
 
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
+const MAX_CATEGORY_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024;
+const CATEGORY_IMAGE_WIDTH = 900;
+const CATEGORY_IMAGE_HEIGHT = 1200;
+const CATEGORY_IMAGE_MAX_OUTPUT_BYTES = 500 * 1024;
 
 const ATTRIBUTE_TYPE_OPTIONS = [
   { value: "display", label: "Display" },
@@ -31,6 +35,52 @@ function formatSizeKb(kb) {
   if (!Number.isFinite(size) || size <= 0) return "0 KB";
   if (size >= 1024) return `${(size / 1024).toFixed(2)} MB`;
   return `${size.toFixed(size >= 100 ? 0 : 1)} KB`;
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function loadImageElement(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Image could not be loaded."));
+    img.src = src;
+  });
+}
+
+function canvasToBlob(canvas, type, quality) {
+  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+}
+
+async function createCroppedCategoryImage({ file, previewUrl, focusX, focusY, zoom }) {
+  const sourceImage = await loadImageElement(previewUrl);
+  const sourceWidth = sourceImage.naturalWidth || sourceImage.width;
+  const sourceHeight = sourceImage.naturalHeight || sourceImage.height;
+  const coverScale = Math.max(CATEGORY_IMAGE_WIDTH / sourceWidth, CATEGORY_IMAGE_HEIGHT / sourceHeight) * zoom;
+  const cropWidth = CATEGORY_IMAGE_WIDTH / coverScale;
+  const cropHeight = CATEGORY_IMAGE_HEIGHT / coverScale;
+  const centerX = (focusX / 100) * sourceWidth;
+  const centerY = (focusY / 100) * sourceHeight;
+  const sourceX = clamp(centerX - cropWidth / 2, 0, Math.max(0, sourceWidth - cropWidth));
+  const sourceY = clamp(centerY - cropHeight / 2, 0, Math.max(0, sourceHeight - cropHeight));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = CATEGORY_IMAGE_WIDTH;
+  canvas.height = CATEGORY_IMAGE_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(sourceImage, sourceX, sourceY, cropWidth, cropHeight, 0, 0, CATEGORY_IMAGE_WIDTH, CATEGORY_IMAGE_HEIGHT);
+
+  let blob = null;
+  for (const quality of [0.9, 0.82, 0.74, 0.66]) {
+    blob = await canvasToBlob(canvas, "image/jpeg", quality);
+    if (blob && blob.size <= CATEGORY_IMAGE_MAX_OUTPUT_BYTES) break;
+  }
+  if (!blob) throw new Error("Cropped image could not be created.");
+
+  const baseName = file.name.replace(/\.[^.]+$/, "") || "category-image";
+  return new File([blob], `${baseName}-900x1200.jpg`, { type: "image/jpeg" });
 }
 
 function getTrustId(trust) {
@@ -75,6 +125,8 @@ function ProductCategoryHierarchyPage() {
   const [editStatus, setEditStatus] = useState("active");
   const [uploadFile, setUploadFile] = useState(null);
   const [uploadPreviewUrl, setUploadPreviewUrl] = useState("");
+  const [cropDraft, setCropDraft] = useState(null);
+  const [cropSaving, setCropSaving] = useState(false);
   const [newAttributeName, setNewAttributeName] = useState("");
   const [newAttributeType, setNewAttributeType] = useState("display");
   const [busy, setBusy] = useState(false);
@@ -189,6 +241,16 @@ function ProductCategoryHierarchyPage() {
     () => (snapshot.categories || []).reduce((sum, cat) => sum + (Number(cat.imageSizeKb) || 0), 0),
     [snapshot.categories],
   );
+  const productCountByCategoryId = useMemo(() => {
+    const counts = new Map();
+    for (const product of snapshot.products || []) {
+      const key = product.categoryId;
+      if (key == null) continue;
+      const normalizedKey = String(key);
+      counts.set(normalizedKey, (counts.get(normalizedKey) || 0) + 1);
+    }
+    return counts;
+  }, [snapshot.products]);
 
   const selectedCategory = useMemo(
     () => snapshot.categories.find((cat) => cat.id === selectedCategoryId) || null,
@@ -287,6 +349,7 @@ function ProductCategoryHierarchyPage() {
     const isOpen = expanded.has(node.id);
     const isSelected = selectedCategoryId === node.id;
     const descendantCount = countDescendants(node.id);
+    const directProductCount = productCountByCategoryId.get(String(node.id)) || 0;
     const tierClass = depth === 0 ? "root" : hasChildren ? "branch" : "leaf";
 
     return (
@@ -328,6 +391,9 @@ function ProductCategoryHierarchyPage() {
               {descendantCount > children.length ? ` • ${descendantCount} nested` : ""}
             </span>
           </div>
+          <span className="product-hierarchy-count">
+            {directProductCount} product{directProductCount === 1 ? "" : "s"}
+          </span>
         </div>
         {hasChildren && isOpen ? children.map((child) => renderNode(child, depth + 1)) : null}
       </div>
@@ -515,6 +581,7 @@ function ProductCategoryHierarchyPage() {
       if (!result?.ok) throw new Error(result?.message || "Failed to remove image.");
       setUploadFile(null);
       setUploadPreviewUrl("");
+      toast.success("Category image removed successfully.", { autoClose: 3000, toastId: "category-image-remove-success" });
       setCategoryDrafts((prev) => {
         const next = { ...prev };
         if (next[selectedCategoryId]) {
@@ -535,16 +602,27 @@ function ProductCategoryHierarchyPage() {
     }
   };
 
-  const handleSelectCategoryImage = async (file) => {
+  const uploadCategoryImageFile = async (file) => {
     if (!selectedCategoryId || !file) return;
+    if (file.size > MAX_CATEGORY_IMAGE_UPLOAD_BYTES) {
+      const message = "Image is too large. Maximum allowed size is 5 MB.";
+      setActionError(message);
+      toast.error(message, { autoClose: 3000, toastId: "category-image-too-large" });
+      return;
+    }
     setUploadFile(file);
     setUploadPreviewUrl(URL.createObjectURL(file));
     setBusy(true);
     setActionError("");
     try {
+      const hadExistingImage = Boolean(selectedCategory?.image_url);
       const uploadResult = await api.updateCategoryImage(selectedCategoryId, file);
       if (!uploadResult?.ok) throw new Error(uploadResult?.message || "Failed to upload category image.");
       await reload();
+      toast.success(
+        hadExistingImage ? "Category image replaced successfully." : "Category image uploaded successfully.",
+        { autoClose: 3000, toastId: "category-image-upload-success" },
+      );
       setUploadFile(null);
       setUploadPreviewUrl("");
       setCategoryDrafts((prev) => {
@@ -553,9 +631,60 @@ function ProductCategoryHierarchyPage() {
         return next;
       });
     } catch (e) {
-      setActionError(e.message || "Failed to upload category image.");
+      const message = e.message || "Failed to upload category image.";
+      setUploadFile(null);
+      setUploadPreviewUrl("");
+      setActionError(message);
+      toast.error(message, { autoClose: 3000, toastId: "category-image-upload-error" });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleSelectCategoryImage = async (file) => {
+    if (!selectedCategoryId || !file) return;
+    if (!file.type.startsWith("image/")) {
+      const message = "Only image files are allowed.";
+      setActionError(message);
+      toast.error(message, { autoClose: 3000, toastId: "category-image-invalid-type" });
+      return;
+    }
+    if (file.size > MAX_CATEGORY_IMAGE_UPLOAD_BYTES) {
+      const message = "Image is too large. Maximum allowed size is 5 MB.";
+      setActionError(message);
+      toast.error(message, { autoClose: 3000, toastId: "category-image-too-large" });
+      return;
+    }
+    setActionError("");
+    setCropDraft({
+      file,
+      previewUrl: URL.createObjectURL(file),
+      focusX: 50,
+      focusY: 50,
+      zoom: 1,
+    });
+  };
+
+  const cancelCategoryCrop = () => {
+    if (cropDraft?.previewUrl) URL.revokeObjectURL(cropDraft.previewUrl);
+    setCropDraft(null);
+    setCropSaving(false);
+  };
+
+  const confirmCategoryCrop = async () => {
+    if (!cropDraft || cropSaving) return;
+    setCropSaving(true);
+    try {
+      const croppedFile = await createCroppedCategoryImage(cropDraft);
+      URL.revokeObjectURL(cropDraft.previewUrl);
+      setCropDraft(null);
+      setCropSaving(false);
+      await uploadCategoryImageFile(croppedFile);
+    } catch (error) {
+      const message = error.message || "Could not crop image. Please try another photo.";
+      setActionError(message);
+      toast.error(message, { autoClose: 3000, toastId: "category-image-crop-error" });
+      setCropSaving(false);
     }
   };
 
@@ -738,12 +867,15 @@ function ProductCategoryHierarchyPage() {
                           Remove Image
                         </button>
                         <label className="products-file-btn">
-                          Choose File
+                          {selectedCategory.image_url ? "Replace Image" : "Choose Image"}
                           <input
                             type="file"
                             accept="image/*"
                             disabled={!permissions.can_edit}
-                            onChange={(e) => handleSelectCategoryImage(e.target.files?.[0] || null)}
+                            onChange={(e) => {
+                              handleSelectCategoryImage(e.target.files?.[0] || null);
+                              e.target.value = "";
+                            }}
                           />
                         </label>
                         <span className="product-file-name">
@@ -776,7 +908,7 @@ function ProductCategoryHierarchyPage() {
                         className="setu-input products-display-order-input"
                         type="number"
                         min="0"
-                        placeholder="Order"
+                        placeholder="Display order"
                         value={displayOrderValue}
                         onChange={(e) => setDisplayOrderValue(e.target.value)}
                       />
@@ -1142,6 +1274,87 @@ function ProductCategoryHierarchyPage() {
                 title={!permissions.can_edit ? "You do not have edit access for products" : ""}
               >
                 Save Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {cropDraft ? (
+        <div className="products-modal-overlay">
+          <div className="products-modal category-crop-modal">
+            <div className="products-modal-head">
+              <div>
+                <h3>Crop Category Image</h3>
+                <p className="category-crop-subtitle">Set the 3:4 category image before upload.</p>
+              </div>
+              <button className="products-modal-close" type="button" onClick={cancelCategoryCrop} disabled={cropSaving}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="category-crop-modal-body">
+              <div className="category-crop-editor">
+                <div className="category-crop-frame">
+                  <img
+                    src={cropDraft.previewUrl}
+                    alt="Selected category crop"
+                    style={{
+                      objectPosition: `${cropDraft.focusX}% ${cropDraft.focusY}%`,
+                      transform: `scale(${cropDraft.zoom})`,
+                    }}
+                  />
+                  <div className="category-crop-shade" />
+                  <span className="category-crop-ratio-label">3:4 category</span>
+                </div>
+                <div className="category-crop-controls">
+                  <label>
+                    Horizontal focus
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={cropDraft.focusX}
+                      onChange={(e) => setCropDraft((prev) => ({ ...prev, focusX: Number(e.target.value) }))}
+                    />
+                  </label>
+                  <label>
+                    Vertical focus
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={cropDraft.focusY}
+                      onChange={(e) => setCropDraft((prev) => ({ ...prev, focusY: Number(e.target.value) }))}
+                    />
+                  </label>
+                  <label>
+                    Zoom
+                    <input
+                      type="range"
+                      min="1"
+                      max="2.2"
+                      step="0.05"
+                      value={cropDraft.zoom}
+                      onChange={(e) => setCropDraft((prev) => ({ ...prev, zoom: Number(e.target.value) }))}
+                    />
+                  </label>
+                </div>
+              </div>
+              <div className="category-crop-guidance">
+                <strong>Category image standard</strong>
+                <span>Aspect ratio: 3:4</span>
+                <span>Recommended: 900 x 1200 px</span>
+                <span>Minimum safe size: 600 x 800 px</span>
+                <span>File type: WebP/JPG</span>
+                <span>Target size: under 300-500 KB</span>
+              </div>
+            </div>
+            <div className="products-modal-actions">
+              <button type="button" className="products-mini-btn" onClick={cancelCategoryCrop} disabled={cropSaving}>
+                Cancel
+              </button>
+              <button type="button" className="products-action-btn small" onClick={confirmCategoryCrop} disabled={cropSaving}>
+                {cropSaving ? "Preparing..." : "Use This Crop"}
               </button>
             </div>
           </div>
