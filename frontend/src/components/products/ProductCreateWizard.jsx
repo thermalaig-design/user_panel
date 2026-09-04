@@ -17,7 +17,8 @@ const GST_OPTIONS = [0, 5, 12, 18, 28];
 const ADD_CATEGORY_OPTION = "__add_category__";
 const ADD_ATTRIBUTE_OPTION = "__add_attribute__";
 const SUBSCRIPTION_DURATION_OPTIONS = new Set(["days", "week", "month", "year", "lifetime"]);
-const SUBSCRIPTION_BILLING_TYPE_MESSAGE = "Subscriptions must be 1 month, 3 months, 6 months, 12 months, or 1 year.";
+const SUBSCRIPTION_BILLING_TYPE_MESSAGE =
+  "Subscriptions must be 1, 3, 6, or 12 months, or a whole number of years.";
 
 const CATEGORY_EMOJI_RULES = [
   [/women|ladies|female/i, "👗"],
@@ -111,15 +112,16 @@ function deriveBillingType(typeChoice, subscription) {
 
   const duration = Number(subscription.duration);
   const unit = String(subscription.duration_unit || "").toLowerCase();
+  const wholePositiveDuration = Number.isInteger(duration) && duration > 0;
 
-  if (unit === "month") {
+  if (unit === "month" && wholePositiveDuration) {
     if (duration === 1) return "monthly";
     if (duration === 3) return "quarterly";
     if (duration === 6) return "half_yearly";
     if (duration === 12) return "yearly";
   }
 
-  if (unit === "year" && duration === 1) return "yearly";
+  if (unit === "year" && wholePositiveDuration) return "yearly";
 
   return "";
 }
@@ -1574,7 +1576,8 @@ export default function ProductCreateWizard({
                         className="setu-input"
                         type="number"
                         min="1"
-                        placeholder={subscription.duration_unit === "year" ? "e.g. 1" : "1, 3, 6, or 12"}
+                        step="1"
+                        placeholder={subscription.duration_unit === "year" ? "e.g. 1, 2, or 3" : "1, 3, 6, or 12"}
                         value={subscription.duration}
                         onChange={(e) => setSubscription((p) => ({ ...p, duration: e.target.value }))}
                       />
