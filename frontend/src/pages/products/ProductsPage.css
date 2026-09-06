@@ -314,20 +314,21 @@
   border: 1px solid rgba(168, 138, 102, 0.16);
   box-shadow: 0 8px 20px rgba(121, 87, 49, 0.05);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
   width: 100%;
   min-width: 0;
 }
 
 .products-display-row-main {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   min-width: 0;
   flex: 1 1 auto;
-  width: 0;
+  width: auto;
+  padding-top: 7px;
 }
 
 .products-display-row-main > div:not(.products-display-icon) {
@@ -340,9 +341,10 @@
   font-size: 0.95rem;
   line-height: 1.35;
   color: #2a1a12;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
   max-width: 100%;
 }
 
@@ -351,8 +353,10 @@
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
+  flex-wrap: wrap;
   flex: 0 0 auto;
   margin-left: auto;
+  max-width: min(100%, 646px);
 }
 
 .products-display-order-input {
