@@ -2,6 +2,10 @@ import { getAuthHeaders } from "../services/authHeaders.js";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
+function encodePathSegment(value) {
+  return encodeURIComponent(String(value ?? ""));
+}
+
 async function request(path, options = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,
@@ -31,23 +35,23 @@ export const api = {
     }),
 
   updateDraftProduct: (id, basic) =>
-    request(`/products/${id}`, {
+    request(`/products/${encodePathSegment(id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(basic),
     }),
 
   updateProductStatus: (id, status) =>
-    request(`/products/${id}/status`, {
+    request(`/products/${encodePathSegment(id)}/status`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
     }),
 
-  getProduct: (id) => request(`/products/${id}`),
+  getProduct: (id) => request(`/products/${encodePathSegment(id)}`),
 
   saveProductSpecs: (id, specs, removedSpecIds = []) =>
-    request(`/products/${id}/specs`, {
+    request(`/products/${encodePathSegment(id)}/specs`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ specs, removedSpecIds }),
@@ -59,33 +63,33 @@ export const api = {
     if (removedImageIds.length > 0) {
       formData.append("removedImageIds", JSON.stringify(removedImageIds));
     }
-    return request(`/products/${id}/images`, { method: "PATCH", body: formData });
+    return request(`/products/${encodePathSegment(id)}/images`, { method: "PATCH", body: formData });
   },
 
   saveProductPricing: (id, pricing) =>
-    request(`/products/${id}/pricing`, {
+    request(`/products/${encodePathSegment(id)}/pricing`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pricing),
     }),
 
   saveProductSubscription: (id, subscription) =>
-    request(`/products/${id}/subscription`, {
+    request(`/products/${encodePathSegment(id)}/subscription`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(subscription),
     }),
 
   deactivateProductSubscription: (id, subscriptionId) =>
-    request(`/products/${id}/subscription/deactivate`, {
+    request(`/products/${encodePathSegment(id)}/subscription/deactivate`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: subscriptionId }),
     }),
 
-  finalizeProduct: (id) => request(`/products/${id}/finalize`, { method: "PATCH" }),
+  finalizeProduct: (id) => request(`/products/${encodePathSegment(id)}/finalize`, { method: "PATCH" }),
 
-  deleteProduct: (id) => request(`/products/${id}`, { method: "DELETE" }),
+  deleteProduct: (id) => request(`/products/${encodePathSegment(id)}`, { method: "DELETE" }),
 
   getCategories: (trustId) => {
     if (!trustId) return Promise.resolve([]);
@@ -102,16 +106,16 @@ export const api = {
   },
 
   updateCategory: (id, payload) =>
-    request(`/categories/${id}`, {
+    request(`/categories/${encodePathSegment(id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
 
-  deleteCategory: (id) => request(`/categories/${id}`, { method: "DELETE" }),
+  deleteCategory: (id) => request(`/categories/${encodePathSegment(id)}`, { method: "DELETE" }),
 
   updateCategoryStatus: (id, status) =>
-    request(`/categories/${id}/status`, {
+    request(`/categories/${encodePathSegment(id)}/status`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
@@ -120,13 +124,13 @@ export const api = {
   updateCategoryImage: (id, imageFile) => {
     const formData = new FormData();
     formData.append("image", imageFile);
-    return request(`/categories/${id}/image`, { method: "PATCH", body: formData });
+    return request(`/categories/${encodePathSegment(id)}/image`, { method: "PATCH", body: formData });
   },
 
   removeCategoryImage: (id) => {
     const formData = new FormData();
     formData.append("remove", "true");
-    return request(`/categories/${id}/image`, { method: "PATCH", body: formData });
+    return request(`/categories/${encodePathSegment(id)}/image`, { method: "PATCH", body: formData });
   },
 
   getAttributes: () => request("/attributes"),
@@ -144,7 +148,7 @@ export const api = {
     }),
 
   updateAttribute: (id, name, attributeType) =>
-    request(`/attributes/${id}`, {
+    request(`/attributes/${encodePathSegment(id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -153,7 +157,7 @@ export const api = {
       }),
     }),
 
-  deleteAttribute: (id) => request(`/attributes/${id}`, { method: "DELETE" }),
+  deleteAttribute: (id) => request(`/attributes/${encodePathSegment(id)}`, { method: "DELETE" }),
 
   // Populates the read-only Category Hierarchy and Product List views.
   // Backend fetches this from Supabase and returns it already flattened.
@@ -175,14 +179,14 @@ export const api = {
     }),
 
   updateAppDisplayItem: (id, payload) =>
-    request(`/app-display/${id}`, {
+    request(`/app-display/${encodePathSegment(id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
 
   deleteAppDisplayItem: (id) =>
-    request(`/app-display/${id}`, {
+    request(`/app-display/${encodePathSegment(id)}`, {
       method: "DELETE",
     }),
 
@@ -200,10 +204,13 @@ export const api = {
     trustId ? request(`/purchases?trustId=${encodeURIComponent(trustId)}`) : Promise.resolve({ ok: true, purchases: [] }),
 
   getMemberPurchases: (memberId, trustId) =>
-    request(`/purchases/${memberId}?trustId=${encodeURIComponent(trustId)}`),
+    request(`/purchases/${encodePathSegment(memberId)}?trustId=${encodeURIComponent(trustId)}`),
 
   getPurchaseCatalog: (trustId) =>
     request(`/purchases/catalog/list?trustId=${encodeURIComponent(trustId)}`),
+
+  getProductCatalog: (trustId) =>
+    request(`/products/catalog/list?trustId=${encodeURIComponent(trustId)}`),
 
   upsertPurchase: (memberId, trustId, purchase) =>
     request("/purchases", {

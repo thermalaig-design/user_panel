@@ -33,11 +33,21 @@ export async function getCategoryTrustId(categoryId) {
 }
 
 export async function getProductTrustId(productId) {
-  const { data, error } = await supabaseAdmin
+  const { data: product, error: productError } = await supabaseAdmin
     .from("product_catalog")
-    .select("category_id, product_categories!inner(trust_id)")
+    .select("category_id")
     .eq("id", productId)
     .maybeSingle();
-  if (error) return { trustId: null, error };
-  return { trustId: data?.product_categories?.trust_id ?? null, error: null };
+
+  if (productError) return { trustId: null, error: productError };
+  if (!product?.category_id) return { trustId: null, error: null };
+
+  const { data: category, error: categoryError } = await supabaseAdmin
+    .from("product_categories")
+    .select("trust_id")
+    .eq("id", product.category_id)
+    .maybeSingle();
+
+  if (categoryError) return { trustId: null, error: categoryError };
+  return { trustId: category?.trust_id ?? null, error: null };
 }
