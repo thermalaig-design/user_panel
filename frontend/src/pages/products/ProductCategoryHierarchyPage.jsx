@@ -91,7 +91,7 @@ function getTrustId(trust) {
 function buildTree(rows) {
   const byParent = new Map();
   for (const row of rows) {
-    const key = row.parent_id ?? null;
+    const key = row.parent_id == null ? null : String(row.parent_id);
     if (!byParent.has(key)) byParent.set(key, []);
     byParent.get(key).push(row);
   }
@@ -102,10 +102,10 @@ function buildTree(rows) {
 }
 
 function getDescendantIds(tree, parentId) {
-  const children = tree.get(parentId) || [];
+  const children = tree.get(String(parentId)) || [];
   const ids = [];
   for (const child of children) {
-    ids.push(child.id);
+    ids.push(String(child.id));
     ids.push(...getDescendantIds(tree, child.id));
   }
   return ids;
@@ -253,30 +253,30 @@ function ProductCategoryHierarchyPage() {
   }, [snapshot.products]);
 
   const selectedCategory = useMemo(
-    () => snapshot.categories.find((cat) => cat.id === selectedCategoryId) || null,
+    () => snapshot.categories.find((cat) => String(cat.id) === String(selectedCategoryId)) || null,
     [snapshot.categories, selectedCategoryId],
   );
 
   const selectedDraft = selectedCategoryId != null ? categoryDrafts[selectedCategoryId] || null : null;
 
   const selectedDescendantIds = useMemo(
-    () => (selectedCategory ? [selectedCategory.id, ...getDescendantIds(tree, selectedCategory.id)] : []),
+    () => (selectedCategory ? [String(selectedCategory.id), ...getDescendantIds(tree, selectedCategory.id)] : []),
     [selectedCategory, tree],
   );
 
   const selectedProducts = useMemo(
-    () => (snapshot.products || []).filter((product) => selectedDescendantIds.includes(product.categoryId)),
+    () => (snapshot.products || []).filter((product) => selectedDescendantIds.includes(String(product.categoryId))),
     [snapshot.products, selectedDescendantIds],
   );
 
   const productGroups = useMemo(() => {
     const byCategoryId = new Map();
     for (const product of selectedProducts) {
-      const key = product.categoryId;
+      const key = String(product.categoryId);
       if (!byCategoryId.has(key)) byCategoryId.set(key, []);
       byCategoryId.get(key).push(product);
     }
-    const catById = new Map((snapshot.categories || []).map((cat) => [cat.id, cat]));
+    const catById = new Map((snapshot.categories || []).map((cat) => [String(cat.id), cat]));
     return Array.from(byCategoryId.entries())
       .map(([categoryId, products]) => ({
         categoryId,
@@ -289,7 +289,7 @@ function ProductCategoryHierarchyPage() {
   const selectedAttributes = useMemo(
     () =>
       (snapshot.attributes || []).filter(
-        (attr) => attr.category_id === selectedCategoryId && attr.status !== "inactive",
+        (attr) => String(attr.category_id) === String(selectedCategoryId) && attr.status !== "inactive",
       ),
     [snapshot.attributes, selectedCategoryId],
   );
@@ -308,10 +308,12 @@ function ProductCategoryHierarchyPage() {
   const categoryOptions = useMemo(
     () =>
       (snapshot.categories || [])
-        .filter((cat) => cat.id !== selectedCategoryId)
+        .filter((cat) => String(cat.id) !== String(selectedCategoryId))
         .map((cat) => ({
           id: cat.id,
-          label: cat.parent_id ? `${snapshot.categories.find((x) => x.id === cat.parent_id)?.name || "Parent"} > ${cat.name}` : cat.name,
+          label: cat.parent_id
+            ? `${snapshot.categories.find((x) => String(x.id) === String(cat.parent_id))?.name || "Parent"} > ${cat.name}`
+            : cat.name,
         }))
         .sort((a, b) => a.label.localeCompare(b.label)),
     [snapshot.categories, selectedCategoryId],
@@ -344,10 +346,10 @@ function ProductCategoryHierarchyPage() {
   const countDescendants = (parentId) => getDescendantIds(tree, parentId).length;
 
   const renderNode = (node, depth = 0) => {
-    const children = tree.get(node.id) || [];
+    const children = tree.get(String(node.id)) || [];
     const hasChildren = children.length > 0;
     const isOpen = expanded.has(node.id);
-    const isSelected = selectedCategoryId === node.id;
+    const isSelected = String(selectedCategoryId) === String(node.id);
     const descendantCount = countDescendants(node.id);
     const directProductCount = productCountByCategoryId.get(String(node.id)) || 0;
     const tierClass = depth === 0 ? "root" : hasChildren ? "branch" : "leaf";

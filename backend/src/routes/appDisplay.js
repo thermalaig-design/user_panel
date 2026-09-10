@@ -32,6 +32,12 @@ function normalizeDisplayType(value) {
   return String(value || "").trim().toLowerCase();
 }
 
+function normalizeId(value) {
+  if (value == null) return null;
+  const text = String(value).trim();
+  return text || null;
+}
+
 function normalizeOrder(value) {
   const parsed = Number.parseInt(String(value ?? "").trim(), 10);
   return Number.isFinite(parsed) ? parsed : null;
@@ -131,12 +137,12 @@ router.get("/", async (req, res) => {
 });
 
 router.post("/", async (req, res) => {
-  const categoryId = Number(req.body?.category_id);
+  const categoryId = normalizeId(req.body?.category_id);
   const displayType = normalizeDisplayType(req.body?.display_type);
   const displayName = String(req.body?.display_name || "").trim() || null;
   const order = normalizeOrder(req.body?.order);
 
-  if (!Number.isFinite(categoryId)) {
+  if (!categoryId) {
     return res.status(400).json({ ok: false, message: "Category is required." });
   }
   if (!DISPLAY_TYPES.includes(displayType)) {
@@ -167,14 +173,15 @@ router.post("/", async (req, res) => {
 });
 
 router.patch("/:id", async (req, res) => {
-  if (!(await ensureDisplayOrderAccess(req, res, Number(req.params.id)))) return;
+  const displayOrderId = normalizeId(req.params.id);
+  if (!(await ensureDisplayOrderAccess(req, res, displayOrderId))) return;
   if (!(await ensureAppDisplayPermission(req, res, "edit"))) return;
 
-  const updates = { id: Number(req.params.id) };
+  const updates = { id: displayOrderId };
 
   if (req.body?.category_id != null && req.body?.category_id !== "") {
-    const categoryId = Number(req.body.category_id);
-    if (!Number.isFinite(categoryId)) {
+    const categoryId = normalizeId(req.body.category_id);
+    if (!categoryId) {
       return res.status(400).json({ ok: false, message: "Invalid category." });
     }
     const { trustId, error: trustLookupError } = await getCategoryTrustId(categoryId);
@@ -234,11 +241,12 @@ router.patch("/:id", async (req, res) => {
 });
 
 router.delete("/:id", async (req, res) => {
-  if (!(await ensureDisplayOrderAccess(req, res, Number(req.params.id)))) return;
+  const displayOrderId = normalizeId(req.params.id);
+  if (!(await ensureDisplayOrderAccess(req, res, displayOrderId))) return;
   if (!(await ensureAppDisplayPermission(req, res, "delete"))) return;
 
   const { error } = await callCatalogRpc("upsert_display_order", {
-    id: Number(req.params.id),
+    id: displayOrderId,
     status: "inactive",
   });
   if (error) return res.status(500).json({ ok: false, message: error.message });
@@ -253,9 +261,9 @@ router.patch("/", async (req, res) => {
   if (!(await ensureAppDisplayPermission(req, res, "edit"))) return;
 
   for (const update of updates) {
-    const categoryId = Number(update.category_id);
+    const categoryId = normalizeId(update.category_id);
     const displayType = update.display_type;
-    if (!Number.isFinite(categoryId) || !DISPLAY_TYPES.includes(displayType)) continue;
+    if (!categoryId || !DISPLAY_TYPES.includes(displayType)) continue;
 
     const { trustId, error: trustLookupError } = await getCategoryTrustId(categoryId);
     if (trustLookupError) return res.status(500).json({ ok: false, message: trustLookupError.message });

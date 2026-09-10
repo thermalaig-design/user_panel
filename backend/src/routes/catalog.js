@@ -13,8 +13,20 @@ function getActiveImages(product = {}) {
     .sort(
       (left, right) =>
         Number(left.sort_order ?? 0) - Number(right.sort_order ?? 0) ||
-        Number(left.id ?? 0) - Number(right.id ?? 0),
+        String(left.id ?? "").localeCompare(String(right.id ?? "")),
     );
+}
+
+async function fetchCreatedAtByProductId(productIds) {
+  const ids = [...new Set(productIds.map((id) => String(id || "").trim()).filter(Boolean))];
+  if (ids.length === 0) return new Map();
+
+  const { data, error } = await supabaseAdmin
+    .from("product_catalog")
+    .select("id, created_at")
+    .in("id", ids);
+  if (error) throw error;
+  return new Map((data || []).map((row) => [String(row.id), row.created_at ?? null]));
 }
 
 function flattenCatalogSnapshot(snapshot) {
@@ -53,6 +65,7 @@ function flattenCatalogSnapshot(snapshot) {
         attributes: product.attributes ?? {},
         status: product.status ?? null,
         sortOrder: product.sort_order ?? 0,
+        created_at: product.created_at ?? null,
         imageUrl: activeImages[0]?.image_url ?? null,
         imageSizeKb: activeImages[0]?.size ?? null,
       };
@@ -73,7 +86,18 @@ router.get("/", async (req, res) => {
     return res.status(500).json({ message: error.message });
   }
 
-  res.json(flattenCatalogSnapshot(data));
+  const flattened = flattenCatalogSnapshot(data);
+  try {
+    const createdAtById = await fetchCreatedAtByProductId(flattened.products.map((product) => product.id));
+    flattened.products = flattened.products.map((product) => ({
+      ...product,
+      created_at: product.created_at ?? createdAtById.get(String(product.id)) ?? null,
+    }));
+  } catch (createdAtError) {
+    return res.status(500).json({ message: createdAtError.message });
+  }
+
+  res.json(flattened);
 });
 
 export default router;

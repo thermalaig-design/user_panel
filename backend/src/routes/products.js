@@ -14,7 +14,7 @@ const upload = multer({
 const router = Router();
 router.use(requireAuth);
 
-const PRODUCT_COLUMNS = "id, product_name, category_id, alias_name, product_code, product_type, attributes, status, sort_order";
+const PRODUCT_COLUMNS = "id, product_name, category_id, alias_name, product_code, product_type, attributes, status, sort_order, created_at";
 const CATALOG_RPC = "get_products_by_trust_id";
 const PRODUCT_FEATURE_KEY = "Product";
 
@@ -29,12 +29,18 @@ function isDuplicateCodeMessage(message) {
   return /product_catalog_code_unique/i.test(message || "") || /duplicate key/i.test(message || "");
 }
 
+function normalizeId(value) {
+  if (value == null) return null;
+  const text = String(value).trim();
+  return text || null;
+}
+
 function normalizeBasicPayload(body) {
   const sortOrderRaw = String(body.sort_order ?? "").trim();
   const sortOrder = sortOrderRaw ? parseInt(sortOrderRaw, 10) : null;
   return {
     product_name: body.product_name,
-    category_id: body.category_id != null && body.category_id !== "" ? Number(body.category_id) : null,
+    category_id: normalizeId(body.category_id),
     alias_name: body.alias_name || null,
     product_code: body.code || null,
     product_type: body.product_type || "Product",
@@ -110,6 +116,18 @@ async function ensureProductCanActivate(productId) {
   return ensureProductHasPrice(productId);
 }
 
+async function fetchCreatedAtByProductId(productIds) {
+  const ids = [...new Set(productIds.map((id) => normalizeId(id)).filter(Boolean))];
+  if (ids.length === 0) return new Map();
+
+  const { data, error } = await supabaseAdmin
+    .from("product_catalog")
+    .select("id, created_at")
+    .in("id", ids);
+  if (error) throw error;
+  return new Map((data || []).map((row) => [String(row.id), row.created_at ?? null]));
+}
+
 // Looks up the trust that owns an existing product (via its category) and
 // verifies the logged-in user is allowed to touch that trust. Sends the
 // 403/404 response itself when access should be denied.
@@ -149,7 +167,7 @@ async function uploadProductImages(productId, files) {
     const { data } = supabaseAdmin.storage.from("product-images").getPublicUrl(path);
     if (data?.publicUrl) {
       const { error: insertError } = await callCatalogRpc("upsert_image", {
-        product_id: Number(productId),
+        product_id: normalizeId(productId),
         image_url: data.publicUrl,
         sort_order: nextSortOrder,
         size: processed.sizeKb,
@@ -180,7 +198,7 @@ function parseRemovedImageIds(value) {
   try {
     const parsed = JSON.parse(value);
     if (!Array.isArray(parsed)) return [];
-    return [...new Set(parsed.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))];
+    return [...new Set(parsed.map(normalizeId).filter(Boolean))];
   } catch {
     return [];
   }
@@ -188,7 +206,7 @@ function parseRemovedImageIds(value) {
 
 function parsePositiveIds(value) {
   if (!Array.isArray(value)) return [];
-  return [...new Set(value.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))];
+  return [...new Set(value.map(normalizeId).filter(Boolean))];
 }
 
 function getActiveProductImages(product = {}) {
@@ -197,8 +215,16 @@ function getActiveProductImages(product = {}) {
     .sort(
       (left, right) =>
         Number(left.sort_order ?? 0) - Number(right.sort_order ?? 0) ||
-        Number(left.id ?? 0) - Number(right.id ?? 0),
+        String(left.id ?? "").localeCompare(String(right.id ?? "")),
     );
+}
+
+function compareCreatedAtDesc(left, right) {
+  const leftTime = Date.parse(left.created_at || left.createdAt || "");
+  const rightTime = Date.parse(right.created_at || right.createdAt || "");
+  const safeLeftTime = Number.isNaN(leftTime) ? 0 : leftTime;
+  const safeRightTime = Number.isNaN(rightTime) ? 0 : rightTime;
+  return safeRightTime - safeLeftTime || String(right.id ?? "").localeCompare(String(left.id ?? ""));
 }
 
 router.get("/", async (req, res) => {
@@ -226,13 +252,23 @@ router.get("/", async (req, res) => {
         attributes: product.attributes ?? {},
         status: product.status ?? null,
         sortOrder: product.sort_order ?? 0,
+        created_at: product.created_at ?? null,
         imageUrl: activeImages[0]?.image_url ?? null,
         imageSizeKb: activeImages[0]?.size ?? null,
       });
     }
   }
 
-  products.sort((a, b) => Number(b.id) - Number(a.id));
+  try {
+    const createdAtById = await fetchCreatedAtByProductId(products.map((product) => product.id));
+    for (const product of products) {
+      product.created_at = product.created_at ?? createdAtById.get(String(product.id)) ?? null;
+    }
+  } catch (createdAtError) {
+    return res.status(500).json({ message: createdAtError.message });
+  }
+
+  products.sort(compareCreatedAtDesc);
 
   res.json(products);
 });
@@ -254,6 +290,20 @@ router.get("/tab-visibility", async (req, res) => {
 
   if (error) return res.status(500).json({ success: false, message: error.message });
   res.json({ success: true, visible: Boolean(data?.is_enabled) });
+});
+
+router.get("/catalog/list", async (req, res) => {
+  const { trustId } = req.query;
+  if (!trustId) return res.status(400).json({ ok: false, message: "trustId is required." });
+  if (!(await ensureTrustAccess(req, res, trustId))) return;
+  if (!(await ensureModuleEnabledForTrust(req, res, trustId, "products", "Products"))) return;
+  if (!(await ensureProductPermission(req, res, "view"))) return;
+
+  const { data, error } = await supabaseAdmin.rpc(CATALOG_RPC, { p_trust_id: trustId, p_action: "get" });
+  if (error) return res.status(500).json({ ok: false, message: error.message });
+  if (!data?.success) return res.status(500).json({ ok: false, message: data?.error || "Failed to load products." });
+
+  res.json({ ok: true, categories: data?.categories || [] });
 });
 
 router.get("/:id", async (req, res) => {
@@ -393,7 +443,7 @@ router.patch("/:id", async (req, res) => {
   if (categoryLookupError) return res.status(500).json({ ok: false, message: categoryLookupError.message });
   if (!(await ensureTrustAccess(req, res, newCategoryTrustId))) return;
 
-  const { error } = await callCatalogRpc("upsert_product", { id: Number(req.params.id), ...basic });
+  const { error } = await callCatalogRpc("upsert_product", { id: normalizeId(req.params.id), ...basic });
   if (error) {
     if (isDuplicateCodeMessage(error.message)) {
       return res.status(409).json({
@@ -426,7 +476,7 @@ router.patch("/:id/status", async (req, res) => {
     if (!activationCheck.ok) return res.status(activationCheck.status).json({ ok: false, message: activationCheck.message });
   }
 
-  const { error } = await callCatalogRpc("upsert_product", { id: Number(req.params.id), status });
+  const { error } = await callCatalogRpc("upsert_product", { id: normalizeId(req.params.id), status });
   if (error) return res.status(500).json({ ok: false, message: error.message });
 
   const { data: product, error: fetchError } = await fetchProductRow(req.params.id);
@@ -458,9 +508,9 @@ router.patch("/:id/specs", async (req, res) => {
   const specRows = specs
     .filter((spec) => spec.attribute_id && String(spec.value || "").trim())
     .map((spec) => ({
-      ...(spec.id ? { id: Number(spec.id) } : {}),
-      product_id: Number(productId),
-      attribute_id: spec.attribute_id,
+      ...(normalizeId(spec.id) ? { id: normalizeId(spec.id) } : {}),
+      product_id: normalizeId(productId),
+      attribute_id: normalizeId(spec.attribute_id),
       value: String(spec.value).trim(),
     }));
 
@@ -491,7 +541,7 @@ router.patch("/:id/images", upload.array("images"), async (req, res) => {
       .in("id", removedImageIds);
     if (ownershipError) return res.status(500).json({ ok: false, message: ownershipError.message });
 
-    const ownedImageIds = new Set((ownedImageRows || []).map((row) => Number(row.id)));
+    const ownedImageIds = new Set((ownedImageRows || []).map((row) => String(row.id)));
     if (ownedImageIds.size !== removedImageIds.length) {
       return res.status(400).json({ ok: false, message: "One or more image ids do not belong to this product." });
     }
@@ -545,7 +595,7 @@ router.patch("/:id/pricing", async (req, res) => {
 
   const { data: rpcData, error } = await callCatalogRpc("upsert_price", {
     ...(existingPriceId ? { id: existingPriceId } : {}),
-    product_id: Number(productId),
+    product_id: normalizeId(productId),
     mrp: pricing.mrp ?? 0,
     discount_pct: pricing.discount_pct ?? 0,
     transport_fee: pricing.transport_fee ?? 0,
@@ -583,7 +633,7 @@ router.post("/:id/subscription", async (req, res) => {
 
   const payload = req.body || {};
 
-  const priceId = payload.price_id != null && payload.price_id !== "" ? Number(payload.price_id) : null;
+  const priceId = normalizeId(payload.price_id);
   if (!priceId) {
     return res.status(400).json({ ok: false, message: "Price is required for subscription." });
   }
@@ -605,7 +655,7 @@ router.post("/:id/subscription", async (req, res) => {
   if (deleteError) return res.status(500).json({ ok: false, message: deleteError.message });
 
   const { data: rpcData, error } = await callCatalogRpc("upsert_subscription", {
-    product_id: Number(productId),
+    product_id: normalizeId(productId),
     price_id: priceId,
     duration,
     duration_unit: durationUnit,
@@ -656,7 +706,7 @@ router.patch("/:id/finalize", async (req, res) => {
   if (activationCheck.error) return res.status(500).json({ ok: false, message: activationCheck.error.message });
   if (!activationCheck.ok) return res.status(activationCheck.status).json({ ok: false, message: activationCheck.message });
 
-  const { error } = await callCatalogRpc("upsert_product", { id: Number(productId), status: "active" });
+  const { error } = await callCatalogRpc("upsert_product", { id: normalizeId(productId), status: "active" });
   if (error) return res.status(500).json({ ok: false, message: error.message });
 
   const { data, error: fetchError } = await fetchProductRow(productId);
@@ -682,6 +732,7 @@ router.patch("/:id/finalize", async (req, res) => {
       productType: data.product_type ?? null,
       status: data.status,
       sortOrder: data.sort_order ?? 0,
+      created_at: data.created_at ?? null,
       imageUrl: imageRows?.[0]?.image_url ?? null,
     },
   });

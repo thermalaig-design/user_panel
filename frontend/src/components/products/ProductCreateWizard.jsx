@@ -16,6 +16,11 @@ const PRODUCT_IMAGE_HEIGHT = 1600;
 const GST_OPTIONS = [0, 5, 12, 18, 28];
 const ADD_CATEGORY_OPTION = "__add_category__";
 const ADD_ATTRIBUTE_OPTION = "__add_attribute__";
+const ATTRIBUTE_TYPE_OPTIONS = [
+  { value: "display", label: "Display" },
+  { value: "select", label: "Select" },
+  { value: "multiselect", label: "Multiselect" },
+];
 const SUBSCRIPTION_DURATION_OPTIONS = new Set(["days", "week", "month", "year", "lifetime"]);
 const SUBSCRIPTION_BILLING_TYPE_MESSAGE =
   "Subscriptions must be 1, 3, 6, or 12 months, or a whole number of years.";
@@ -207,6 +212,7 @@ export default function ProductCreateWizard({
 
   const [attributeManagerRow, setAttributeManagerRow] = useState(null);
   const [newAttributeName, setNewAttributeName] = useState("");
+  const [newAttributeType, setNewAttributeType] = useState("display");
   const [attributeSaveLoading, setAttributeSaveLoading] = useState(false);
   const [attributeSaveError, setAttributeSaveError] = useState("");
   const [attributeTypeSavingId, setAttributeTypeSavingId] = useState("");
@@ -342,8 +348,8 @@ export default function ProductCreateWizard({
 
   useEffect(() => {
     if (step !== 1 || !basic.category_id || categories.length === 0) return;
-    const selectedId = parseInt(basic.category_id, 10);
-    const exists = categories.some((c) => c.id === selectedId);
+    const selectedId = String(basic.category_id);
+    const exists = categories.some((c) => String(c.id) === selectedId);
     if (!exists) {
       setBasic((p) => ({ ...p, category_id: "" }));
       setSubmitError("Selected category is no longer available. Please choose again.");
@@ -381,19 +387,20 @@ export default function ProductCreateWizard({
   }, [trustId]);
 
   const categoryRootId = useMemo(() => {
-    const byId = new Map(categories.map((c) => [c.id, c]));
+    const byId = new Map(categories.map((c) => [String(c.id), c]));
     const cache = new Map();
 
     const findRoot = (id, visited = new Set()) => {
-      if (cache.has(id)) return cache.get(id);
-      const node = byId.get(id);
-      if (!node || !node.parent_id || visited.has(id)) {
-        cache.set(id, id);
-        return id;
+      const normalizedId = String(id);
+      if (cache.has(normalizedId)) return cache.get(normalizedId);
+      const node = byId.get(normalizedId);
+      if (!node || !node.parent_id || visited.has(normalizedId)) {
+        cache.set(normalizedId, normalizedId);
+        return normalizedId;
       }
-      visited.add(id);
+      visited.add(normalizedId);
       const root = findRoot(node.parent_id, visited);
-      cache.set(id, root);
+      cache.set(normalizedId, root);
       return root;
     };
 
@@ -403,10 +410,10 @@ export default function ProductCreateWizard({
 
   const attributes = useMemo(() => {
     if (!basic.category_id) return [];
-    const selectedId = parseInt(basic.category_id, 10);
+    const selectedId = String(basic.category_id);
     const rootId = categoryRootId.get(selectedId) ?? selectedId;
     const inTree = attributesMaster.filter(
-      (a) => a.status !== "inactive" && (categoryRootId.get(a.category_id) ?? a.category_id) === rootId,
+      (a) => a.status !== "inactive" && (categoryRootId.get(String(a.category_id)) ?? String(a.category_id)) === rootId,
     );
 
     // Same-named attributes may exist as separate rows under different categories
@@ -420,7 +427,7 @@ export default function ProductCreateWizard({
     for (const a of inTree) {
       const key = a.attribute_name.trim().toLowerCase();
       const existing = byName.get(key);
-      if (!existing || (a.category_id === selectedId && existing.category_id !== selectedId)) {
+      if (!existing || (String(a.category_id) === selectedId && String(existing.category_id) !== selectedId)) {
         byName.set(key, a);
       }
     }
@@ -432,7 +439,7 @@ export default function ProductCreateWizard({
     .sort((a, b) => a.name.localeCompare(b.name));
   const getVisibleChildren = (parentId, parentName) =>
     [...categories]
-      .filter((s) => s.parent_id === parentId && s.name.trim().toLowerCase() !== parentName.trim().toLowerCase())
+      .filter((s) => String(s.parent_id) === String(parentId) && s.name.trim().toLowerCase() !== parentName.trim().toLowerCase())
       .sort((a, b) => a.name.localeCompare(b.name));
 
   const renderCategoryNode = (cat, depth) => (
@@ -452,19 +459,20 @@ export default function ProductCreateWizard({
     </div>
   );
   const categoryPathById = useMemo(() => {
-    const byId = new Map(categories.map((c) => [c.id, c]));
+    const byId = new Map(categories.map((c) => [String(c.id), c]));
     const cache = new Map();
 
     const buildPath = (id, visited = new Set()) => {
-      if (cache.has(id)) return cache.get(id);
-      const node = byId.get(id);
+      const normalizedId = String(id);
+      if (cache.has(normalizedId)) return cache.get(normalizedId);
+      const node = byId.get(normalizedId);
       if (!node) return "";
-      if (visited.has(id)) return node.name;
-      visited.add(id);
+      if (visited.has(normalizedId)) return node.name;
+      visited.add(normalizedId);
 
       const parentPath = node.parent_id ? buildPath(node.parent_id, visited) : "";
       const path = parentPath ? `${parentPath} > ${node.name}` : node.name;
-      cache.set(id, path);
+      cache.set(normalizedId, path);
       return path;
     };
 
@@ -489,11 +497,11 @@ export default function ProductCreateWizard({
     return { roots, children };
   }, [categories, categoryPathById]);
 
-  const selectedCatName = categoryPathById.get(parseInt(basic.category_id, 10)) || "-";
+  const selectedCatName = categoryPathById.get(String(basic.category_id)) || "-";
   const selectedRootCategoryName = (() => {
-    const selectedId = parseInt(basic.category_id, 10);
+    const selectedId = String(basic.category_id);
     const rootId = categoryRootId.get(selectedId) ?? selectedId;
-    return categories.find((c) => c.id === rootId)?.name || selectedCatName;
+    return categories.find((c) => String(c.id) === rootId)?.name || selectedCatName;
   })();
 
   const updateBasic = (k, v) => setBasic((p) => ({ ...p, [k]: v }));
@@ -579,6 +587,32 @@ export default function ProductCreateWizard({
       return [...prev, { attribute_id: attributeId, value: trimmed }];
     });
     setChipDrafts((prev) => ({ ...prev, [attributeId]: "" }));
+  };
+
+  const getSpecsWithPendingMultiselectDrafts = () => {
+    let hasInvalidPendingChip = false;
+    const specsForSave = [...specs];
+
+    for (const group of specGroups) {
+      if (!group.isMultiselect || !group.attribute_id) continue;
+
+      const attributeId = String(group.attribute_id);
+      const trimmed = String(chipDrafts[attributeId] || "").trim();
+      if (!trimmed) continue;
+
+      if (trimmed.includes(",")) {
+        hasInvalidPendingChip = true;
+        continue;
+      }
+
+      const existingForAttr = specsForSave.filter((spec) => String(spec.attribute_id) === attributeId);
+      const isDuplicate = existingForAttr.some((spec) => String(spec.value || "").trim().toLowerCase() === trimmed.toLowerCase());
+      if (!isDuplicate && existingForAttr.length < MAX_MULTISELECT_VALUES) {
+        specsForSave.push({ attribute_id: attributeId, value: trimmed });
+      }
+    }
+
+    return { specsForSave, hasInvalidPendingChip };
   };
 
   const handleAttributeTypeChange = async (attribute, nextType) => {
@@ -775,7 +809,12 @@ export default function ProductCreateWizard({
       }
 
       if (step === 2) {
-        const hasCommaValue = specs.some((spec) => {
+        const { specsForSave, hasInvalidPendingChip } = getSpecsWithPendingMultiselectDrafts();
+        if (hasInvalidPendingChip) {
+          setStepError("Commas are not allowed in select or multiselect specification values. Add each value separately.");
+          return;
+        }
+        const hasCommaValue = specsForSave.some((spec) => {
           const attrDef = attributesMaster.find((attr) => String(attr.id) === String(spec.attribute_id));
           const attrType = String(attrDef?.attribute_type || "display").toLowerCase();
           return ["select", "multiselect"].includes(attrType) && String(spec.value || "").includes(",");
@@ -784,11 +823,11 @@ export default function ProductCreateWizard({
           setStepError("Commas are not allowed in select or multiselect specification values. Add each value separately.");
           return;
         }
-        const specRows = specs
+        const specRows = specsForSave
           .filter((spec) => spec.attribute_id && String(spec.value || "").trim())
           .map((spec) => ({
             id: spec.id || null,
-            attribute_id: parseInt(spec.attribute_id, 10),
+            attribute_id: String(spec.attribute_id),
             value: String(spec.value).trim(),
           }));
         const result = await onSaveSpecs?.(draftId, specRows, removedSpecIds);
@@ -796,6 +835,8 @@ export default function ProductCreateWizard({
           setStepError(result?.message || "Failed to save specifications.");
           return;
         }
+        setSpecs(specsForSave);
+        setChipDrafts({});
         setRemovedSpecIds([]);
         goToStep(target);
         return;
@@ -926,11 +967,11 @@ export default function ProductCreateWizard({
     const name = categoryName.trim();
     if (!name) return;
     const normalizedName = normalizeCategoryName(name);
-    const parentId = parentCategoryId ? parseInt(parentCategoryId, 10) : null;
+    const parentId = parentCategoryId ? String(parentCategoryId) : null;
 
     const duplicate = categories.some((cat) => {
       const sameParent =
-        (cat.parent_id ?? null) === parentId;
+        (cat.parent_id == null ? null : String(cat.parent_id)) === parentId;
       return sameParent && normalizeCategoryName(cat.name) === normalizedName;
     });
 
@@ -997,12 +1038,14 @@ export default function ProductCreateWizard({
   const openAttributeManager = (rowIndex) => {
     setAttributeManagerRow(rowIndex);
     setNewAttributeName("");
+    setNewAttributeType("display");
     setAttributeSaveError("");
   };
 
   const closeAttributeManager = () => {
     setAttributeManagerRow(null);
     setNewAttributeName("");
+    setNewAttributeType("display");
     setAttributeSaveError("");
   };
 
@@ -1019,7 +1062,7 @@ export default function ProductCreateWizard({
     setAttributeSaveLoading(true);
     setAttributeSaveError("");
     try {
-      const result = await api.createAttribute(basic.category_id, name);
+      const result = await api.createAttribute(basic.category_id, name, newAttributeType);
       if (!result.ok) {
         setAttributeSaveError(result.message || "Failed to add attribute.");
         setAttributeSaveLoading(false);
@@ -1886,7 +1929,7 @@ export default function ProductCreateWizard({
                     {categories
                       .slice()
                       .sort((a, b) =>
-                        (categoryPathById.get(a.id) || a.name).localeCompare(categoryPathById.get(b.id) || b.name),
+                        (categoryPathById.get(String(a.id)) || a.name).localeCompare(categoryPathById.get(String(b.id)) || b.name),
                       )
                       .map((c) => (
                         <option key={c.id} value={c.id}>{categoryPathById.get(c.id) || c.name}</option>
@@ -1964,11 +2007,20 @@ export default function ProductCreateWizard({
             <div className="category-manager category-manager-modal">
               <div className="form-grid-2">
                 <input
-                  className="setu-input form-group-span-2"
+                  className="setu-input"
                   placeholder="Attribute Name *"
                   value={newAttributeName}
                   onChange={(e) => setNewAttributeName(e.target.value)}
                 />
+                <select
+                  className="setu-input"
+                  value={newAttributeType}
+                  onChange={(e) => setNewAttributeType(e.target.value)}
+                >
+                  {ATTRIBUTE_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
               </div>
               <div className="category-manager-actions">
                 <button
