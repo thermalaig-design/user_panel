@@ -6,7 +6,6 @@ import { ensureFeatureAccess, ensureModuleEnabledForTrust } from "../services/pe
 
 const router = Router();
 router.use(requireAuth);
-const CATALOG_RPC = "get_products_by_trust_id";
 const ATTRIBUTE_TYPE_OPTIONS = new Set(["display", "select", "multiselect"]);
 const PRODUCT_FEATURE_KEY = "Product";
 
@@ -21,15 +20,25 @@ function normalizeAttributeType(value) {
   return ATTRIBUTE_TYPE_OPTIONS.has(normalized) ? normalized : null;
 }
 
-async function callCatalogRpc(action, payload) {
-  const { data, error } = await supabaseAdmin.rpc(CATALOG_RPC, {
-    p_trust_id: null,
-    p_action: action,
-    p_payload: payload ?? null,
-  });
-  if (error) return { data: null, error };
-  if (data?.success === false) return { data: null, error: new Error(data.error || `Failed action: ${action}`) };
-  return { data, error: null };
+function normalizeId(value) {
+  if (value == null) return null;
+  const text = String(value).trim();
+  return text || null;
+}
+
+function isDuplicateAttributeError(error) {
+  return /duplicate key/i.test(error?.message || "") || error?.code === "23505";
+}
+
+function handleAttributeWriteError(res, error, fallbackMessage = "Failed to save attribute.") {
+  if (isDuplicateAttributeError(error)) {
+    return res.status(409).json({
+      ok: false,
+      code: "DUPLICATE_ATTRIBUTE",
+      message: "This attribute already exists for the selected category.",
+    });
+  }
+  return res.status(500).json({ ok: false, message: error?.message || fallbackMessage });
 }
 
 async function getAttributeCategoryId(attributeId) {
@@ -135,7 +144,8 @@ router.get("/values", async (req, res) => {
 });
 
 router.patch("/:id", async (req, res) => {
-  if (!(await ensureAttributeAccess(req, res, req.params.id))) return;
+  const attributeId = normalizeId(req.params.id);
+  if (!(await ensureAttributeAccess(req, res, attributeId))) return;
   if (!(await ensureAttributePermission(req, res, "edit"))) return;
 
   const name = String(req.body.attribute_name || "").trim();
@@ -149,29 +159,38 @@ router.patch("/:id", async (req, res) => {
     return res.status(400).json({ ok: false, message: "Invalid attribute type." });
   }
 
-  const { error } = await callCatalogRpc("upsert_category_attribute", {
-    id: Number(req.params.id),
-    attribute_name: name,
-    ...(attributeType ? { attribute_type: attributeType } : {}),
-  });
-  if (error) return res.status(500).json({ ok: false, message: error.message });
+  const { data, error } = await supabaseAdmin
+    .from("product_category_attributes")
+    .update({
+      attribute_name: name,
+      ...(attributeType ? { attribute_type: attributeType } : {}),
+    })
+    .eq("id", attributeId)
+    .select("id, category_id, attribute_name, status, attribute_type")
+    .single();
+  if (error) return handleAttributeWriteError(res, error);
 
   res.json({
     ok: true,
-    attribute: { id: Number(req.params.id), attribute_name: name, ...(attributeType ? { attribute_type: attributeType } : {}) },
+    attribute: {
+      id: data.id,
+      category_id: data.category_id,
+      attribute_name: data.attribute_name,
+      status: data.status || "active",
+      attribute_type: normalizeAttributeType(data.attribute_type) || "display",
+    },
   });
 });
 
 router.delete("/:id", async (req, res) => {
-  if (!(await ensureAttributeAccess(req, res, req.params.id))) return;
+  const attributeId = normalizeId(req.params.id);
+  if (!(await ensureAttributeAccess(req, res, attributeId))) return;
   if (!(await ensureAttributePermission(req, res, "delete"))) return;
 
-  const attributeId = Number(req.params.id);
-
-  const { error } = await callCatalogRpc("upsert_category_attribute", {
-    id: attributeId,
-    status: "inactive",
-  });
+  const { error } = await supabaseAdmin
+    .from("product_category_attributes")
+    .update({ status: "inactive" })
+    .eq("id", attributeId);
   if (error) return res.status(500).json({ ok: false, message: error.message });
 
   res.json({ ok: true });
@@ -180,9 +199,9 @@ router.delete("/:id", async (req, res) => {
 router.post("/", async (req, res) => {
   const { category_id, attribute_name } = req.body;
   const name = String(attribute_name || "").trim();
-  const categoryId = category_id != null ? Number(category_id) : null;
+  const categoryId = normalizeId(category_id);
 
-  if (!name || !Number.isFinite(categoryId)) {
+  if (!name || !categoryId) {
     return res.status(400).json({ ok: false, message: "Category and attribute name are required." });
   }
 
@@ -197,14 +216,28 @@ router.post("/", async (req, res) => {
   if (!(await ensureTrustAccess(req, res, trustId))) return;
   if (!(await ensureAttributePermission(req, res, "add"))) return;
 
-  const { data, error } = await callCatalogRpc("upsert_category_attribute", {
-    category_id: categoryId,
-    attribute_name: name,
-    attribute_type: attributeType,
-  });
-  if (error) return res.status(500).json({ ok: false, message: error.message });
+  const { data, error } = await supabaseAdmin
+    .from("product_category_attributes")
+    .insert({
+      category_id: categoryId,
+      attribute_name: name,
+      attribute_type: attributeType,
+      status: "active",
+    })
+    .select("id, category_id, attribute_name, status, attribute_type")
+    .single();
+  if (error) return handleAttributeWriteError(res, error);
 
-  res.json({ ok: true, attribute: { id: data.id, category_id: categoryId, attribute_name: name, attribute_type: attributeType } });
+  res.json({
+    ok: true,
+    attribute: {
+      id: data.id,
+      category_id: data.category_id,
+      attribute_name: data.attribute_name,
+      status: data.status || "active",
+      attribute_type: normalizeAttributeType(data.attribute_type) || "display",
+    },
+  });
 });
 
 export default router;

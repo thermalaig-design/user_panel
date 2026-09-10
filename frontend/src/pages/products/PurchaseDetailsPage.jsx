@@ -787,7 +787,7 @@ function PurchaseDetailsPage() {
       const purchasePayload = {
         ...(formData.id ? { id: formData.id } : {}),
         type: editingPurchase?.type || "order",
-        product_price_id: Number(formData.product_price_id),
+        product_price_id: String(formData.product_price_id),
         quantity: purchaseProductType === PRODUCT_TYPE_SUBSCRIPTION ? 1 : Number(formData.quantity) || 1,
         unit_price: formData.unit_price === "" ? null : Number(formData.unit_price),
         status: formData.status,
