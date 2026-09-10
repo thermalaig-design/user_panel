@@ -40,8 +40,9 @@ function handleUploadError(err, req, res, next) {
 }
 
 function normalizeCategoryId(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
+  if (value == null) return null;
+  const text = String(value).trim();
+  return text || null;
 }
 
 async function callCatalogRpc(trustId, action, payload) {
@@ -91,14 +92,15 @@ async function getCategoryDescendants(categoryId) {
 
   const byParent = new Map();
   for (const row of allRows || []) {
-    const key = row.parent_id ?? null;
+    const key = normalizeCategoryId(row.parent_id);
     if (!byParent.has(key)) byParent.set(key, []);
-    byParent.get(key).push(row.id);
+    byParent.get(key).push(normalizeCategoryId(row.id));
   }
 
   const descendants = [];
-  const stack = [categoryId];
-  const visited = new Set([categoryId]);
+  const rootId = normalizeCategoryId(categoryId);
+  const stack = [rootId];
+  const visited = new Set([rootId]);
 
   while (stack.length > 0) {
     const current = stack.pop();
@@ -135,21 +137,25 @@ router.get("/", async (req, res) => {
   const { data, error } = await callCatalogRpc(trustId, "get");
   if (error) return res.status(500).json({ message: error.message });
 
-  const categoryIds = (data.categories || []).map((row) => row.id);
-  const { data: sizeRows, error: sizeError } = await supabaseAdmin
-    .from("product_categories")
-    .select("id, img_size")
-    .in("id", categoryIds.length ? categoryIds : [0]);
-  if (sizeError) return res.status(500).json({ message: sizeError.message });
-  const sizeById = new Map((sizeRows || []).map((row) => [row.id, row.img_size]));
+  const categoryIds = (data.categories || []).map((row) => normalizeCategoryId(row.id)).filter(Boolean);
+  let sizeRows = [];
+  if (categoryIds.length > 0) {
+    const { data: fetchedSizeRows, error: sizeError } = await supabaseAdmin
+      .from("product_categories")
+      .select("id, img_size")
+      .in("id", categoryIds);
+    if (sizeError) return res.status(500).json({ message: sizeError.message });
+    sizeRows = fetchedSizeRows || [];
+  }
+  const sizeById = new Map((sizeRows || []).map((row) => [String(row.id), row.img_size]));
 
   const rows = (data.categories || []).map((row) => ({
-    id: row.id,
+    id: normalizeCategoryId(row.id),
     name: row.name ?? `Category ${row.id}`,
-    parent_id: row.parent_id ?? null,
+    parent_id: normalizeCategoryId(row.parent_id),
     image_url: row.image_url ?? null,
     status: row.status ?? null,
-    imageSizeKb: sizeById.has(row.id) ? sizeById.get(row.id) : null,
+    imageSizeKb: sizeById.has(String(row.id)) ? sizeById.get(String(row.id)) : null,
   }));
 
   res.json(rows);
@@ -168,12 +174,11 @@ router.post("/", upload.single("image"), handleUploadError, async (req, res) => 
     return res.status(500).json({ ok: false, message: `Category image upload failed: ${imageError}` });
   }
 
-  const normalizedParentId = parentId ? Number(parentId) : null;
-  const validParentId = Number.isFinite(normalizedParentId) ? normalizedParentId : null;
+  const normalizedParentId = normalizeCategoryId(parentId);
 
   const { data, error } = await callCatalogRpc(trustId || null, "upsert_category", {
     name: name.trim(),
-    parent_id: validParentId,
+    parent_id: normalizedParentId,
     image_url: imageUrl,
     img_size: size,
     status: "active",

@@ -93,6 +93,15 @@ function calcPriceBreakdown(p) {
   return { mrp, discAmt, afterDisc, transport, gstAmt, total };
 }
 
+function readCreatedAtTime(product) {
+  const timestamp = Date.parse(product?.created_at || product?.createdAt || "");
+  return Number.isNaN(timestamp) ? 0 : timestamp;
+}
+
+function compareProductIds(left, right) {
+  return String(left?.id ?? "").localeCompare(String(right?.id ?? ""));
+}
+
 function ProductListPage() {
   const navigate = useNavigate();
   const { permissions: allPermissions } = usePermissions();
@@ -181,17 +190,18 @@ function ProductListPage() {
 
   const categoryPathById = useMemo(() => {
     const map = new Map();
-    const byId = new Map((snapshot.categories || []).map((cat) => [cat.id, cat]));
+    const byId = new Map((snapshot.categories || []).map((cat) => [String(cat.id), cat]));
 
     const buildPath = (id, visited = new Set()) => {
-      if (map.has(id)) return map.get(id);
-      const node = byId.get(id);
+      const normalizedId = String(id);
+      if (map.has(normalizedId)) return map.get(normalizedId);
+      const node = byId.get(normalizedId);
       if (!node) return "";
-      if (visited.has(id)) return node.name || "";
-      visited.add(id);
+      if (visited.has(normalizedId)) return node.name || "";
+      visited.add(normalizedId);
       const parentPath = node.parent_id ? buildPath(node.parent_id, visited) : "";
       const path = parentPath ? `${parentPath} > ${node.name}` : node.name;
-      map.set(id, path);
+      map.set(normalizedId, path);
       return path;
     };
 
@@ -201,7 +211,7 @@ function ProductListPage() {
 
   const attributeNameById = useMemo(() => {
     const map = new Map();
-    for (const attr of snapshot.attributes || []) map.set(attr.id, attr.attribute_name);
+    for (const attr of snapshot.attributes || []) map.set(String(attr.id), attr.attribute_name);
     return map;
   }, [snapshot.attributes]);
 
@@ -213,7 +223,7 @@ function ProductListPage() {
   const productCards = useMemo(
     () => (snapshot.products || []).map((product) => ({
       ...product,
-      categoryName: categoryPathById.get(product.categoryId) || "Unassigned category",
+      categoryName: categoryPathById.get(String(product.categoryId)) || "Unassigned category",
       isActive: String(product.status || "").toLowerCase() === "active",
     })),
     [snapshot.products, categoryPathById],
@@ -225,7 +235,7 @@ function ProductListPage() {
       .filter((category) => categoryIdsWithProducts.has(String(category.id)))
       .map((category) => ({
         id: String(category.id),
-        name: categoryPathById.get(category.id) || category.name || "Unassigned category",
+        name: categoryPathById.get(String(category.id)) || category.name || "Unassigned category",
       }))
       .sort((left, right) => left.name.localeCompare(right.name));
   }, [snapshot.categories, productCards, categoryPathById]);
@@ -256,10 +266,10 @@ function ProductListPage() {
     });
 
     return [...products].sort((left, right) => {
-      if (sortBy === "oldest") return Number(left.id || 0) - Number(right.id || 0);
+      if (sortBy === "oldest") return readCreatedAtTime(left) - readCreatedAtTime(right) || compareProductIds(left, right);
       if (sortBy === "name_asc") return String(left.name || "").localeCompare(String(right.name || ""));
       if (sortBy === "name_desc") return String(right.name || "").localeCompare(String(left.name || ""));
-      return Number(right.id || 0) - Number(left.id || 0);
+      return readCreatedAtTime(right) - readCreatedAtTime(left) || compareProductIds(right, left);
     });
   }, [categoryFilter, productCards, searchQuery, sortBy, statusFilter, typeFilter]);
 
@@ -654,7 +664,7 @@ function ProductListPage() {
                     <div className="products-preview-grid">
                       {previewDetails.specs.map((spec) => (
                         <div key={spec.attribute_id}>
-                          <span>{attributeNameById.get(spec.attribute_id) || "Attribute"}</span>
+                          <span>{attributeNameById.get(String(spec.attribute_id)) || "Attribute"}</span>
                           <strong>{spec.value}</strong>
                         </div>
                       ))}
