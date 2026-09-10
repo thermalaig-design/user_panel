@@ -35,6 +35,8 @@ const ProductCategoryHierarchyPage = lazyPage(() => import("../pages/products/Pr
 const ProductListPage = lazyPage(() => import("../pages/products/ProductListPage"));
 const ProductAppDisplayPage = lazyPage(() => import("../pages/products/ProductAppDisplayPage"));
 const PurchaseDetailsPage = lazyPage(() => import("../pages/products/PurchaseDetailsPage"));
+const SalesEnginePage = lazyPage(() => import("../pages/sales-engine/SalesEnginePage"));
+const SalesEngineCreateCampaignPage = lazyPage(() => import("../pages/sales-engine/SalesEngineCreateCampaignPage"));
 const MembersPage = lazyPage(() => import("../pages/members/MembersPage"));
 const MemberDetailsPage = lazyPage(() => import("../pages/members/MemberDetailsPage"));
 const MemberProfilePage = lazyPage(() => import("../pages/MemberProfilePage"));
@@ -80,6 +82,7 @@ const MODULE_LABELS = {
   "member-profile": "Member Profile",
   products: "Product",
   "order-history": "Order History",
+  "sales-engine": "Sales Engine",
 };
 
 // Shown in place of the page when the route's moduleId is either disabled for
@@ -174,6 +177,8 @@ function AppRoutes() {
       <Route path="/products/list" element={<ProtectedRoute moduleId="products">{withSuspense(ProductListPage)}</ProtectedRoute>} />
       <Route path="/products/app-display" element={<ProtectedRoute moduleId="products">{withSuspense(ProductAppDisplayPage)}</ProtectedRoute>} />
       <Route path="/products/purchase-details" element={<ProtectedRoute moduleId="order-history">{withSuspense(PurchaseDetailsPage)}</ProtectedRoute>} />
+      <Route path="/sales-engine" element={<ProtectedRoute moduleId="products">{withSuspense(SalesEnginePage)}</ProtectedRoute>} />
+      <Route path="/sales-engine/create" element={<ProtectedRoute moduleId="products">{withSuspense(SalesEngineCreateCampaignPage)}</ProtectedRoute>} />
       <Route path="/members" element={<ProtectedRoute>{withSuspense(MembersPage)}</ProtectedRoute>} />
       <Route path="/member-details" element={<ProtectedRoute>{withSuspense(MemberDetailsPage)}</ProtectedRoute>} />
       <Route path="/member-profile" element={<ProtectedRoute moduleId="member-profile"><ProfileModuleRoute>{withSuspense(MemberProfilePage)}</ProfileModuleRoute></ProtectedRoute>} />

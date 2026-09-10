@@ -1,4 +1,4 @@
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeftRight,
   Menu as MenuIcon,
@@ -8,6 +8,7 @@ import {
   LogOut,
   Menu,
   Package,
+  Receipt,
   Users,
   Zap,
   Settings2
@@ -19,6 +20,8 @@ import { hasVisibleMenuModules } from "../../services/menuActionsService";
 import { hasVisibleHomeModules } from "../../services/homeActionsService";
 import { hasVisibleQuickActionsModules } from "../../services/quickActionsService";
 import { hasVisibleProductsTab } from "../../services/productsActionsService";
+import { canViewModule, usePermissions } from "../../context/PermissionsContext";
+import { isModuleEnabled, useModuleFlags } from "../../context/ModuleFlagsContext";
 import "./PageShell.css";
 
 const navItems = [
@@ -34,6 +37,10 @@ const productNavItems = [
   { to: "/products", label: "Products", icon: "product" }
 ];
 
+const salesEngineNavItems = [
+  { to: "/sales-engine", label: "Sales Engine", icon: "receipt" }
+];
+
 function Icon({ type }) {
   if (type === "grid") return <LayoutGrid className="nav-icon-svg" />;
   if (type === "menu") return <Menu className="nav-icon-svg" />;
@@ -41,6 +48,7 @@ function Icon({ type }) {
   if (type === "bolt") return <Zap className="nav-icon-svg" />;
   if (type === "setting") return <Settings2 className="nav-icon-svg" />;
   if (type === "product") return <Package className="nav-icon-svg" />;
+  if (type === "receipt") return <Receipt className="nav-icon-svg" />;
   return <Users className="nav-icon-svg" />;
 }
 
@@ -85,7 +93,10 @@ function clearAuthSession() {
 
 function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const trustName = getSelectedTrustName();
+  const { permissions, loading: permissionsLoading } = usePermissions();
+  const { flags, loading: flagsLoading } = useModuleFlags();
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [switchingTrust, setSwitchingTrust] = useState(false);
   const [menuTabVisible, setMenuTabVisible] = useState(true);
@@ -99,7 +110,7 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
-  }, []);
+  }, [location.pathname]);
 
   useEffect(() => {
     let cancelled = false;
@@ -138,6 +149,13 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
   });
 
   const visibleProductNavItems = productNavItems.filter((item) => item.to !== "/products" || productsTabVisible);
+  const salesEngineVisible =
+    !permissionsLoading &&
+    !flagsLoading &&
+    productsTabVisible &&
+    isModuleEnabled(flags, "products") &&
+    canViewModule(permissions, "products");
+  const visibleSalesEngineNavItems = salesEngineNavItems.filter(() => salesEngineVisible);
 
   return (
     <div className="page-shell">
@@ -176,6 +194,30 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
 
             <nav className="sidebar-nav">
               {visibleProductNavItems.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  onClick={() => setIsMobileSidebarOpen(false)}
+                  className={({ isActive }) =>
+                    isActive ? "sidebar-link active" : "sidebar-link"
+                  }
+                >
+                  <span className="nav-icon">
+                    <Icon type={item.icon} />
+                  </span>
+                  <span>{item.label}</span>
+                </NavLink>
+              ))}
+            </nav>
+          </>
+        ) : null}
+
+        {visibleSalesEngineNavItems.length > 0 ? (
+          <>
+            <p className="menu-label sidebar-section-label">SALES ENGINE</p>
+
+            <nav className="sidebar-nav">
+              {visibleSalesEngineNavItems.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
