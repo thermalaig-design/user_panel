@@ -2,7 +2,7 @@ import { ArrowRight, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchAppDownloadsSummary, fetchDashboard } from "../../services/dashboardService";
-import { fetchTrusts, getTrustsCacheKey } from "../../services/trustService";
+import { fetchTrustPanelDetails, fetchTrusts, getTrustsCacheKey } from "../../services/trustService";
 import { peekCachedQuery } from "../../utils/responseCache";
 import "./SelectTrustPage.css";
 
@@ -82,6 +82,11 @@ function SelectTrustPage() {
     if (effectiveUserId) {
       localStorage.setItem("userId", effectiveUserId);
     }
+
+    fetchTrustPanelDetails(trust.id).catch(() => {
+      // Keep trust selection fast; Dashboard can still fetch the app URL quietly.
+    });
+
     try {
       const [dashboardPayload, appDownloadsPayload] = await Promise.all([
         fetchDashboard(trust.id, effectiveUserId),
