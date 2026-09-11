@@ -1121,7 +1121,7 @@ function MemberDetailsPage() {
                   setCurrentPage(1);
                 }}
               >
-                <option value="all">All Roles ({items.length})</option>
+                <option value="all">All Roles ({roleOptions.length})</option>
                 {roleOptions.map(({ role, count }) => (
                   <option key={role} value={role}>
                     {role} ({count})
@@ -1144,9 +1144,9 @@ function MemberDetailsPage() {
                   setCurrentPage(1);
                 }}
               >
-                <option value="all">All Status ({statusCounts.all})</option>
-                <option value="active">Active ({statusCounts.active})</option>
-                <option value="inactive">Inactive ({statusCounts.inactive})</option>
+                <option value="all">All Status </option>
+                <option value="active">Active </option>
+                <option value="inactive">Inactive </option>
               </select>
             </label>
           </div>
