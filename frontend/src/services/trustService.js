@@ -1,4 +1,5 @@
-import { cachedQuery } from "../utils/responseCache";
+import { cachedQuery, invalidateCache } from "../utils/responseCache";
+import { getAuthHeaders } from "./authHeaders";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
@@ -51,4 +52,113 @@ export async function fetchTrustDetails(trustId) {
   }
 
   return parsed;
+}
+
+function safeParse(value, fallback) {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
+function normalizeTrustPanelDetails(item = {}, fallbackTrustId = "") {
+  return {
+    id: item.id ?? item.trust_id ?? fallbackTrustId,
+    name: item.name ?? item.trust_name ?? "",
+    icon_url: item.icon_url ?? item.iconUrl ?? item.logo_url ?? "",
+    web_app_url: item.web_app_url ?? item.webAppUrl ?? "",
+    instagram_link: item.instagram_link ?? item.instagramLink ?? "",
+    facebook_link: item.facebook_link ?? item.facebookLink ?? "",
+    whatsapp_link: item.whatsapp_link ?? item.whatsappLink ?? "",
+    linkedin_link: item.linkedin_link ?? item.linkedinLink ?? "",
+    youtube_url: item.youtube_url ?? item.youtubeUrl ?? ""
+  };
+}
+
+function updateStoredSelectedTrust(trustId, updates = {}) {
+  if (typeof window === "undefined") return;
+
+  const normalizedTrustId = String(trustId || "").trim();
+  const rawTrust = window.localStorage.getItem("selectedTrust");
+  const currentTrust = rawTrust ? safeParse(rawTrust, null) : null;
+  const updatedTrust = {
+    ...(currentTrust || {}),
+    ...updates,
+    id: updates.id || currentTrust?.id || normalizedTrustId
+  };
+
+  if (updatedTrust.id) {
+    window.localStorage.setItem("selectedTrust", JSON.stringify(updatedTrust));
+    window.localStorage.setItem("trustId", String(updatedTrust.id));
+  }
+}
+
+export async function fetchTrustPanelDetails(trustId) {
+  const normalizedTrustId = String(trustId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+
+  const res = await fetch(`${API_BASE_URL}/trusts/${encodeURIComponent(normalizedTrustId)}/panel-details`, {
+    headers: getAuthHeaders()
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || payload.success === false) {
+    throw new Error(payload.message || "Failed to fetch trust details");
+  }
+
+  const trust = normalizeTrustPanelDetails(payload.data, normalizedTrustId);
+  updateStoredSelectedTrust(normalizedTrustId, trust);
+  return trust;
+}
+
+export async function updateTrustPanelDetails(trustId, {
+  name,
+  iconUrl,
+  iconDataUrl,
+  iconFileName,
+  instagramLink,
+  facebookLink,
+  whatsappLink,
+  linkedinLink,
+  youtubeUrl
+} = {}) {
+  const normalizedTrustId = String(trustId || "").trim();
+  const normalizedName = String(name || "").trim();
+  const normalizedIconUrl = String(iconUrl || "").trim();
+  const normalizedIconDataUrl = String(iconDataUrl || "").trim();
+  const normalizedIconFileName = String(iconFileName || "").trim();
+  const normalizedInstagramLink = String(instagramLink || "").trim();
+  const normalizedFacebookLink = String(facebookLink || "").trim();
+  const normalizedWhatsappLink = String(whatsappLink || "").trim();
+  const normalizedLinkedinLink = String(linkedinLink || "").trim();
+  const normalizedYoutubeUrl = String(youtubeUrl || "").trim();
+
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+  if (!normalizedName) throw new Error("Trust name is required");
+
+  const res = await fetch(`${API_BASE_URL}/trusts/${encodeURIComponent(normalizedTrustId)}/panel-details`, {
+    method: "PATCH",
+    headers: getAuthHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({
+      name: normalizedName,
+      icon_url: normalizedIconUrl,
+      instagram_link: normalizedInstagramLink,
+      facebook_link: normalizedFacebookLink,
+      whatsapp_link: normalizedWhatsappLink,
+      linkedin_link: normalizedLinkedinLink,
+      youtube_url: normalizedYoutubeUrl,
+      ...(normalizedIconDataUrl ? { icon_data_url: normalizedIconDataUrl } : {}),
+      ...(normalizedIconFileName ? { icon_file_name: normalizedIconFileName } : {})
+    })
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || payload.success === false) {
+    throw new Error(payload.message || "Failed to update trust details");
+  }
+
+  const trust = normalizeTrustPanelDetails(payload.data, normalizedTrustId);
+  updateStoredSelectedTrust(normalizedTrustId, trust);
+  invalidateCache(getTrustsCacheKey("", normalizedTrustId));
+  invalidateCache("trusts:list:");
+  return trust;
 }
