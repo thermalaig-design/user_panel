@@ -52,14 +52,17 @@ function Icon({ type }) {
   return <Users className="nav-icon-svg" />;
 }
 
-function getSelectedTrustName() {
+function getSelectedTrustDetails() {
   try {
     const raw = localStorage.getItem("selectedTrust");
-    if (!raw) return "Main Menu";
+    if (!raw) return { name: "Main Menu", iconUrl: "" };
     const trust = JSON.parse(raw);
-    return trust?.name || "Main Menu";
+    return {
+      name: trust?.name || "Main Menu",
+      iconUrl: trust?.icon_url || trust?.iconUrl || ""
+    };
   } catch {
-    return "Main Menu";
+    return { name: "Main Menu", iconUrl: "" };
   }
 }
 
@@ -94,7 +97,7 @@ function clearAuthSession() {
 function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const trustName = getSelectedTrustName();
+  const selectedTrust = getSelectedTrustDetails();
   const { permissions, loading: permissionsLoading } = usePermissions();
   const { flags, loading: flagsLoading } = useModuleFlags();
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -161,10 +164,12 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
     <div className="page-shell">
       <aside className={isMobileSidebarOpen ? "sidebar mobile-open" : "sidebar"}>
         <div className="brand-block">
-          <div className="brand-icon">UP</div>
+          <div className={selectedTrust.iconUrl ? "brand-icon has-image" : "brand-icon"}>
+            {selectedTrust.iconUrl ? <img src={selectedTrust.iconUrl} alt="" /> : <span>{selectedTrust.name.charAt(0).toUpperCase()}</span>}
+          </div>
           <div>
-            <h2>User Panel</h2>
-            <p>{trustName}</p>
+            <h2>{selectedTrust.name}</h2>
+            <p>User Panel</p>
           </div>
         </div>
 

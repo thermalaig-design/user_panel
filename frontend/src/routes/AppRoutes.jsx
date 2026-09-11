@@ -28,6 +28,7 @@ const NotificationPage = lazyPage(() => import("../pages/menu/NotificationPage")
 const ContactUsPage = lazyPage(() => import("../pages/menu/ContactUsPage"));
 const SettingPage = lazyPage(() => import("../pages/setting/SettingPage"));
 const ThemePage = lazyPage(() => import("../pages/setting/ThemePage"));
+const ManageTrustPage = lazyPage(() => import("../pages/setting/ManageTrustPage"));
 const ProductsPage = lazyPage(() => import("../pages/products/ProductsPage"));
 const ProductCreatePage = lazyPage(() => import("../pages/products/ProductCreatePage"));
 const ProductCategoryCreatePage = lazyPage(() => import("../pages/products/ProductCategoryCreatePage"));
@@ -168,6 +169,7 @@ function AppRoutes() {
       <Route path="/menu/contact-us" element={<ProtectedRoute moduleId="contact-us">{withSuspense(ContactUsPage)}</ProtectedRoute>} />
       <Route path="/setting" element={<ProtectedRoute>{withSuspense(SettingPage)}</ProtectedRoute>} />
       <Route path="/setting/theme" element={<ProtectedRoute>{withSuspense(ThemePage)}</ProtectedRoute>} />
+      <Route path="/setting/manage-trust" element={<ProtectedRoute>{withSuspense(ManageTrustPage)}</ProtectedRoute>} />
       <Route path="/products" element={<ProtectedRoute moduleIds={["products", "order-history"]}>{withSuspense(ProductsPage)}</ProtectedRoute>} />
       <Route path="/products/create" element={<ProtectedRoute moduleId="products">{withSuspense(ProductCreatePage)}</ProtectedRoute>} />
       <Route path="/products/category-create" element={<ProtectedRoute moduleId="products">{withSuspense(ProductCategoryCreatePage)}</ProtectedRoute>} />
