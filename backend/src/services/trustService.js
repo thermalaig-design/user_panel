@@ -1,6 +1,7 @@
 
 import { supabase } from "../config/supabaseClient.js";
 import { supabaseAdmin } from "../supabaseAdmin.js";
+import { uploadTrustIconToBucket } from "../utils/trustIconStorage.js";
 
 const TRUST_TABLE_CANDIDATES = [
   process.env.TRUSTS_TABLE,
@@ -37,6 +38,7 @@ function mapTrustRow(row, index) {
     id: row.id ?? row.trust_id ?? index + 1,
     name: pickValue(row, nameKeys, "Unnamed Trust"),
     note: pickValue(row, noteKeys, ""),
+    icon_url: row.icon_url ?? row.iconUrl ?? row.logo_url ?? "",
     template_id: row.template_id ?? row.templateId ?? null
   };
 }
@@ -285,4 +287,77 @@ export async function updateTrustTemplate(trustId = "", templateId = "") {
   }
 
   throw new Error("Trust not found");
+}
+
+function mapTrustPanelRow(row = {}) {
+  return {
+    id: row.id ?? row.trust_id ?? "",
+    name: row.name ?? row.trust_name ?? "",
+    icon_url: row.icon_url ?? row.iconUrl ?? row.logo_url ?? "",
+    web_app_url: row.web_app_url ?? row.webAppUrl ?? "",
+    instagram_link: row.instagram_link ?? row.instagramLink ?? "",
+    facebook_link: row.facebook_link ?? row.facebookLink ?? "",
+    whatsapp_link: row.whatsapp_link ?? row.whatsappLink ?? "",
+    linkedin_link: row.linkedin_link ?? row.linkedinLink ?? "",
+    youtube_url: row.youtube_url ?? row.youtubeUrl ?? ""
+  };
+}
+
+export async function viewTrustPanelDetails(trustId = "") {
+  const normalizedTrustId = String(trustId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+
+  const { data, error } = await supabaseAdmin.rpc("manage_user_panel_by_trust_details", {
+    p_action: "view",
+    p_trust_id: normalizedTrustId
+  });
+
+  if (error) throw new Error(error.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error("Trust not found");
+
+  return mapTrustPanelRow(row);
+}
+
+export async function updateTrustPanelDetails(trustId = "", payload = {}) {
+  const normalizedTrustId = String(trustId || "").trim();
+  const name = String(payload.name || "").trim();
+  const iconDataUrl = String(payload.iconDataUrl ?? payload.icon_data_url ?? "").trim();
+  const iconFileName = String(payload.iconFileName ?? payload.icon_file_name ?? "").trim();
+  const instagramLink = payload.instagramLink ?? payload.instagram_link;
+  const facebookLink = payload.facebookLink ?? payload.facebook_link;
+  const whatsappLink = payload.whatsappLink ?? payload.whatsapp_link;
+  const linkedinLink = payload.linkedinLink ?? payload.linkedin_link;
+  const youtubeUrl = payload.youtubeUrl ?? payload.youtube_url;
+  let iconUrl = String(payload.iconUrl ?? payload.icon_url ?? "").trim();
+
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+  if (!name) throw new Error("Trust name is required");
+
+  if (iconDataUrl) {
+    const uploadedIcon = await uploadTrustIconToBucket({
+      value: iconDataUrl,
+      trustId: normalizedTrustId,
+      name: iconFileName
+    });
+    iconUrl = uploadedIcon.url;
+  }
+
+  const { data, error } = await supabaseAdmin.rpc("manage_user_panel_by_trust_details", {
+    p_action: "update",
+    p_trust_id: normalizedTrustId,
+    p_name: name,
+    p_icon_url: iconUrl || null,
+    p_instagram_link: instagramLink === undefined ? null : String(instagramLink || "").trim(),
+    p_facebook_link: facebookLink === undefined ? null : String(facebookLink || "").trim(),
+    p_whatsapp_link: whatsappLink === undefined ? null : String(whatsappLink || "").trim(),
+    p_linkedin_link: linkedinLink === undefined ? null : String(linkedinLink || "").trim(),
+    p_youtube_url: youtubeUrl === undefined ? null : String(youtubeUrl || "").trim()
+  });
+
+  if (error) throw new Error(error.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error("Trust not found");
+
+  return mapTrustPanelRow(row);
 }

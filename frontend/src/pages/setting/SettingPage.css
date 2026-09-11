@@ -24,8 +24,15 @@
   font-weight: 500;
 }
 
+.setting-module-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 376px));
+  gap: 14px;
+  align-items: stretch;
+}
+
 .setting-module-card {
-  width: min(100%, 376px);
+  width: 100%;
   min-height: var(--module-card-min-height);
   border: 1px solid rgba(168, 138, 102, 0.22);
   border-radius: var(--module-card-radius);
@@ -41,6 +48,11 @@
   box-shadow: 0 16px 32px rgba(92, 156, 82, 0.14);
   color: #f3ffed;
   background: linear-gradient(135deg, #f3a2ce 0%, #fa6a4b 56%, #ff7a1a 100%);
+}
+
+.setting-module-card.trust {
+  background: linear-gradient(135deg, #2f855a 0%, #15847a 48%, #2563eb 100%);
+  box-shadow: 0 16px 32px rgba(37, 99, 235, 0.14);
 }
 
 .setting-module-card::before {
