@@ -165,11 +165,11 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
       <aside className={isMobileSidebarOpen ? "sidebar mobile-open" : "sidebar"}>
         <div className="brand-block">
           <div className={selectedTrust.iconUrl ? "brand-icon has-image" : "brand-icon"}>
-            {selectedTrust.iconUrl ? <img src={selectedTrust.iconUrl} alt="" /> : "UP"}
+            {selectedTrust.iconUrl ? <img src={selectedTrust.iconUrl} alt="" /> : <span>{selectedTrust.name.charAt(0).toUpperCase()}</span>}
           </div>
           <div>
-            <h2>User Panel</h2>
-            <p>{selectedTrust.name}</p>
+            <h2>{selectedTrust.name}</h2>
+            <p>User Panel</p>
           </div>
         </div>
 
