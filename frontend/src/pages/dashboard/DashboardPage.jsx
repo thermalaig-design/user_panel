@@ -1,5 +1,5 @@
-import { CalendarClock, FolderHeart, Megaphone, ShieldCheck, Users, UserSquare2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { CalendarClock, FolderHeart, Megaphone, Share2, ShieldCheck, Users, UserSquare2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import {
@@ -8,6 +8,7 @@ import {
   fetchDashboard,
   getAppDownloadsCacheKey
 } from "../../services/dashboardService";
+import { fetchTrustPanelDetails } from "../../services/trustService";
 import { peekCachedQuery, peekStaleCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./DashboardPage.css";
 
@@ -24,6 +25,11 @@ function getUserId() {
   return String(localStorage.getItem("userId") || "").trim();
 }
 
+function getCountAnimationKey(trustId) {
+  const cleanTrustId = String(trustId || "").trim();
+  return cleanTrustId ? `dashboard:counts-animated:${cleanTrustId}` : "";
+}
+
 function formatDate(value) {
   if (!value) return "Date not set";
   const parsed = new Date(value);
@@ -31,14 +37,77 @@ function formatDate(value) {
   return parsed.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-function StatCard({ icon: Icon, tone, label, value, helper }) {
+function formatCount(value) {
+  return new Intl.NumberFormat("en-IN").format(Number(value || 0));
+}
+
+const COUNT_UP_STEPS = 200;
+const COUNT_UP_STEP_DELAY_MS = 6;
+
+function useCountUpValue(value, active) {
+  const numericValue = Number(value);
+  const isNumeric = Number.isFinite(numericValue);
+  const [displayValue, setDisplayValue] = useState(() => (isNumeric && active ? 0 : value));
+
+  useEffect(() => {
+    if (!isNumeric) {
+      setDisplayValue(value);
+      return undefined;
+    }
+
+    if (numericValue <= 0) {
+      setDisplayValue(0);
+      return undefined;
+    }
+
+    if (!active) {
+      setDisplayValue(numericValue);
+      return undefined;
+    }
+
+    let timeoutId = 0;
+    let currentCount = 0;
+    const increment = numericValue / COUNT_UP_STEPS;
+
+    const updateCounter = () => {
+      currentCount += increment;
+
+      if (currentCount < numericValue) {
+        setDisplayValue(Math.ceil(currentCount));
+        timeoutId = window.setTimeout(updateCounter, COUNT_UP_STEP_DELAY_MS);
+      } else {
+        setDisplayValue(numericValue);
+      }
+    };
+
+    setDisplayValue(0);
+    timeoutId = window.setTimeout(updateCounter, COUNT_UP_STEP_DELAY_MS);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [active, isNumeric, numericValue, value]);
+
+  return displayValue;
+}
+
+function CountUpValue({ value, animate }) {
+  const numericValue = Number(value);
+  const isNumeric = Number.isFinite(numericValue);
+  const displayValue = useCountUpValue(value, animate && isNumeric);
+
+  if (!isNumeric) return value;
+  return formatCount(displayValue);
+}
+
+function StatCard({ icon: Icon, tone, label, value, helper, animate }) {
   return (
     <article className={`dashboard-stat-card ${tone}`}>
       <div className="dashboard-stat-icon">
         <Icon size={20} />
       </div>
       <p>{label}</p>
-      <h3>{value}</h3>
+      <h3><CountUpValue value={value} animate={animate} /></h3>
       <span>{helper}</span>
     </article>
   );
@@ -65,7 +134,7 @@ function InsightCard({ icon: Icon, tone, label, value, helper }) {
   );
 }
 
-function DownloadsCard({ stats, onDownload, loading }) {
+function DownloadsCard({ stats, onDownload, loading, animate }) {
   return (
     <article className="dashboard-stat-card dashboard-downloads-card">
       <div className="dashboard-downloads-head">
@@ -81,7 +150,7 @@ function DownloadsCard({ stats, onDownload, loading }) {
       <div className="dashboard-downloads-grid">
         <div className="dashboard-downloads-block downloaded">
           <span>Downloaded</span>
-          <strong>{stats.downloaded_count}</strong>
+          <strong><CountUpValue value={stats.downloaded_count} animate={animate} /></strong>
           <button type="button" onClick={() => onDownload("downloaded")} disabled={loading}>
             Download
           </button>
@@ -89,7 +158,7 @@ function DownloadsCard({ stats, onDownload, loading }) {
 
         <div className="dashboard-downloads-block not-downloaded">
           <span>Not downloaded</span>
-          <strong>{stats.not_downloaded_count}</strong>
+          <strong><CountUpValue value={stats.not_downloaded_count} animate={animate} /></strong>
           <button type="button" onClick={() => onDownload("not_downloaded")} disabled={loading}>
             Download
           </button>
@@ -142,7 +211,11 @@ function DashboardPage() {
   const hasInitialDownloads = Boolean(routeAppDownloads || cachedAppDownloads || staleAppDownloads);
   const [refreshing, setRefreshing] = useState(() => !hasInitialDashboard);
   const [downloadsLoading, setDownloadsLoading] = useState(() => !hasInitialDownloads);
+  const [shareUrl, setShareUrl] = useState(() => activeTrust?.web_app_url || activeTrust?.webAppUrl || "");
+  const [shareLoading, setShareLoading] = useState(() => !shareUrl);
+  const [animateCounts, setAnimateCounts] = useState(false);
   const [error, setError] = useState("");
+  const animationStartedTrustRef = useRef("");
 
   useEffect(() => {
     let active = true;
@@ -216,6 +289,68 @@ function DashboardPage() {
     };
   }, [activeTrustId, cachedAppDownloads, hasInitialDownloads, staleAppDownloads]);
 
+  useEffect(() => {
+    let active = true;
+    async function loadShareUrl() {
+      if (!activeTrustId) {
+        if (active) setShareLoading(false);
+        return;
+      }
+
+      setShareLoading(true);
+      try {
+        const trustDetails = await fetchTrustPanelDetails(activeTrustId);
+        if (active) {
+          setShareUrl(String(trustDetails?.web_app_url || "").trim());
+        }
+      } catch {
+        if (active) {
+          setShareUrl("");
+        }
+      } finally {
+        if (active) setShareLoading(false);
+      }
+    }
+
+    loadShareUrl();
+    return () => {
+      active = false;
+    };
+  }, [activeTrustId]);
+
+  useEffect(() => {
+    if (!activeTrustId || !dashboard || downloadsLoading) {
+      setAnimateCounts(false);
+      return undefined;
+    }
+
+    const animationKey = getCountAnimationKey(activeTrustId);
+    if (animationStartedTrustRef.current === activeTrustId) {
+      setAnimateCounts(true);
+      const timeout = window.setTimeout(() => setAnimateCounts(false), 1400);
+      return () => {
+        window.clearTimeout(timeout);
+      };
+    }
+
+    if (animationKey && sessionStorage.getItem(animationKey) === "true") {
+      animationStartedTrustRef.current = activeTrustId;
+      setAnimateCounts(false);
+      return undefined;
+    }
+
+    animationStartedTrustRef.current = activeTrustId;
+    if (animationKey) {
+      sessionStorage.setItem(animationKey, "true");
+    }
+    setAnimateCounts(true);
+    const timeout = window.setTimeout(() => setAnimateCounts(false), 1400);
+
+    return () => {
+      window.clearTimeout(timeout);
+    };
+  }, [activeTrustId, dashboard, downloadsLoading, userId]);
+
   const handleDownload = async (group) => {
     try {
       const blob = await downloadAppDownloadsCsv(group);
@@ -229,6 +364,28 @@ function DashboardPage() {
       URL.revokeObjectURL(url);
     } catch (err) {
       setError(err.message || "Unable to download CSV.");
+    }
+  };
+
+  const handleShareApp = async () => {
+    const url = String(shareUrl || "").trim();
+    if (!url) return;
+
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: `${activeTrust?.name || "Trust"} app`,
+          url
+        });
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        window.prompt("Copy app link", url);
+      }
+    } catch (err) {
+      if (err?.name !== "AbortError") {
+        setError(err.message || "Unable to share app link.");
+      }
     }
   };
 
@@ -273,8 +430,21 @@ function DashboardPage() {
           <div>
             <h2>{activeTrust?.name || "Selected Trust"}</h2>
           </div>
-          <div className="dashboard-hero-meta">
-            <strong>{formatDate(dashboard?.updated_at)}</strong>
+          <div className="dashboard-hero-actions">
+            <button
+              type="button"
+              className="dashboard-share-app-btn"
+              onClick={handleShareApp}
+              disabled={!shareUrl}
+              title={!shareLoading && !shareUrl ? "App URL not available" : ""}
+            >
+              <span className="dashboard-share-app-glow" aria-hidden="true" />
+              <Share2 size={18} />
+              <span>Share your app</span>
+            </button>
+            <div className="dashboard-hero-meta">
+              <strong>{formatDate(dashboard?.updated_at)}</strong>
+            </div>
           </div>
         </div>
 
@@ -285,7 +455,7 @@ function DashboardPage() {
             {refreshing ? <div className="dashboard-refresh-note">Refreshing dashboard data...</div> : null}
             <section className="dashboard-stats-grid">
               {statCards.map((item) => (
-                <StatCard key={item.label} {...item} value={displayValue(item.value, showLoadingState)} />
+                <StatCard key={item.label} {...item} value={displayValue(item.value, showLoadingState)} animate={animateCounts && !showLoadingState} />
               ))}
               <DownloadsCard
                 stats={
@@ -295,6 +465,7 @@ function DashboardPage() {
                 }
                 onDownload={handleDownload}
                 loading={downloadsLoading || showLoadingState}
+                animate={animateCounts && !showLoadingState}
               />
             </section>
 

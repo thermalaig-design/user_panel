@@ -49,6 +49,97 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
+.dashboard-hero-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dashboard-share-app-btn {
+  min-height: 52px;
+  border: 0;
+  border-radius: 16px;
+  padding: 0 22px;
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: #fff;
+  background: linear-gradient(135deg, #0877f2 0%, #14b8ff 46%, #c026d3 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+    inset 20px 0 28px rgba(255, 255, 255, 0.12),
+    0 16px 30px rgba(37, 99, 235, 0.32),
+    0 0 0 4px rgba(255, 255, 255, 0.12);
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  isolation: isolate;
+}
+
+.dashboard-share-app-btn::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+.dashboard-share-app-btn::before {
+  inset: 0;
+  padding: 2px;
+  border-radius: inherit;
+  background: conic-gradient(from var(--share-ring-angle, 0deg), transparent 0 18%, #ffffff 26%, #60a5fa 31%, #f0abfc 37%, transparent 50% 100%);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  animation: dashboard-share-ring 2.6s linear infinite;
+}
+
+.dashboard-share-app-btn .dashboard-share-app-glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 26% 50%, rgba(255, 255, 255, 0.28), transparent 24%),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.18), transparent 42%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0));
+  opacity: 1;
+  pointer-events: none;
+}
+
+.dashboard-share-app-btn svg,
+.dashboard-share-app-btn span {
+  position: relative;
+  z-index: 1;
+}
+
+.dashboard-share-app-btn:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+    inset 20px 0 28px rgba(255, 255, 255, 0.14),
+    0 20px 34px rgba(37, 99, 235, 0.38),
+    0 0 0 5px rgba(255, 255, 255, 0.16);
+}
+
+.dashboard-share-app-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.82;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 10px 22px rgba(37, 99, 235, 0.2);
+}
+
+.dashboard-share-app-btn:disabled::before {
+  animation: none;
+  opacity: 0;
+}
+
 .dashboard-hero-meta strong,
 .dashboard-hero-meta span {
   display: block;
@@ -113,6 +204,7 @@
 .dashboard-stat-card h3 {
   margin: 10px 0 6px;
   font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .dashboard-stat-card span {
@@ -501,6 +593,7 @@
 .dashboard-downloads-block strong {
   font-size: 1.8rem;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .dashboard-downloads-block button {
@@ -552,6 +645,18 @@
   font-size: 0.82rem;
 }
 
+@property --share-ring-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes dashboard-share-ring {
+  to {
+    --share-ring-angle: 360deg;
+  }
+}
+
 @media (max-width: 980px) {
   .dashboard-hero,
   .dashboard-main-grid,
@@ -589,6 +694,10 @@
     min-width: 0;
   }
 
+  .dashboard-hero-actions {
+    justify-content: flex-start;
+  }
+
   .dashboard-list-item {
     flex-direction: column;
   }
@@ -612,6 +721,12 @@
 
   .dashboard-downloads-grid {
     grid-template-columns: 1fr;
+  }
+
+  .dashboard-hero-actions,
+  .dashboard-share-app-btn,
+  .dashboard-hero-meta {
+    width: 100%;
   }
 
   .dashboard-ring {
