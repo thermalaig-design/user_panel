@@ -2,8 +2,8 @@ import { ArrowRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { developerLogin, requestOtp, verifyOtp } from "../../services/authService";
-import { fetchTrusts } from "../../services/trustService";
 import CodeInput from "./CodeInput";
+import { routeAfterLoginTrust } from "./postLoginTrustRouting";
 import "./VerifyOtpPage.css";
 
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -82,20 +82,36 @@ function VerifyOtpPage() {
       localStorage.setItem("isDeveloperLogin", "true");
       localStorage.removeItem("userTrusts");
       localStorage.removeItem("selectedTrust");
-      await fetchTrusts("", "", data.userId || "", data.identifier || identifier);
-      navigate("/auth/select-trust", { state: { identifier: data.identifier || identifier } });
+      const nextIdentifier = data.identifier || identifier;
+      const nextUserId = data.userId || "";
+      const routed = await routeAfterLoginTrust({
+        userId: nextUserId,
+        identifier: nextIdentifier,
+        navigate
+      });
+      if (!routed) {
+        navigate("/auth/select-trust", { state: { identifier: nextIdentifier } });
+      }
       return;
     } catch (devErr) {
       try {
         const otpData = await verifyOtp(identifier, code);
+        const nextIdentifier = otpData?.identifier || identifier;
+        const nextUserId = otpData?.userId || "";
         if (otpData?.sessionToken) localStorage.setItem("sessionToken", otpData.sessionToken);
-        localStorage.setItem("loginIdentifier", otpData?.identifier || identifier);
-        if (otpData?.userId) localStorage.setItem("userId", otpData.userId);
+        localStorage.setItem("loginIdentifier", nextIdentifier);
+        if (nextUserId) localStorage.setItem("userId", nextUserId);
         if (otpData?.trustId) localStorage.setItem("trustId", otpData.trustId);
         localStorage.removeItem("userTrusts");
         localStorage.removeItem("selectedTrust");
-        await fetchTrusts("", "", otpData?.userId || "", otpData?.identifier || identifier);
-        navigate("/auth/select-trust", { state: { identifier: otpData?.identifier || identifier } });
+        const routed = await routeAfterLoginTrust({
+          userId: nextUserId,
+          identifier: nextIdentifier,
+          navigate
+        });
+        if (!routed) {
+          navigate("/auth/select-trust", { state: { identifier: nextIdentifier } });
+        }
         return;
       } catch (otpErr) {
         console.error("[auth] code login failed:", {
