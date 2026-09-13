@@ -28,7 +28,8 @@ const MODULE_FEATURE_KEYS = {
   "member-profile": [process.env.MEMBER_FEATURE_KEY || "User Profile"],
   purchases: ["Product"],
   products: ["Product"],
-  "order-history": ["Order History"]
+  "order-history": ["Order History"],
+  "sales-engine": [process.env.SALES_ENGINE_FEATURE_KEY, "Sales Engine", "sales-engine", "sales_engine", "feature_sales_engine"].filter(Boolean)
 };
 
 function isMissingColumnError(error) {

@@ -29,7 +29,7 @@ const navItems = [
   { to: "/menu", label: "Menu", icon: "menu" },
   { to: "/home", label: "Home", icon: "home" },
   { to: "/quick-access", label: "Quick Actions", icon: "bolt" },
-  { to: "/members", label: "Membership", icon: "users" },
+  { to: "/members", label: "Add Members", icon: "users" },
   { to: "/setting", label: "Setting", icon: "setting" }
 ];
 
@@ -105,7 +105,8 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
   const [menuTabVisible, setMenuTabVisible] = useState(true);
   const [homeTabVisible, setHomeTabVisible] = useState(true);
   const [quickActionsTabVisible, setQuickActionsTabVisible] = useState(true);
-  const [productsTabVisible, setProductsTabVisible] = useState(false);
+  const [productsTabVisible, setProductsTabVisible] = useState(true);
+  const [canSwitchTrust, setCanSwitchTrust] = useState(false);
 
   useEffect(() => {
     const onResize = () => {
@@ -122,7 +123,7 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
       setMenuTabVisible(true);
       setHomeTabVisible(true);
       setQuickActionsTabVisible(true);
-      setProductsTabVisible(false);
+      setProductsTabVisible(true);
       return undefined;
     }
 
@@ -144,6 +145,34 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadAvailableTrusts() {
+      const userId = String(localStorage.getItem("userId") || "").trim();
+      const loginIdentifier = String(localStorage.getItem("loginIdentifier") || "").trim();
+
+      if (!userId && !loginIdentifier) {
+        setCanSwitchTrust(false);
+        return;
+      }
+
+      try {
+        const trusts = await fetchTrusts("", "", userId, loginIdentifier);
+        if (!cancelled) {
+          setCanSwitchTrust(Array.isArray(trusts) && trusts.length > 1);
+        }
+      } catch {
+        if (!cancelled) setCanSwitchTrust(false);
+      }
+    }
+
+    loadAvailableTrusts();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const visibleNavItems = navItems.filter((item) => {
     if (item.to === "/menu") return menuTabVisible;
     if (item.to === "/home") return homeTabVisible;
@@ -153,11 +182,8 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
 
   const visibleProductNavItems = productNavItems.filter((item) => item.to !== "/products" || productsTabVisible);
   const salesEngineVisible =
-    !permissionsLoading &&
-    !flagsLoading &&
-    productsTabVisible &&
-    isModuleEnabled(flags, "products") &&
-    canViewModule(permissions, "products");
+    (flagsLoading || isModuleEnabled(flags, "sales-engine")) &&
+    (permissionsLoading || canViewModule(permissions, "sales-engine"));
   const visibleSalesEngineNavItems = salesEngineNavItems.filter(() => salesEngineVisible);
 
   return (
@@ -242,28 +268,30 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
         ) : null}
 
         <div className="sidebar-actions">
-          <button
-            type="button"
-            className="action-btn switch-trust-btn"
-            disabled={switchingTrust}
-            onClick={async () => {
-              setIsMobileSidebarOpen(false);
-              setSwitchingTrust(true);
-              try {
-                const userId = String(localStorage.getItem("userId") || "").trim();
-                const loginIdentifier = String(localStorage.getItem("loginIdentifier") || "").trim();
-                await fetchTrusts("", "", userId, loginIdentifier);
-                navigate("/auth/select-trust");
-              } catch {
-                navigate("/auth/select-trust");
-              } finally {
-                setSwitchingTrust(false);
-              }
-            }}
-          >
-            <ArrowLeftRight className="action-icon-svg" />
-            <span>{switchingTrust ? "Loading..." : "Switch Trust"}</span>
-          </button>
+          {canSwitchTrust ? (
+            <button
+              type="button"
+              className="action-btn switch-trust-btn"
+              disabled={switchingTrust}
+              onClick={async () => {
+                setIsMobileSidebarOpen(false);
+                setSwitchingTrust(true);
+                try {
+                  const userId = String(localStorage.getItem("userId") || "").trim();
+                  const loginIdentifier = String(localStorage.getItem("loginIdentifier") || "").trim();
+                  await fetchTrusts("", "", userId, loginIdentifier);
+                  navigate("/auth/select-trust");
+                } catch {
+                  navigate("/auth/select-trust");
+                } finally {
+                  setSwitchingTrust(false);
+                }
+              }}
+            >
+              <ArrowLeftRight className="action-icon-svg" />
+              <span>{switchingTrust ? "Loading..." : "Switch Trust"}</span>
+            </button>
+          ) : null}
 
           <button
             type="button"

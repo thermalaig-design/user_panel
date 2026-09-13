@@ -66,6 +66,7 @@ function normalizeTrustPanelDetails(item = {}, fallbackTrustId = "") {
   return {
     id: item.id ?? item.trust_id ?? fallbackTrustId,
     name: item.name ?? item.trust_name ?? "",
+    subscription_type: item.subscription_type ?? item.subscriptionType ?? null,
     icon_url: item.icon_url ?? item.iconUrl ?? item.logo_url ?? "",
     web_app_url: item.web_app_url ?? item.webAppUrl ?? "",
     instagram_link: item.instagram_link ?? item.instagramLink ?? "",

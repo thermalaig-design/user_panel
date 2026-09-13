@@ -1,9 +1,9 @@
 import { ArrowRight, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { fetchAppDownloadsSummary, fetchDashboard } from "../../services/dashboardService";
-import { fetchTrustPanelDetails, fetchTrusts, getTrustsCacheKey } from "../../services/trustService";
+import { fetchTrusts, getTrustsCacheKey } from "../../services/trustService";
 import { peekCachedQuery } from "../../utils/responseCache";
+import { selectTrustAndNavigate } from "./postLoginTrustRouting";
 import "./SelectTrustPage.css";
 
 function SelectTrustPage() {
@@ -70,48 +70,12 @@ function SelectTrustPage() {
     // trust-specific id returned by fetchTrusts() must win over the id captured
     // at login — otherwise permission checks after switching trusts run against
     // the wrong trust's user_roles rows.
-    const effectiveUserId = String(trust?.userId || "").trim() || userId;
-    console.info("[trust][select] selected", {
-      trustId: trust?.id || null,
-      trustName: trust?.name || null,
-      userId: effectiveUserId,
+    await selectTrustAndNavigate({
+      trust,
+      navigate,
+      fallbackUserId: userId,
       loginIdentifier
     });
-    localStorage.setItem("selectedTrust", JSON.stringify(trust));
-    localStorage.setItem("trustId", trust.id || "");
-    if (effectiveUserId) {
-      localStorage.setItem("userId", effectiveUserId);
-    }
-
-    fetchTrustPanelDetails(trust.id).catch(() => {
-      // Keep trust selection fast; Dashboard can still fetch the app URL quietly.
-    });
-
-    try {
-      const [dashboardPayload, appDownloadsPayload] = await Promise.all([
-        fetchDashboard(trust.id, effectiveUserId),
-        fetchAppDownloadsSummary(trust.id)
-      ]);
-      console.info("[trust][select] post-select fetch success", {
-        trustId: trust?.id || null,
-        dashboardLoaded: Boolean(dashboardPayload?.data),
-        appDownloadsLoaded: Boolean(appDownloadsPayload?.data)
-      });
-
-      navigate("/dashboard", {
-        state: {
-          trust,
-          dashboard: dashboardPayload?.data || null,
-          appDownloads: appDownloadsPayload?.data || null
-        }
-      });
-      return;
-    } catch {
-      console.warn("[trust][select] post-select fetch failed, navigating with trust only", {
-        trustId: trust?.id || null
-      });
-      navigate("/dashboard", { state: { trust } });
-    }
   };
 
   return (

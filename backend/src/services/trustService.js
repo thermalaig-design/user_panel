@@ -293,6 +293,7 @@ function mapTrustPanelRow(row = {}) {
   return {
     id: row.id ?? row.trust_id ?? "",
     name: row.name ?? row.trust_name ?? "",
+    subscription_type: row.subscription_type ?? row.subscriptionType ?? null,
     icon_url: row.icon_url ?? row.iconUrl ?? row.logo_url ?? "",
     web_app_url: row.web_app_url ?? row.webAppUrl ?? "",
     instagram_link: row.instagram_link ?? row.instagramLink ?? "",
