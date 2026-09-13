@@ -412,24 +412,6 @@ export async function fetchMembersFullDetailsByTrustId(trustId = "") {
   }));
 
   const normalized = { items, permissions: payload.permissions || {} };
-  if (import.meta.env?.MODE !== "production") {
-    console.log("[membersService.fetchMembersFullDetailsByTrustId] normalized", {
-      trustId: normalizedTrustId,
-      rawRows: sourceItems.length,
-      sample: items[0]
-        ? {
-            reg_id: items[0].reg_id || null,
-            member_id: items[0].member_id || null,
-            trust_id: items[0].trust_id || null,
-            reg_members_trust_id: items[0].reg_members_trust_id || null,
-            member_trust_id: items[0].member_trust_id || null,
-            members_trust_id: items[0].members_trust_id || null,
-            base_trust_id: items[0].base_trust_id || null,
-            blood_group: items[0].blood_group || null
-          }
-        : null
-    });
-  }
   primeCachedQuery(cacheKey, { data: normalized }, MEMBER_DETAILS_CACHE_TTL_MS);
   return normalized;
 }

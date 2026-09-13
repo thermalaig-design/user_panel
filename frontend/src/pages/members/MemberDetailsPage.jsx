@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Calendar, Check, LoaderCircle, Pencil, Phone, Plus, Search, Trash2, User, MapPin, ShieldCheck, Users, X } from "lucide-react";
+import { ArrowLeft, Calendar, Check, LoaderCircle, Lock, Pencil, Phone, Plus, Search, SlidersHorizontal, Trash2, User, MapPin, ShieldCheck, Users, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { createMemberFull, deleteRegisteredMember, fetchMembersFullDetailsByTrustId, registerExistingMember, searchMembersByMobile, updateMemberProfile, updateRegisteredMember } from "../../services/membersService";
+import { fetchTrustPanelDetails } from "../../services/trustService";
 import "./MemberDetailsPage.css";
 
 const GENDER_OPTIONS = ["Male", "Female", "Other"];
@@ -28,9 +29,13 @@ function getSelectedTrust() {
     const trustIdFallback = String(localStorage.getItem("trustId") || "").trim();
     if (!raw) return { id: trustIdFallback, name: "" };
     const trust = JSON.parse(raw);
-    return { id: trust?.id || trustIdFallback || "", name: trust?.name || "" };
+    return {
+      id: trust?.id || trustIdFallback || "",
+      name: trust?.name || "",
+      subscription_type: trust?.subscription_type || trust?.subscriptionType || null
+    };
   } catch {
-    return { id: String(localStorage.getItem("trustId") || "").trim(), name: "" };
+    return { id: String(localStorage.getItem("trustId") || "").trim(), name: "", subscription_type: null };
   }
 }
 
@@ -65,6 +70,32 @@ function MemberCard({ item, active, onClick }) {
   );
 }
 
+function PremiumFeatureModal({ open, onClose }) {
+  if (!open) return null;
+
+  return (
+    <div className="member-details-premium-overlay" role="presentation" onClick={onClose}>
+      <div
+        className="member-details-premium-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="member-details-premium-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <button type="button" className="member-details-premium-close" onClick={onClose} aria-label="Close premium feature modal">
+          <X size={18} />
+        </button>
+        <div className="member-details-premium-icon">
+          <Lock size={24} />
+        </div>
+        <h3 id="member-details-premium-title">This is a premium feature</h3>
+        <p>More member details are available with a premium subscription.</p>
+        <button type="button" className="member-details-premium-buy-btn">Buy Subscription</button>
+      </div>
+    </div>
+  );
+}
+
 function DetailBox({ label, value, icon: Icon }) {
   return (
     <div className="member-details-box">
@@ -77,7 +108,7 @@ function DetailBox({ label, value, icon: Icon }) {
   );
 }
 
-function DetailInputBox({ label, value, onChange, type = "text", disabled = false }) {
+function DetailInputBox({ label, value, onChange, type = "text", disabled = false, required = false }) {
   const inputRef = useRef(null);
   const openDatePicker = (input) => {
     if (!input) return;
@@ -102,6 +133,8 @@ function DetailInputBox({ label, value, onChange, type = "text", disabled = fals
         type={type}
         value={value || ""}
         disabled={disabled}
+        required={required}
+        aria-required={required ? "true" : undefined}
         onClick={(event) => {
           if (type !== "date") return;
           openDatePicker(event.currentTarget);
@@ -259,9 +292,9 @@ function RoleSelectBox({ value, onChange, onCreateNewRole, roleOptions = [] }) {
   );
 }
 
-function DetailSection({ title, subtitle, children }) {
+function DetailSection({ title, subtitle, children, className = "" }) {
   return (
-    <section className="member-details-section">
+    <section className={className ? `member-details-section ${className}` : "member-details-section"}>
       <div className="member-details-section-head">
         <div>
           <h4>{title}</h4>
@@ -339,6 +372,9 @@ function MemberDetailsPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [editMode, setEditMode] = useState(false);
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
+  const [subscriptionType, setSubscriptionType] = useState(() => trust.subscription_type || null);
+  const [premiumModalOpen, setPremiumModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editForm, setEditForm] = useState({});
   const [photoPreview, setPhotoPreview] = useState("");
@@ -360,9 +396,28 @@ function MemberDetailsPage() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isMobileView, setIsMobileView] = useState(false);
   const [isMobileDetailOpen, setIsMobileDetailOpen] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const detailScrollTimerRef = useRef(null);
   const pageSize = 10;
   const resolveMemberTrustId = (item = {}) => String(item.member_trust_id || "").trim();
+  const isPremiumSubscription = String(subscriptionType || "").trim().toLowerCase() === "premium";
+
+  useEffect(() => {
+    let active = true;
+    if (!trust.id) return undefined;
+
+    fetchTrustPanelDetails(trust.id)
+      .then((trustDetails) => {
+        if (active) setSubscriptionType(trustDetails?.subscription_type ?? null);
+      })
+      .catch(() => {
+        if (active) setSubscriptionType(null);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [trust.id]);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia("(max-width: 640px)");
@@ -527,8 +582,8 @@ function MemberDetailsPage() {
   }, [selectedId, selected?.member_id, selected?.reg_id, selected?.member_trust_id, trust.id, isMyMember, editMode]);
 
   const searchFilteredItems = useMemo(() => {
-    const scopeItems = memberScope === "my" ? myMembers : otherMembers;
     const query = String(search || "").trim().toLowerCase();
+    const scopeItems = query ? items : memberScope === "my" ? myMembers : otherMembers;
     const searchedItems = !query ? scopeItems : scopeItems.filter((item) =>
       [
         item.name,
@@ -549,7 +604,7 @@ function MemberDetailsPage() {
     if (statusFilter === "active") return roleFilteredItems.filter((item) => item.is_active !== false);
     if (statusFilter === "inactive") return roleFilteredItems.filter((item) => item.is_active === false);
     return roleFilteredItems;
-  }, [memberScope, myMembers, otherMembers, search, roleFilter, statusFilter]);
+  }, [items, memberScope, myMembers, otherMembers, search, roleFilter, statusFilter]);
   const visibleItems = useMemo(() => {
     return [...searchFilteredItems].sort((left, right) => compareMembers(left, right, sortBy));
   }, [searchFilteredItems, sortBy]);
@@ -565,6 +620,10 @@ function MemberDetailsPage() {
       setCurrentPage(totalPages);
     }
   }, [currentPage, totalPages]);
+
+  useEffect(() => {
+    setShowMoreDetails(false);
+  }, [selectedId]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -921,6 +980,12 @@ function MemberDetailsPage() {
   const addIsExistingMember = Boolean(addSelectedCandidate);
 
   async function handleCreateMember() {
+    const addName = String(addForm.name || "").trim();
+    if (!addName) {
+      setError("Name is required to add a member.");
+      return;
+    }
+
     setAddSaving(true);
     try {
       if (addSelectedCandidate?.members_id) {
@@ -944,11 +1009,6 @@ function MemberDetailsPage() {
         if (registration?.id) setSelectedId(addSelectedCandidate.members_id);
         if (candidateMobile) setAddMobileSearch(candidateMobile);
       } else {
-        if (!String(addForm.name || "").trim()) {
-          setError("Name is required.");
-          return;
-        }
-
         const phoneFields = [
           { key: "mobile", label: "Mobile" },
           { key: "resident_landline", label: "Resident Landline" },
@@ -965,7 +1025,7 @@ function MemberDetailsPage() {
 
         const created = await createMemberFull({
           trustId: trust.id,
-          name: addForm.name,
+          name: addName,
           mobile: addForm.mobile,
           email: addForm.email,
           address_home: addForm.home_address,
@@ -1058,6 +1118,8 @@ function MemberDetailsPage() {
     });
   }, [items, myMembers.length, otherMembers.length, trust.id]);
 
+  const showInitialLoader = loading && items.length === 0 && !error;
+
   return (
     <PageShell
       title="Membership"
@@ -1074,114 +1136,174 @@ function MemberDetailsPage() {
       }
     >
       <section className="member-details-page">
+        {showInitialLoader ? (
+          <div className="member-details-page-loader" role="status" aria-live="polite">
+            <div className="member-details-page-loader-card">
+              <div className="member-details-page-loader-icon">
+                <LoaderCircle size={28} />
+              </div>
+              <h3>Loading member details</h3>
+              <p>Fetching full member records for {trust.name || "this trust"}.</p>
+            </div>
+          </div>
+        ) : null}
+
         <aside className={showMobileListView ? "member-details-list-panel" : "member-details-list-panel mobile-hidden"}>
           <div className="member-details-panel-head">
             <h3>All Members</h3>
             <span className="member-details-count">{items.length}</span>
           </div>
 
-          <button type="button" className="member-details-add-btn" onClick={handleStartAdd} disabled={addMode}>
-            <Plus size={16} />
-            Add Member
-          </button>
-
-          <div className="member-details-scope-tabs">
-            <button
-              type="button"
-              className={memberScope === "my" ? "active" : ""}
-              onClick={() => {
-                setMemberScope("my");
-                setCurrentPage(1);
-              }}
-            >
-              My <span>{myMembers.length}</span>
+          <div className="member-details-member-toolbar">
+            <button type="button" className="member-details-add-btn" onClick={handleStartAdd} disabled={addMode}>
+              <Plus size={16} />
+              Add Member
             </button>
-            <button
-              type="button"
-              className={memberScope === "others" ? "active" : ""}
-              onClick={() => {
-                setMemberScope("others");
-                setCurrentPage(1);
-              }}
-            >
-              Others <span>{otherMembers.length}</span>
-            </button>
-          </div>
 
-          <div className="member-details-role-row">
-            <label className="member-details-role-count">
-              <span>Role</span>
-              <strong>{roleFilter === "all" ? items.length : (roleOptions.find((item) => item.role === roleFilter)?.count || 0)}</strong>
-            </label>
-            <label className="member-details-role-select">
-              <select
-                value={roleFilter}
-                onChange={(event) => {
-                  setRoleFilter(event.target.value);
+            <div className="member-details-scope-tabs">
+              <button
+                type="button"
+                className={memberScope === "my" ? "active" : ""}
+                onClick={() => {
+                  setMemberScope("my");
                   setCurrentPage(1);
                 }}
               >
-                <option value="all">All Roles ({roleOptions.length})</option>
-                {roleOptions.map(({ role, count }) => (
-                  <option key={role} value={role}>
-                    {role} ({count})
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div className="member-details-role-row">
-            <label className="member-details-role-count">
-              <span>Status</span>
-              <strong>{statusCounts[statusFilter] ?? statusCounts.all}</strong>
-            </label>
-            <label className="member-details-role-select">
-              <select
-                value={statusFilter}
-                onChange={(event) => {
-                  setStatusFilter(event.target.value);
+                My <span>{myMembers.length}</span>
+              </button>
+              <button
+                type="button"
+                className={memberScope === "others" ? "active" : ""}
+                onClick={() => {
+                  setMemberScope("others");
                   setCurrentPage(1);
                 }}
               >
-                <option value="all">All Status </option>
-                <option value="active">Active </option>
-                <option value="inactive">Inactive </option>
-              </select>
-            </label>
+                Others <span>{otherMembers.length}</span>
+              </button>
+            </div>
           </div>
 
-          <label className="member-details-search">
-            <Search size={18} />
-            <input
-              type="text"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setCurrentPage(1);
-              }}
-              placeholder="Search member..."
-              aria-label="Search members"
+          <div className="member-details-search-filter-row">
+            <label className="member-details-search">
+              <Search size={18} />
+              <input
+                type="text"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setCurrentPage(1);
+                }}
+                placeholder="Search member..."
+                aria-label="Search members"
+              />
+            </label>
+
+            <button
+              type="button"
+              className={mobileFiltersOpen ? "member-details-mobile-filter-btn active" : "member-details-mobile-filter-btn"}
+              onClick={() => setMobileFiltersOpen((current) => !current)}
+              aria-expanded={mobileFiltersOpen}
+              aria-controls="member-details-filter-group"
+            >
+              <SlidersHorizontal size={16} />
+              Filters
+            </button>
+          </div>
+
+          {mobileFiltersOpen ? (
+            <button
+              type="button"
+              className="member-details-filter-backdrop"
+              aria-label="Close filters"
+              onClick={() => setMobileFiltersOpen(false)}
             />
-          </label>
+          ) : null}
 
-          <label className="member-details-sort">
-            <span>Sort By</span>
-            <select
-              value={sortBy}
-              onChange={(event) => {
-                setSortBy(event.target.value);
-                setCurrentPage(1);
-              }}
-            >
-              <option value="name_asc">Name A-Z</option>
-              <option value="name_desc">Name Z-A</option>
-              <option value="membership_asc">Membership No Asc</option>
-              <option value="membership_desc">Membership No Desc</option>
-            </select>
-          </label>
+          <div
+            id="member-details-filter-group"
+            className={mobileFiltersOpen ? "member-details-filter-group open" : "member-details-filter-group"}
+            role={isMobileView ? "dialog" : undefined}
+            aria-modal={isMobileView && mobileFiltersOpen ? "true" : undefined}
+            aria-label={isMobileView ? "Member filters" : undefined}
+          >
+            <div className="member-details-filter-sheet-head">
+              <div>
+                <strong>Filters</strong>
+                <span>Role, status and sort order</span>
+              </div>
+              <button type="button" onClick={() => setMobileFiltersOpen(false)} aria-label="Close filters">
+                <X size={18} />
+              </button>
+            </div>
 
-          {loading ? <div className="member-details-empty-inline">Loading member details...</div> : null}
+            <div className="member-details-role-row">
+              <label className="member-details-role-count">
+                <span>Role</span>
+                <strong>{roleFilter === "all" ? items.length : (roleOptions.find((item) => item.role === roleFilter)?.count || 0)}</strong>
+              </label>
+              <label className="member-details-role-select">
+                <select
+                  value={roleFilter}
+                  onChange={(event) => {
+                    setRoleFilter(event.target.value);
+                    setCurrentPage(1);
+                  }}
+                >
+                  <option value="all">All Roles ({roleOptions.length})</option>
+                  {roleOptions.map(({ role, count }) => (
+                    <option key={role} value={role}>
+                      {role} ({count})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="member-details-role-row">
+              <label className="member-details-role-count">
+                <span>Status</span>
+                <strong>{statusCounts[statusFilter] ?? statusCounts.all}</strong>
+              </label>
+              <label className="member-details-role-select">
+                <select
+                  value={statusFilter}
+                  onChange={(event) => {
+                    setStatusFilter(event.target.value);
+                    setCurrentPage(1);
+                  }}
+                >
+                  <option value="all">All Status </option>
+                  <option value="active">Active </option>
+                  <option value="inactive">Inactive </option>
+                </select>
+              </label>
+            </div>
+
+            <label className="member-details-sort">
+              <span>Sort By</span>
+              <select
+                value={sortBy}
+                onChange={(event) => {
+                  setSortBy(event.target.value);
+                  setCurrentPage(1);
+                }}
+              >
+                <option value="name_asc">Name A-Z</option>
+                <option value="name_desc">Name Z-A</option>
+                <option value="membership_asc">Membership No Asc</option>
+                <option value="membership_desc">Membership No Desc</option>
+              </select>
+            </label>
+
+            <div className="member-details-filter-sheet-actions">
+              <button type="button" className="member-details-edit-btn" onClick={() => setMobileFiltersOpen(false)}>
+                Done
+              </button>
+            </div>
+          </div>
+
+          {loading && !showInitialLoader ? <div className="member-details-empty-inline">Loading member details...</div> : null}
           {!loading && error ? <div className="member-details-empty-inline error">{error}</div> : null}
           {!loading && !error && visibleItems.length === 0 ? (
             <div className="member-details-empty-inline">No member details found.</div>
@@ -1252,6 +1374,7 @@ function MemberDetailsPage() {
                   </div>
                 </div>
               </div>
+              {error ? <div className="member-details-empty-inline error member-details-add-error">{error}</div> : null}
               {addStage === "mobile-search" ? (
                   <DetailSection title="Search Member By Mobile" subtitle="Enter a 10-digit mobile number to find matching members">
                   <DetailInputBox
@@ -1309,7 +1432,7 @@ function MemberDetailsPage() {
               ) : (
                 <>
                   <DetailSection title="Member Details" subtitle="Core contact and address information">
-                    <DetailInputBox label="Name" value={addForm.name} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, name: value }))} />
+                    <DetailInputBox label="Name *" value={addForm.name} disabled={addIsExistingMember} required onChange={(value) => setAddForm((current) => ({ ...current, name: value }))} />
                     <PhoneInputBox label="Mobile" value={addForm.mobile} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, mobile: value }))} />
                     <DetailInputBox label="Email" value={addForm.email} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, email: value }))} />
                     <DetailInputBox label="Home Address" value={addForm.home_address} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, home_address: value }))} />
@@ -1452,7 +1575,8 @@ function MemberDetailsPage() {
 
               <DetailSection
                 title="Member Details"
-                subtitle="Core contact and address information"
+                subtitle={showMoreDetails || editMode ? "Core contact and address information" : "Quick summary"}
+                className={!editMode && !showMoreDetails ? "member-details-summary-section" : ""}
               >
                 {editMode && isMyMember ? (
                   <>
@@ -1469,62 +1593,73 @@ function MemberDetailsPage() {
                   <>
                     <DetailBox label="Name" value={selected.name} icon={User} />
                     <DetailBox label="Mobile" value={selected.mobile} icon={Phone} />
-                    <DetailBox label="Email" value={selected.email} />
-                    <DetailBox label="Home Address" value={selected.home_address} icon={MapPin} />
-                    <DetailBox label="Office Address" value={selected.office_address} />
+                    <DetailBox label="Role" value={selected.member_role} icon={ShieldCheck} />
                     <DetailBox label="Company Name" value={selected.company_name} />
-                    <DetailBox label="Resident Landline" value={selected.resident_landline} />
-                    <DetailBox label="Office Landline" value={selected.office_landline} />
+                    {showMoreDetails ? (
+                      <>
+                        <DetailBox label="Email" value={selected.email} />
+                        <DetailBox label="Home Address" value={selected.home_address} icon={MapPin} />
+                        <DetailBox label="Office Address" value={selected.office_address} />
+                        <DetailBox label="Resident Landline" value={selected.resident_landline} />
+                        <DetailBox label="Office Landline" value={selected.office_landline} />
+                      </>
+                    ) : null}
+                    <div className="member-details-more-actions">
+                      <button type="button" className="member-details-edit-btn secondary" onClick={() => setShowMoreDetails((value) => !value)}>
+                        {showMoreDetails ? "Hide Details" : "More Details"}
+                      </button>
+                    </div>
                   </>
                 )}
               </DetailSection>
 
-              <DetailSection
-                title="Registration"
-                subtitle="Trust registration and membership info"
-              >
-                {editMode ? (
-                  <>
-                    <DetailInputBox label="Membership No" value={editForm.membership_no} onChange={(value) => setEditForm((current) => ({ ...current, membership_no: value }))} />
-                    {roleInputMode === "custom" ? (
-                      <DetailInputBox
-                        label="Role"
-                        value={customRole}
-                        onChange={(value) => setCustomRole(value)}
-                      />
+              {editMode || showMoreDetails ? (
+                <>
+                  <DetailSection
+                    title="Registration"
+                    subtitle="Trust registration and membership info"
+                  >
+                    {editMode ? (
+                      <>
+                        <DetailInputBox label="Membership No" value={editForm.membership_no} onChange={(value) => setEditForm((current) => ({ ...current, membership_no: value }))} />
+                        {roleInputMode === "custom" ? (
+                          <DetailInputBox
+                            label="Role"
+                            value={customRole}
+                            onChange={(value) => setCustomRole(value)}
+                          />
+                        ) : (
+                          <RoleSelectBox
+                            value={editForm.member_role}
+                            onChange={(value) => setEditForm((current) => ({ ...current, member_role: value }))}
+                            onCreateNewRole={() => {
+                              setRoleInputMode("custom");
+                              setCustomRole("");
+                              setEditForm((current) => ({ ...current, member_role: "" }));
+                            }}
+                            roleOptions={roleSelectOptions}
+                          />
+                        )}
+                        <DetailInputBox label="Joined Date" type="date" value={editForm.joined_date} onChange={(value) => setEditForm((current) => ({ ...current, joined_date: value }))} />
+                        <label className="member-details-box member-details-input-box">
+                          <span>Profile Status</span>
+                          <select
+                            value={editForm.is_active ? "active" : "inactive"}
+                            onChange={(event) => setEditForm((current) => ({ ...current, is_active: event.target.value === "active" }))}
+                          >
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                          </select>
+                        </label>
+                      </>
                     ) : (
-                      <RoleSelectBox
-                        value={editForm.member_role}
-                        onChange={(value) => setEditForm((current) => ({ ...current, member_role: value }))}
-                        onCreateNewRole={() => {
-                          setRoleInputMode("custom");
-                          setCustomRole("");
-                          setEditForm((current) => ({ ...current, member_role: "" }));
-                        }}
-                        roleOptions={roleSelectOptions}
-                      />
+                      <>
+                        <DetailBox label="Membership No" value={selected.membership_no} icon={Users} />
+                        <DetailBox label="Joined Date" value={formatDate(selected.joined_date)} icon={Calendar} />
+                        <DetailBox label="Profile Status" value={selected.is_active === false ? "Inactive" : "Active"} />
+                      </>
                     )}
-                    <DetailInputBox label="Joined Date" type="date" value={editForm.joined_date} onChange={(value) => setEditForm((current) => ({ ...current, joined_date: value }))} />
-                    <label className="member-details-box member-details-input-box">
-                      <span>Profile Status</span>
-                      <select
-                        value={editForm.is_active ? "active" : "inactive"}
-                        onChange={(event) => setEditForm((current) => ({ ...current, is_active: event.target.value === "active" }))}
-                      >
-                        <option value="active">Active</option>
-                        <option value="inactive">Inactive</option>
-                      </select>
-                    </label>
-                  </>
-                ) : (
-                  <>
-                    <DetailBox label="Membership No" value={selected.membership_no} icon={Users} />
-                    <DetailBox label="Role" value={selected.member_role} icon={ShieldCheck} />
-                    <DetailBox label="Joined Date" value={formatDate(selected.joined_date)} icon={Calendar} />
-                    <DetailBox label="Profile Status" value={selected.is_active === false ? "Inactive" : "Active"} />
-                  </>
-                )}
-              </DetailSection>
+                  </DetailSection>
 
               <DetailSection
                 title="Profile"
@@ -1645,6 +1780,9 @@ function MemberDetailsPage() {
                   </>
                 )}
               </DetailSection>
+
+                </>
+              ) : null}
 
             </>
           ) : (
