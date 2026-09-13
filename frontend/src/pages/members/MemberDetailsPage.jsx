@@ -1,0 +1,1685 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Calendar, Check, LoaderCircle, Pencil, Phone, Plus, Search, Trash2, User, MapPin, ShieldCheck, Users, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import PageShell from "../../components/layout/PageShell";
+import { createMemberFull, deleteRegisteredMember, fetchMembersFullDetailsByTrustId, registerExistingMember, searchMembersByMobile, updateMemberProfile, updateRegisteredMember } from "../../services/membersService";
+import "./MemberDetailsPage.css";
+
+const GENDER_OPTIONS = ["Male", "Female", "Other"];
+const BLOOD_GROUP_OPTIONS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+const MARITAL_STATUS_OPTIONS = ["Single", "Married", "Divorced", "Widowed"];
+const CHILD_COUNT_OPTIONS = Array.from({ length: 10 }, (_, index) => String(index + 1));
+const COUNTRY_OPTIONS = [
+  "India", "Afghanistan", "Albania", "Algeria", "Argentina", "Armenia", "Australia", "Austria",
+  "Bangladesh", "Belgium", "Bhutan", "Bolivia", "Brazil", "Bulgaria", "Cambodia", "Canada",
+  "Chile", "China", "Colombia", "Croatia", "Cuba", "Czech Republic", "Denmark", "Ecuador",
+  "Egypt", "Ethiopia", "Finland", "France", "Germany", "Ghana", "Greece", "Hungary",
+  "Iceland", "Indonesia", "Iran", "Iraq", "Ireland", "Israel", "Italy", "Japan",
+  "Jordan", "Kenya", "Kuwait", "Laos", "Lebanon", "Malaysia", "Mexico", "Morocco",
+  "Nepal", "Netherlands", "New Zealand", "Nigeria", "Norway", "Oman", "Pakistan", "Peru",
+  "Philippines", "Poland", "Portugal", "Qatar", "Romania", "Russia", "Saudi Arabia", "Singapore",
+  "South Africa", "South Korea", "Spain", "Sri Lanka", "Sweden", "Switzerland", "Thailand", "Turkey",
+  "Uganda", "Ukraine", "United Arab Emirates", "United Kingdom", "United States", "Vietnam", "Yemen", "Zimbabwe"
+];
+
+function getSelectedTrust() {
+  try {
+    const raw = localStorage.getItem("selectedTrust");
+    const trustIdFallback = String(localStorage.getItem("trustId") || "").trim();
+    if (!raw) return { id: trustIdFallback, name: "" };
+    const trust = JSON.parse(raw);
+    return { id: trust?.id || trustIdFallback || "", name: trust?.name || "" };
+  } catch {
+    return { id: String(localStorage.getItem("trustId") || "").trim(), name: "" };
+  }
+}
+
+function formatDate(value) {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(date);
+}
+
+function getInitials(name) {
+  const parts = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!parts.length) return "M";
+  return parts
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || "")
+    .join("");
+}
+
+function MemberCard({ item, active, onClick }) {
+  return (
+    <button type="button" className={active ? "member-details-card active" : "member-details-card"} onClick={onClick}>
+      <div className="member-details-avatar">{getInitials(item.name)}</div>
+      <div className="member-details-card-copy">
+        <strong>{item.name || "Unnamed Member"}</strong>
+        <span>{item.membership_no || item.member_role || "-"}</span>
+      </div>
+    </button>
+  );
+}
+
+function DetailBox({ label, value, icon: Icon }) {
+  return (
+    <div className="member-details-box">
+      <span>{label}</span>
+      <strong>
+        {Icon ? <Icon size={14} /> : null}
+        {value || "-"}
+      </strong>
+    </div>
+  );
+}
+
+function DetailInputBox({ label, value, onChange, type = "text", disabled = false }) {
+  const inputRef = useRef(null);
+  const openDatePicker = (input) => {
+    if (!input) return;
+    if (typeof input.showPicker === "function") {
+      input.showPicker();
+      return;
+    }
+    input.focus?.();
+  };
+  return (
+    <label
+      className="member-details-box member-details-input-box"
+      onMouseDown={(event) => {
+        if (type !== "date") return;
+        event.preventDefault();
+        openDatePicker(inputRef.current);
+      }}
+    >
+      <span>{label}</span>
+      <input
+        ref={inputRef}
+        type={type}
+        value={value || ""}
+        disabled={disabled}
+        onClick={(event) => {
+          if (type !== "date") return;
+          openDatePicker(event.currentTarget);
+        }}
+        onFocus={(event) => {
+          if (type !== "date") return;
+          openDatePicker(event.currentTarget);
+        }}
+        onChange={(event) => onChange?.(event.target.value)}
+      />
+    </label>
+  );
+}
+
+function GenderRadioGroup({ value, onChange, disabled = false }) {
+  return (
+    <div className="member-details-box member-details-input-box member-details-radio-box">
+      <span>Gender</span>
+      <div className="member-details-radio-group" role="radiogroup" aria-label="Gender">
+        {GENDER_OPTIONS.map((option) => (
+          <label
+            key={option}
+            className={value === option ? "member-details-radio-option active" : "member-details-radio-option"}
+          >
+            <input
+              type="radio"
+              name="gender"
+              value={option}
+              checked={value === option}
+              disabled={disabled}
+              onChange={() => onChange?.(option)}
+            />
+            <span>{option}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SelectInputBox({ label, value, onChange, options = [], disabled = false }) {
+  const selectRef = useRef(null);
+  const openSelect = (select) => {
+    if (!select) return;
+    if (typeof select.showPicker === "function") {
+      select.showPicker();
+      return;
+    }
+    select.focus?.();
+  };
+
+  return (
+    <label
+      className="member-details-box member-details-input-box"
+      onMouseDown={(event) => {
+        event.preventDefault();
+        openSelect(selectRef.current);
+      }}
+    >
+      <span>{label}</span>
+      <select
+        ref={selectRef}
+        value={value || ""}
+        disabled={disabled}
+        onChange={(event) => onChange?.(event.target.value)}
+      >
+        <option value="">Select</option>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function sanitizePhoneValue(value) {
+  return String(value || "").replace(/\D+/g, "").slice(0, 10);
+}
+
+function PhoneInputBox({ label, value, onChange, disabled = false }) {
+  return (
+    <DetailInputBox
+      label={label}
+      value={value}
+      disabled={disabled}
+      onChange={(nextValue) => onChange?.(sanitizePhoneValue(nextValue))}
+    />
+  );
+}
+
+function PhotoUploadBox({ value, onChange, disabled = false }) {
+  return (
+    <label className="member-details-photo-upload">
+      <input
+        type="file"
+        accept="image/*"
+        disabled={disabled}
+        onChange={(event) => onChange?.(event.target.files?.[0] || null)}
+      />
+      <div className="member-details-photo-upload-copy">
+        <strong>Upload Photo</strong>
+        <span>{value ? "Replace existing photo" : "Choose a profile photo for this member"}</span>
+      </div>
+    </label>
+  );
+}
+
+function isStrictTenDigitNumber(value) {
+  return /^\d{10}$/.test(String(value || "").trim());
+}
+
+function RoleSelectBox({ value, onChange, onCreateNewRole, roleOptions = [] }) {
+  const selectRef = useRef(null);
+  const openSelect = (select) => {
+    if (!select) return;
+    if (typeof select.showPicker === "function") {
+      select.showPicker();
+      return;
+    }
+    select.focus?.();
+  };
+
+  return (
+    <label
+      className="member-details-box member-details-input-box"
+      onMouseDown={(event) => {
+        event.preventDefault();
+        openSelect(selectRef.current);
+      }}
+    >
+      <span>Role</span>
+      <select
+        ref={selectRef}
+        value={value || ""}
+        onChange={(event) => {
+          const nextValue = event.target.value;
+          if (nextValue === "__create_new_role__") {
+            onCreateNewRole?.();
+            return;
+          }
+          onChange?.(nextValue);
+        }}
+      >
+        <option value="">Select role</option>
+        {roleOptions.map((role) => (
+          <option key={role} value={role}>
+            {role}
+          </option>
+        ))}
+        <option value="__create_new_role__">+ Create New Role</option>
+      </select>
+    </label>
+  );
+}
+
+function DetailSection({ title, subtitle, children }) {
+  return (
+    <section className="member-details-section">
+      <div className="member-details-section-head">
+        <div>
+          <h4>{title}</h4>
+          {subtitle ? <p>{subtitle}</p> : null}
+        </div>
+      </div>
+      <div className="member-details-grid">{children}</div>
+    </section>
+  );
+}
+
+function compareMembers(left = {}, right = {}, sortBy = "name_asc") {
+  const leftName = String(left.name || "").toLowerCase();
+  const rightName = String(right.name || "").toLowerCase();
+  const leftMembership = String(left.membership_no || "").toLowerCase();
+  const rightMembership = String(right.membership_no || "").toLowerCase();
+
+  if (sortBy === "name_desc") {
+    return rightName.localeCompare(leftName, undefined, { sensitivity: "base", numeric: true });
+  }
+  if (sortBy === "membership_asc") {
+    return leftMembership.localeCompare(rightMembership, undefined, { sensitivity: "base", numeric: true });
+  }
+  if (sortBy === "membership_desc") {
+    return rightMembership.localeCompare(leftMembership, undefined, { sensitivity: "base", numeric: true });
+  }
+  return leftName.localeCompare(rightName, undefined, { sensitivity: "base", numeric: true });
+}
+
+function buildEditState(item = {}) {
+  return {
+    membership_no: item.membership_no || "",
+    member_role: item.member_role || "",
+    joined_date: item.joined_date || "",
+    is_active: item.is_active !== false,
+    name: item.name || "",
+    mobile: item.mobile || "",
+    email: item.email || "",
+    home_address: item.home_address || "",
+    office_address: item.office_address || "",
+    company_name: item.company_name || "",
+    resident_landline: item.resident_landline || "",
+    office_landline: item.office_landline || "",
+    gender: item.gender || "",
+    marital_status: item.marital_status || "",
+    dob: item.dob || "",
+    blood_group: item.blood_group || "",
+    nationality: item.nationality || "",
+    aadhaar_id: item.aadhaar_id || "",
+    whatsapp: item.whatsapp || "",
+    instagram: item.instagram || "",
+    linkedin: item.linkedin || "",
+    facebook: item.facebook || "",
+    twitter: item.twitter || "",
+    emergency_name: item.emergency_name || "",
+    emergency_number: item.emergency_number || "",
+    spouse_name: item.spouse_name || "",
+    spouse_contact: item.spouse_contact || "",
+    no_of_children: item.no_of_children ?? "",
+    profile_photo_url: item.profile_photo_url || ""
+  };
+}
+
+function MemberDetailsPage() {
+  const navigate = useNavigate();
+  const trust = useMemo(() => getSelectedTrust(), []);
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [memberScope, setMemberScope] = useState("my");
+  const [sortBy, setSortBy] = useState("name_asc");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [editMode, setEditMode] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editForm, setEditForm] = useState({});
+  const [photoPreview, setPhotoPreview] = useState("");
+  const [roleInputMode, setRoleInputMode] = useState("existing");
+  const [customRole, setCustomRole] = useState("");
+  const [addMode, setAddMode] = useState(false);
+  const [addStage, setAddStage] = useState("mobile-search");
+  const [addSaving, setAddSaving] = useState(false);
+  const [addForm, setAddForm] = useState(() => buildEditState({}));
+  const [addPhotoPreview, setAddPhotoPreview] = useState("");
+  const [addRoleInputMode, setAddRoleInputMode] = useState("existing");
+  const [addCustomRole, setAddCustomRole] = useState("");
+  const [addMobileSearch, setAddMobileSearch] = useState("");
+  const [addMobileSearchLoading, setAddMobileSearchLoading] = useState(false);
+  const [addMobileSearchRequested, setAddMobileSearchRequested] = useState(false);
+  const [addMobileSearchResults, setAddMobileSearchResults] = useState([]);
+  const [addSelectedCandidate, setAddSelectedCandidate] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isMobileView, setIsMobileView] = useState(false);
+  const [isMobileDetailOpen, setIsMobileDetailOpen] = useState(false);
+  const detailScrollTimerRef = useRef(null);
+  const pageSize = 10;
+  const resolveMemberTrustId = (item = {}) => String(item.member_trust_id || "").trim();
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(max-width: 640px)");
+    const syncMobileView = () => {
+      setIsMobileView(mediaQuery.matches);
+      if (!mediaQuery.matches) {
+        setIsMobileDetailOpen(false);
+      }
+    };
+
+    syncMobileView();
+    mediaQuery.addEventListener("change", syncMobileView);
+    return () => mediaQuery.removeEventListener("change", syncMobileView);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (detailScrollTimerRef.current) {
+        window.clearTimeout(detailScrollTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    const load = async () => {
+      if (!trust.id) {
+        setLoading(false);
+        setError("No trust selected.");
+        return;
+      }
+      try {
+        setLoading(true);
+        setError("");
+        const payload = await fetchMembersFullDetailsByTrustId(trust.id);
+        if (!active) return;
+        const nextItems = payload.items || [];
+        if (import.meta.env?.MODE !== "production") {
+          console.log("[MemberDetailsPage] load result", {
+            selectedTrustId: trust.id,
+            totalRows: nextItems.length,
+            sample: nextItems[0]
+              ? {
+                  reg_id: nextItems[0].reg_id || null,
+                  member_id: nextItems[0].member_id || null,
+                  trust_id: nextItems[0].trust_id || null,
+                  reg_members_trust_id: nextItems[0].reg_members_trust_id || null,
+                  member_trust_id: nextItems[0].member_trust_id || null,
+                  members_trust_id: nextItems[0].members_trust_id || null,
+                  base_trust_id: nextItems[0].base_trust_id || null,
+                  resolvedTrustId: resolveMemberTrustId(nextItems[0])
+                }
+              : null,
+            missingMemberTrustIdCount: nextItems.filter((item) => !String(item.member_trust_id || "").trim()).length
+          });
+        }
+        setItems(nextItems);
+        setSelectedId((prev) => prev || nextItems[0]?.member_id || nextItems[0]?.reg_id || "");
+        setCurrentPage(1);
+        setMemberScope("my");
+      } catch (fetchError) {
+        if (!active) return;
+        const rawMessage = String(fetchError?.message || "Unable to load member details.");
+        const safeMessage = /<[^>]+>/.test(rawMessage) || rawMessage.includes("Request-URI Too Large")
+          ? "Member details could not be loaded right now."
+          : rawMessage;
+        setError(safeMessage);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    load();
+    return () => {
+      active = false;
+    };
+  }, [trust.id]);
+
+  const selected = useMemo(
+    () => items.find((item) => String(item.member_id || item.reg_id || "") === String(selectedId || "")) || items[0] || null,
+    [items, selectedId]
+  );
+  const showMobileListView = !isMobileView || (!addMode && !isMobileDetailOpen);
+  const showMobileDetailView = !isMobileView || addMode || isMobileDetailOpen;
+  const isMyMember = selected
+    ? selected.is_my === true ||
+      String(selected.member_type || "").trim().toLowerCase() === "my" ||
+      resolveMemberTrustId(selected) === String(trust.id || "")
+    : false;
+  const myMembers = useMemo(
+    () =>
+      items.filter((item) => resolveMemberTrustId(item) === String(trust.id || "")),
+    [items, trust.id]
+  );
+  const otherMembers = useMemo(
+    () =>
+      items.filter((item) => resolveMemberTrustId(item) !== String(trust.id || "")),
+    [items, trust.id]
+  );
+  const roleOptions = useMemo(() => {
+    const counts = new Map();
+    for (const item of items) {
+      const role = String(item.member_role || "").trim();
+      if (!role) continue;
+      counts.set(role, (counts.get(role) || 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort(([left], [right]) => left.localeCompare(right, undefined, { sensitivity: "base", numeric: true }))
+      .map(([role, count]) => ({ role, count }));
+  }, [items]);
+  const roleSelectOptions = useMemo(() => roleOptions.map((item) => item.role), [roleOptions]);
+  const statusCounts = useMemo(
+    () =>
+      items.reduce(
+        (counts, item) => {
+          if (item.is_active === false) counts.inactive += 1;
+          else counts.active += 1;
+          return counts;
+        },
+        { all: items.length, active: 0, inactive: 0 }
+      ),
+    [items]
+  );
+  const scrollToTop = () => {
+    if (typeof window === "undefined") return;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const openMobileDetail = (memberId) => {
+    setAddMode(false);
+    setSelectedId(memberId);
+    if (!isMobileView) return;
+    setIsMobileDetailOpen(true);
+    if (detailScrollTimerRef.current) {
+      window.clearTimeout(detailScrollTimerRef.current);
+    }
+    detailScrollTimerRef.current = window.setTimeout(scrollToTop, 0);
+  };
+  const closeMobileDetail = () => {
+    setIsMobileDetailOpen(false);
+    if (detailScrollTimerRef.current) {
+      window.clearTimeout(detailScrollTimerRef.current);
+    }
+    detailScrollTimerRef.current = window.setTimeout(scrollToTop, 0);
+  };
+
+  useEffect(() => {
+    if (import.meta.env?.MODE === "production") return;
+    console.log("[MemberDetailsPage] selection state", {
+      selectedId,
+      selectedName: selected?.name || "",
+      selectedMemberId: selected?.member_id || null,
+      selectedRegId: selected?.reg_id || null,
+      selectedMemberTrustId: selected?.member_trust_id || null,
+      selectedMemberType: selected?.member_type || null,
+      selectedIsMy: selected?.is_my === true,
+      currentTrustId: trust.id || "",
+      isMyMember,
+      editMode,
+      showPhotoPanel: Boolean(editMode && isMyMember)
+    });
+  }, [selectedId, selected?.member_id, selected?.reg_id, selected?.member_trust_id, trust.id, isMyMember, editMode]);
+
+  const searchFilteredItems = useMemo(() => {
+    const scopeItems = memberScope === "my" ? myMembers : otherMembers;
+    const query = String(search || "").trim().toLowerCase();
+    const searchedItems = !query ? scopeItems : scopeItems.filter((item) =>
+      [
+        item.name,
+        item.mobile,
+        item.membership_no,
+        item.member_role,
+        item.home_address,
+        item.nationality
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query))
+    );
+    const roleQuery = String(roleFilter || "").trim().toLowerCase();
+    const roleFilteredItems =
+      roleQuery === "all"
+        ? searchedItems
+        : searchedItems.filter((item) => String(item.member_role || "").trim().toLowerCase() === roleQuery);
+    if (statusFilter === "active") return roleFilteredItems.filter((item) => item.is_active !== false);
+    if (statusFilter === "inactive") return roleFilteredItems.filter((item) => item.is_active === false);
+    return roleFilteredItems;
+  }, [memberScope, myMembers, otherMembers, search, roleFilter, statusFilter]);
+  const visibleItems = useMemo(() => {
+    return [...searchFilteredItems].sort((left, right) => compareMembers(left, right, sortBy));
+  }, [searchFilteredItems, sortBy]);
+  const totalPages = Math.max(1, Math.ceil(visibleItems.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const pagedItems = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return visibleItems.slice(start, start + pageSize);
+  }, [visibleItems, safePage]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [memberScope, search, roleFilter, statusFilter, sortBy]);
+
+  useEffect(() => {
+    const firstVisible = visibleItems[0] || null;
+    if (!firstVisible) {
+      setSelectedId("");
+      return;
+    }
+    const hasSelectedInScope = visibleItems.some(
+      (item) => String(item.member_id || item.reg_id || "") === String(selectedId || "")
+    );
+    if (!hasSelectedInScope) {
+      setSelectedId(firstVisible.member_id || firstVisible.reg_id || "");
+      setCurrentPage(1);
+    }
+  }, [visibleItems, selectedId]);
+
+  useEffect(() => {
+    setShowDeleteConfirm(false);
+    if (!selected) {
+      setEditMode(false);
+      setEditForm({});
+      setPhotoPreview("");
+      setRoleInputMode("existing");
+      setCustomRole("");
+      return;
+    }
+    setEditForm(buildEditState(selected));
+    setPhotoPreview(selected.profile_photo_url || "");
+    const currentRole = String(selected.member_role || "").trim();
+    setRoleInputMode(currentRole && !roleSelectOptions.includes(currentRole) ? "custom" : "existing");
+    setCustomRole(currentRole && !roleSelectOptions.includes(currentRole) ? currentRole : "");
+    setEditMode(false);
+  }, [selected?.member_id, selected?.reg_id, roleSelectOptions]);
+
+  async function handleSave() {
+    if (!selected) return;
+
+    if (isMyMember) {
+      const phoneFields = [
+        { key: "mobile", label: "Mobile" },
+        { key: "resident_landline", label: "Resident Landline" },
+        { key: "office_landline", label: "Office Landline" },
+        { key: "whatsapp", label: "WhatsApp" },
+        { key: "emergency_number", label: "Emergency Number" }
+      ];
+      const invalidPhoneField = phoneFields.find(({ key }) => String(editForm[key] || "").trim() && !isStrictTenDigitNumber(editForm[key]));
+      if (invalidPhoneField) {
+        setError(`${invalidPhoneField.label} must be exactly 10 digits.`);
+        if (import.meta.env?.MODE !== "production") {
+          console.warn("[MemberDetailsPage] validation failed", {
+            selectedId,
+            selectedName: selected?.name || "",
+            invalidField: invalidPhoneField.label,
+            value: editForm[invalidPhoneField.key]
+          });
+        }
+        return;
+      }
+    }
+
+    setSaving(true);
+    try {
+      const regId = selected.reg_id || "";
+      const memberId = selected.member_id || "";
+      const regPayload = isMyMember
+        ? {
+            membership_number: editForm.membership_no,
+            role: roleInputMode === "custom" ? String(customRole || "").trim() : String(editForm.member_role || "").trim(),
+            joined_date: editForm.joined_date,
+            is_active: editForm.is_active,
+            userId: ""
+          }
+        : {
+            is_active: editForm.is_active,
+            userId: ""
+          };
+      if (import.meta.env?.MODE !== "production") {
+        console.groupCollapsed("[MemberDetailsPage] save attempt");
+        console.log("selected", {
+          selectedId,
+          selectedName: selected?.name || "",
+          memberId,
+          regId,
+          isMyMember,
+          roleInputMode,
+          customRole
+        });
+        console.log("registration payload", regPayload);
+        console.log("member payload", {
+          name: editForm.name,
+          mobile: editForm.mobile,
+          email: editForm.email,
+          address_home: editForm.home_address,
+          address_office: editForm.office_address,
+          company_name: editForm.company_name,
+          resident_landline: editForm.resident_landline,
+          office_landline: editForm.office_landline,
+          gender: editForm.gender,
+          marital_status: editForm.marital_status,
+          date_of_birth: editForm.dob,
+          blood_group: editForm.blood_group,
+          nationality: editForm.nationality,
+          aadhaar_id: editForm.aadhaar_id,
+          whatsapp: editForm.whatsapp,
+          instagram: editForm.instagram,
+          linkedin: editForm.linkedin,
+          facebook: editForm.facebook,
+          twitter: editForm.twitter,
+          emergency_contact_name: editForm.emergency_name,
+          emergency_contact_number: editForm.emergency_number,
+          spouse_name: editForm.spouse_name,
+          spouse_contact: editForm.spouse_contact,
+          no_of_children: editForm.no_of_children,
+          profile_photo_url: editForm.profile_photo_url
+        });
+        console.groupEnd();
+      }
+      await updateRegisteredMember(regId, regPayload);
+      if (import.meta.env?.MODE !== "production") {
+        console.log("[MemberDetailsPage] registered member updated", { regId });
+      }
+      if (isMyMember && memberId) {
+        const memberPayload = {
+          name: editForm.name,
+          mobile: editForm.mobile,
+          email: editForm.email,
+          address_home: editForm.home_address,
+          address_office: editForm.office_address,
+          company_name: editForm.company_name,
+          resident_landline: editForm.resident_landline,
+          office_landline: editForm.office_landline,
+          gender: editForm.gender,
+          marital_status: editForm.marital_status,
+          date_of_birth: editForm.dob,
+          blood_group: editForm.blood_group,
+          nationality: editForm.nationality,
+          aadhaar_id: editForm.aadhaar_id,
+          whatsapp: editForm.whatsapp,
+          instagram: editForm.instagram,
+          linkedin: editForm.linkedin,
+          facebook: editForm.facebook,
+          twitter: editForm.twitter,
+          emergency_contact_name: editForm.emergency_name,
+          emergency_contact_number: editForm.emergency_number,
+          spouse_name: editForm.spouse_name,
+          spouse_contact: editForm.spouse_contact,
+          no_of_children: editForm.no_of_children,
+          profile_photo_url: editForm.profile_photo_url
+        };
+        if (import.meta.env?.MODE !== "production") {
+          console.log("[MemberDetailsPage] updating member profile", { memberId, memberPayload });
+        }
+        const profileResult = await updateMemberProfile(memberId, memberPayload);
+        if (import.meta.env?.MODE !== "production") {
+          console.log("[MemberDetailsPage] member profile updated", {
+            memberId,
+            hasMember: Boolean(profileResult?.member),
+            hasProfile: Boolean(profileResult?.profile),
+            profileSnapshot: profileResult?.profile
+              ? {
+                  blood_group: profileResult.profile.blood_group || null,
+                  profile_photo_url: profileResult.profile.profile_photo_url || null,
+                  size: profileResult.profile.size ?? null
+                }
+              : null
+          });
+        }
+      }
+      const optimisticSelectedId = String(selected.member_id || selected.reg_id || "");
+      const optimisticPatch = isMyMember
+        ? {
+            name: editForm.name,
+            mobile: editForm.mobile,
+            email: editForm.email,
+            home_address: editForm.home_address,
+            office_address: editForm.office_address,
+            company_name: editForm.company_name,
+            resident_landline: editForm.resident_landline,
+            office_landline: editForm.office_landline,
+            gender: editForm.gender,
+            marital_status: editForm.marital_status,
+            dob: editForm.dob,
+            blood_group: editForm.blood_group,
+            nationality: editForm.nationality,
+            aadhaar_id: editForm.aadhaar_id,
+            whatsapp: editForm.whatsapp,
+            instagram: editForm.instagram,
+            linkedin: editForm.linkedin,
+            facebook: editForm.facebook,
+            twitter: editForm.twitter,
+            emergency_name: editForm.emergency_name,
+            emergency_number: editForm.emergency_number,
+            spouse_name: editForm.spouse_name,
+            spouse_contact: editForm.spouse_contact,
+            no_of_children: editForm.no_of_children,
+            membership_no: editForm.membership_no,
+            member_role: roleInputMode === "custom" ? String(customRole || "").trim() : String(editForm.member_role || "").trim(),
+            joined_date: editForm.joined_date,
+            is_active: editForm.is_active,
+            profile_photo_url: editForm.profile_photo_url
+          }
+        : {
+            is_active: editForm.is_active
+          };
+      setItems((currentItems) =>
+        currentItems.map((item) =>
+          String(item.member_id || item.reg_id || "") === optimisticSelectedId
+            ? { ...item, ...optimisticPatch }
+            : item
+        )
+      );
+      setEditMode(false);
+      setError("");
+      const payload = await fetchMembersFullDetailsByTrustId(trust.id);
+      if (import.meta.env?.MODE !== "production") {
+        console.log("[MemberDetailsPage] refetched after save", {
+          trustId: trust.id,
+          totalRows: payload.items?.length || 0,
+          firstRow: payload.items?.[0] || null
+        });
+      }
+      setItems(payload.items || []);
+    } catch (saveError) {
+      if (import.meta.env?.MODE !== "production") {
+        console.error("[MemberDetailsPage] save failed", {
+          selectedId,
+          selectedName: selected?.name || "",
+          isMyMember,
+          regId: selected?.reg_id || "",
+          memberId: selected?.member_id || "",
+          message: saveError?.message || saveError
+        });
+      }
+      setError(saveError.message || "Unable to save member details.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handlePhotoChange(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const nextValue = String(reader.result || "");
+      setEditForm((current) => ({ ...current, profile_photo_url: nextValue }));
+      setPhotoPreview(nextValue);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function handleRemovePhoto() {
+    setEditForm((current) => ({ ...current, profile_photo_url: "" }));
+    setPhotoPreview("");
+  }
+
+  function handleAddPhotoChange(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const nextValue = String(reader.result || "");
+      setAddForm((current) => ({ ...current, profile_photo_url: nextValue }));
+      setAddPhotoPreview(nextValue);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function handleRemoveAddPhoto() {
+    setAddForm((current) => ({ ...current, profile_photo_url: "" }));
+    setAddPhotoPreview("");
+  }
+
+  function handleStartAdd() {
+    setEditMode(false);
+    setIsMobileDetailOpen(false);
+    setAddForm(buildEditState({}));
+    setAddPhotoPreview("");
+    setAddRoleInputMode("existing");
+    setAddCustomRole("");
+    setAddStage("mobile-search");
+    setAddMobileSearch("");
+    setAddMobileSearchLoading(false);
+    setAddMobileSearchRequested(false);
+    setAddMobileSearchResults([]);
+    setAddSelectedCandidate(null);
+    setError("");
+    setAddMode(true);
+  }
+
+  function handleCancelAdd() {
+    setAddMode(false);
+    setIsMobileDetailOpen(false);
+    setAddForm(buildEditState({}));
+    setAddPhotoPreview("");
+    setAddRoleInputMode("existing");
+    setAddCustomRole("");
+    setAddStage("mobile-search");
+    setAddMobileSearch("");
+    setAddMobileSearchLoading(false);
+    setAddMobileSearchRequested(false);
+    setAddMobileSearchResults([]);
+    setAddSelectedCandidate(null);
+  }
+
+  async function handleSearchAddMobile() {
+    const mobile = String(addMobileSearch || "").replace(/\D+/g, "").slice(0, 10);
+    setAddMobileSearch(mobile);
+    setAddMobileSearchRequested(true);
+    if (mobile.length !== 10) {
+      setAddMobileSearchResults([]);
+      setError("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+    setAddMobileSearchLoading(true);
+    try {
+      const response = await searchMembersByMobile({ mobile, trustId: trust.id, userId: "" });
+      setAddMobileSearchResults(response.items || []);
+      setError("");
+    } catch (searchError) {
+      setAddMobileSearchResults([]);
+      setError(searchError.message || "Unable to search member by mobile.");
+    } finally {
+      setAddMobileSearchLoading(false);
+    }
+  }
+
+  function handleUseExistingCandidate(candidate) {
+    setAddSelectedCandidate(candidate);
+    setAddForm((current) => ({
+      ...current,
+      name: candidate.name || "",
+      mobile: candidate.mobile || "",
+      email: candidate.email || "",
+      company_name: candidate.company_name || "",
+      home_address: candidate.address_home || "",
+      office_address: candidate.address_office || "",
+      resident_landline: candidate.resident_landline || "",
+      office_landline: candidate.office_landline || ""
+    }));
+    setAddStage("create-form");
+  }
+
+  function handleAddNewMember() {
+    setAddSelectedCandidate(null);
+    setAddForm(buildEditState({
+      mobile: addMobileSearch
+    }));
+    setAddStage("create-form");
+  }
+
+  const addIsExistingMember = Boolean(addSelectedCandidate);
+
+  async function handleCreateMember() {
+    setAddSaving(true);
+    try {
+      if (addSelectedCandidate?.members_id) {
+        const candidateMobile = String(addSelectedCandidate.mobile || addMobileSearch || "").replace(/\D+/g, "").slice(0, 10);
+        const registration = await registerExistingMember({
+          trustId: trust.id,
+          memberId: addSelectedCandidate.members_id,
+          membership_number: addForm.membership_no,
+          role: addRoleInputMode === "custom" ? String(addCustomRole || "").trim() : String(addForm.member_role || "").trim(),
+          joined_date: addForm.joined_date,
+          is_active: addForm.is_active
+        });
+        const payload = await fetchMembersFullDetailsByTrustId(trust.id);
+        setItems(payload.items || []);
+        setAddMode(false);
+        setAddForm(buildEditState({}));
+        setAddPhotoPreview("");
+        setAddSelectedCandidate(null);
+        setMemberScope("others");
+        setError("");
+        if (registration?.id) setSelectedId(addSelectedCandidate.members_id);
+        if (candidateMobile) setAddMobileSearch(candidateMobile);
+      } else {
+        if (!String(addForm.name || "").trim()) {
+          setError("Name is required.");
+          return;
+        }
+
+        const phoneFields = [
+          { key: "mobile", label: "Mobile" },
+          { key: "resident_landline", label: "Resident Landline" },
+          { key: "office_landline", label: "Office Landline" },
+          { key: "whatsapp", label: "WhatsApp" },
+          { key: "emergency_number", label: "Emergency Number" },
+          { key: "spouse_contact", label: "Spouse Contact" }
+        ];
+        const invalidPhoneField = phoneFields.find(({ key }) => String(addForm[key] || "").trim() && !isStrictTenDigitNumber(addForm[key]));
+        if (invalidPhoneField) {
+          setError(`${invalidPhoneField.label} must be exactly 10 digits.`);
+          return;
+        }
+
+        const created = await createMemberFull({
+          trustId: trust.id,
+          name: addForm.name,
+          mobile: addForm.mobile,
+          email: addForm.email,
+          address_home: addForm.home_address,
+          address_office: addForm.office_address,
+          company_name: addForm.company_name,
+          resident_landline: addForm.resident_landline,
+          office_landline: addForm.office_landline,
+          gender: addForm.gender,
+          marital_status: addForm.marital_status,
+          date_of_birth: addForm.dob,
+          blood_group: addForm.blood_group,
+          nationality: addForm.nationality,
+          whatsapp: addForm.whatsapp,
+          instagram: addForm.instagram,
+          linkedin: addForm.linkedin,
+          facebook: addForm.facebook,
+          twitter: addForm.twitter,
+          emergency_contact_name: addForm.emergency_name,
+          emergency_contact_number: addForm.emergency_number,
+          spouse_name: addForm.spouse_name,
+          spouse_contact: addForm.spouse_contact,
+          no_of_children: addForm.no_of_children,
+          profile_photo_url: addForm.profile_photo_url,
+          membership_number: addForm.membership_no,
+          role: addRoleInputMode === "custom" ? String(addCustomRole || "").trim() : String(addForm.member_role || "").trim(),
+          joined_date: addForm.joined_date,
+          is_active: addForm.is_active
+        });
+
+        const newMemberId = created?.member?.members_id || "";
+        setAddMode(false);
+        setAddForm(buildEditState({}));
+        setAddPhotoPreview("");
+        setError("");
+
+        const payload = await fetchMembersFullDetailsByTrustId(trust.id);
+        setItems(payload.items || []);
+        if (newMemberId) {
+          setMemberScope("my");
+          setSelectedId(newMemberId);
+        }
+        setAddSelectedCandidate(null);
+      }
+    } catch (createError) {
+      setError(createError.message || "Unable to create member.");
+    } finally {
+      setAddSaving(false);
+    }
+  }
+
+  function handleDeleteMember() {
+    if (!selected?.reg_id || !isMyMember) return;
+    setShowDeleteConfirm(true);
+  }
+
+  async function confirmDeleteMember() {
+    if (!selected?.reg_id) return;
+
+    setDeleting(true);
+    try {
+      await deleteRegisteredMember(selected.reg_id);
+      const deletedKey = String(selected.member_id || selected.reg_id || "");
+      setItems((currentItems) => currentItems.filter((item) => String(item.member_id || item.reg_id || "") !== deletedKey));
+      setSelectedId("");
+      setError("");
+      setShowDeleteConfirm(false);
+    } catch (deleteError) {
+      setError(deleteError.message || "Unable to delete member.");
+      setShowDeleteConfirm(false);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  useEffect(() => {
+    if (import.meta.env?.MODE === "production") return;
+    const unresolvedCount = items.filter((item) => !resolveMemberTrustId(item)).length;
+    console.log("[MemberDetailsPage] scope counts", {
+      selectedTrustId: trust.id,
+      items: items.length,
+      myMembers: myMembers.length,
+      otherMembers: otherMembers.length,
+      unresolvedCount,
+      sampleResolved: items.slice(0, 5).map((item) => ({
+        name: item.name,
+        member_trust_id: item.member_trust_id || null,
+        resolvedTrustId: resolveMemberTrustId(item),
+        bucket: resolveMemberTrustId(item) === String(trust.id || "") ? "my" : "others"
+      }))
+    });
+  }, [items, myMembers.length, otherMembers.length, trust.id]);
+
+  return (
+    <PageShell
+      title="Membership"
+      headerContent={
+        <div className="member-details-shell-head module-page-header">
+          <button type="button" className="member-details-back member-details-shell-back-icon module-page-back" onClick={() => navigate("/members")} aria-label="Go back">
+            <ArrowLeft size={18} />
+          </button>
+          <div className="module-page-copy">
+            <h2>Member Details</h2>
+            <p>Full member records for {trust.name || "selected trust"}</p>
+          </div>
+        </div>
+      }
+    >
+      <section className="member-details-page">
+        <aside className={showMobileListView ? "member-details-list-panel" : "member-details-list-panel mobile-hidden"}>
+          <div className="member-details-panel-head">
+            <h3>All Members</h3>
+            <span className="member-details-count">{items.length}</span>
+          </div>
+
+          <button type="button" className="member-details-add-btn" onClick={handleStartAdd} disabled={addMode}>
+            <Plus size={16} />
+            Add Member
+          </button>
+
+          <div className="member-details-scope-tabs">
+            <button
+              type="button"
+              className={memberScope === "my" ? "active" : ""}
+              onClick={() => {
+                setMemberScope("my");
+                setCurrentPage(1);
+              }}
+            >
+              My <span>{myMembers.length}</span>
+            </button>
+            <button
+              type="button"
+              className={memberScope === "others" ? "active" : ""}
+              onClick={() => {
+                setMemberScope("others");
+                setCurrentPage(1);
+              }}
+            >
+              Others <span>{otherMembers.length}</span>
+            </button>
+          </div>
+
+          <div className="member-details-role-row">
+            <label className="member-details-role-count">
+              <span>Role</span>
+              <strong>{roleFilter === "all" ? items.length : (roleOptions.find((item) => item.role === roleFilter)?.count || 0)}</strong>
+            </label>
+            <label className="member-details-role-select">
+              <select
+                value={roleFilter}
+                onChange={(event) => {
+                  setRoleFilter(event.target.value);
+                  setCurrentPage(1);
+                }}
+              >
+                <option value="all">All Roles ({roleOptions.length})</option>
+                {roleOptions.map(({ role, count }) => (
+                  <option key={role} value={role}>
+                    {role} ({count})
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="member-details-role-row">
+            <label className="member-details-role-count">
+              <span>Status</span>
+              <strong>{statusCounts[statusFilter] ?? statusCounts.all}</strong>
+            </label>
+            <label className="member-details-role-select">
+              <select
+                value={statusFilter}
+                onChange={(event) => {
+                  setStatusFilter(event.target.value);
+                  setCurrentPage(1);
+                }}
+              >
+                <option value="all">All Status </option>
+                <option value="active">Active </option>
+                <option value="inactive">Inactive </option>
+              </select>
+            </label>
+          </div>
+
+          <label className="member-details-search">
+            <Search size={18} />
+            <input
+              type="text"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="Search member..."
+              aria-label="Search members"
+            />
+          </label>
+
+          <label className="member-details-sort">
+            <span>Sort By</span>
+            <select
+              value={sortBy}
+              onChange={(event) => {
+                setSortBy(event.target.value);
+                setCurrentPage(1);
+              }}
+            >
+              <option value="name_asc">Name A-Z</option>
+              <option value="name_desc">Name Z-A</option>
+              <option value="membership_asc">Membership No Asc</option>
+              <option value="membership_desc">Membership No Desc</option>
+            </select>
+          </label>
+
+          {loading ? <div className="member-details-empty-inline">Loading member details...</div> : null}
+          {!loading && error ? <div className="member-details-empty-inline error">{error}</div> : null}
+          {!loading && !error && visibleItems.length === 0 ? (
+            <div className="member-details-empty-inline">No member details found.</div>
+          ) : null}
+
+          <div className="member-details-list">
+            {pagedItems.map((item) => (
+              <MemberCard
+                key={item.member_id || item.reg_id || item.name}
+                item={item}
+                active={String(selected?.member_id || selected?.reg_id || "") === String(item.member_id || item.reg_id || "")}
+                onClick={() => {
+                  openMobileDetail(item.member_id || item.reg_id || "");
+                }}
+              />
+            ))}
+          </div>
+
+          <div className="member-details-pagination">
+            <button type="button" onClick={() => setCurrentPage((value) => Math.max(1, value - 1))} disabled={safePage <= 1}>
+              Prev
+            </button>
+            <span>Page {safePage} / {totalPages}</span>
+            <button type="button" onClick={() => setCurrentPage((value) => Math.min(totalPages, value + 1))} disabled={safePage >= totalPages}>
+              Next
+            </button>
+          </div>
+        </aside>
+
+        <main className={showMobileDetailView ? "member-details-detail-panel" : "member-details-detail-panel mobile-hidden"}>
+          {addMode ? (
+            <>
+              {isMobileView ? (
+                <div className="member-details-mobile-panel-head">
+                  <button type="button" className="member-details-mobile-back member-details-shell-back-icon" onClick={handleCancelAdd} aria-label="Go back">
+                    <ArrowLeft size={18} />
+                  </button>
+                </div>
+              ) : null}
+              <div className="member-details-hero">
+                <div className="member-details-hero-avatar">
+                  {addPhotoPreview ? (
+                    <img src={addPhotoPreview} alt="Member" />
+                  ) : addForm.name ? (
+                    getInitials(addForm.name)
+                  ) : (
+                    "+"
+                  )}
+                </div>
+                <div className="member-details-hero-copy">
+                  <h3>{addStage === "mobile-search" ? "Search Member By Mobile" : addSelectedCandidate ? "Use This Member" : "Add This Member"}</h3>
+                  <div className="member-details-hero-badges">
+                    <span className="member-details-chip muted">Adding to {trust.name || "this trust"}</span>
+                  </div>
+                </div>
+                <div className="member-details-hero-actions">
+                  <div className="member-details-edit-actions">
+                    <button type="button" className="member-details-edit-btn secondary" onClick={handleCancelAdd} disabled={addSaving}>
+                      <X size={16} />
+                      Cancel
+                    </button>
+                    {addStage === "create-form" ? (
+                      <button type="button" className="member-details-edit-btn" onClick={handleCreateMember} disabled={addSaving}>
+                        {addSaving ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}
+                        {addSaving ? "Creating..." : "Save Member"}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+              {addStage === "mobile-search" ? (
+                  <DetailSection title="Search Member By Mobile" subtitle="Enter a 10-digit mobile number to find matching members">
+                  <DetailInputBox
+                    label="Mobile Number"
+                    value={addMobileSearch}
+                    onChange={(value) => {
+                      const nextValue = String(value || "").replace(/\D+/g, "").slice(0, 10);
+                      setAddMobileSearch(nextValue);
+                      setAddMobileSearchRequested(false);
+                      setAddMobileSearchResults([]);
+                      setAddSelectedCandidate(null);
+                      if (!nextValue) {
+                        setAddStage("mobile-search");
+                      }
+                    }}
+                  />
+                  <div className="member-details-edit-actions">
+                    <button type="button" className="member-details-edit-btn" onClick={handleSearchAddMobile} disabled={addMobileSearchLoading}>
+                      {addMobileSearchLoading ? <LoaderCircle size={16} className="spin" /> : <Search size={16} />}
+                      {addMobileSearchLoading ? "Searching..." : "Search"}
+                    </button>
+                  </div>
+                  {addMobileSearchRequested && addMobileSearch.length === 10 && addMobileSearchLoading === false ? (
+                    <div className="member-details-list" style={{ marginTop: 16 }}>
+                      {addMobileSearchResults.length ? addMobileSearchResults.map((item) => (
+                        <div key={item.id || item.members_id || item.mobile} className="member-search-result-card">
+                          <div className="member-search-result-card-main">
+                            <div className="member-search-result-card-copy">
+                              <strong>{item.name || "Unnamed Member"}</strong>
+                              <span>{item.company_name || item.role || "Member"}</span>
+                            </div>
+                            <div className="member-search-result-card-meta">
+                              <span>{item.mobile || "-"}</span>
+                            </div>
+                          </div>
+                          <div className="member-search-result-card-actions">
+                            <button type="button" className="member-details-edit-btn" onClick={() => handleUseExistingCandidate(item)}>
+                              Use This Member
+                            </button>
+                          </div>
+                        </div>
+                      )) : (
+                        <div className="member-details-empty-inline">
+                          No registered member found for this mobile number.
+                          <div style={{ marginTop: 12 }}>
+                            <button type="button" className="member-details-edit-btn" onClick={handleAddNewMember}>
+                              Add This Member
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : null}
+                </DetailSection>
+              ) : (
+                <>
+                  <DetailSection title="Member Details" subtitle="Core contact and address information">
+                    <DetailInputBox label="Name" value={addForm.name} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, name: value }))} />
+                    <PhoneInputBox label="Mobile" value={addForm.mobile} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, mobile: value }))} />
+                    <DetailInputBox label="Email" value={addForm.email} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, email: value }))} />
+                    <DetailInputBox label="Home Address" value={addForm.home_address} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, home_address: value }))} />
+                    <DetailInputBox label="Office Address" value={addForm.office_address} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, office_address: value }))} />
+                    <DetailInputBox label="Company Name" value={addForm.company_name} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, company_name: value }))} />
+                    <PhoneInputBox label="Resident Landline" value={addForm.resident_landline} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, resident_landline: value }))} />
+                    <PhoneInputBox label="Office Landline" value={addForm.office_landline} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, office_landline: value }))} />
+                  </DetailSection>
+                  <DetailSection title="Registration" subtitle="Trust registration and membership info">
+                    <DetailInputBox label="Membership No" value={addForm.membership_no} onChange={(value) => setAddForm((current) => ({ ...current, membership_no: value }))} />
+                    {addRoleInputMode === "custom" ? (
+                      <DetailInputBox label="Role" value={addCustomRole} onChange={(value) => setAddCustomRole(value)} />
+                    ) : (
+                      <RoleSelectBox
+                        value={addForm.member_role}
+                        onChange={(value) => setAddForm((current) => ({ ...current, member_role: value }))}
+                        onCreateNewRole={() => {
+                          setAddRoleInputMode("custom");
+                          setAddCustomRole("");
+                          setAddForm((current) => ({ ...current, member_role: "" }));
+                        }}
+                        roleOptions={roleSelectOptions}
+                      />
+                    )}
+                    <DetailInputBox label="Joined Date" type="date" value={addForm.joined_date} onChange={(value) => setAddForm((current) => ({ ...current, joined_date: value }))} />
+                    <label className="member-details-box member-details-input-box">
+                      <span>Profile Status</span>
+                      <select value={addForm.is_active ? "active" : "inactive"} onChange={(event) => setAddForm((current) => ({ ...current, is_active: event.target.value === "active" }))}>
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                      </select>
+                    </label>
+                  </DetailSection>
+                  <DetailSection title="Profile" subtitle="Personal and identity details">
+                    <div className="member-details-photo-panel member-details-photo-inline-panel">
+                      <div className="member-details-photo-panel-head">
+                        <div>
+                          <h4>Profile Photo</h4>
+                          <p>Optional profile photo for this member</p>
+                        </div>
+                        <span className="member-details-photo-note">Max file size: 25 KB</span>
+                      </div>
+                      {addPhotoPreview ? (
+                        <div className="member-details-photo-preview-solo">
+                          <img src={addPhotoPreview} alt="Profile preview" />
+                          <div className="member-details-edit-actions">
+                            <label className="member-details-edit-btn secondary member-details-photo-change-btn">
+                              <input
+                                type="file"
+                                accept="image/*"
+                                disabled={addIsExistingMember}
+                                onChange={(event) => handleAddPhotoChange(event.target.files?.[0] || null)}
+                              />
+                              Change Photo
+                            </label>
+                            <button
+                              type="button"
+                              className="member-details-edit-btn danger"
+                              onClick={handleRemoveAddPhoto}
+                              disabled={addIsExistingMember}
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <PhotoUploadBox value={addPhotoPreview} disabled={addIsExistingMember} onChange={handleAddPhotoChange} />
+                      )}
+                    </div>
+                    <GenderRadioGroup value={addForm.gender} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, gender: value }))} />
+                    <DetailInputBox label="DOB" type="date" value={addForm.dob} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, dob: value }))} />
+                    <SelectInputBox label="Blood Group" value={addForm.blood_group} onChange={(value) => setAddForm((current) => ({ ...current, blood_group: value }))} options={BLOOD_GROUP_OPTIONS} />
+                    <SelectInputBox label="Marital Status" value={addForm.marital_status} onChange={(value) => setAddForm((current) => ({ ...current, marital_status: value }))} options={MARITAL_STATUS_OPTIONS} />
+                    <SelectInputBox label="Nationality" value={addForm.nationality} onChange={(value) => setAddForm((current) => ({ ...current, nationality: value }))} options={COUNTRY_OPTIONS} />
+                    <DetailInputBox label="Spouse Name" value={addForm.spouse_name} onChange={(value) => setAddForm((current) => ({ ...current, spouse_name: value }))} />
+                    <PhoneInputBox label="Spouse Contact" value={addForm.spouse_contact} onChange={(value) => setAddForm((current) => ({ ...current, spouse_contact: value }))} />
+                    <SelectInputBox label="No. of Children" value={String(addForm.no_of_children ?? "")} onChange={(value) => setAddForm((current) => ({ ...current, no_of_children: value }))} options={CHILD_COUNT_OPTIONS} />
+                  </DetailSection>
+                  <DetailSection title="Contact Details" subtitle="Communication and emergency contacts">
+                  <PhoneInputBox label="WhatsApp" value={addForm.whatsapp} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, whatsapp: value }))} />
+                  <DetailInputBox label="Emergency Name" value={addForm.emergency_name} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, emergency_name: value }))} />
+                  <PhoneInputBox label="Emergency Number" value={addForm.emergency_number} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, emergency_number: value }))} />
+                  </DetailSection>
+                  <DetailSection title="Social Media Details" subtitle="Connected social profiles">
+                    <DetailInputBox label="Instagram" value={addForm.instagram} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, instagram: value }))} />
+                    <DetailInputBox label="LinkedIn" value={addForm.linkedin} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, linkedin: value }))} />
+                    <DetailInputBox label="Facebook" value={addForm.facebook} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, facebook: value }))} />
+                    <DetailInputBox label="Twitter" value={addForm.twitter} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, twitter: value }))} />
+                  </DetailSection>
+                </>
+              )}
+            </>
+          ) : selected ? (
+            <>
+              {isMobileView ? (
+                <div className="member-details-mobile-panel-head">
+                  <button type="button" className="member-details-mobile-back member-details-back-text" onClick={closeMobileDetail}>
+                    <ArrowLeft size={18} />
+                    <span>Back to list</span>
+                  </button>
+                </div>
+              ) : null}
+              <div className="member-details-hero">
+                <div className="member-details-hero-avatar">{getInitials(selected.name)}</div>
+                <div className="member-details-hero-copy">
+                  <h3>{selected.name || "Member"}</h3>
+                  <div className="member-details-hero-badges">
+                    <span className="member-details-chip">{selected.member_role || "Member"}</span>
+                    <span className="member-details-chip muted">{selected.membership_no || "No Membership No."}</span>
+                  </div>
+                </div>
+                <div className="member-details-hero-actions">
+                  {!editMode ? (
+                    <>
+                      {isMyMember ? (
+                        <button type="button" className="member-details-edit-btn danger" onClick={handleDeleteMember} disabled={deleting}>
+                          {deleting ? <LoaderCircle size={16} className="spin" /> : <Trash2 size={16} />}
+                          {deleting ? "Deleting..." : "Delete Member"}
+                        </button>
+                      ) : null}
+                      <button type="button" className="member-details-edit-btn" onClick={() => setEditMode(true)}>
+                        <Pencil size={16} />
+                        Edit Details
+                      </button>
+                    </>
+                  ) : (
+                    <div className="member-details-edit-actions">
+                      <button type="button" className="member-details-edit-btn secondary" onClick={() => { setEditMode(false); setEditForm(buildEditState(selected)); }}>
+                        <X size={16} />
+                        Cancel
+                      </button>
+                      <button type="button" className="member-details-edit-btn" onClick={handleSave} disabled={saving}>
+                        {saving ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}
+                        {saving ? "Saving..." : "Save"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <DetailSection
+                title="Member Details"
+                subtitle="Core contact and address information"
+              >
+                {editMode && isMyMember ? (
+                  <>
+                    <DetailInputBox label="Name" value={editForm.name} onChange={(value) => setEditForm((current) => ({ ...current, name: value }))} />
+                    <PhoneInputBox label="Mobile" value={editForm.mobile} onChange={(value) => setEditForm((current) => ({ ...current, mobile: value }))} />
+                    <DetailInputBox label="Email" value={editForm.email} onChange={(value) => setEditForm((current) => ({ ...current, email: value }))} />
+                    <DetailInputBox label="Home Address" value={editForm.home_address} onChange={(value) => setEditForm((current) => ({ ...current, home_address: value }))} />
+                    <DetailInputBox label="Office Address" value={editForm.office_address} onChange={(value) => setEditForm((current) => ({ ...current, office_address: value }))} />
+                    <DetailInputBox label="Company Name" value={editForm.company_name} onChange={(value) => setEditForm((current) => ({ ...current, company_name: value }))} />
+                    <PhoneInputBox label="Resident Landline" value={editForm.resident_landline} onChange={(value) => setEditForm((current) => ({ ...current, resident_landline: value }))} />
+                    <PhoneInputBox label="Office Landline" value={editForm.office_landline} onChange={(value) => setEditForm((current) => ({ ...current, office_landline: value }))} />
+                  </>
+                ) : (
+                  <>
+                    <DetailBox label="Name" value={selected.name} icon={User} />
+                    <DetailBox label="Mobile" value={selected.mobile} icon={Phone} />
+                    <DetailBox label="Email" value={selected.email} />
+                    <DetailBox label="Home Address" value={selected.home_address} icon={MapPin} />
+                    <DetailBox label="Office Address" value={selected.office_address} />
+                    <DetailBox label="Company Name" value={selected.company_name} />
+                    <DetailBox label="Resident Landline" value={selected.resident_landline} />
+                    <DetailBox label="Office Landline" value={selected.office_landline} />
+                  </>
+                )}
+              </DetailSection>
+
+              <DetailSection
+                title="Registration"
+                subtitle="Trust registration and membership info"
+              >
+                {editMode ? (
+                  <>
+                    <DetailInputBox label="Membership No" value={editForm.membership_no} onChange={(value) => setEditForm((current) => ({ ...current, membership_no: value }))} />
+                    {roleInputMode === "custom" ? (
+                      <DetailInputBox
+                        label="Role"
+                        value={customRole}
+                        onChange={(value) => setCustomRole(value)}
+                      />
+                    ) : (
+                      <RoleSelectBox
+                        value={editForm.member_role}
+                        onChange={(value) => setEditForm((current) => ({ ...current, member_role: value }))}
+                        onCreateNewRole={() => {
+                          setRoleInputMode("custom");
+                          setCustomRole("");
+                          setEditForm((current) => ({ ...current, member_role: "" }));
+                        }}
+                        roleOptions={roleSelectOptions}
+                      />
+                    )}
+                    <DetailInputBox label="Joined Date" type="date" value={editForm.joined_date} onChange={(value) => setEditForm((current) => ({ ...current, joined_date: value }))} />
+                    <label className="member-details-box member-details-input-box">
+                      <span>Profile Status</span>
+                      <select
+                        value={editForm.is_active ? "active" : "inactive"}
+                        onChange={(event) => setEditForm((current) => ({ ...current, is_active: event.target.value === "active" }))}
+                      >
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                      </select>
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <DetailBox label="Membership No" value={selected.membership_no} icon={Users} />
+                    <DetailBox label="Role" value={selected.member_role} icon={ShieldCheck} />
+                    <DetailBox label="Joined Date" value={formatDate(selected.joined_date)} icon={Calendar} />
+                    <DetailBox label="Profile Status" value={selected.is_active === false ? "Inactive" : "Active"} />
+                  </>
+                )}
+              </DetailSection>
+
+              <DetailSection
+                title="Profile"
+                subtitle="Personal and identity details"
+              >
+                {editMode && isMyMember ? (
+                  <>
+                    <div className="member-details-photo-panel member-details-photo-inline-panel">
+                      <div className="member-details-photo-panel-head">
+                        <div>
+                          <h4>Profile Photo</h4>
+                          <p>Only My members can update profile photo</p>
+                        </div>
+                        <span className="member-details-photo-note">Max file size: 25 KB</span>
+                      </div>
+                      {photoPreview ? (
+                        <div className="member-details-photo-preview-solo">
+                          <img src={photoPreview} alt="Profile preview" />
+                          <div className="member-details-edit-actions">
+                            <label className="member-details-edit-btn secondary member-details-photo-change-btn">
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(event) => handlePhotoChange(event.target.files?.[0] || null)}
+                              />
+                              Change Photo
+                            </label>
+                            <button type="button" className="member-details-edit-btn danger" onClick={handleRemovePhoto}>
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <PhotoUploadBox value={photoPreview} onChange={handlePhotoChange} />
+                      )}
+                    </div>
+                    <GenderRadioGroup value={editForm.gender} onChange={(value) => setEditForm((current) => ({ ...current, gender: value }))} />
+                    <DetailInputBox label="DOB" type="date" value={editForm.dob} onChange={(value) => setEditForm((current) => ({ ...current, dob: value }))} />
+                    <SelectInputBox
+                      label="Blood Group"
+                      value={editForm.blood_group}
+                      onChange={(value) => setEditForm((current) => ({ ...current, blood_group: value }))}
+                      options={BLOOD_GROUP_OPTIONS}
+                    />
+                    <SelectInputBox
+                      label="Marital Status"
+                      value={editForm.marital_status}
+                      onChange={(value) => setEditForm((current) => ({ ...current, marital_status: value }))}
+                      options={MARITAL_STATUS_OPTIONS}
+                    />
+                    <SelectInputBox
+                      label="Nationality"
+                      value={editForm.nationality}
+                      onChange={(value) => setEditForm((current) => ({ ...current, nationality: value }))}
+                      options={COUNTRY_OPTIONS}
+                    />
+                    <DetailInputBox label="Aadhaar ID" value={editForm.aadhaar_id} onChange={(value) => setEditForm((current) => ({ ...current, aadhaar_id: value }))} />
+                    <DetailInputBox label="Spouse Name" value={editForm.spouse_name} onChange={(value) => setEditForm((current) => ({ ...current, spouse_name: value }))} />
+                    <PhoneInputBox label="Spouse Contact" value={editForm.spouse_contact} onChange={(value) => setEditForm((current) => ({ ...current, spouse_contact: value }))} />
+                    <SelectInputBox
+                      label="No. of Children"
+                      value={String(editForm.no_of_children ?? "")}
+                      onChange={(value) => setEditForm((current) => ({ ...current, no_of_children: value }))}
+                      options={CHILD_COUNT_OPTIONS}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <DetailBox label="Gender" value={selected.gender} />
+                    <DetailBox label="DOB" value={formatDate(selected.dob)} icon={Calendar} />
+                    <DetailBox label="Blood Group" value={selected.blood_group} />
+                    <DetailBox label="Marital Status" value={selected.marital_status} />
+                    <DetailBox label="Nationality" value={selected.nationality} />
+                    <DetailBox label="Aadhaar ID" value={selected.aadhaar_id} />
+                    <DetailBox label="Spouse Name" value={selected.spouse_name} />
+                    <DetailBox label="Spouse Contact" value={selected.spouse_contact} />
+                    <DetailBox label="No. of Children" value={selected.no_of_children} />
+                  </>
+                )}
+              </DetailSection>
+
+              <DetailSection
+                title="Contact Details"
+                subtitle="Communication and emergency contacts"
+              >
+                {editMode && isMyMember ? (
+                  <>
+                    <PhoneInputBox label="WhatsApp" value={editForm.whatsapp} onChange={(value) => setEditForm((current) => ({ ...current, whatsapp: value }))} />
+                    <DetailInputBox label="Emergency Name" value={editForm.emergency_name} onChange={(value) => setEditForm((current) => ({ ...current, emergency_name: value }))} />
+                    <PhoneInputBox label="Emergency Number" value={editForm.emergency_number} onChange={(value) => setEditForm((current) => ({ ...current, emergency_number: value }))} />
+                  </>
+                ) : (
+                  <>
+                    <DetailBox label="WhatsApp" value={selected.whatsapp} />
+                    <DetailBox label="Emergency Name" value={selected.emergency_name} />
+                    <DetailBox label="Emergency Number" value={selected.emergency_number} />
+                  </>
+                )}
+              </DetailSection>
+
+              <DetailSection
+                title="Social Media Details"
+                subtitle="Connected social profiles"
+              >
+                {editMode && isMyMember ? (
+                  <>
+                    <DetailInputBox label="Instagram" value={editForm.instagram} onChange={(value) => setEditForm((current) => ({ ...current, instagram: value }))} />
+                    <DetailInputBox label="LinkedIn" value={editForm.linkedin} onChange={(value) => setEditForm((current) => ({ ...current, linkedin: value }))} />
+                    <DetailInputBox label="Facebook" value={editForm.facebook} onChange={(value) => setEditForm((current) => ({ ...current, facebook: value }))} />
+                    <DetailInputBox label="Twitter" value={editForm.twitter} onChange={(value) => setEditForm((current) => ({ ...current, twitter: value }))} />
+                  </>
+                ) : (
+                  <>
+                    <DetailBox label="Instagram" value={selected.instagram} />
+                    <DetailBox label="LinkedIn" value={selected.linkedin} />
+                    <DetailBox label="Facebook" value={selected.facebook} />
+                    <DetailBox label="Twitter" value={selected.twitter} />
+                  </>
+                )}
+              </DetailSection>
+
+            </>
+          ) : (
+            <div className="member-details-empty-state">
+              <h3>No data found</h3>
+              <p>Select a member to view full details.</p>
+            </div>
+          )}
+        </main>
+      </section>
+
+      {showDeleteConfirm && selected ? (
+        <div className="member-details-delete-overlay" onClick={() => !deleting && setShowDeleteConfirm(false)}>
+          <div className="member-details-delete-card" onClick={(event) => event.stopPropagation()}>
+            <div className="member-details-delete-icon">
+              <Trash2 size={22} />
+            </div>
+            <h3>Delete Member</h3>
+            <p>
+              Delete <strong>{selected.name || "this member"}</strong>? This will permanently remove their registration and profile details from this trust. This action cannot be undone.
+            </p>
+            <div className="member-details-delete-actions">
+              <button type="button" className="member-details-edit-btn secondary" onClick={() => setShowDeleteConfirm(false)} disabled={deleting}>
+                Cancel
+              </button>
+              <button type="button" className="member-details-edit-btn danger solid" onClick={confirmDeleteMember} disabled={deleting}>
+                {deleting ? <LoaderCircle size={16} className="spin" /> : <Trash2 size={16} />}
+                {deleting ? "Deleting..." : "Delete Member"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </PageShell>
+  );
+}
+
+export default MemberDetailsPage;
