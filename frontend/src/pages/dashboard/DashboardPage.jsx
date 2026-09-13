@@ -1,11 +1,13 @@
-import { CalendarClock, FolderHeart, Megaphone, Share2, ShieldCheck, Users, UserSquare2 } from "lucide-react";
+import { CalendarClock, FolderHeart, Lock, Megaphone, Share2, ShieldCheck, Users, UserSquare2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
+import { isModuleEnabled, useModuleFlags } from "../../context/ModuleFlagsContext";
 import {
   downloadAppDownloadsCsv,
   fetchAppDownloadsSummary,
   fetchDashboard,
+  fetchProductsOverview,
   getAppDownloadsCacheKey
 } from "../../services/dashboardService";
 import { fetchTrustPanelDetails } from "../../services/trustService";
@@ -23,11 +25,6 @@ function getSelectedTrust() {
 
 function getUserId() {
   return String(localStorage.getItem("userId") || "").trim();
-}
-
-function getCountAnimationKey(trustId) {
-  const cleanTrustId = String(trustId || "").trim();
-  return cleanTrustId ? `dashboard:counts-animated:${cleanTrustId}` : "";
 }
 
 function formatDate(value) {
@@ -134,7 +131,9 @@ function InsightCard({ icon: Icon, tone, label, value, helper }) {
   );
 }
 
-function DownloadsCard({ stats, onDownload, loading, animate }) {
+function DownloadsCard({ stats, onDownload, loading, animate, premium, subscriptionLoading }) {
+  const disableDownload = loading || subscriptionLoading;
+
   return (
     <article className="dashboard-stat-card dashboard-downloads-card">
       <div className="dashboard-downloads-head">
@@ -151,16 +150,18 @@ function DownloadsCard({ stats, onDownload, loading, animate }) {
         <div className="dashboard-downloads-block downloaded">
           <span>Downloaded</span>
           <strong><CountUpValue value={stats.downloaded_count} animate={animate} /></strong>
-          <button type="button" onClick={() => onDownload("downloaded")} disabled={loading}>
-            Download
+          <button type="button" onClick={() => onDownload("downloaded")} disabled={disableDownload}>
+            {premium ? null : <Lock size={15} />}
+            Download Report
           </button>
         </div>
 
         <div className="dashboard-downloads-block not-downloaded">
           <span>Not downloaded</span>
           <strong><CountUpValue value={stats.not_downloaded_count} animate={animate} /></strong>
-          <button type="button" onClick={() => onDownload("not_downloaded")} disabled={loading}>
-            Download
+          <button type="button" onClick={() => onDownload("not_downloaded")} disabled={disableDownload}>
+            {premium ? null : <Lock size={15} />}
+            Download Report
           </button>
         </div>
       </div>
@@ -168,8 +169,73 @@ function DownloadsCard({ stats, onDownload, loading, animate }) {
   );
 }
 
+function ProductsOverviewCard({ data, loading }) {
+  const mostSold = data?.most_sold_product;
+
+  return (
+    <article className="dashboard-panel dashboard-products-overview">
+      <div className="dashboard-section-head">
+        <div>
+          <h3>Products Overview</h3>
+          <p>This month&apos;s product activity</p>
+        </div>
+      </div>
+      <div className="dashboard-products-grid">
+        <div className="dashboard-products-metric">
+          <span>Total Products</span>
+          <strong>{displayValue(data?.total_products || 0, loading)}</strong>
+          <small>Products created for this trust</small>
+        </div>
+        <div className="dashboard-products-metric">
+          <span>Orders This Month</span>
+          <strong>{displayValue(data?.orders_this_month || 0, loading)}</strong>
+          <small>Orders recorded in the current month</small>
+        </div>
+        <div className="dashboard-products-metric dashboard-products-top">
+          <span>Most Sold Product</span>
+          <strong>{loading ? displayValue("", true) : mostSold?.name || "No sales yet"}</strong>
+          <small>
+            {mostSold
+              ? `${mostSold.quantity || 0} sold${mostSold.code ? ` • ${mostSold.code}` : ""}`
+              : "No product sales found for this month"}
+          </small>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function PremiumFeatureModal({ open, onClose }) {
+  if (!open) return null;
+
+  return (
+    <div className="dashboard-premium-overlay" role="presentation" onClick={onClose}>
+      <div
+        className="dashboard-premium-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dashboard-premium-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <button type="button" className="dashboard-premium-close" onClick={onClose} aria-label="Close premium feature modal">
+          <X size={18} />
+        </button>
+        <div className="dashboard-premium-icon">
+          <Lock size={24} />
+        </div>
+        <h3 id="dashboard-premium-title">This is a premium feature</h3>
+        <p>Download reports are available with a premium subscription.</p>
+        <button type="button" className="dashboard-premium-buy-btn">
+          Buy Subscription
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function DashboardPage() {
   const location = useLocation();
+  const { flags, loading: moduleFlagsLoading } = useModuleFlags();
   const trust = useMemo(() => getSelectedTrust(), []);
   const userId = useMemo(() => getUserId(), []);
   const routeTrust = location.state?.trust || null;
@@ -211,11 +277,19 @@ function DashboardPage() {
   const hasInitialDownloads = Boolean(routeAppDownloads || cachedAppDownloads || staleAppDownloads);
   const [refreshing, setRefreshing] = useState(() => !hasInitialDashboard);
   const [downloadsLoading, setDownloadsLoading] = useState(() => !hasInitialDownloads);
+  const [productsOverview, setProductsOverview] = useState(null);
+  const [productsOverviewLoading, setProductsOverviewLoading] = useState(false);
   const [shareUrl, setShareUrl] = useState(() => activeTrust?.web_app_url || activeTrust?.webAppUrl || "");
   const [shareLoading, setShareLoading] = useState(() => !shareUrl);
+  const [subscriptionType, setSubscriptionType] = useState(() => activeTrust?.subscription_type || activeTrust?.subscriptionType || null);
+  const [subscriptionLoading, setSubscriptionLoading] = useState(() => !subscriptionType);
   const [animateCounts, setAnimateCounts] = useState(false);
   const [error, setError] = useState("");
-  const animationStartedTrustRef = useRef("");
+  const [premiumModalOpen, setPremiumModalOpen] = useState(false);
+  const countAnimationPlayedRef = useRef(false);
+  const productsOverviewEnabled = isModuleEnabled(flags, "products");
+  const showProductsOverview = !moduleFlagsLoading && productsOverviewEnabled;
+  const isPremiumSubscription = String(subscriptionType || "").trim().toLowerCase() === "premium";
 
   useEffect(() => {
     let active = true;
@@ -291,24 +365,69 @@ function DashboardPage() {
 
   useEffect(() => {
     let active = true;
+
+    async function loadProductsOverview() {
+      if (!activeTrustId || !showProductsOverview) {
+        if (active) {
+          setProductsOverview(null);
+          setProductsOverviewLoading(false);
+        }
+        return;
+      }
+
+      setProductsOverviewLoading(true);
+      try {
+        const data = await fetchProductsOverview(activeTrustId);
+        if (active) setProductsOverview(data);
+      } catch {
+        if (active) {
+          setProductsOverview({
+            total_products: 0,
+            orders_this_month: 0,
+            most_sold_product: null
+          });
+        }
+      } finally {
+        if (active) setProductsOverviewLoading(false);
+      }
+    }
+
+    loadProductsOverview();
+    return () => {
+      active = false;
+    };
+  }, [activeTrustId, showProductsOverview]);
+
+  useEffect(() => {
+    let active = true;
     async function loadShareUrl() {
       if (!activeTrustId) {
-        if (active) setShareLoading(false);
+        if (active) {
+          setShareLoading(false);
+          setSubscriptionType(null);
+          setSubscriptionLoading(false);
+        }
         return;
       }
 
       setShareLoading(true);
+      setSubscriptionLoading(true);
       try {
         const trustDetails = await fetchTrustPanelDetails(activeTrustId);
         if (active) {
           setShareUrl(String(trustDetails?.web_app_url || "").trim());
+          setSubscriptionType(trustDetails?.subscription_type ?? null);
         }
       } catch {
         if (active) {
           setShareUrl("");
+          setSubscriptionType(null);
         }
       } finally {
-        if (active) setShareLoading(false);
+        if (active) {
+          setShareLoading(false);
+          setSubscriptionLoading(false);
+        }
       }
     }
 
@@ -319,30 +438,12 @@ function DashboardPage() {
   }, [activeTrustId]);
 
   useEffect(() => {
-    if (!activeTrustId || !dashboard || downloadsLoading) {
+    if (countAnimationPlayedRef.current || !activeTrustId || !dashboard || downloadsLoading) {
       setAnimateCounts(false);
       return undefined;
     }
 
-    const animationKey = getCountAnimationKey(activeTrustId);
-    if (animationStartedTrustRef.current === activeTrustId) {
-      setAnimateCounts(true);
-      const timeout = window.setTimeout(() => setAnimateCounts(false), 1400);
-      return () => {
-        window.clearTimeout(timeout);
-      };
-    }
-
-    if (animationKey && sessionStorage.getItem(animationKey) === "true") {
-      animationStartedTrustRef.current = activeTrustId;
-      setAnimateCounts(false);
-      return undefined;
-    }
-
-    animationStartedTrustRef.current = activeTrustId;
-    if (animationKey) {
-      sessionStorage.setItem(animationKey, "true");
-    }
+    countAnimationPlayedRef.current = true;
     setAnimateCounts(true);
     const timeout = window.setTimeout(() => setAnimateCounts(false), 1400);
 
@@ -352,6 +453,11 @@ function DashboardPage() {
   }, [activeTrustId, dashboard, downloadsLoading, userId]);
 
   const handleDownload = async (group) => {
+    if (!isPremiumSubscription) {
+      setPremiumModalOpen(true);
+      return;
+    }
+
     try {
       const blob = await downloadAppDownloadsCsv(group);
       const url = URL.createObjectURL(blob);
@@ -363,6 +469,10 @@ function DashboardPage() {
       anchor.remove();
       URL.revokeObjectURL(url);
     } catch (err) {
+      if (err?.message === "This is a premium feature") {
+        setPremiumModalOpen(true);
+        return;
+      }
       setError(err.message || "Unable to download CSV.");
     }
   };
@@ -416,16 +526,15 @@ function DashboardPage() {
     ];
   }, [dashboard]);
 
-  const governanceTotal = Number(dashboard?.elected_members || 0) + Number(dashboard?.committee_members || 0);
   const electedMembers = Number(dashboard?.elected_members || 0);
   const committeeMembers = Number(dashboard?.committee_members || 0);
-  const totalGovernance = Math.max(governanceTotal, 1);
-  const electedAngle = `${(electedMembers / totalGovernance) * 360}deg`;
   const showLoadingState = refreshing && !dashboard;
 
   return (
     <PageShell title="Dashboard">
       <section className="dashboard-page">
+        <PremiumFeatureModal open={premiumModalOpen} onClose={() => setPremiumModalOpen(false)} />
+
         <div className="dashboard-hero">
           <div>
             <h2>{activeTrust?.name || "Selected Trust"}</h2>
@@ -466,46 +575,15 @@ function DashboardPage() {
                 onDownload={handleDownload}
                 loading={downloadsLoading || showLoadingState}
                 animate={animateCounts && !showLoadingState}
+                premium={isPremiumSubscription}
+                subscriptionLoading={subscriptionLoading}
               />
             </section>
 
-            <section className="dashboard-main-grid">
-              <article className="dashboard-panel dashboard-panel-highlight">
-                <div className="dashboard-section-head">
-                  <div>
-                    <h3>Governance Overview</h3>
-                  </div>
-                  <div
-                    className="dashboard-ring dashboard-ring-3d"
-                    style={{
-                      background: `conic-gradient(#2d7f71 0 ${electedAngle}, #c79247 ${electedAngle} 360deg)`
-                    }}
-                  >
-                    <div className="dashboard-ring-core">
-                      <strong>{displayValue(governanceTotal, showLoadingState)}</strong>
-                      <span>Total Roles</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="dashboard-breakdown">
-                  <div>
-                    <label>Elected Members</label>
-                    <strong>{displayValue(electedMembers, showLoadingState)}</strong>
-                    <small>Members assigned as elected in executive body</small>
-                  </div>
-                  <div>
-                    <label>Committee Members</label>
-                    <strong>{displayValue(committeeMembers, showLoadingState)}</strong>
-                    <small>Members assigned as committee in executive body</small>
-                  </div>
-                  <div>
-                    <label>Panel Members</label>
-                    <strong>{displayValue(dashboard?.panel_users || 0, showLoadingState)}</strong>
-                    <small>Users currently linked to this panel</small>
-                  </div>
-                </div>
-              </article>
+            <section className={`dashboard-main-grid${showProductsOverview ? " with-products" : ""}`}>
+              {showProductsOverview ? (
+                <ProductsOverviewCard data={productsOverview} loading={productsOverviewLoading || moduleFlagsLoading} />
+              ) : null}
 
               <article className="dashboard-panel">
                 <div className="dashboard-section-head">

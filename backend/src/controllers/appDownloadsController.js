@@ -1,4 +1,5 @@
 import { requireAuth } from "../middleware/authMiddleware.js";
+import { viewTrustPanelDetails } from "../services/trustService.js";
 
 const SUPABASE_URL = String(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").trim();
 const SUPABASE_SERVICE_ROLE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE || "").trim();
@@ -129,6 +130,12 @@ function splitByDownloadStatus(rows = []) {
   return { downloaded, notDownloaded };
 }
 
+async function requirePremiumSubscription(trustId) {
+  const trust = await viewTrustPanelDetails(trustId);
+  const subscriptionType = cleanText(trust?.subscription_type).toLowerCase();
+  return subscriptionType === "premium";
+}
+
 export async function fetchAppDownloads(req, res) {
   try {
     const trustId = cleanText(req.query?.trustId || req.auth?.trustId);
@@ -163,6 +170,11 @@ export async function exportAppDownloadsCsv(req, res) {
 
     if (!["downloaded", "not_downloaded"].includes(group)) {
       return res.status(400).json({ success: false, message: "Invalid group" });
+    }
+
+    const isPremium = await requirePremiumSubscription(trustId);
+    if (!isPremium) {
+      return res.status(402).json({ success: false, message: "This is a premium feature" });
     }
 
     const rows = await fetchMembersByTrustId(trustId);
