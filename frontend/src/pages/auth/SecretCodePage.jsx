@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { developerLogin } from "../../services/authService";
 import { safeSetItem } from "../../utils/safeStorage";
 import CodeInput from "./CodeInput";
+import { routeAfterLoginTrust } from "./postLoginTrustRouting";
 import "./VerifyOtpPage.css";
 
 function SecretCodePage() {
@@ -21,13 +22,22 @@ function SecretCodePage() {
       const data = await developerLogin(identifier, developerCode);
       safeSetItem("sessionToken", data.sessionToken);
       safeSetItem("userEmail", data.email || "");
-      safeSetItem("loginIdentifier", data.identifier || identifier);
-      safeSetItem("userId", data.userId || "");
+      const nextIdentifier = data.identifier || identifier;
+      const nextUserId = data.userId || "";
+      safeSetItem("loginIdentifier", nextIdentifier);
+      safeSetItem("userId", nextUserId);
       safeSetItem("isDeveloperLogin", "true");
       localStorage.removeItem("userTrusts");
       localStorage.removeItem("selectedTrust");
       localStorage.removeItem("trustId");
-      navigate("/auth/select-trust", { state: { identifier: data.identifier || identifier } });
+      const routed = await routeAfterLoginTrust({
+        userId: nextUserId,
+        identifier: nextIdentifier,
+        navigate
+      });
+      if (!routed) {
+        navigate("/auth/select-trust", { state: { identifier: nextIdentifier } });
+      }
     } catch (err) {
       setError(err.message || "Secret code login failed");
     } finally {

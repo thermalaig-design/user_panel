@@ -78,6 +78,35 @@ export async function fetchAppDownloadsSummary(trustId = "") {
   return payload;
 }
 
+export async function fetchProductsOverview(trustId = "") {
+  const resolvedTrustId = String(trustId || "").trim();
+  if (!resolvedTrustId) {
+    return {
+      total_products: 0,
+      orders_this_month: 0,
+      most_sold_product: null
+    };
+  }
+
+  const cacheKey = `dashboard:products-overview:${resolvedTrustId}`;
+  const payload = await cachedQuery(
+    cacheKey,
+    async () => {
+      const res = await fetch(`${API_BASE_URL}/dashboard/products-overview?trustId=${encodeURIComponent(resolvedTrustId)}`, {
+        headers: getAuthHeaders()
+      });
+      return parseResponse(res, "Failed to fetch products overview");
+    },
+    15000
+  );
+
+  return {
+    total_products: Number(payload.data?.total_products || 0),
+    orders_this_month: Number(payload.data?.orders_this_month || 0),
+    most_sold_product: payload.data?.most_sold_product || null
+  };
+}
+
 export async function downloadAppDownloadsCsv(group) {
   const trust = (() => {
     try {
