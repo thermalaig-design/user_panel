@@ -1,6 +1,25 @@
 import { fetchAppDownloadsSummary, fetchDashboard } from "../../services/dashboardService";
+import { fetchModuleFlags } from "../../services/moduleFlagsService";
+import { fetchMyPermissions } from "../../services/permissionsService";
 import { fetchTrustPanelDetails, fetchTrusts } from "../../services/trustService";
 import { safeSetItem } from "../../utils/safeStorage";
+
+async function canLandOnProductList(trustId) {
+  try {
+    const [flags, permissions] = await Promise.all([
+      fetchModuleFlags(trustId),
+      fetchMyPermissions()
+    ]);
+
+    return flags?.products === true && permissions?.products?.can_view === true;
+  } catch (error) {
+    console.warn("[trust][select] product landing check failed", {
+      trustId,
+      message: error?.message || error
+    });
+    return false;
+  }
+}
 
 export async function selectTrustAndNavigate({
   trust,
@@ -26,6 +45,14 @@ export async function selectTrustAndNavigate({
   fetchTrustPanelDetails(trust.id).catch(() => {
     // Keep routing fast; Dashboard can still fetch trust panel details later.
   });
+
+  if (await canLandOnProductList(trust.id)) {
+    console.info("[trust][select] routing to product list", {
+      trustId: trust?.id || null
+    });
+    navigate("/products/list", { state: { trust } });
+    return;
+  }
 
   try {
     const [dashboardPayload, appDownloadsPayload] = await Promise.all([
