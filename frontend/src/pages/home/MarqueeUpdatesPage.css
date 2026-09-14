@@ -47,6 +47,20 @@
   justify-self: start;
 }
 
+.marquee-home-menu {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  border: 1px solid #cad7fa;
+  border-radius: 14px;
+  background: #f4f7ff;
+  color: #4050a8;
+  cursor: pointer;
+}
+
 .marquee-topbar.in-header > div:first-of-type {
   min-width: 0;
 }
@@ -403,10 +417,15 @@
     gap: 10px;
   }
 
-  .header-create-btn {
-    grid-column: auto;
-    align-self: center;
+  .marquee-home-menu {
+    display: inline-flex;
     justify-self: end;
+  }
+
+  .header-create-btn {
+    grid-column: 1 / -1;
+    align-self: center;
+    justify-self: stretch;
     min-height: 42px;
     padding: 8px 12px;
     border-radius: 12px;

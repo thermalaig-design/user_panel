@@ -1,4 +1,4 @@
-import { ArrowLeft, Pencil } from "lucide-react";
+import { ArrowLeft, House, Pencil } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
@@ -142,7 +142,7 @@ function GalleryPage() {
   return (
     <PageShell
       title="Gallery"
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="gallery-topbar module-page-header">
           <button type="button" className="gallery-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/home")}>
             <ArrowLeft size={18} />
@@ -151,8 +151,11 @@ function GalleryPage() {
             <h2>Gallery</h2>
             <p>Upload and manage photo albums</p>
           </div>
+          <button type="button" className="gallery-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <House size={18} />
+          </button>
         </div>
-      }
+      )}
     >
       <section className="gallery-page">
         <div className="gallery-hero">

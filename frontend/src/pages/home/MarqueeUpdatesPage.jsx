@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, X } from "lucide-react";
+import { ArrowLeft, House, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import {
@@ -253,7 +253,7 @@ function MarqueeUpdatesPage() {
   return (
     <PageShell
       title="Marquee"
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="marquee-topbar in-header module-page-header">
           <button type="button" className="marquee-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/home")}>
             <ArrowLeft size={18} />
@@ -262,6 +262,9 @@ function MarqueeUpdatesPage() {
             <h2>Marquee</h2>
             <p>Manage scrolling marquee announcements</p>
           </div>
+          <button type="button" className="marquee-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <House size={18} />
+          </button>
           <button
             type="button"
             className="create-btn header-create-btn"
@@ -271,7 +274,7 @@ function MarqueeUpdatesPage() {
             {creating ? "Creating..." : "Create Marquee"}
           </button>
         </div>
-      }
+      )}
     >
       <section className="marquee-page">
         <div className="marquee-hero">

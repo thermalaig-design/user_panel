@@ -1,8 +1,9 @@
-import { ArrowRight, Image, Megaphone, Star } from "lucide-react";
+import { ArrowRight, Bell, Image, Megaphone, PhoneCall, Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchFolders } from "../../services/galleryService";
 import { fetchHomeActionsByTrust } from "../../services/homeActionsService";
+import { fetchMenuActionsByTrust } from "../../services/menuActionsService";
 import { fetchMarqueeUpdates } from "../../services/marqueeService";
 import { fetchSponsors } from "../../services/sponsorService";
 import { readModuleCache, writeModuleCache } from "../../utils/moduleCache";
@@ -88,12 +89,30 @@ function HomeModuleCards() {
       description: "Manage scrolling announcements",
       accentClass: "blue",
       onClick: () => navigate("/home/marquee")
+    },
+    {
+      id: "notifications",
+      actionGroup: "menu",
+      title: "Notifications",
+      description: "Manage alerts and notifications",
+      accentClass: "orange",
+      onClick: () => navigate("/notification")
+    },
+    {
+      id: "contact-us",
+      actionGroup: "menu",
+      title: "Contact Us",
+      description: "Manage contact details",
+      accentClass: "blue",
+      onClick: () => navigate("/contact-us")
     }
   ];
 
   const getIcon = (id) => {
     if (id === "sponsor") return <Star className="module-icon-svg" />;
     if (id === "gallery") return <Image className="module-icon-svg" />;
+    if (id === "notifications") return <Bell className="module-icon-svg" />;
+    if (id === "contact-us") return <PhoneCall className="module-icon-svg" />;
     return <Megaphone className="module-icon-svg" />;
   };
 
@@ -105,12 +124,20 @@ function HomeModuleCards() {
       return undefined;
     }
 
-    fetchHomeActionsByTrust(trustId)
-      .then((data) => {
-        if (!cancelled) setCardStates(data && typeof data === "object" ? data : {});
+    Promise.all([
+      fetchHomeActionsByTrust(trustId).catch(() => ({})),
+      fetchMenuActionsByTrust(trustId).catch(() => ({}))
+    ])
+      .then(([homeActions, menuActions]) => {
+        if (!cancelled) {
+          setCardStates({
+            home: homeActions && typeof homeActions === "object" ? homeActions : {},
+            menu: menuActions && typeof menuActions === "object" ? menuActions : {}
+          });
+        }
       })
       .catch(() => {
-        if (!cancelled) setCardStates({});
+        if (!cancelled) setCardStates({ home: {}, menu: {} });
       });
 
     return () => {
@@ -120,11 +147,14 @@ function HomeModuleCards() {
 
   const visibleCards = cardStates
     ? cards
-        .filter((card) => cardStates[card.id]?.enabled !== false)
+        .filter((card) => {
+          const actions = card.actionGroup === "menu" ? cardStates.menu : cardStates.home;
+          return actions?.[card.id]?.enabled !== false;
+        })
         .map((card) => ({
           ...card,
-          title: cardStates[card.id]?.display_name || card.title,
-          description: cardStates[card.id]?.tagline || card.description
+          title: (card.actionGroup === "menu" ? cardStates.menu : cardStates.home)?.[card.id]?.display_name || card.title,
+          description: (card.actionGroup === "menu" ? cardStates.menu : cardStates.home)?.[card.id]?.tagline || card.description
         }))
     : [];
 
