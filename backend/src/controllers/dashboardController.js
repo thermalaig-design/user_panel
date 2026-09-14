@@ -322,7 +322,7 @@ export async function fetchProductsOverview(req, res) {
     }
 
     if (!(await ensureModuleEnabledForTrust(req, res, trustId, "products", "Products"))) return;
-    if (!(await ensureFeatureAccess(req, res, "Product", "view", "products"))) return;
+    if (!(await ensureFeatureAccess(req, res, "Products", "view", "products"))) return;
 
     const { data: catalogData, error: catalogError } = await supabase.rpc(CATALOG_RPC, {
       p_trust_id: trustId,
