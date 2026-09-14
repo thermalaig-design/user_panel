@@ -16,7 +16,7 @@ router.use(requireAuth);
 
 const PRODUCT_COLUMNS = "id, product_name, category_id, alias_name, product_code, product_type, attributes, status, sort_order, created_at";
 const CATALOG_RPC = "get_products_by_trust_id";
-const PRODUCT_FEATURE_KEY = "Product";
+const PRODUCT_FEATURE_KEY = "Products";
 
 // Sends the 403 response itself when access should be denied, mirroring
 // ensureTrustAccess/ensureProductAccess below so callers can just
