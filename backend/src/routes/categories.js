@@ -17,7 +17,7 @@ const router = Router();
 router.use(requireAuth);
 const CATEGORY_BUCKET = "category-images";
 const CATALOG_RPC = "get_products_by_trust_id";
-const PRODUCT_FEATURE_KEY = "Product";
+const PRODUCT_FEATURE_KEY = "Products";
 
 // Categories/attributes/app-display are all part of "Manage Products" and
 // "App Display" on the frontend, which are both gated under the "products"
