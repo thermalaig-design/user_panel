@@ -22,6 +22,27 @@
   font-weight: 500;
 }
 
+.quick-access-home-menu {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  border: 1px solid #cbd5ff;
+  border-radius: 14px;
+  background: #f6f8ff;
+  color: #4f52e8;
+  cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  .quick-access-home-menu {
+    display: inline-flex;
+    justify-self: end;
+  }
+}
+
 @media (max-width: 640px) {
   .quick-actions-shell {
     gap: 16px;

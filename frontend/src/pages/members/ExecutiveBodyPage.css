@@ -10,6 +10,20 @@
   min-height: 70px;
 }
 
+.executive-home-menu {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  border: 1px solid #d6deff;
+  border-radius: 14px;
+  background: #f6f8ff;
+  color: #4358b5;
+  cursor: pointer;
+}
+
 .executive-page {
   display: grid;
   gap: 14px;
@@ -922,8 +936,13 @@
 
 @media (max-width: 640px) {
   .executive-header {
-    grid-template-columns: 1fr;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
     gap: 12px;
+  }
+
+  .executive-home-menu {
+    display: inline-flex;
+    justify-self: end;
   }
 
   .executive-page {
@@ -952,7 +971,6 @@
     min-height: 40px;
   }
 
-  .executive-back-btn,
   .executive-create-btn,
   .executive-submit-btn,
   .executive-soft-btn,

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowLeft, ChevronDown, ChevronRight, FolderTree, Plus, Pencil, Trash2, Image as ImageIcon, SquarePen, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, ChevronDown, ChevronRight, FolderTree, House, Plus, Pencil, Trash2, Image as ImageIcon, SquarePen, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -724,7 +724,7 @@ function ProductCategoryHierarchyPage() {
     <PageShell
       title="Products"
       hideMobileMenu
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="module-page-header">
           <button
             type="button"
@@ -739,8 +739,11 @@ function ProductCategoryHierarchyPage() {
             <h2>Manage Products</h2>
             <p>Explore the full parent-child category structure</p>
           </div>
+          <button type="button" className="products-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <House size={18} />
+          </button>
         </div>
-      }
+      )}
     >
       <section className="products-shell">
         <ToastContainer position="top-center" />

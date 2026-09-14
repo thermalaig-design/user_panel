@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, ArrowLeft, Pencil, Plus, ScreenShare, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, House, Pencil, Plus, ScreenShare, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
@@ -364,7 +364,7 @@ function ProductAppDisplayPage() {
     <PageShell
       title="Products"
       hideMobileMenu
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="module-page-header">
           <button
             type="button"
@@ -379,8 +379,11 @@ function ProductAppDisplayPage() {
             <h2>App Display</h2>
             <p>Set slider & cards display order shown in the app.</p>
           </div>
+          <button type="button" className="products-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <House size={18} />
+          </button>
         </div>
-      }
+      )}
     >
       <section className="products-shell">
         <ToastContainer position="top-center" />

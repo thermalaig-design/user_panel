@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Calendar, Check, LoaderCircle, Lock, Pencil, Phone, Plus, Search, SlidersHorizontal, Trash2, User, MapPin, ShieldCheck, Users, X } from "lucide-react";
+import { ArrowLeft, Calendar, Check, House, LoaderCircle, Lock, Pencil, Phone, Plus, Search, SlidersHorizontal, Trash2, User, MapPin, ShieldCheck, Users, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { createMemberFull, deleteRegisteredMember, fetchMembersFullDetailsByTrustId, registerExistingMember, searchMembersByMobile, updateMemberProfile, updateRegisteredMember } from "../../services/membersService";
@@ -401,6 +401,7 @@ function MemberDetailsPage() {
   const pageSize = 10;
   const resolveMemberTrustId = (item = {}) => String(item.member_trust_id || "").trim();
   const isPremiumSubscription = String(subscriptionType || "").trim().toLowerCase() === "premium";
+  const showSelectedFullDetails = isPremiumSubscription && (showMoreDetails || editMode);
 
   useEffect(() => {
     let active = true;
@@ -662,6 +663,62 @@ function MemberDetailsPage() {
     setEditMode(false);
   }, [selected?.member_id, selected?.reg_id, roleSelectOptions]);
 
+  function handleMoreDetailsClick() {
+    if (!isPremiumSubscription) {
+      setPremiumModalOpen(true);
+      return;
+    }
+    setShowMoreDetails((value) => !value);
+  }
+
+  function renderMoreDetailsButton() {
+    const canHideDetails = isPremiumSubscription && showMoreDetails;
+    return (
+      <button type="button" className="member-details-edit-btn secondary" onClick={handleMoreDetailsClick}>
+        {!canHideDetails && !isPremiumSubscription ? <Lock size={15} /> : null}
+        {canHideDetails ? "Hide Details" : "More Details"}
+      </button>
+    );
+  }
+
+  function renderAddRoleField() {
+    return addRoleInputMode === "custom" ? (
+      <DetailInputBox label="Role" value={addCustomRole} onChange={(value) => setAddCustomRole(value)} />
+    ) : (
+      <RoleSelectBox
+        value={addForm.member_role}
+        onChange={(value) => setAddForm((current) => ({ ...current, member_role: value }))}
+        onCreateNewRole={() => {
+          setAddRoleInputMode("custom");
+          setAddCustomRole("");
+          setAddForm((current) => ({ ...current, member_role: "" }));
+        }}
+        roleOptions={roleSelectOptions}
+      />
+    );
+  }
+
+  function renderEditRoleField() {
+    return roleInputMode === "custom" ? (
+      <DetailInputBox
+        label="Role"
+        value={customRole}
+        onChange={(value) => setCustomRole(value)}
+      />
+    ) : (
+      <RoleSelectBox
+        value={editForm.member_role}
+        onChange={(value) => setEditForm((current) => ({ ...current, member_role: value }))}
+        onCreateNewRole={() => {
+          setRoleInputMode("custom");
+          setCustomRole("");
+          setEditForm((current) => ({ ...current, member_role: "" }));
+        }}
+        roleOptions={roleSelectOptions}
+      />
+    );
+  }
+
   async function handleSave() {
     if (!selected) return;
 
@@ -692,18 +749,14 @@ function MemberDetailsPage() {
     try {
       const regId = selected.reg_id || "";
       const memberId = selected.member_id || "";
-      const regPayload = isMyMember
-        ? {
-            membership_number: editForm.membership_no,
-            role: roleInputMode === "custom" ? String(customRole || "").trim() : String(editForm.member_role || "").trim(),
-            joined_date: editForm.joined_date,
-            is_active: editForm.is_active,
-            userId: ""
-          }
-        : {
-            is_active: editForm.is_active,
-            userId: ""
-          };
+      const nextRole = roleInputMode === "custom" ? String(customRole || "").trim() : String(editForm.member_role || "").trim();
+      const regPayload = {
+        membership_number: editForm.membership_no,
+        role: nextRole,
+        joined_date: editForm.joined_date,
+        is_active: editForm.is_active,
+        userId: ""
+      };
       if (import.meta.env?.MODE !== "production") {
         console.groupCollapsed("[MemberDetailsPage] save attempt");
         console.log("selected", {
@@ -824,12 +877,15 @@ function MemberDetailsPage() {
             spouse_contact: editForm.spouse_contact,
             no_of_children: editForm.no_of_children,
             membership_no: editForm.membership_no,
-            member_role: roleInputMode === "custom" ? String(customRole || "").trim() : String(editForm.member_role || "").trim(),
+            member_role: nextRole,
             joined_date: editForm.joined_date,
             is_active: editForm.is_active,
             profile_photo_url: editForm.profile_photo_url
           }
         : {
+            membership_no: editForm.membership_no,
+            member_role: nextRole,
+            joined_date: editForm.joined_date,
             is_active: editForm.is_active
           };
       setItems((currentItems) =>
@@ -1123,7 +1179,7 @@ function MemberDetailsPage() {
   return (
     <PageShell
       title="Membership"
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="member-details-shell-head module-page-header">
           <button type="button" className="member-details-back member-details-shell-back-icon module-page-back" onClick={() => navigate("/members")} aria-label="Go back">
             <ArrowLeft size={18} />
@@ -1132,8 +1188,11 @@ function MemberDetailsPage() {
             <h2>Member Details</h2>
             <p>Full member records for {trust.name || "selected trust"}</p>
           </div>
+          <button type="button" className="member-details-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <House size={18} />
+          </button>
         </div>
-      }
+      )}
     >
       <section className="member-details-page">
         {showInitialLoader ? (
@@ -1431,42 +1490,50 @@ function MemberDetailsPage() {
                 </DetailSection>
               ) : (
                 <>
-                  <DetailSection title="Member Details" subtitle="Core contact and address information">
+                  <DetailSection
+                    title="Member Details"
+                    subtitle={isPremiumSubscription ? "Core contact and address information" : "Quick summary"}
+                    className={!isPremiumSubscription ? "member-details-summary-section" : ""}
+                  >
                     <DetailInputBox label="Name *" value={addForm.name} disabled={addIsExistingMember} required onChange={(value) => setAddForm((current) => ({ ...current, name: value }))} />
                     <PhoneInputBox label="Mobile" value={addForm.mobile} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, mobile: value }))} />
-                    <DetailInputBox label="Email" value={addForm.email} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, email: value }))} />
-                    <DetailInputBox label="Home Address" value={addForm.home_address} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, home_address: value }))} />
-                    <DetailInputBox label="Office Address" value={addForm.office_address} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, office_address: value }))} />
+                    {isPremiumSubscription ? (
+                      <>
+                        <DetailInputBox label="Email" value={addForm.email} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, email: value }))} />
+                        <DetailInputBox label="Home Address" value={addForm.home_address} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, home_address: value }))} />
+                        <DetailInputBox label="Office Address" value={addForm.office_address} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, office_address: value }))} />
+                      </>
+                    ) : null}
                     <DetailInputBox label="Company Name" value={addForm.company_name} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, company_name: value }))} />
-                    <PhoneInputBox label="Resident Landline" value={addForm.resident_landline} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, resident_landline: value }))} />
-                    <PhoneInputBox label="Office Landline" value={addForm.office_landline} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, office_landline: value }))} />
-                  </DetailSection>
-                  <DetailSection title="Registration" subtitle="Trust registration and membership info">
-                    <DetailInputBox label="Membership No" value={addForm.membership_no} onChange={(value) => setAddForm((current) => ({ ...current, membership_no: value }))} />
-                    {addRoleInputMode === "custom" ? (
-                      <DetailInputBox label="Role" value={addCustomRole} onChange={(value) => setAddCustomRole(value)} />
+                    {isPremiumSubscription ? (
+                      <>
+                        <PhoneInputBox label="Resident Landline" value={addForm.resident_landline} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, resident_landline: value }))} />
+                        <PhoneInputBox label="Office Landline" value={addForm.office_landline} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, office_landline: value }))} />
+                      </>
                     ) : (
-                      <RoleSelectBox
-                        value={addForm.member_role}
-                        onChange={(value) => setAddForm((current) => ({ ...current, member_role: value }))}
-                        onCreateNewRole={() => {
-                          setAddRoleInputMode("custom");
-                          setAddCustomRole("");
-                          setAddForm((current) => ({ ...current, member_role: "" }));
-                        }}
-                        roleOptions={roleSelectOptions}
-                      />
+                      <>
+                        {renderAddRoleField()}
+                        <div className="member-details-more-actions">
+                          {renderMoreDetailsButton()}
+                        </div>
+                      </>
                     )}
-                    <DetailInputBox label="Joined Date" type="date" value={addForm.joined_date} onChange={(value) => setAddForm((current) => ({ ...current, joined_date: value }))} />
-                    <label className="member-details-box member-details-input-box">
-                      <span>Profile Status</span>
-                      <select value={addForm.is_active ? "active" : "inactive"} onChange={(event) => setAddForm((current) => ({ ...current, is_active: event.target.value === "active" }))}>
-                        <option value="active">Active</option>
-                        <option value="inactive">Inactive</option>
-                      </select>
-                    </label>
                   </DetailSection>
-                  <DetailSection title="Profile" subtitle="Personal and identity details">
+                  {isPremiumSubscription ? (
+                    <>
+                      <DetailSection title="Registration" subtitle="Trust registration and membership info">
+                        <DetailInputBox label="Membership No" value={addForm.membership_no} onChange={(value) => setAddForm((current) => ({ ...current, membership_no: value }))} />
+                        {renderAddRoleField()}
+                        <DetailInputBox label="Joined Date" type="date" value={addForm.joined_date} onChange={(value) => setAddForm((current) => ({ ...current, joined_date: value }))} />
+                        <label className="member-details-box member-details-input-box">
+                          <span>Profile Status</span>
+                          <select value={addForm.is_active ? "active" : "inactive"} onChange={(event) => setAddForm((current) => ({ ...current, is_active: event.target.value === "active" }))}>
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                          </select>
+                        </label>
+                      </DetailSection>
+                      <DetailSection title="Profile" subtitle="Personal and identity details">
                     <div className="member-details-photo-panel member-details-photo-inline-panel">
                       <div className="member-details-photo-panel-head">
                         <div>
@@ -1522,6 +1589,8 @@ function MemberDetailsPage() {
                     <DetailInputBox label="Facebook" value={addForm.facebook} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, facebook: value }))} />
                     <DetailInputBox label="Twitter" value={addForm.twitter} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, twitter: value }))} />
                   </DetailSection>
+                    </>
+                  ) : null}
                 </>
               )}
             </>
@@ -1575,19 +1644,47 @@ function MemberDetailsPage() {
 
               <DetailSection
                 title="Member Details"
-                subtitle={showMoreDetails || editMode ? "Core contact and address information" : "Quick summary"}
-                className={!editMode && !showMoreDetails ? "member-details-summary-section" : ""}
+                subtitle={showSelectedFullDetails ? "Core contact and address information" : "Quick summary"}
+                className={!showSelectedFullDetails ? "member-details-summary-section" : ""}
               >
-                {editMode && isMyMember ? (
+                {editMode ? (
                   <>
-                    <DetailInputBox label="Name" value={editForm.name} onChange={(value) => setEditForm((current) => ({ ...current, name: value }))} />
-                    <PhoneInputBox label="Mobile" value={editForm.mobile} onChange={(value) => setEditForm((current) => ({ ...current, mobile: value }))} />
-                    <DetailInputBox label="Email" value={editForm.email} onChange={(value) => setEditForm((current) => ({ ...current, email: value }))} />
-                    <DetailInputBox label="Home Address" value={editForm.home_address} onChange={(value) => setEditForm((current) => ({ ...current, home_address: value }))} />
-                    <DetailInputBox label="Office Address" value={editForm.office_address} onChange={(value) => setEditForm((current) => ({ ...current, office_address: value }))} />
-                    <DetailInputBox label="Company Name" value={editForm.company_name} onChange={(value) => setEditForm((current) => ({ ...current, company_name: value }))} />
-                    <PhoneInputBox label="Resident Landline" value={editForm.resident_landline} onChange={(value) => setEditForm((current) => ({ ...current, resident_landline: value }))} />
-                    <PhoneInputBox label="Office Landline" value={editForm.office_landline} onChange={(value) => setEditForm((current) => ({ ...current, office_landline: value }))} />
+                    {isMyMember ? (
+                      <>
+                        <DetailInputBox label="Name" value={editForm.name} onChange={(value) => setEditForm((current) => ({ ...current, name: value }))} />
+                        <PhoneInputBox label="Mobile" value={editForm.mobile} onChange={(value) => setEditForm((current) => ({ ...current, mobile: value }))} />
+                      </>
+                    ) : (
+                      <>
+                        <DetailBox label="Name" value={selected.name} icon={User} />
+                        <DetailBox label="Mobile" value={selected.mobile} icon={Phone} />
+                      </>
+                    )}
+                    {showSelectedFullDetails && isMyMember ? (
+                      <>
+                        <DetailInputBox label="Email" value={editForm.email} onChange={(value) => setEditForm((current) => ({ ...current, email: value }))} />
+                        <DetailInputBox label="Home Address" value={editForm.home_address} onChange={(value) => setEditForm((current) => ({ ...current, home_address: value }))} />
+                        <DetailInputBox label="Office Address" value={editForm.office_address} onChange={(value) => setEditForm((current) => ({ ...current, office_address: value }))} />
+                      </>
+                    ) : null}
+                    {isMyMember ? (
+                      <DetailInputBox label="Company Name" value={editForm.company_name} onChange={(value) => setEditForm((current) => ({ ...current, company_name: value }))} />
+                    ) : (
+                      <DetailBox label="Company Name" value={selected.company_name} />
+                    )}
+                    {showSelectedFullDetails && isMyMember ? (
+                      <>
+                        <PhoneInputBox label="Resident Landline" value={editForm.resident_landline} onChange={(value) => setEditForm((current) => ({ ...current, resident_landline: value }))} />
+                        <PhoneInputBox label="Office Landline" value={editForm.office_landline} onChange={(value) => setEditForm((current) => ({ ...current, office_landline: value }))} />
+                      </>
+                    ) : (
+                      <>
+                        {renderEditRoleField()}
+                        <div className="member-details-more-actions">
+                          {renderMoreDetailsButton()}
+                        </div>
+                      </>
+                    )}
                   </>
                 ) : (
                   <>
@@ -1595,7 +1692,7 @@ function MemberDetailsPage() {
                     <DetailBox label="Mobile" value={selected.mobile} icon={Phone} />
                     <DetailBox label="Role" value={selected.member_role} icon={ShieldCheck} />
                     <DetailBox label="Company Name" value={selected.company_name} />
-                    {showMoreDetails ? (
+                    {showSelectedFullDetails ? (
                       <>
                         <DetailBox label="Email" value={selected.email} />
                         <DetailBox label="Home Address" value={selected.home_address} icon={MapPin} />
@@ -1605,15 +1702,13 @@ function MemberDetailsPage() {
                       </>
                     ) : null}
                     <div className="member-details-more-actions">
-                      <button type="button" className="member-details-edit-btn secondary" onClick={() => setShowMoreDetails((value) => !value)}>
-                        {showMoreDetails ? "Hide Details" : "More Details"}
-                      </button>
+                      {renderMoreDetailsButton()}
                     </div>
                   </>
                 )}
               </DetailSection>
 
-              {editMode || showMoreDetails ? (
+              {showSelectedFullDetails ? (
                 <>
                   <DetailSection
                     title="Registration"
@@ -1622,24 +1717,7 @@ function MemberDetailsPage() {
                     {editMode ? (
                       <>
                         <DetailInputBox label="Membership No" value={editForm.membership_no} onChange={(value) => setEditForm((current) => ({ ...current, membership_no: value }))} />
-                        {roleInputMode === "custom" ? (
-                          <DetailInputBox
-                            label="Role"
-                            value={customRole}
-                            onChange={(value) => setCustomRole(value)}
-                          />
-                        ) : (
-                          <RoleSelectBox
-                            value={editForm.member_role}
-                            onChange={(value) => setEditForm((current) => ({ ...current, member_role: value }))}
-                            onCreateNewRole={() => {
-                              setRoleInputMode("custom");
-                              setCustomRole("");
-                              setEditForm((current) => ({ ...current, member_role: "" }));
-                            }}
-                            roleOptions={roleSelectOptions}
-                          />
-                        )}
+                        {renderEditRoleField()}
                         <DetailInputBox label="Joined Date" type="date" value={editForm.joined_date} onChange={(value) => setEditForm((current) => ({ ...current, joined_date: value }))} />
                         <label className="member-details-box member-details-input-box">
                           <span>Profile Status</span>
@@ -1816,6 +1894,7 @@ function MemberDetailsPage() {
           </div>
         </div>
       ) : null}
+      <PremiumFeatureModal open={premiumModalOpen} onClose={() => setPremiumModalOpen(false)} />
     </PageShell>
   );
 }

@@ -22,7 +22,7 @@ function formatProductsCount(count) {
 function SalesEngineCampaignsTable({ campaigns, page, pageSize }) {
   return (
     <div className="sales-engine-table-wrap">
-      <table className="sales-engine-table">
+      <table className="sales-engine-table sales-engine-campaign-table">
         <thead>
           <tr>
             <th>#</th>
@@ -42,23 +42,23 @@ function SalesEngineCampaignsTable({ campaigns, page, pageSize }) {
           {campaigns.length > 0 ? (
             campaigns.map((campaign, index) => (
               <tr key={campaign.id}>
-                <td>{(page - 1) * pageSize + index + 1}</td>
-                <td>{campaign.name || "-"}</td>
-                <td>{campaign.categoryName || "-"}</td>
-                <td>{formatProductsCount(campaign.productsCount)}</td>
-                <td>{campaign.memberRoleName || "-"}</td>
-                <td>{campaign.membersCount ?? "-"}</td>
-                <td>{campaign.totalRuns ?? "-"}</td>
-                <td>{formatCampaignDate(campaign.createdAt)}</td>
-                <td>
+                <td data-label="#">{(page - 1) * pageSize + index + 1}</td>
+                <td data-label="Campaign Name">{campaign.name || "-"}</td>
+                <td data-label="Category">{campaign.categoryName || "-"}</td>
+                <td data-label="Products">{formatProductsCount(campaign.productsCount)}</td>
+                <td data-label="Member Role">{campaign.memberRoleName || "-"}</td>
+                <td data-label="Members">{campaign.membersCount ?? "-"}</td>
+                <td data-label="Total Runs">{campaign.totalRuns ?? "-"}</td>
+                <td data-label="Created On">{formatCampaignDate(campaign.createdAt)}</td>
+                <td data-label="Status">
                   <SalesEngineStatusBadge status={campaign.status} />
                 </td>
-                <td>
+                <td data-label="Actions">
                   <button type="button" className="sales-engine-details-btn">
                     View Details
                   </button>
                 </td>
-                <td>
+                <td data-label="More">
                   <button type="button" className="sales-engine-more-btn" aria-label="More campaign actions">
                     <MoreVertical size={18} />
                   </button>
@@ -66,7 +66,7 @@ function SalesEngineCampaignsTable({ campaigns, page, pageSize }) {
               </tr>
             ))
           ) : (
-            <tr>
+            <tr className="sales-engine-empty-row">
               <td colSpan="11" className="sales-engine-empty-cell">
                 No campaigns found.
               </td>

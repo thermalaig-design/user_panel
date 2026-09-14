@@ -53,7 +53,13 @@ function SalesEnginePage() {
   return (
     <PageShell
       title="Sales Engine"
-      headerContent={<SalesEngineHeader onCreateCampaign={() => navigate("/sales-engine/create")} />}
+      hideMobileMenu
+      headerContent={({ openMobileSidebar }) => (
+        <SalesEngineHeader
+          onCreateCampaign={() => navigate("/sales-engine/create")}
+          onOpenSidebar={openMobileSidebar}
+        />
+      )}
     >
       <section className="sales-engine-shell">
         <SalesEngineCampaignsPanel
