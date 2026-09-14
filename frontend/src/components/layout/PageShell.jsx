@@ -16,7 +16,6 @@ import {
 import { useEffect, useState } from "react";
 import { fetchTrusts } from "../../services/trustService";
 import { logoutSession } from "../../services/authService";
-import { hasVisibleMenuModules } from "../../services/menuActionsService";
 import { hasVisibleHomeModules } from "../../services/homeActionsService";
 import { hasVisibleQuickActionsModules } from "../../services/quickActionsService";
 import { hasVisibleProductsTab } from "../../services/productsActionsService";
@@ -26,18 +25,14 @@ import "./PageShell.css";
 
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: "grid" },
-  { to: "/menu", label: "Menu", icon: "menu" },
+  { to: "/member-details", label: "Add Members", icon: "users" },
   { to: "/home", label: "Home", icon: "home" },
   { to: "/quick-access", label: "Quick Actions", icon: "bolt" },
-  { to: "/members", label: "Add Members", icon: "users" },
   { to: "/setting", label: "Setting", icon: "setting" }
 ];
 
 const productNavItems = [
-  { to: "/products", label: "Products", icon: "product" }
-];
-
-const salesEngineNavItems = [
+  { to: "/products", label: "Products", icon: "product" },
   { to: "/sales-engine", label: "Sales Engine", icon: "receipt" }
 ];
 
@@ -102,7 +97,6 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
   const { flags, loading: flagsLoading } = useModuleFlags();
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [switchingTrust, setSwitchingTrust] = useState(false);
-  const [menuTabVisible, setMenuTabVisible] = useState(true);
   const [homeTabVisible, setHomeTabVisible] = useState(true);
   const [quickActionsTabVisible, setQuickActionsTabVisible] = useState(true);
   const [productsTabVisible, setProductsTabVisible] = useState(true);
@@ -120,7 +114,6 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
     let cancelled = false;
     const trustId = getSelectedTrustId();
     if (!trustId) {
-      setMenuTabVisible(true);
       setHomeTabVisible(true);
       setQuickActionsTabVisible(true);
       setProductsTabVisible(true);
@@ -128,13 +121,11 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
     }
 
     Promise.all([
-      hasVisibleMenuModules(trustId),
       hasVisibleHomeModules(trustId),
       hasVisibleQuickActionsModules(trustId),
       hasVisibleProductsTab(trustId)
-    ]).then(([menuVisible, homeVisible, quickActionsVisible, productsVisible]) => {
+    ]).then(([homeVisible, quickActionsVisible, productsVisible]) => {
       if (cancelled) return;
-      setMenuTabVisible(menuVisible);
       setHomeTabVisible(homeVisible);
       setQuickActionsTabVisible(quickActionsVisible);
       setProductsTabVisible(productsVisible);
@@ -174,7 +165,6 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
   }, []);
 
   const visibleNavItems = navItems.filter((item) => {
-    if (item.to === "/menu") return menuTabVisible;
     if (item.to === "/home") return homeTabVisible;
     if (item.to === "/quick-access") return quickActionsTabVisible;
     return true;
@@ -184,7 +174,16 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
   const salesEngineVisible =
     (flagsLoading || isModuleEnabled(flags, "sales-engine")) &&
     (permissionsLoading || canViewModule(permissions, "sales-engine"));
-  const visibleSalesEngineNavItems = salesEngineNavItems.filter(() => salesEngineVisible);
+  const visibleProductsSectionItems = visibleProductNavItems.filter((item) => item.to !== "/sales-engine" || salesEngineVisible);
+  const renderedHeaderContent =
+    typeof headerContent === "function"
+      ? headerContent({
+          isMobileSidebarOpen,
+          openMobileSidebar: () => setIsMobileSidebarOpen(true),
+          closeMobileSidebar: () => setIsMobileSidebarOpen(false),
+          toggleMobileSidebar: () => setIsMobileSidebarOpen((s) => !s)
+        })
+      : headerContent;
 
   return (
     <div className="page-shell">
@@ -199,7 +198,7 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
           </div>
         </div>
 
-        <p className="menu-label">MAIN MENU</p>
+        <p className="menu-label">Main Menu</p>
 
         <nav className="sidebar-nav">
           {visibleNavItems.map((item) => (
@@ -219,36 +218,12 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
           ))}
         </nav>
 
-        {visibleProductNavItems.length > 0 ? (
+        {visibleProductsSectionItems.length > 0 ? (
           <>
-            <p className="menu-label sidebar-section-label">PRODUCTS</p>
+            <p className="menu-label sidebar-section-label">Products</p>
 
             <nav className="sidebar-nav">
-              {visibleProductNavItems.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  onClick={() => setIsMobileSidebarOpen(false)}
-                  className={({ isActive }) =>
-                    isActive ? "sidebar-link active" : "sidebar-link"
-                  }
-                >
-                  <span className="nav-icon">
-                    <Icon type={item.icon} />
-                  </span>
-                  <span>{item.label}</span>
-                </NavLink>
-              ))}
-            </nav>
-          </>
-        ) : null}
-
-        {visibleSalesEngineNavItems.length > 0 ? (
-          <>
-            <p className="menu-label sidebar-section-label">SALES ENGINE</p>
-
-            <nav className="sidebar-nav">
-              {visibleSalesEngineNavItems.map((item) => (
+              {visibleProductsSectionItems.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
@@ -325,7 +300,7 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
               {isMobileSidebarOpen ? <X size={18} /> : <MenuIcon size={18} />}
             </button>
           ) : null}
-          {headerContent ? headerContent : <h1>{title}</h1>}
+          {renderedHeaderContent ? renderedHeaderContent : <h1>{title}</h1>}
         </header>
         <main className="page-shell-main">{children}</main>
       </section>
