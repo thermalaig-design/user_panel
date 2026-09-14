@@ -88,7 +88,7 @@ async function getNotificationPermissions(userId) {
   if (!cleanUserId) {
     return { can_view: true, can_add: true, can_edit: true, can_delete: true };
   }
-  return getUserFeaturePermissions(cleanUserId, "feature_notifications");
+  return getUserFeaturePermissions(cleanUserId, "Notifications");
 }
 
 async function resolveAllAudiencePayload(trustId) {
