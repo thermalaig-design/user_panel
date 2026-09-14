@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ChevronDown, Pencil, Search, Users, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, House, Pencil, Search, Users, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import {
@@ -499,7 +499,7 @@ function ExecutiveBodyPage() {
   return (
     <PageShell
       title="Executive Body"
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="executive-header module-page-header">
           <button type="button" className="executive-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/quick-access")}>
             <ArrowLeft size={18} />
@@ -508,8 +508,11 @@ function ExecutiveBodyPage() {
             <h2>Executive Body</h2>
             <p>Manage executive body roles for registered members.</p>
           </div>
+          <button type="button" className="executive-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <House size={18} />
+          </button>
         </div>
-      }
+      )}
     >
       <section className="executive-page">
         <div className="executive-filter-card">

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Calendar, Check, LoaderCircle, Lock, Pencil, Phone, Plus, Search, SlidersHorizontal, Trash2, User, MapPin, ShieldCheck, Users, X } from "lucide-react";
+import { ArrowLeft, Calendar, Check, House, LoaderCircle, Lock, Pencil, Phone, Plus, Search, SlidersHorizontal, Trash2, User, MapPin, ShieldCheck, Users, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { createMemberFull, deleteRegisteredMember, fetchMembersFullDetailsByTrustId, registerExistingMember, searchMembersByMobile, updateMemberProfile, updateRegisteredMember } from "../../services/membersService";
@@ -1179,7 +1179,7 @@ function MemberDetailsPage() {
   return (
     <PageShell
       title="Membership"
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="member-details-shell-head module-page-header">
           <button type="button" className="member-details-back member-details-shell-back-icon module-page-back" onClick={() => navigate("/members")} aria-label="Go back">
             <ArrowLeft size={18} />
@@ -1188,8 +1188,11 @@ function MemberDetailsPage() {
             <h2>Member Details</h2>
             <p>Full member records for {trust.name || "selected trust"}</p>
           </div>
+          <button type="button" className="member-details-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <House size={18} />
+          </button>
         </div>
-      }
+      )}
     >
       <section className="member-details-page">
         {showInitialLoader ? (
