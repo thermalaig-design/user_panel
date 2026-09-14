@@ -33,6 +33,20 @@
   font-weight: 800;
 }
 
+.contact-home-menu {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  border: 1px solid #c5e4ef;
+  border-radius: 14px;
+  background: #f3fbfe;
+  color: #0f7790;
+  cursor: pointer;
+}
+
 .contact-create-btn,
 .contact-submit-btn {
   border: none;
@@ -242,12 +256,18 @@
 
 @media (max-width: 900px) {
   .contact-header {
-    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-columns: 44px minmax(0, 1fr) auto auto;
     gap: 12px;
   }
 
-  .contact-create-btn {
+  .contact-home-menu {
+    display: inline-flex;
     grid-column: 3;
+    justify-self: end;
+  }
+
+  .contact-create-btn {
+    grid-column: 4;
     justify-self: end;
     width: auto;
     min-height: 44px;
@@ -287,11 +307,17 @@
     align-items: start;
   }
 
+  .contact-home-menu {
+    grid-column: 3;
+  }
+
   .contact-page {
     gap: 14px;
   }
 
   .contact-create-btn {
+    grid-column: 1 / -1;
+    width: 100%;
     min-height: 40px;
     padding: 9px 12px;
     font-size: 0.86rem;
