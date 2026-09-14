@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, House } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import AchievementsWorkspace from "../../components/quick-access/AchievementsWorkspace";
@@ -12,7 +12,7 @@ function AchievementsPage() {
   return (
     <PageShell
       title="Achievements"
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="sponsor-topbar module-page-header">
           <button type="button" className="sponsor-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/quick-access")}>
             <ArrowLeft size={18} />
@@ -21,8 +21,11 @@ function AchievementsPage() {
             <h2>Achievements</h2>
             <p>Manage achievement records from your trust database.</p>
           </div>
+          <button type="button" className="quick-access-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <House size={18} />
+          </button>
         </div>
-      }
+      )}
     >
       <AchievementsWorkspace trustId={trustId} />
     </PageShell>
