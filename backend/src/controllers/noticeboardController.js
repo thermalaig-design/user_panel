@@ -128,22 +128,22 @@ function normalizeNotice(row = {}) {
 }
 
 async function ensureViewPermission(userId) {
-  const permissions = await getUserFeaturePermissions(userId, "feature_noticeboard");
+  const permissions = await getUserFeaturePermissions(userId, "Notice Board");
   return permissions.can_view;
 }
 
 async function ensureAddPermission(userId) {
-  const permissions = await getUserFeaturePermissions(userId, "feature_noticeboard");
+  const permissions = await getUserFeaturePermissions(userId, "Notice Board");
   return permissions.can_add;
 }
 
 async function ensureEditPermission(userId) {
-  const permissions = await getUserFeaturePermissions(userId, "feature_noticeboard");
+  const permissions = await getUserFeaturePermissions(userId, "Notice Board");
   return permissions.can_edit;
 }
 
 async function ensureDeletePermission(userId) {
-  const permissions = await getUserFeaturePermissions(userId, "feature_noticeboard");
+  const permissions = await getUserFeaturePermissions(userId, "Notice Board");
   return permissions.can_delete;
 }
 
@@ -160,7 +160,7 @@ export async function fetchNotices(req, res) {
     if (!(await ensureModuleEnabledForTrust(req, res, trustId, "noticeboard", "Noticeboard"))) return;
 
     const permissions = userId
-      ? await getUserFeaturePermissions(userId, "feature_noticeboard")
+      ? await getUserFeaturePermissions(userId, "Notice Board")
       : { can_view: true, can_add: true, can_edit: true, can_delete: true };
 
     if (userId) {
