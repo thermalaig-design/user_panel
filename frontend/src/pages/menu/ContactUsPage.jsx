@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Mail, Pencil, Phone, Trash2, UserRound } from "lucide-react";
+import { ArrowLeft, House, Mail, Pencil, Phone, Trash2, UserRound } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import {
@@ -294,7 +294,7 @@ function ContactUsPage() {
   return (
     <PageShell
       title="Contact Us"
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="contact-header module-page-header">
           <button
             type="button"
@@ -305,7 +305,7 @@ function ContactUsPage() {
                 closeForm();
                 return;
               }
-              navigate("/menu");
+              navigate("/home");
             }}
           >
             <ArrowLeft size={18} />
@@ -314,13 +314,16 @@ function ContactUsPage() {
             <h2>Contact Us</h2>
             <p>Manage records from ContactTrust table</p>
           </div>
+          <button type="button" className="contact-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <House size={18} />
+          </button>
           {!isFormRoute ? (
             <button type="button" className="contact-create-btn" onClick={openCreateForm} disabled={saving || !trustId || !permissions.can_add} title={!permissions.can_add ? "You do not have add access for contact us" : ""}>
               Create Contact
             </button>
           ) : null}
         </div>
-      }
+      )}
     >
       <section className="contact-page">
         {error ? <p className="contact-state error">{error}</p> : null}

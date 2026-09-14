@@ -33,6 +33,20 @@
   font-weight: 800;
 }
 
+.notification-home-menu {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  border: 1px solid #cbd5ff;
+  border-radius: 14px;
+  background: #f6f8ff;
+  color: #4f52e8;
+  cursor: pointer;
+}
+
 .notification-create-btn,
 .notification-submit-btn {
   border: none;
@@ -556,12 +570,18 @@
 
 @media (max-width: 900px) {
   .notification-header {
-    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-columns: 44px minmax(0, 1fr) auto auto;
     gap: 12px;
   }
 
-  .notification-create-btn {
+  .notification-home-menu {
+    display: inline-flex;
     grid-column: 3;
+    justify-self: end;
+  }
+
+  .notification-create-btn {
+    grid-column: 4;
     justify-self: end;
     width: auto;
     min-height: 44px;
@@ -632,6 +652,15 @@
   .notification-header {
     grid-template-columns: 40px minmax(0, 1fr) auto;
     align-items: start;
+  }
+
+  .notification-home-menu {
+    grid-column: 3;
+  }
+
+  .notification-create-btn {
+    grid-column: 1 / -1;
+    width: 100%;
   }
 
   .notification-page {

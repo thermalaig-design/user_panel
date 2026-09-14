@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Pencil, Trash2, X } from "lucide-react";
+import { ArrowLeft, House, Pencil, Trash2, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { createNotification, deleteNotification, fetchNotifications, updateNotification } from "../../services/notificationService";
@@ -383,15 +383,18 @@ function NotificationPage() {
   return (
     <PageShell
       title="Notification"
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="notification-header module-page-header">
-          <button type="button" className="notification-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/menu")}>
+          <button type="button" className="notification-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/home")}>
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
             <h2>Notification</h2>
             <p>Manage records from notification table</p>
           </div>
+          <button type="button" className="notification-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <House size={18} />
+          </button>
           {isFormOpen ? null : (
             <button
             type="button"
@@ -405,7 +408,7 @@ function NotificationPage() {
           ) }
           
         </div>
-      }
+      )}
     >
       <section className="notification-page">
         <div className="notification-toolbar">
