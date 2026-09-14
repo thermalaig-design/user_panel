@@ -7,7 +7,7 @@ const DEFAULT_TIER = "general";
 const HOME_FEATURE_KEY_CANDIDATES = {
   sponsor: ["feature_sponsors", "sponsors", "sponsor"],
   gallery: ["feature_gallery", "gallery", "gallery_folders", "gallery_photos"],
-  marquee: ["feature_marquee"]
+  marquee: [process.env.MARQUEE_FEATURE_KEY, "feature_marquee", "marquee", "Marquee"].filter(Boolean)
 };
 
 async function resolveFirstFeatureId(candidateKeys) {

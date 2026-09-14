@@ -2,7 +2,7 @@ import { supabase } from "../config/supabaseClient.js";
 import { ensureModuleEnabledForTrust, getUserFeaturePermissions } from "../services/permissionService.js";
 
 const DIRECTORY_TABLE = process.env.DIRECTORY_VIEW_ROLES_TABLE || "directory_view_roles";
-const DIRECTORY_FEATURE_KEY = process.env.DIRECTORY_FEATURE_KEY || "feature_directory";
+const DIRECTORY_FEATURE_KEY = process.env.DIRECTORY_FEATURE_KEY || "Directory";
 const FULL_ACCESS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 
 function cleanText(value) {

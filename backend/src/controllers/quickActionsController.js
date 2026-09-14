@@ -5,13 +5,13 @@ const FEATURE_FLAGS_TABLE = process.env.FEATURE_FLAGS_TABLE || "feature_flags";
 const DEFAULT_TIER = "general";
 
 const QUICK_ACTION_FEATURE_KEYS = {
-  noticeboard: "feature_noticeboard",
-  events: "feature_events",
-  facilities: "facilities",
+  noticeboard: "Notice Board",
+  events: "Events",
+  facilities: "Facilities",
   achievements: "achievements",
   donations: "Donation",
   "executive-bodies": "Executive Body",
-  "directory-display": "feature_directory"
+  "directory-display": "Directory"
 };
 
 export async function fetchQuickActions(req, res) {

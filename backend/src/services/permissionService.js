@@ -13,21 +13,21 @@ const NO_ACCESS = { can_view: false, can_add: false, can_edit: false, can_delete
 // -> candidate feature-key strings, in priority order, mirroring what each
 // feature's own controller already passes to getUserFeaturePermissions.
 const MODULE_FEATURE_KEYS = {
-  noticeboard: ["feature_noticeboard"],
-  events: ["feature_events"],
-  facilities: ["facilities"],
+  noticeboard: ["Notice Board"],
+  events: ["Events"],
+  facilities: ["Facilities"],
   achievements: ["achievements"],
   donations: ["Donation"],
   "executive-bodies": [process.env.EXECUTIVE_FEATURE_KEY || "Executive Body"],
-  "directory-display": [process.env.DIRECTORY_FEATURE_KEY || "feature_directory"],
+  "directory-display": [process.env.DIRECTORY_FEATURE_KEY || "Directory"],
   sponsor: [process.env.SPONSOR_FEATURE_KEY, "feature_sponsors", "sponsors", "sponsor"].filter(Boolean),
   gallery: [process.env.GALLERY_FEATURE_KEY, "feature_gallery", "gallery", "gallery_folders", "gallery_photos"].filter(Boolean),
-  marquee: [process.env.MARQUEE_FEATURE_KEY || "feature_marquee"],
-  notifications: ["feature_notifications"],
-  "contact-us": ["ContactUs"],
-  "member-profile": [process.env.MEMBER_FEATURE_KEY || "User Profile"],
-  purchases: ["Product"],
-  products: ["Product"],
+  marquee: [process.env.MARQUEE_FEATURE_KEY, "feature_marquee", "marquee", "Marquee"].filter(Boolean),
+  notifications: ["Notifications"],
+  "contact-us": ["Contact Us"],
+  "member-profile": [process.env.MEMBER_FEATURE_KEY || "Profile"],
+  purchases: ["Products"],
+  products: ["Products"],
   "order-history": ["Order History"],
   "sales-engine": [process.env.SALES_ENGINE_FEATURE_KEY, "Sales Engine", "sales-engine", "sales_engine", "feature_sales_engine"].filter(Boolean)
 };
@@ -254,7 +254,7 @@ export function getEffectiveUserId(req) {
 // products/purchases/categories/attributes/app-display routes, which all key
 // off the same handful of features table rows. Sends the 403 itself and
 // returns null when access should be denied, so callers can do:
-// `const permissions = await ensureFeatureAccess(req, res, "Product", "view", "products");`
+// `const permissions = await ensureFeatureAccess(req, res, "Products", "view", "products");`
 // `if (!permissions) return;`
 export async function ensureFeatureAccess(req, res, featureKey, action, contextLabel) {
   const userId = getEffectiveUserId(req);

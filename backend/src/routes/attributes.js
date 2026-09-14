@@ -7,7 +7,7 @@ import { ensureFeatureAccess, ensureModuleEnabledForTrust } from "../services/pe
 const router = Router();
 router.use(requireAuth);
 const ATTRIBUTE_TYPE_OPTIONS = new Set(["display", "select", "multiselect"]);
-const PRODUCT_FEATURE_KEY = "Product";
+const PRODUCT_FEATURE_KEY = "Products";
 
 // Attributes are part of "Manage Products", gated under the same "products"
 // moduleId/feature as categories and the catalog snapshot.

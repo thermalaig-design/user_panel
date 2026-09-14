@@ -5,8 +5,8 @@ const FEATURE_FLAGS_TABLE = process.env.FEATURE_FLAGS_TABLE || "feature_flags";
 const DEFAULT_TIER = "general";
 
 const MENU_FEATURE_KEYS = {
-  notifications: "feature_notifications",
-  "contact-us": "ContactUs"
+  notifications: "Notifications",
+  "contact-us": "Contact Us"
 };
 
 export async function fetchMenuActions(req, res) {

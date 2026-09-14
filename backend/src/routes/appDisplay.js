@@ -8,7 +8,7 @@ const router = Router();
 router.use(requireAuth);
 const DISPLAY_TYPES = ["slider", "cards"];
 const CATALOG_RPC = "get_products_by_trust_id";
-const PRODUCT_FEATURE_KEY = "Product";
+const PRODUCT_FEATURE_KEY = "Products";
 
 // App Display is gated under the same "products" moduleId/feature as
 // categories, attributes, and the catalog snapshot.

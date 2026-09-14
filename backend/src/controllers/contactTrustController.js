@@ -30,7 +30,7 @@ async function getContactPermissions(userId) {
   if (!cleanUserId) {
     return { can_view: true, can_add: true, can_edit: true, can_delete: true };
   }
-  return getUserFeaturePermissions(cleanUserId, "ContactUs");
+  return getUserFeaturePermissions(cleanUserId, "Contact Us");
 }
 
 export async function fetchContactTrust(req, res) {

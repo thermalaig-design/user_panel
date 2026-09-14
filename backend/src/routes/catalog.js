@@ -5,7 +5,7 @@ import { ensureFeatureAccess, ensureModuleEnabledForTrust } from "../services/pe
 
 const router = Router();
 router.use(requireAuth);
-const PRODUCT_FEATURE_KEY = "Product";
+const PRODUCT_FEATURE_KEY = "Products";
 
 function getActiveImages(product = {}) {
   return (product.images || [])

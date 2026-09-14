@@ -55,6 +55,16 @@
   box-shadow: 0 16px 32px rgba(37, 99, 235, 0.14);
 }
 
+.setting-module-card.marquee {
+  background: linear-gradient(135deg, #ff9fbd 0%, #ef4f78 52%, #c51f4f 100%);
+  box-shadow: 0 16px 32px rgba(197, 31, 79, 0.18);
+}
+
+.setting-module-card.contact {
+  background: linear-gradient(135deg, #d7b8ff 0%, #8066df 48%, #173b9e 100%);
+  box-shadow: 0 16px 32px rgba(23, 59, 158, 0.18);
+}
+
 .setting-module-card::before {
   content: "";
   position: absolute;

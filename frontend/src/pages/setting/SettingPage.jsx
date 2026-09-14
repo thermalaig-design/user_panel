@@ -1,10 +1,66 @@
 import PageShell from "../../components/layout/PageShell";
-import { ArrowRight, Landmark, Settings2 } from "lucide-react";
+import { ArrowRight, Landmark, Megaphone, PhoneCall, Settings2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { fetchHomeActionsByTrust } from "../../services/homeActionsService";
+import { fetchMenuActionsByTrust } from "../../services/menuActionsService";
+import { canViewModule, usePermissions } from "../../context/PermissionsContext";
+import { isModuleEnabled, useModuleFlags } from "../../context/ModuleFlagsContext";
 import "./SettingPage.css";
 
 function SettingPage() {
   const navigate = useNavigate();
+  const [moduleStates, setModuleStates] = useState({ home: {}, menu: {} });
+  const { permissions, loading: permissionsLoading } = usePermissions();
+  const { flags, loading: flagsLoading } = useModuleFlags();
+
+  useEffect(() => {
+    let cancelled = false;
+    let trustId = "";
+    try {
+      const raw = localStorage.getItem("selectedTrust");
+      trustId = String(JSON.parse(raw || "null")?.id || "").trim();
+    } catch {
+      trustId = "";
+    }
+
+    if (!trustId) return undefined;
+
+    Promise.all([
+      fetchHomeActionsByTrust(trustId).catch(() => ({})),
+      fetchMenuActionsByTrust(trustId).catch(() => ({}))
+    ]).then(([home, menu]) => {
+      if (!cancelled) setModuleStates({ home, menu });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const movedModules = [
+    {
+      id: "marquee",
+      title: "Marquee",
+      description: "Manage scrolling announcements",
+      accentClass: "marquee",
+      icon: Megaphone,
+      path: "/home/marquee",
+      actions: moduleStates.home
+    },
+    {
+      id: "contact-us",
+      title: "Contact Us",
+      description: "Manage contact details",
+      accentClass: "contact",
+      icon: PhoneCall,
+      path: "/contact-us",
+      actions: moduleStates.menu
+    }
+  ].filter((module) => (
+    (flagsLoading || isModuleEnabled(flags, module.id)) &&
+    (permissionsLoading || canViewModule(permissions, module.id))
+  ));
 
   return (
     <PageShell title="Setting">
@@ -40,6 +96,30 @@ function SettingPage() {
               <ArrowRight className="setting-module-arrow-icon" />
             </span>
           </button>
+
+          {movedModules.map((module) => {
+            const Icon = module.icon;
+            const action = module.actions?.[module.id];
+            return (
+              <button
+                key={module.id}
+                type="button"
+                className={`setting-module-card ${module.accentClass}`}
+                onClick={() => navigate(module.path)}
+              >
+                <span className="setting-module-icon-wrap">
+                  <Icon className="setting-module-icon" />
+                </span>
+                <span className="setting-module-copy">
+                  <span className="setting-module-title">{action?.display_name || module.title}</span>
+                  <span className="setting-module-desc">{action?.tagline || module.description}</span>
+                </span>
+                <span className="setting-module-arrow">
+                  <ArrowRight className="setting-module-arrow-icon" />
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
     </PageShell>

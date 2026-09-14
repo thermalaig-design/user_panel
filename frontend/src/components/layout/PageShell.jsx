@@ -16,9 +16,7 @@ import {
 import { useEffect, useState } from "react";
 import { fetchTrusts } from "../../services/trustService";
 import { logoutSession } from "../../services/authService";
-import { hasVisibleHomeModules } from "../../services/homeActionsService";
 import { hasVisibleQuickActionsModules } from "../../services/quickActionsService";
-import { hasVisibleProductsTab } from "../../services/productsActionsService";
 import { canViewModule, usePermissions } from "../../context/PermissionsContext";
 import { isModuleEnabled, useModuleFlags } from "../../context/ModuleFlagsContext";
 import "./PageShell.css";
@@ -35,6 +33,8 @@ const productNavItems = [
   { to: "/products", label: "Products", icon: "product" },
   { to: "/sales-engine", label: "Sales Engine", icon: "receipt" }
 ];
+
+const homeSectionModuleIds = ["sponsor", "gallery", "notifications"];
 
 function Icon({ type }) {
   if (type === "grid") return <LayoutGrid className="nav-icon-svg" />;
@@ -97,9 +97,7 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
   const { flags, loading: flagsLoading } = useModuleFlags();
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [switchingTrust, setSwitchingTrust] = useState(false);
-  const [homeTabVisible, setHomeTabVisible] = useState(true);
   const [quickActionsTabVisible, setQuickActionsTabVisible] = useState(true);
-  const [productsTabVisible, setProductsTabVisible] = useState(true);
   const [canSwitchTrust, setCanSwitchTrust] = useState(false);
 
   useEffect(() => {
@@ -114,21 +112,13 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
     let cancelled = false;
     const trustId = getSelectedTrustId();
     if (!trustId) {
-      setHomeTabVisible(true);
       setQuickActionsTabVisible(true);
-      setProductsTabVisible(true);
       return undefined;
     }
 
-    Promise.all([
-      hasVisibleHomeModules(trustId),
-      hasVisibleQuickActionsModules(trustId),
-      hasVisibleProductsTab(trustId)
-    ]).then(([homeVisible, quickActionsVisible, productsVisible]) => {
+    hasVisibleQuickActionsModules(trustId).then((quickActionsVisible) => {
       if (cancelled) return;
-      setHomeTabVisible(homeVisible);
       setQuickActionsTabVisible(quickActionsVisible);
-      setProductsTabVisible(productsVisible);
     });
 
     return () => {
@@ -164,17 +154,32 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
     };
   }, []);
 
+  const homeTabVisible = homeSectionModuleIds.some((moduleId) => (
+    (flagsLoading || isModuleEnabled(flags, moduleId)) &&
+    (permissionsLoading || canViewModule(permissions, moduleId))
+  ));
+
   const visibleNavItems = navItems.filter((item) => {
     if (item.to === "/home") return homeTabVisible;
     if (item.to === "/quick-access") return quickActionsTabVisible;
     return true;
   });
 
-  const visibleProductNavItems = productNavItems.filter((item) => item.to !== "/products" || productsTabVisible);
+  const productCatalogVisible =
+    (flagsLoading || isModuleEnabled(flags, "products")) &&
+    (permissionsLoading || canViewModule(permissions, "products"));
+  const orderHistoryVisible =
+    (flagsLoading || isModuleEnabled(flags, "order-history")) &&
+    (permissionsLoading || canViewModule(permissions, "order-history"));
+  const productsVisible = productCatalogVisible || orderHistoryVisible;
   const salesEngineVisible =
     (flagsLoading || isModuleEnabled(flags, "sales-engine")) &&
     (permissionsLoading || canViewModule(permissions, "sales-engine"));
-  const visibleProductsSectionItems = visibleProductNavItems.filter((item) => item.to !== "/sales-engine" || salesEngineVisible);
+  const visibleProductsSectionItems = productNavItems.filter((item) => {
+    if (item.to === "/products") return productsVisible;
+    if (item.to === "/sales-engine") return salesEngineVisible;
+    return true;
+  });
   const renderedHeaderContent =
     typeof headerContent === "function"
       ? headerContent({
