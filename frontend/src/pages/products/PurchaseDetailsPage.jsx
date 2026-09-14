@@ -7,6 +7,7 @@ import {
   Eye,
   Heart,
   HeartOff,
+  House,
   Pencil,
   Plus,
   Receipt,
@@ -973,7 +974,7 @@ function PurchaseDetailsPage() {
     <PageShell
       title="Products"
       hideMobileMenu
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="module-page-header">
           <button
             type="button"
@@ -988,8 +989,11 @@ function PurchaseDetailsPage() {
             <h2>Purchase Details</h2>
             <p>Search a member's purchases, invoices, payments and subscriptions.</p>
           </div>
+          <button type="button" className="products-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <House size={18} />
+          </button>
         </div>
-      }
+      )}
     >
       <section className="products-shell purchase-details-shell">
         <div className="purchase-toolbar-row">

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Edit2, Info, List, Plus, Power, RotateCcw, Ruler, Receipt, RefreshCw, Tag, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Edit2, House, Info, List, Plus, Power, RotateCcw, Ruler, Receipt, RefreshCw, Tag, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
@@ -377,7 +377,7 @@ function ProductListPage() {
     <PageShell
       title="Products"
       hideMobileMenu
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="module-page-header">
           <button
             type="button"
@@ -392,8 +392,11 @@ function ProductListPage() {
             <h2>Product List</h2>
             <p>View and manage created products</p>
           </div>
+          <button type="button" className="products-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <House size={18} />
+          </button>
         </div>
-      }
+      )}
     >
       <section className="products-shell">
         <div className="products-list-layout">
