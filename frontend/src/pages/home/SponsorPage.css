@@ -4,6 +4,7 @@
 .sponsor-topbar h2 { margin: 0; font-size: 1rem; }
 .sponsor-topbar p { margin: 2px 0 0; color: #7b88a6; font-size: .9rem; }
 .sponsor-back-btn { border: 1px solid #cad7fa; background: #f4f7ff; color: #4050a8; border-radius: 10px; padding: 8px 10px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 700; }
+.sponsor-home-menu { display: none; align-items: center; justify-content: center; width: 44px; min-width: 44px; height: 44px; border: 1px solid #cad7fa; border-radius: 14px; background: #f4f7ff; color: #4050a8; cursor: pointer; }
 .mobile-header-create-btn { display: none; }
 .title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .title-row h3 { margin: 0; font-size: clamp(1.18rem, 0.85vw + 0.94rem, 1.42rem); line-height: 1.08; }
@@ -607,6 +608,10 @@
     grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
     gap: 10px;
   }
+  .sponsor-home-menu {
+    display: inline-flex;
+    justify-self: end;
+  }
   .sponsor-topbar h2 {
     font-size: 1.05rem;
   }
@@ -620,8 +625,10 @@
   }
   .mobile-header-create-btn {
     display: inline-flex;
+    grid-column: 1 / -1;
     align-items: center;
     justify-content: center;
+    width: 100%;
     min-height: 42px;
     border: 1px solid #8db3ff;
     border-radius: 12px;

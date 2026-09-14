@@ -1,13 +1,13 @@
-import { ArrowRight, Image, Megaphone, Star } from "lucide-react";
+import { ArrowRight, Bell, Image, Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchFolders } from "../../services/galleryService";
 import { fetchHomeActionsByTrust } from "../../services/homeActionsService";
-import { fetchMarqueeUpdates } from "../../services/marqueeService";
 import { fetchSponsors } from "../../services/sponsorService";
 import { readModuleCache, writeModuleCache } from "../../utils/moduleCache";
 import PermissionDeniedModal from "../common/PermissionDeniedModal";
 import { canViewModule, usePermissions } from "../../context/PermissionsContext";
+import { isModuleEnabled, useModuleFlags } from "../../context/ModuleFlagsContext";
 
 const preloadSponsorPage = () => import("../../pages/home/SponsorPage");
 const preloadSponsorCreatePage = () => import("../../pages/home/SponsorCreatePage");
@@ -32,6 +32,7 @@ function HomeModuleCards() {
   const userId = getUserId();
   const [cardStates, setCardStates] = useState(null);
   const { permissions, loading: permissionsLoading } = usePermissions();
+  const { flags, loading: flagsLoading } = useModuleFlags();
   const [deniedCard, setDeniedCard] = useState(null);
 
   const prefetchModule = async (moduleId) => {
@@ -55,13 +56,6 @@ function HomeModuleCards() {
         }
         return;
       }
-      if (moduleId === "marquee") {
-        const key = `marquee:${trustId}:${userId}`;
-        if (!readModuleCache(key)) {
-          const payload = await fetchMarqueeUpdates(trustId, userId);
-          writeModuleCache(key, payload);
-        }
-      }
     } catch {
       return;
     }
@@ -83,18 +77,20 @@ function HomeModuleCards() {
       onClick: () => navigate("/home/gallery")
     },
     {
-      id: "marquee",
-      title: "Marquee",
-      description: "Manage scrolling announcements",
-      accentClass: "blue",
-      onClick: () => navigate("/home/marquee")
+      id: "notifications",
+      actionGroup: "menu",
+      title: "Notifications",
+      description: "Manage alerts and notifications",
+      accentClass: "violet",
+      onClick: () => navigate("/notification")
     }
   ];
 
   const getIcon = (id) => {
     if (id === "sponsor") return <Star className="module-icon-svg" />;
     if (id === "gallery") return <Image className="module-icon-svg" />;
-    return <Megaphone className="module-icon-svg" />;
+    if (id === "notifications") return <Bell className="module-icon-svg" />;
+    return <Bell className="module-icon-svg" />;
   };
 
   useEffect(() => {
@@ -106,11 +102,16 @@ function HomeModuleCards() {
     }
 
     fetchHomeActionsByTrust(trustId)
-      .then((data) => {
-        if (!cancelled) setCardStates(data && typeof data === "object" ? data : {});
+      .catch(() => ({}))
+      .then((homeActions) => {
+        if (!cancelled) {
+          setCardStates({
+            home: homeActions && typeof homeActions === "object" ? homeActions : {},
+          });
+        }
       })
       .catch(() => {
-        if (!cancelled) setCardStates({});
+        if (!cancelled) setCardStates({ home: {} });
       });
 
     return () => {
@@ -118,15 +119,20 @@ function HomeModuleCards() {
     };
   }, [trustId]);
 
-  const visibleCards = cardStates
-    ? cards
-        .filter((card) => cardStates[card.id]?.enabled !== false)
-        .map((card) => ({
-          ...card,
-          title: cardStates[card.id]?.display_name || card.title,
-          description: cardStates[card.id]?.tagline || card.description
-        }))
-    : [];
+  const visibleCards = cards
+    .filter((card) => {
+      const flagVisible = flagsLoading || isModuleEnabled(flags, card.id);
+      const permissionVisible = permissionsLoading || canViewModule(permissions, card.id);
+      return flagVisible && permissionVisible;
+    })
+    .map((card) => {
+      const actions = cardStates?.home || {};
+      return {
+        ...card,
+        title: actions?.[card.id]?.display_name || card.title,
+        description: actions?.[card.id]?.tagline || card.description
+      };
+    });
 
   useEffect(() => {
     if (!trustId || !userId || permissionsLoading || !canViewModule(permissions, "sponsor")) return;
@@ -160,7 +166,7 @@ function HomeModuleCards() {
     };
   }, [trustId, userId, permissionsLoading, permissions]);
 
-  if (cardStates === null) {
+  if (flagsLoading && cardStates === null) {
     return <p className="module-status">Loading modules...</p>;
   }
 
