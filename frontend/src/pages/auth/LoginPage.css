@@ -219,6 +219,336 @@
   font-size: 14px;
 }
 
+.app-download-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(38, 34, 29, 0.54);
+  backdrop-filter: blur(7px);
+}
+
+.app-download-modal {
+  position: relative;
+  width: min(648px, calc(100vw - 32px), calc((100dvh - 48px) * 0.97));
+  aspect-ratio: 648 / 668;
+  max-height: calc(100dvh - 48px);
+  border: 1px solid rgba(218, 194, 151, 0.82);
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 88% 12%, rgba(255, 220, 156, 0.78), transparent 30%),
+    radial-gradient(circle at 82% 88%, rgba(200, 143, 48, 0.18), transparent 30%),
+    linear-gradient(154deg, #fffdfa 0%, #fffaf2 49%, #ffe9b5 100%);
+  box-shadow: 0 28px 76px rgba(28, 24, 20, 0.38);
+  overflow: hidden;
+}
+
+.app-download-modal::before,
+.app-download-modal::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+.app-download-modal::before {
+  left: -18%;
+  right: 20%;
+  bottom: -17%;
+  height: 230px;
+  border-radius: 50%;
+  background: rgba(252, 225, 172, 0.72);
+  transform: rotate(15deg);
+}
+
+.app-download-modal::after {
+  right: -22%;
+  bottom: -6%;
+  width: 310px;
+  height: 164px;
+  border-radius: 50%;
+  background: rgba(197, 144, 57, 0.22);
+}
+
+.app-download-close-btn {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 5;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #714315;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  box-shadow: 0 10px 22px rgba(111, 76, 36, 0.12);
+}
+
+.app-download-close-btn:hover {
+  background: #fff7ec;
+  color: #24150d;
+}
+
+.app-download-close-btn svg {
+  width: 25px;
+  height: 25px;
+  stroke-width: 2.3;
+}
+
+.app-download-content {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+}
+
+.app-download-copy {
+  position: absolute;
+  left: 44px;
+  top: 22px;
+  z-index: 2;
+  width: 340px;
+  display: grid;
+  justify-items: start;
+  align-content: start;
+}
+
+.app-download-brand-logo {
+  width: 150px;
+  height: 128px;
+  object-fit: cover;
+  object-position: center 58%;
+  mix-blend-mode: multiply;
+  margin: 0 0 10px;
+}
+
+.app-download-modal h2 {
+  margin: 0;
+  color: #151313;
+  font-family: "Trebuchet MS", "Arial Black", "Segoe UI", Arial, sans-serif;
+  font-size: 35px;
+  font-weight: 900;
+  line-height: 1.02;
+  letter-spacing: 0;
+  max-width: 10.8ch;
+  text-align: left;
+}
+
+.app-download-modal h2 span {
+  display: block;
+}
+
+.app-download-modal h2 .gold-text {
+  color: #9c6724;
+}
+
+.app-download-subtitle {
+  margin: 12px 0 0;
+  color: #4b4845;
+  font-size: 17px;
+  line-height: 1.14;
+  font-weight: 500;
+  text-align: left;
+}
+
+.app-download-subtitle span {
+  display: block;
+}
+
+.app-download-features {
+  width: 315px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+  margin: 20px 0 18px;
+}
+
+.app-download-feature {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  color: #141313;
+  font-family: Arial, "Segoe UI", sans-serif;
+  font-size: 12px;
+  line-height: 1.05;
+  text-align: center;
+}
+
+.app-download-feature span {
+  width: 50px;
+  height: 50px;
+  border-radius: 999px;
+  background: #fff0d2;
+  color: #a96d2b;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+}
+
+.app-download-feature span svg {
+  width: 22px;
+  height: 22px;
+}
+
+.app-download-feature strong {
+  font-weight: 900;
+}
+
+.app-download-ok-btn {
+  width: 314px;
+  height: 62px;
+  margin-top: 0;
+  border-radius: 14px;
+  font-family: "Arial Black", "Segoe UI", Arial, sans-serif;
+  font-size: 24px;
+  letter-spacing: 0;
+  box-shadow: 0 12px 24px rgba(139, 90, 43, 0.26);
+}
+
+.app-download-ok-btn svg {
+  order: initial;
+  width: 28px;
+  height: 28px;
+  stroke-width: 2.2;
+}
+
+.app-download-signature {
+  justify-self: center;
+  margin: 14px 0 0 160px;
+  color: #8f5b24;
+  font-family: "Brush Script MT", "Segoe Script", cursive;
+  font-size: 23px;
+  line-height: 0.96;
+  text-align: center;
+  transform: rotate(-6deg);
+}
+
+.app-download-signature::after {
+  content: "";
+  display: block;
+  width: 92px;
+  border-bottom: 2px solid #8f5b24;
+  border-radius: 999px;
+  margin: 4px auto 0;
+  transform: rotate(-2deg);
+}
+
+.app-download-phone {
+  position: absolute;
+  z-index: 1;
+  right: 42px;
+  top: 88px;
+  width: 190px;
+  height: 418px;
+  border-radius: 34px;
+  padding: 8px;
+  background:
+    linear-gradient(100deg, #070708 0%, #181716 60%, #eee1c7 64%, #968b78 69%, #1d1b19 100%);
+  box-shadow: -18px 24px 34px rgba(28, 23, 18, 0.3);
+  transform: perspective(900px) rotateY(-9deg) rotateZ(-7deg);
+}
+
+.phone-side-key {
+  position: absolute;
+  right: -8px;
+  top: 29%;
+  width: 7px;
+  height: 13%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #e4d0a7, #837764);
+}
+
+.phone-screen {
+  position: relative;
+  height: 100%;
+  border-radius: 27px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 55%, rgba(233, 176, 55, 0.6), transparent 7%),
+    radial-gradient(circle at 50% 73%, rgba(204, 143, 36, 0.2), transparent 31%),
+    linear-gradient(180deg, #020304 0%, #070708 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.phone-speaker {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  width: 62px;
+  height: 14px;
+  border-radius: 999px;
+  background: #08090a;
+  transform: translateX(-50%);
+}
+
+.phone-screen img {
+  position: absolute;
+  top: 26%;
+  left: 50%;
+  width: 128px;
+  height: 104px;
+  object-fit: cover;
+  object-position: center 58%;
+  transform: translateX(-50%);
+  opacity: 0.94;
+}
+
+.phone-network {
+  position: absolute;
+  left: -12%;
+  right: -12%;
+  bottom: 12%;
+  height: 31%;
+  border-radius: 50% 50% 0 0;
+  border-top: 2px solid rgba(242, 198, 87, 0.7);
+  background:
+    linear-gradient(18deg, transparent 48%, rgba(217, 157, 43, 0.42) 49%, transparent 50%),
+    linear-gradient(160deg, transparent 48%, rgba(217, 157, 43, 0.34) 49%, transparent 50%),
+    linear-gradient(92deg, transparent 48%, rgba(217, 157, 43, 0.26) 49%, transparent 50%),
+    radial-gradient(circle at 26% 42%, #f8d978 0 2px, transparent 3px),
+    radial-gradient(circle at 42% 28%, #f8d978 0 2px, transparent 3px),
+    radial-gradient(circle at 62% 35%, #f8d978 0 2px, transparent 3px),
+    radial-gradient(circle at 80% 48%, #f8d978 0 2px, transparent 3px),
+    radial-gradient(ellipse at 50% 100%, rgba(176, 112, 24, 0.5), transparent 58%);
+}
+
+.phone-screen p {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 11%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  color: #fff8eb;
+  font-size: 12px;
+  font-style: italic;
+}
+
+.phone-screen p span {
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: #d8a344;
+}
+
+.phone-home-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 4.6%;
+  width: 64px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  transform: translateX(-50%);
+}
+
 .code-input-field {
   display: grid;
   gap: 10px;
@@ -315,6 +645,11 @@
   .auth-form-stack input {
     font-size: 16px;
   }
+
+  .app-download-modal {
+    width: min(648px, calc(100vw - 44px), calc((100dvh - 44px) * 0.97));
+    max-height: calc(100dvh - 44px);
+  }
 }
 
 @media (max-width: 640px) {
@@ -372,5 +707,122 @@
     width: 44px;
     height: 44px;
     border-radius: 12px;
+  }
+
+  .app-download-modal-backdrop {
+    align-items: center;
+    padding: 14px;
+  }
+
+  .app-download-modal {
+    width: min(430px, calc(100vw - 28px));
+    max-height: calc(100dvh - 28px);
+    aspect-ratio: auto;
+    border-radius: 24px;
+    overflow-y: auto;
+    padding: 28px 18px 22px;
+  }
+
+  .app-download-modal::before {
+    left: -34%;
+    right: -8%;
+    bottom: -84px;
+    height: 190px;
+  }
+
+  .app-download-modal::after {
+    right: -42%;
+    bottom: 56px;
+    width: 280px;
+    height: 160px;
+  }
+
+  .app-download-content {
+    display: grid;
+    justify-items: center;
+    height: auto;
+  }
+
+  .app-download-copy {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    justify-items: center;
+    align-content: start;
+    padding: 0 6px;
+  }
+
+  .app-download-brand-logo {
+    width: min(148px, 38vw);
+    height: min(116px, 30vw);
+    margin: 0 0 14px;
+  }
+
+  .app-download-modal h2 {
+    max-width: 12.5ch;
+    font-size: clamp(27px, 8.2vw, 34px);
+    line-height: 1.04;
+    text-align: center;
+  }
+
+  .app-download-subtitle {
+    max-width: 29ch;
+    margin-top: 12px;
+    font-size: clamp(14px, 4vw, 16px);
+    line-height: 1.25;
+    text-align: center;
+  }
+
+  .app-download-phone {
+    display: none;
+  }
+
+  .app-download-close-btn {
+    top: 12px;
+    right: 12px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .app-download-close-btn svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .app-download-features {
+    width: 100%;
+    max-width: 330px;
+    gap: 10px;
+    margin: 22px 0 18px;
+  }
+
+  .app-download-feature {
+    font-size: clamp(10px, 3vw, 12px);
+  }
+
+  .app-download-feature span {
+    width: clamp(46px, 14vw, 54px);
+    height: clamp(46px, 14vw, 54px);
+  }
+
+  .app-download-ok-btn {
+    width: min(100%, 260px);
+    height: 48px;
+    border-radius: 12px;
+    font-size: 18px;
+    gap: 7px;
+    font-weight: 500 !important;
+    justify-self: center;
+  }
+
+  .app-download-ok-btn svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .app-download-signature {
+    margin: 14px 0 0;
+    font-size: clamp(20px, 6vw, 24px);
   }
 }
