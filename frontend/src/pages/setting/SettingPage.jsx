@@ -89,8 +89,8 @@ function SettingPage() {
               <Landmark className="setting-module-icon" />
             </span>
             <span className="setting-module-copy">
-              <span className="setting-module-title">Manage trust</span>
-              <span className="setting-module-desc">Change trust name and logo</span>
+              <span className="setting-module-title">Manage App</span>
+              <span className="setting-module-desc">Change app name and logo</span>
             </span>
             <span className="setting-module-arrow">
               <ArrowRight className="setting-module-arrow-icon" />

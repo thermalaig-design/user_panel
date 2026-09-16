@@ -1,0 +1,56 @@
+.floating-chatbot-button {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 9999;
+  width: 74px;
+  height: 74px;
+  border-radius: 22px;
+  display: grid;
+  place-items: center;
+  background: #090806;
+  border: 1px solid rgba(255, 220, 126, 0.58);
+  box-shadow:
+    0 14px 34px rgba(18, 13, 5, 0.3),
+    0 0 22px rgba(245, 190, 79, 0.22);
+  overflow: hidden;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.floating-chatbot-button:hover {
+  transform: translateY(-3px);
+  box-shadow:
+    0 18px 40px rgba(18, 13, 5, 0.34),
+    0 0 30px rgba(245, 190, 79, 0.34);
+}
+
+.floating-chatbot-button:focus-visible {
+  outline: 3px solid rgba(255, 212, 94, 0.38);
+  outline-offset: 4px;
+}
+
+.floating-chatbot-button img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (max-width: 640px) {
+  .floating-chatbot-button {
+    right: 14px;
+    bottom: 14px;
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  .floating-chatbot-button {
+    right: 12px;
+    bottom: 12px;
+    width: 46px;
+    height: 46px;
+    border-radius: 14px;
+  }
+}

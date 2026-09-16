@@ -62,6 +62,11 @@ function isValidOptionalUrl(value) {
   return /^https?:\/\//i.test(value);
 }
 
+function normalizeAppVisibility(value) {
+  if (value === undefined || value === null || String(value).trim() === "") return undefined;
+  return String(value).trim().toLowerCase();
+}
+
 export async function updateTrustPanelDetails(req, res) {
   try {
     const trustId = String(req.params.id || "").trim();
@@ -74,9 +79,13 @@ export async function updateTrustPanelDetails(req, res) {
     const whatsappLink = pickOptionalString(req.body, ["whatsapp_link", "whatsappLink", "p_whatsapp_link"]);
     const linkedinLink = pickOptionalString(req.body, ["linkedin_link", "linkedinLink", "p_linkedin_link"]);
     const youtubeUrl = pickOptionalString(req.body, ["youtube_url", "youtubeUrl", "p_youtube_url"]);
+    const appVisibility = normalizeAppVisibility(req.body?.app_visibility ?? req.body?.appVisibility ?? req.body?.p_app_visibility);
 
     if (!name) {
       return res.status(400).json({ success: false, message: "Trust name is required" });
+    }
+    if (appVisibility !== undefined && !["public", "private"].includes(appVisibility)) {
+      return res.status(400).json({ success: false, message: "App visibility must be public or private" });
     }
     if (iconUrl && !/^https?:\/\//i.test(iconUrl)) {
       return res.status(400).json({ success: false, message: "Logo URL must start with http:// or https://" });
@@ -103,7 +112,8 @@ export async function updateTrustPanelDetails(req, res) {
       facebookLink,
       whatsappLink,
       linkedinLink,
-      youtubeUrl
+      youtubeUrl,
+      appVisibility
     });
     return res.status(200).json({ success: true, data: trust });
   } catch (error) {

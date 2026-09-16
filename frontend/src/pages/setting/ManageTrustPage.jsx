@@ -81,10 +81,44 @@ function isValidOptionalHttpUrl(value) {
   }
 }
 
+function normalizeWhatsAppNumber(value) {
+  return String(value || "").replace(/\D/g, "");
+}
+
+function buildWhatsAppLink(number, message) {
+  const digits = normalizeWhatsAppNumber(number);
+  const trimmedMessage = String(message || "").trim();
+  if (!digits || !trimmedMessage) return "";
+  return `https://wa.me/${digits}?text=${encodeURIComponent(trimmedMessage)}`;
+}
+
+function parseWhatsAppLink(value) {
+  const trimmed = String(value || "").trim();
+  if (!trimmed) return { number: "", message: "" };
+
+  try {
+    const url = new URL(trimmed);
+    const hostname = url.hostname.replace(/^www\./i, "").toLowerCase();
+    let number = "";
+
+    if (hostname === "wa.me") {
+      number = normalizeWhatsAppNumber(url.pathname.split("/").filter(Boolean)[0] || "");
+    } else if (hostname === "api.whatsapp.com" || hostname === "web.whatsapp.com") {
+      number = normalizeWhatsAppNumber(url.searchParams.get("phone") || "");
+    }
+
+    return {
+      number,
+      message: url.searchParams.get("text") || ""
+    };
+  } catch {
+    return { number: "", message: "" };
+  }
+}
+
 const SOCIAL_FIELDS = [
   { key: "instagramLink", label: "Instagram link", placeholder: "Enter your Instagram link" },
   { key: "facebookLink", label: "Facebook link", placeholder: "Enter your Facebook link" },
-  { key: "whatsappLink", label: "WhatsApp link", placeholder: "Enter your WhatsApp link" },
   { key: "linkedinLink", label: "LinkedIn link", placeholder: "Enter your LinkedIn link" },
   { key: "youtubeUrl", label: "YouTube URL", placeholder: "Enter your YouTube URL" }
 ];
@@ -206,6 +240,7 @@ function RemoveLogoConfirmModal({ open, saving, onCancel, onConfirm }) {
 }
 
 function AppSidePreview({ appName, logoUrl, socials, palette, onLogoError }) {
+  const [previewPrivacyEnabled, setPreviewPrivacyEnabled] = useState(false);
   const displayName = appName || "App name";
   const initials = displayName
     .split(/\s+/)
@@ -279,7 +314,15 @@ function AppSidePreview({ appName, logoUrl, socials, palette, onLogoError }) {
           <div className="manage-trust-phone-row">
             <Lock size={23} />
             <span>Privacy Mode</span>
-            <div className="manage-trust-phone-toggle"><i /></div>
+            <button
+              type="button"
+              className={`manage-trust-phone-toggle ${previewPrivacyEnabled ? "on" : ""}`}
+              aria-label="Privacy mode toggle"
+              aria-pressed={previewPrivacyEnabled}
+              onClick={() => setPreviewPrivacyEnabled((current) => !current)}
+            >
+              <i />
+            </button>
           </div>
           <div className="manage-trust-phone-row">
             <Share2 size={23} />
@@ -330,6 +373,8 @@ export default function ManageTrustPage() {
   });
   const [selectedLogoFile, setSelectedLogoFile] = useState(null);
   const [logoDataUrl, setLogoDataUrl] = useState("");
+  const [whatsappDetails, setWhatsappDetails] = useState({ number: "", message: "" });
+  const [appPrivacyEnabled, setAppPrivacyEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [preparingLogo, setPreparingLogo] = useState(false);
@@ -370,6 +415,7 @@ export default function ManageTrustPage() {
           : data;
         const activeTemplateId = mergedTrust?.template_id || localStorage.getItem(STORAGE_THEME_KEY) || "";
         const matchedTheme = (templateData || []).find((item) => String(item?.id || "") === String(activeTemplateId || ""));
+        const loadedWhatsappLink = data?.whatsapp_link || "";
         setTrust(mergedTrust);
         setActiveTheme(matchedTheme || null);
         setForm({
@@ -378,10 +424,12 @@ export default function ManageTrustPage() {
           webAppUrl: data?.web_app_url || "",
           instagramLink: data?.instagram_link || "",
           facebookLink: data?.facebook_link || "",
-          whatsappLink: data?.whatsapp_link || "",
+          whatsappLink: loadedWhatsappLink,
           linkedinLink: data?.linkedin_link || "",
           youtubeUrl: data?.youtube_url || ""
         });
+        setWhatsappDetails(parseWhatsAppLink(loadedWhatsappLink));
+        setAppPrivacyEnabled(String(data?.app_visibility || "public").toLowerCase() === "private");
         setImageFailed(false);
       } catch (err) {
         if (active) setError(err.message || "Unable to load trust details.");
@@ -405,6 +453,16 @@ export default function ManageTrustPage() {
 
   const handleChange = (field) => (event) => {
     setForm((current) => ({ ...current, [field]: event.target.value }));
+    setError("");
+    setNotice("");
+  };
+
+  const handleWhatsappChange = (field) => (event) => {
+    const value = event.target.value;
+    const next = { ...whatsappDetails, [field]: value };
+    const generatedLink = buildWhatsAppLink(next.number, next.message);
+    setWhatsappDetails(next);
+    setForm((currentForm) => ({ ...currentForm, whatsappLink: generatedLink }));
     setError("");
     setNotice("");
   };
@@ -494,6 +552,15 @@ export default function ManageTrustPage() {
       setError(`${invalidSocialField.label} must start with http:// or https://.`);
       return;
     }
+    if (!isValidOptionalHttpUrl(form.whatsappLink)) {
+      setError("WhatsApp link must start with http:// or https://.");
+      return;
+    }
+    const hasPartialWhatsappDetails = Boolean(whatsappDetails.number.trim() || whatsappDetails.message.trim()) && !form.whatsappLink.trim();
+    if (hasPartialWhatsappDetails) {
+      setError("Enter both WhatsApp number and WhatsApp message.");
+      return;
+    }
 
     setSaving(true);
     setError("");
@@ -509,19 +576,23 @@ export default function ManageTrustPage() {
         facebookLink: form.facebookLink,
         whatsappLink: form.whatsappLink,
         linkedinLink: form.linkedinLink,
-        youtubeUrl: form.youtubeUrl
+        youtubeUrl: form.youtubeUrl,
+        appVisibility: appPrivacyEnabled ? "private" : "public"
       });
       setTrust(updatedTrust);
+      const savedWhatsappLink = updatedTrust?.whatsapp_link || form.whatsappLink;
       setForm({
         name: updatedTrust?.name || trimmedName,
         iconUrl: updatedTrust?.icon_url || form.iconUrl,
         webAppUrl: updatedTrust?.web_app_url || form.webAppUrl,
         instagramLink: updatedTrust?.instagram_link || form.instagramLink,
         facebookLink: updatedTrust?.facebook_link || form.facebookLink,
-        whatsappLink: updatedTrust?.whatsapp_link || form.whatsappLink,
+        whatsappLink: savedWhatsappLink,
         linkedinLink: updatedTrust?.linkedin_link || form.linkedinLink,
         youtubeUrl: updatedTrust?.youtube_url || form.youtubeUrl
       });
+      setWhatsappDetails(parseWhatsAppLink(savedWhatsappLink));
+      setAppPrivacyEnabled(String(updatedTrust?.app_visibility || "public").toLowerCase() === "private");
       setSelectedLogoFile(null);
       setLogoDataUrl("");
       setImageFailed(false);
@@ -535,16 +606,16 @@ export default function ManageTrustPage() {
 
   return (
     <PageShell
-      title="Manage trust"
+      title="Manage App"
       hideMobileMenu
       headerContent={
-        <div className="manage-trust-header">
+        <div className="manage-trust-header module-page-header">
           <button type="button" className="manage-trust-back module-page-back" onClick={() => navigate("/setting")} aria-label="Back to settings">
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
-            <h1>Manage trust</h1>
-            <p>{loading ? "Loading..." : trust?.name || "Selected Trust"}</p>
+            <h2>Manage App</h2>
+            <p>{loading ? "Loading..." : trust?.name || "Selected app"}</p>
           </div>
           <div className="manage-trust-header-actions">
             <button type="submit" form="manage-trust-form" className="manage-trust-primary" disabled={!canSave}>
@@ -567,6 +638,19 @@ export default function ManageTrustPage() {
         ) : (
         <div className="manage-trust-content">
           <form id="manage-trust-form" className="manage-trust-form" onSubmit={handleSubmit}>
+            <div className="manage-trust-form-privacy">
+              <span>App privacy</span>
+              <button
+                type="button"
+                className={`manage-trust-toggle ${appPrivacyEnabled ? "on" : ""}`}
+                aria-label={appPrivacyEnabled ? "Disable app privacy" : "Enable app privacy"}
+                aria-pressed={appPrivacyEnabled}
+                onClick={() => setAppPrivacyEnabled((current) => !current)}
+              >
+                <span className="manage-trust-toggle-knob" />
+              </button>
+            </div>
+
             <div className="manage-trust-preview-panel">
               <div className="manage-trust-logo-frame">
                 {previewLogoUrl && !imageFailed ? (
@@ -627,6 +711,37 @@ export default function ManageTrustPage() {
                     />
                   </label>
                 ))}
+                <label className="manage-trust-field">
+                  <span>WhatsApp number</span>
+                  <input
+                    type="tel"
+                    value={whatsappDetails.number}
+                    onChange={handleWhatsappChange("number")}
+                    placeholder="919876543210"
+                    disabled={loading || saving}
+                    inputMode="tel"
+                  />
+                </label>
+                <label className="manage-trust-field">
+                  <span>WhatsApp message</span>
+                  <textarea
+                    value={whatsappDetails.message}
+                    onChange={handleWhatsappChange("message")}
+                    placeholder="Hi, I want to know more about your app."
+                    disabled={loading || saving}
+                    rows={3}
+                  />
+                </label>
+                <label className="manage-trust-field manage-trust-whatsapp-link-field">
+                  <span>WhatsApp link</span>
+                  <input
+                    type="url"
+                    value={form.whatsappLink}
+                    placeholder="Enter your number and message in above fields"
+                    readOnly
+                    disabled={loading || saving}
+                  />
+                </label>
               </div>
 
             </div>

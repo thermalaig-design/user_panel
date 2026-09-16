@@ -143,12 +143,24 @@ function ProductCategoryCreatePage() {
       setError("Category name is required.");
       return;
     }
-    if (displayType && displayOrder === "") {
+
+    const isRootCategory = !parentId;
+    const resolvedDisplayType = displayType || (isRootCategory ? "both" : "");
+    const targetDisplayTypes =
+      resolvedDisplayType === "both"
+        ? ["slider", "cards"]
+        : resolvedDisplayType
+          ? [resolvedDisplayType]
+          : [];
+
+    const orderToUse = isRootCategory && !displayType ? "1" : displayOrder;
+
+    if (targetDisplayTypes.length > 0 && orderToUse === "") {
       setError("Display order is required when a display type is selected.");
       return;
     }
-    if (displayType) {
-      const orderNumber = Number(displayOrder);
+    if (targetDisplayTypes.length > 0) {
+      const orderNumber = Number(orderToUse);
       if (!Number.isFinite(orderNumber) || orderNumber < 0) {
         setError("Display order must be a valid number greater than or equal to 0.");
         return;
@@ -166,17 +178,20 @@ function ProductCategoryCreatePage() {
         imageFile,
       });
       if (!result?.ok) throw new Error(result?.message || "Failed to create category.");
+
       let displayWarning = "";
-      if (displayType) {
+      if (targetDisplayTypes.length > 0) {
         try {
-          const displayResult = await api.createAppDisplayItem({
-            category_id: result.id,
-            display_type: displayType,
-            order: displayOrder,
-            display_name: displayName.trim(),
-          });
-          if (!displayResult?.ok && !displayResult?.item) {
-            throw new Error(displayResult?.message || "Display setting failed to save.");
+          for (const type of targetDisplayTypes) {
+            const displayResult = await api.createAppDisplayItem({
+              category_id: result.id,
+              display_type: type,
+              order: Number(orderToUse),
+              display_name: displayName.trim() || name.trim(),
+            });
+            if (!displayResult?.ok && !displayResult?.item) {
+              throw new Error(displayResult?.message || "Display setting failed to save.");
+            }
           }
         } catch (displayError) {
           displayWarning =
@@ -319,6 +334,7 @@ function ProductCategoryCreatePage() {
                 <option value="">None</option>
                 <option value="slider">Slider</option>
                 <option value="cards">Cards</option>
+                <option value="both">Both</option>
               </select>
             </label>
 
