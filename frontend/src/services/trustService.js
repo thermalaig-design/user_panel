@@ -68,6 +68,7 @@ function normalizeTrustPanelDetails(item = {}, fallbackTrustId = "") {
     name: item.name ?? item.trust_name ?? "",
     subscription_type: item.subscription_type ?? item.subscriptionType ?? null,
     icon_url: item.icon_url ?? item.iconUrl ?? item.logo_url ?? "",
+    app_visibility: item.app_visibility ?? item.appVisibility ?? "public",
     web_app_url: item.web_app_url ?? item.webAppUrl ?? "",
     instagram_link: item.instagram_link ?? item.instagramLink ?? "",
     facebook_link: item.facebook_link ?? item.facebookLink ?? "",
@@ -121,7 +122,8 @@ export async function updateTrustPanelDetails(trustId, {
   facebookLink,
   whatsappLink,
   linkedinLink,
-  youtubeUrl
+  youtubeUrl,
+  appVisibility
 } = {}) {
   const normalizedTrustId = String(trustId || "").trim();
   const normalizedName = String(name || "").trim();
@@ -133,6 +135,7 @@ export async function updateTrustPanelDetails(trustId, {
   const normalizedWhatsappLink = String(whatsappLink || "").trim();
   const normalizedLinkedinLink = String(linkedinLink || "").trim();
   const normalizedYoutubeUrl = String(youtubeUrl || "").trim();
+  const normalizedAppVisibility = String(appVisibility || "").trim();
 
   if (!normalizedTrustId) throw new Error("Trust id is required");
   if (!normalizedName) throw new Error("Trust name is required");
@@ -148,6 +151,7 @@ export async function updateTrustPanelDetails(trustId, {
       whatsapp_link: normalizedWhatsappLink,
       linkedin_link: normalizedLinkedinLink,
       youtube_url: normalizedYoutubeUrl,
+      ...(normalizedAppVisibility ? { app_visibility: normalizedAppVisibility } : {}),
       ...(normalizedIconDataUrl ? { icon_data_url: normalizedIconDataUrl } : {}),
       ...(normalizedIconFileName ? { icon_file_name: normalizedIconFileName } : {})
     })

@@ -295,6 +295,7 @@ function mapTrustPanelRow(row = {}) {
     name: row.name ?? row.trust_name ?? "",
     subscription_type: row.subscription_type ?? row.subscriptionType ?? null,
     icon_url: row.icon_url ?? row.iconUrl ?? row.logo_url ?? "",
+    app_visibility: row.app_visibility ?? row.appVisibility ?? "public",
     web_app_url: row.web_app_url ?? row.webAppUrl ?? "",
     instagram_link: row.instagram_link ?? row.instagramLink ?? "",
     facebook_link: row.facebook_link ?? row.facebookLink ?? "",
@@ -330,6 +331,7 @@ export async function updateTrustPanelDetails(trustId = "", payload = {}) {
   const whatsappLink = payload.whatsappLink ?? payload.whatsapp_link;
   const linkedinLink = payload.linkedinLink ?? payload.linkedin_link;
   const youtubeUrl = payload.youtubeUrl ?? payload.youtube_url;
+  const appVisibility = payload.appVisibility ?? payload.app_visibility;
   let iconUrl = String(payload.iconUrl ?? payload.icon_url ?? "").trim();
 
   if (!normalizedTrustId) throw new Error("Trust id is required");
@@ -344,7 +346,7 @@ export async function updateTrustPanelDetails(trustId = "", payload = {}) {
     iconUrl = uploadedIcon.url;
   }
 
-  const { data, error } = await supabaseAdmin.rpc("manage_user_panel_by_trust_details", {
+  const rpcPayload = {
     p_action: "update",
     p_trust_id: normalizedTrustId,
     p_name: name,
@@ -354,7 +356,13 @@ export async function updateTrustPanelDetails(trustId = "", payload = {}) {
     p_whatsapp_link: whatsappLink === undefined ? null : String(whatsappLink || "").trim(),
     p_linkedin_link: linkedinLink === undefined ? null : String(linkedinLink || "").trim(),
     p_youtube_url: youtubeUrl === undefined ? null : String(youtubeUrl || "").trim()
-  });
+  };
+
+  if (appVisibility !== undefined && appVisibility !== null) {
+    rpcPayload.p_app_visibility = String(appVisibility || "").trim();
+  }
+
+  const { data, error } = await supabaseAdmin.rpc("manage_user_panel_by_trust_details", rpcPayload);
 
   if (error) throw new Error(error.message);
   const row = Array.isArray(data) ? data[0] : data;
