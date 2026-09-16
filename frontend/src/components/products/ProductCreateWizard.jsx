@@ -164,10 +164,10 @@ function PriceBreakdown({ pricing }) {
 
 const STEP_META = [
   { label: "Basic Info",    icon: "📦" },
-  { label: "Specification", icon: "📋" },
   { label: "Images",        icon: "🖼️" },
   { label: "Pricing",       icon: "💰" },
   { label: "Review",        icon: "✅" },
+  { label: "Specification", icon: "📋" },
 ];
 
 export default function ProductCreateWizard({
@@ -188,9 +188,12 @@ export default function ProductCreateWizard({
   creationMode = "product",
   initialProduct = null,
   onCloseEditor,
+  onGoToProductList,
 }) {
   const [step, setStep] = useState(1);
   const [submitted, setSubmitted] = useState(false);
+  const [showSavedSpecsPrompt, setShowSavedSpecsPrompt] = useState(false);
+  const [productSaved, setProductSaved] = useState(false);
   const [submitLoading, setSubmitLoading] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [draftId, setDraftId] = useState(null);
@@ -235,6 +238,16 @@ export default function ProductCreateWizard({
   const [cropQueue, setCropQueue] = useState([]);
   const [cropDraft, setCropDraft] = useState(null);
   const [cropSaving, setCropSaving] = useState(false);
+  const [isDraggingCrop, setIsDraggingCrop] = useState(false);
+  const cropGestureRef = useRef({
+    pointers: new Map(),
+    startFocusX: 50,
+    startFocusY: 50,
+    startZoom: 1,
+    startCenterX: 0,
+    startCenterY: 0,
+    startDistance: 0,
+  });
 
   // Product Type toggles freely both ways: Product -> Subscription just adds a new
   // product_subscription row on save, and Subscription -> Product soft-deactivates
@@ -308,6 +321,8 @@ export default function ProductCreateWizard({
     setSubmitError("");
     setProductCodeError("");
     setExistingSubscriptionId(initialProduct.subscription?.id ?? null);
+    setProductSaved(mode === "edit");
+    setShowSavedSpecsPrompt(false);
     setSubscription((prev) =>
       creationMode === "subscription" && initialProduct.subscription
         ? {
@@ -700,6 +715,8 @@ export default function ProductCreateWizard({
     const [next, ...rest] = queue;
     setCropDraft(next || null);
     setCropQueue(rest);
+    setIsDraggingCrop(false);
+    cropGestureRef.current.pointers.clear();
   };
 
   const cancelCropQueue = () => {
@@ -708,6 +725,109 @@ export default function ProductCreateWizard({
     setCropDraft(null);
     setCropQueue([]);
     setCropSaving(false);
+    setIsDraggingCrop(false);
+    cropGestureRef.current.pointers.clear();
+  };
+
+  const getCropGesturePoints = () => Array.from(cropGestureRef.current.pointers.values());
+
+  const getCropGestureCenter = (points) => {
+    if (points.length === 0) return { x: 0, y: 0 };
+    const total = points.reduce(
+      (sum, point) => ({ x: sum.x + point.x, y: sum.y + point.y }),
+      { x: 0, y: 0 },
+    );
+    return { x: total.x / points.length, y: total.y / points.length };
+  };
+
+  const getCropGestureDistance = (points) => {
+    if (points.length < 2) return 0;
+    return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+  };
+
+  const resetCropGestureBaseline = (frameElement, draft = cropDraft) => {
+    const points = getCropGesturePoints();
+    const center = getCropGestureCenter(points);
+    const gesture = cropGestureRef.current;
+    gesture.startFocusX = Number(draft?.focusX ?? 50);
+    gesture.startFocusY = Number(draft?.focusY ?? 50);
+    gesture.startZoom = Number(draft?.zoom ?? 1);
+    gesture.startCenterX = center.x;
+    gesture.startCenterY = center.y;
+    gesture.startDistance = getCropGestureDistance(points);
+    gesture.frameWidth = frameElement?.clientWidth || 1;
+    gesture.frameHeight = frameElement?.clientHeight || 1;
+  };
+
+  const handleCropPointerDown = (event) => {
+    if (!cropDraft || cropSaving) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    cropGestureRef.current.pointers.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    });
+    resetCropGestureBaseline(event.currentTarget);
+    setIsDraggingCrop(true);
+  };
+
+  const handleCropPointerMove = (event) => {
+    const gesture = cropGestureRef.current;
+    if (!cropDraft || cropSaving || !gesture.pointers.has(event.pointerId)) return;
+    event.preventDefault();
+    gesture.pointers.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    });
+
+    const points = getCropGesturePoints();
+    const center = getCropGestureCenter(points);
+    const deltaX = center.x - gesture.startCenterX;
+    const deltaY = center.y - gesture.startCenterY;
+    const frameWidth = gesture.frameWidth || event.currentTarget.clientWidth || 1;
+    const frameHeight = gesture.frameHeight || event.currentTarget.clientHeight || 1;
+    const nextZoom = points.length >= 2 && gesture.startDistance > 0
+      ? clamp(gesture.startZoom * (getCropGestureDistance(points) / gesture.startDistance), 1, 2.5)
+      : gesture.startZoom;
+    const dragScale = Math.max(nextZoom, 1);
+
+    setCropDraft((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        focusX: clamp(gesture.startFocusX - (deltaX / frameWidth) * (100 / dragScale), 0, 100),
+        focusY: clamp(gesture.startFocusY - (deltaY / frameHeight) * (100 / dragScale), 0, 100),
+        zoom: nextZoom,
+      };
+    });
+  };
+
+  const handleCropPointerEnd = (event) => {
+    const gesture = cropGestureRef.current;
+    if (!gesture.pointers.has(event.pointerId)) return;
+    gesture.pointers.delete(event.pointerId);
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    if (gesture.pointers.size > 0) {
+      setCropDraft((current) => {
+        resetCropGestureBaseline(event.currentTarget, current);
+        return current;
+      });
+      return;
+    }
+    setIsDraggingCrop(false);
+  };
+
+  const handleCropWheel = (event) => {
+    if (!cropDraft || cropSaving) return;
+    event.preventDefault();
+    const zoomDelta = event.deltaY > 0 ? -0.08 : 0.08;
+    setCropDraft((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        zoom: clamp(Number(prev.zoom || 1) + zoomDelta, 1, 2.5),
+      };
+    });
   };
 
   const confirmProductCrop = async () => {
@@ -743,8 +863,8 @@ export default function ProductCreateWizard({
   const canNext = () => {
     if (stepSaving) return false;
     if (step === 1) return basic.product_name && basic.category_id;
-    if (step === 3) return images.length > 0;
-    if (step === 4) {
+    if (step === 2) return images.length > 0;
+    if (step === 3) {
       if (!pricing.mrp) return false;
       // DB check constraint (chk_duration_unit_pair) rejects any non-"lifetime"
       // duration_unit with a null duration, so it must be required here too —
@@ -758,6 +878,44 @@ export default function ProductCreateWizard({
       if (typeChoice === "subscription" && !deriveBillingType(typeChoice, subscription)) return false;
       return true;
     }
+    return true;
+  };
+
+  const saveSpecifications = async ({ finalSubmit = false } = {}) => {
+    const setSaveError = finalSubmit ? setSubmitError : setStepError;
+    const { specsForSave, hasInvalidPendingChip } = getSpecsWithPendingMultiselectDrafts();
+
+    if (hasInvalidPendingChip) {
+      setSaveError("Commas are not allowed in select or multiselect specification values. Add each value separately.");
+      return false;
+    }
+
+    const hasCommaValue = specsForSave.some((spec) => {
+      const attrDef = attributesMaster.find((attr) => String(attr.id) === String(spec.attribute_id));
+      const attrType = String(attrDef?.attribute_type || "display").toLowerCase();
+      return ["select", "multiselect"].includes(attrType) && String(spec.value || "").includes(",");
+    });
+    if (hasCommaValue) {
+      setSaveError("Commas are not allowed in select or multiselect specification values. Add each value separately.");
+      return false;
+    }
+
+    const specRows = specsForSave
+      .filter((spec) => spec.attribute_id && String(spec.value || "").trim())
+      .map((spec) => ({
+        id: spec.id || null,
+        attribute_id: String(spec.attribute_id),
+        value: String(spec.value).trim(),
+      }));
+    const result = await onSaveSpecs?.(draftId, specRows, removedSpecIds);
+    if (!result?.ok) {
+      setSaveError(result?.message || "Failed to save specifications.");
+      return false;
+    }
+
+    setSpecs(specsForSave);
+    setChipDrafts({});
+    setRemovedSpecIds([]);
     return true;
   };
 
@@ -781,18 +939,6 @@ export default function ProductCreateWizard({
 
     try {
       if (step === 1) {
-        if (!basic.code || !basic.code.trim()) {
-          toast.error("Product Code is required.", {
-            position: "top-center",
-            autoClose: 3000,
-            hideProgressBar: false,
-            closeOnClick: true,
-            pauseOnHover: true,
-            draggable: true,
-            theme: "light",
-          });
-          return;
-        }
         const result = await onSaveDraft?.(basic, draftId);
         setDraftId(result.product.id);
         toast.success("Product saved as draft.", {
@@ -809,40 +955,6 @@ export default function ProductCreateWizard({
       }
 
       if (step === 2) {
-        const { specsForSave, hasInvalidPendingChip } = getSpecsWithPendingMultiselectDrafts();
-        if (hasInvalidPendingChip) {
-          setStepError("Commas are not allowed in select or multiselect specification values. Add each value separately.");
-          return;
-        }
-        const hasCommaValue = specsForSave.some((spec) => {
-          const attrDef = attributesMaster.find((attr) => String(attr.id) === String(spec.attribute_id));
-          const attrType = String(attrDef?.attribute_type || "display").toLowerCase();
-          return ["select", "multiselect"].includes(attrType) && String(spec.value || "").includes(",");
-        });
-        if (hasCommaValue) {
-          setStepError("Commas are not allowed in select or multiselect specification values. Add each value separately.");
-          return;
-        }
-        const specRows = specsForSave
-          .filter((spec) => spec.attribute_id && String(spec.value || "").trim())
-          .map((spec) => ({
-            id: spec.id || null,
-            attribute_id: String(spec.attribute_id),
-            value: String(spec.value).trim(),
-          }));
-        const result = await onSaveSpecs?.(draftId, specRows, removedSpecIds);
-        if (!result?.ok) {
-          setStepError(result?.message || "Failed to save specifications.");
-          return;
-        }
-        setSpecs(specsForSave);
-        setChipDrafts({});
-        setRemovedSpecIds([]);
-        goToStep(target);
-        return;
-      }
-
-      if (step === 3) {
         if (images.length === 0) {
           toast.error("At least one product image is required.", {
             position: "top-center",
@@ -871,7 +983,7 @@ export default function ProductCreateWizard({
         return;
       }
 
-      if (step === 4) {
+      if (step === 3) {
         const nonNeg = (value, parser) => {
           const parsed = value ? parser(value) : 0;
           return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
@@ -899,6 +1011,11 @@ export default function ProductCreateWizard({
         return;
       }
 
+      if (step === 4) {
+        goToStep(target);
+        return;
+      }
+
       goToStep(target);
     } catch (error) {
       if (error?.code === "DUPLICATE_PRODUCT_CODE") {
@@ -918,10 +1035,68 @@ export default function ProductCreateWizard({
     setSubmitLoading(true);
     setSubmitError("");
     try {
+      if (!basic.product_name || !basic.category_id) {
+        setSubmitError("Product name and category are required.");
+        return;
+      }
+      if (images.length === 0) {
+        setSubmitError("At least one product image is required.");
+        return;
+      }
+      if (!pricing.mrp) {
+        setSubmitError("MRP is required.");
+        return;
+      }
+
+      let productId = draftId;
+      const draftResult = await onSaveDraft?.(basic, productId);
+      productId = draftResult?.product?.id || productId;
+      if (!productId) {
+        setSubmitError("Product draft was not created.");
+        return;
+      }
+      setDraftId(productId);
+
+      const newFiles = images.filter((img) => !img.uploaded).map((img) => img.file);
+      if (newFiles.length > 0 || removedImageIds.length > 0) {
+        const imageResult = await onUploadImages?.(productId, newFiles, removedImageIds);
+        if (!imageResult?.ok) {
+          setSubmitError(imageResult?.message || "Failed to upload images.");
+          return;
+        }
+        setImages((prev) => prev.map((img) => ({ ...img, uploaded: true })));
+        setRemovedImageIds([]);
+      }
+
+      const nonNeg = (value, parser) => {
+        const parsed = value ? parser(value) : 0;
+        return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+      };
+      const billingType = deriveBillingType(typeChoice, subscription);
+      if (!billingType) {
+        setSubmitError(SUBSCRIPTION_BILLING_TYPE_MESSAGE);
+        return;
+      }
+      const pricingPayload = {
+        mrp: nonNeg(pricing.mrp, parseFloat),
+        discount_pct: Math.min(100, nonNeg(pricing.discount_pct, parseFloat)),
+        transport_fee: nonNeg(pricing.transport_fee, parseFloat),
+        gst_pct: pricing.gst_pct ? parseFloat(pricing.gst_pct) : 18,
+        member_price: pricing.member_price ? Math.max(0, parseFloat(pricing.member_price)) : null,
+        billing_type: billingType,
+      };
+      const pricingResult = await onSavePricing?.(productId, pricingPayload);
+      if (!pricingResult?.ok) {
+        setSubmitError(pricingResult?.message || "Failed to save pricing.");
+        return;
+      }
+      const priceId = pricingResult?.price?.id ?? savedPriceId;
+      setSavedPriceId(priceId);
+
       const finalizeResult =
         mode === "edit"
-          ? await onProductUpdated?.(draftId)
-          : await onProductCreated?.(draftId);
+          ? await onProductUpdated?.(productId)
+          : await onProductCreated?.(productId);
       if (!finalizeResult?.ok) {
         setSubmitError(finalizeResult?.message || "Failed to save product.");
         return;
@@ -931,14 +1106,14 @@ export default function ProductCreateWizard({
           ? subscription.duration_unit
           : "month";
         const subscriptionPayload = {
-          price_id: savedPriceId,
+          price_id: priceId,
           duration: durationUnit === "lifetime" ? null : subscription.duration || null,
           duration_unit: durationUnit,
           custom_duration_days: durationUnit === "days" ? subscription.custom_duration_days || null : null,
           auto_renewal: Boolean(subscription.auto_renewal),
           max_renewal_count: subscription.auto_renewal ? subscription.max_renewal_count || null : null,
         };
-        const subscriptionResult = await api.saveProductSubscription(draftId, subscriptionPayload);
+        const subscriptionResult = await api.saveProductSubscription(productId, subscriptionPayload);
         if (!subscriptionResult?.ok) {
           setSubmitError(subscriptionResult?.message || "Failed to save subscription.");
           return;
@@ -946,13 +1121,14 @@ export default function ProductCreateWizard({
       } else if (mode === "edit" && creationMode === "subscription" && existingSubscriptionId) {
         // Switched away from Subscription during this edit — deactivate the old
         // subscription row instead of leaving it active-but-orphaned.
-        const deactivateResult = await api.deactivateProductSubscription(draftId, existingSubscriptionId);
+        const deactivateResult = await api.deactivateProductSubscription(productId, existingSubscriptionId);
         if (!deactivateResult?.ok) {
           setSubmitError(deactivateResult?.message || "Failed to update subscription.");
           return;
         }
       }
-      setSubmitted(true);
+      setProductSaved(true);
+      setShowSavedSpecsPrompt(true);
     } catch (error) {
       setSubmitError(error?.message || "Failed to save product.");
       if (import.meta.env?.DEV) {
@@ -1080,6 +1256,8 @@ export default function ProductCreateWizard({
 
   const resetForm = () => {
     setSubmitted(false);
+    setProductSaved(false);
+    setShowSavedSpecsPrompt(false);
     goToStep(1);
     setBasic(EMPTY_BASIC);
     setPricing(EMPTY_PRICING);
@@ -1090,6 +1268,55 @@ export default function ProductCreateWizard({
     setDraftId(null);
     setStepError("");
     setProductCodeError("");
+  };
+
+  const handleSkipSpecifications = () => {
+    setShowSavedSpecsPrompt(false);
+    if (onGoToProductList) {
+      onGoToProductList();
+      return;
+    }
+    onCloseEditor?.();
+  };
+
+  const handleAddSpecifications = () => {
+    setShowSavedSpecsPrompt(false);
+    goToStep(5);
+  };
+
+  const handleSaveSpecificationsAndFinish = async () => {
+    setSubmitLoading(true);
+    setSubmitError("");
+    setStepError("");
+    try {
+      if (!productSaved || !draftId) {
+        setStepError("Save the product from the Review step before adding specifications.");
+        return;
+      }
+      const specsSaved = await saveSpecifications({ finalSubmit: true });
+      if (!specsSaved) return;
+      toast.success("Specifications saved successfully.", {
+        position: "top-center",
+        autoClose: 2500,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+        theme: "light",
+      });
+      if (onGoToProductList) {
+        onGoToProductList();
+        return;
+      }
+      onCloseEditor?.();
+    } catch (error) {
+      setSubmitError(error?.message || "Failed to save specifications.");
+      if (import.meta.env?.DEV) {
+        console.error("Product wizard specification save failed:", error);
+      }
+    } finally {
+      setSubmitLoading(false);
+    }
   };
 
   if (submitted) {
@@ -1122,24 +1349,7 @@ export default function ProductCreateWizard({
             onClick={() => {
               if (stepSaving) return;
               const target = i + 1;
-              if (target <= step) {
-                goToStep(target);
-                return;
-              }
-              if (mode === "edit" || target === step + 1) {
-                goNext(target);
-                return;
-              }
-              toast.error("Please complete the current step first.", {
-                toastId: "step-lock-warning",
-                position: "top-center",
-                autoClose: 3000,
-                hideProgressBar: false,
-                closeOnClick: true,
-                pauseOnHover: true,
-                draggable: true,
-                theme: "light",
-              });
+              goToStep(target);
             }}
           >
             <div className="step-circle">
@@ -1217,7 +1427,7 @@ export default function ProductCreateWizard({
                   />
                 </div>
                 <div className="form-group">
-                  <label>{typeChoice === "subscription" ? "Subscription Code *" : "Product Code *"}</label>
+                  <label>{typeChoice === "subscription" ? "Subscription Code" : "Product Code"}</label>
                   <input
                     className="setu-input"
                     placeholder="e.g. PROD-001"
@@ -1285,185 +1495,8 @@ export default function ProductCreateWizard({
         </div>
       )}
 
-      {/* ── Step 2: Specification ── */}
+      {/* ── Step 2: Images ── */}
       {step === 2 && (
-        <div className="form-card">
-          <div className="form-card-head">
-            <h3 className="section-title">{typeChoice === "subscription" ? "📋 Subscription Specification" : "📋 Product Specification"}</h3>
-            <div className="section-badge">{`Step ${step} of ${totalSteps}`}</div>
-          </div>
-          {attributes.length === 0 && (
-            <p className="no-attrs">
-              No attributes configured for this category yet. Add one below, or skip this step.
-            </p>
-          )}
-          {specGroups.map((group, groupIndex) => {
-            const i = group.specIndexes[0];
-            const spec = specs[i];
-            // A spec saved before its attribute was made inactive won't be in
-            // `attributes` (active-only) — inject it so the row still shows
-            // its current selection instead of appearing blank.
-            const selectedInactiveAttr =
-              spec.attribute_id && !attributes.some((a) => String(a.id) === String(spec.attribute_id))
-                ? attributesMaster.find((a) => String(a.id) === String(spec.attribute_id))
-                : null;
-
-            // Surfaces the attribute's type (display/select/multiselect) right next to
-            // its picker, so it's obvious why the value field below behaves the way it
-            // does (single text box vs. chip list) before the user starts typing.
-            const selectedAttrDef =
-              selectedInactiveAttr ||
-              (spec.attribute_id ? attributesMaster.find((a) => String(a.id) === String(spec.attribute_id)) : null);
-            const attributeTypeControl = selectedAttrDef ? (
-              <label className="product-attribute-type-control">
-                <select
-                  value={selectedAttrDef.attribute_type || "display"}
-                  disabled={attributeTypeSavingId === String(selectedAttrDef.id)}
-                  onChange={(e) => handleAttributeTypeChange(selectedAttrDef, e.target.value)}
-                >
-                  <option value="display">Display</option>
-                  <option value="select">Select</option>
-                  <option value="multiselect">Multiselect</option>
-                </select>
-              </label>
-            ) : null;
-
-            const attributeSelect = (
-              <select
-                className="setu-input"
-                value={spec.attribute_id}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  if (value === ADD_ATTRIBUTE_OPTION) {
-                    openAttributeManager(i);
-                    return;
-                  }
-                  updateSpec(i, "attribute_id", value);
-                }}
-              >
-                <option value="">Select Attribute</option>
-                {selectedInactiveAttr && (
-                  <option key={selectedInactiveAttr.id} value={selectedInactiveAttr.id}>
-                    {selectedInactiveAttr.attribute_name} (Inactive)
-                  </option>
-                )}
-                {attributes.map((a) => (
-                  <option key={a.id} value={a.id}>{a.attribute_name}</option>
-                ))}
-                <option value={ADD_ATTRIBUTE_OPTION}>+ Create New Attribute</option>
-              </select>
-            );
-
-            if (!group.isMultiselect) {
-              return (
-                <div className="spec-row" key={groupIndex}>
-                  <div className="spec-attribute-cell">
-                    {attributeSelect}
-                    {attributeTypeControl}
-                  </div>
-                  <input
-                    className="setu-input"
-                    placeholder="Value"
-                    value={spec.value}
-                    list={`attr-value-suggestions-${spec.attribute_id || i}`}
-                    onChange={(e) => updateSpec(i, "value", e.target.value)}
-                    onKeyDown={(e) => {
-                      const attrType = String(selectedAttrDef?.attribute_type || "display").toLowerCase();
-                      if (e.key === "," && attrType === "select") {
-                        e.preventDefault();
-                        setStepError("Commas are not allowed in select specification values. Add each value separately.");
-                      }
-                    }}
-                  />
-                  <datalist id={`attr-value-suggestions-${spec.attribute_id || i}`}>
-                    {(attributeValueSuggestions[spec.attribute_id] || []).map((value) => (
-                      <option key={value} value={value} />
-                    ))}
-                  </datalist>
-                  {specGroups.length > 1 && (
-                    <button className="btn-sm btn-danger" onClick={() => removeSpec(i)} type="button">✕</button>
-                  )}
-                </div>
-              );
-            }
-
-            const attributeId = spec.attribute_id;
-            const chipValues = group.specIndexes
-              .map((idx) => ({ idx, value: specs[idx].value }))
-              .filter((entry) => entry.value.trim() !== "");
-            const draftValue = chipDrafts[attributeId] || "";
-
-            return (
-              <div className="spec-row spec-row-multiselect" key={groupIndex}>
-                <div className="spec-attribute-cell">
-                  {attributeSelect}
-                  {attributeTypeControl}
-                </div>
-                <div className="spec-chip-field">
-                  <div className="spec-chip-list">
-                    {chipValues.map(({ idx, value }) => (
-                      <span className="spec-chip" key={idx}>
-                        {value}
-                        <button
-                          type="button"
-                          className="spec-chip-remove"
-                          onClick={() => removeSpec(idx)}
-                          aria-label={`Remove ${value}`}
-                        >
-                          ✕
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                  <input
-                    className="setu-input"
-                    placeholder="Type a value and press Enter"
-                    value={draftValue}
-                    list={`attr-value-suggestions-${attributeId}`}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      if (value.includes(",")) {
-                        setStepError("Commas are not allowed in specification values. Add each value separately.");
-                        return;
-                      }
-                      setStepError("");
-                      setChipDrafts((prev) => ({ ...prev, [attributeId]: value }));
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === ",") {
-                        e.preventDefault();
-                        setStepError("Commas are not allowed in specification values. Add each value separately.");
-                      }
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        addSpecChip(attributeId, draftValue);
-                      }
-                    }}
-                  />
-                  <datalist id={`attr-value-suggestions-${attributeId}`}>
-                    {(attributeValueSuggestions[attributeId] || []).map((value) => (
-                      <option key={value} value={value} />
-                    ))}
-                  </datalist>
-                </div>
-                {specGroups.length > 1 && (
-                  <button
-                    className="btn-sm btn-danger"
-                    onClick={() => removeSpecIndexes(group.specIndexes)}
-                    type="button"
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-            );
-          })}
-          <button className="btn-outline" onClick={addSpec} type="button">+ Add Row</button>
-        </div>
-      )}
-
-      {/* ── Step 3: Images ── */}
-      {step === 3 && (
         <div className="form-card">
           <div className="form-card-head">
             <h3 className="section-title">{typeChoice === "subscription" ? "🖼️ Subscription Images" : "🖼️ Product Images"}</h3>
@@ -1527,8 +1560,8 @@ export default function ProductCreateWizard({
         </div>
       )}
 
-      {/* ── Step 4: Pricing ── */}
-      {step === 4 && (
+      {/* ── Step 3: Pricing ── */}
+      {step === 3 && (
         <div className="form-card">
           <div className="form-card-head">
             <h3 className="section-title">💰 Pricing Setup</h3>
@@ -1663,8 +1696,179 @@ export default function ProductCreateWizard({
         </div>
       )}
 
-      {/* ── Step 5: Review ── */}
+      {/* ── Step 5: Specification ── */}
       {step === 5 && (
+        <div className="form-card">
+          <div className="form-card-head">
+            <h3 className="section-title">{typeChoice === "subscription" ? "📋 Subscription Specification" : "📋 Product Specification"}</h3>
+            <div className="section-badge">{`Step ${step} of ${totalSteps}`}</div>
+          </div>
+          {attributes.length === 0 && (
+            <p className="no-attrs">
+              No attributes configured for this category yet. Add one below, or skip this step.
+            </p>
+          )}
+          {specGroups.map((group, groupIndex) => {
+            const i = group.specIndexes[0];
+            const spec = specs[i];
+            const selectedInactiveAttr =
+              spec.attribute_id && !attributes.some((a) => String(a.id) === String(spec.attribute_id))
+                ? attributesMaster.find((a) => String(a.id) === String(spec.attribute_id))
+                : null;
+
+            const selectedAttrDef =
+              selectedInactiveAttr ||
+              (spec.attribute_id ? attributesMaster.find((a) => String(a.id) === String(spec.attribute_id)) : null);
+            const attributeTypeControl = selectedAttrDef ? (
+              <label className="product-attribute-type-control">
+                <select
+                  value={selectedAttrDef.attribute_type || "display"}
+                  disabled={attributeTypeSavingId === String(selectedAttrDef.id)}
+                  onChange={(e) => handleAttributeTypeChange(selectedAttrDef, e.target.value)}
+                >
+                  <option value="display">Display</option>
+                  <option value="select">Select</option>
+                  <option value="multiselect">Multiselect</option>
+                </select>
+              </label>
+            ) : null;
+
+            const attributeSelect = (
+              <select
+                className="setu-input"
+                value={spec.attribute_id}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (value === ADD_ATTRIBUTE_OPTION) {
+                    openAttributeManager(i);
+                    return;
+                  }
+                  updateSpec(i, "attribute_id", value);
+                }}
+              >
+                <option value="">Select Specification</option>
+                {selectedInactiveAttr && (
+                  <option key={selectedInactiveAttr.id} value={selectedInactiveAttr.id}>
+                    {selectedInactiveAttr.attribute_name} (Inactive)
+                  </option>
+                )}
+                {attributes.map((a) => (
+                  <option key={a.id} value={a.id}>{a.attribute_name}</option>
+                ))}
+                <option value={ADD_ATTRIBUTE_OPTION}>+ Create New Attribute</option>
+              </select>
+            );
+
+            if (!group.isMultiselect) {
+              return (
+                <div className="spec-row" key={groupIndex}>
+                  <div className="spec-attribute-cell">
+                    {attributeSelect}
+                    {attributeTypeControl}
+                  </div>
+                  <input
+                    className="setu-input"
+                    placeholder="Value"
+                    value={spec.value}
+                    list={`attr-value-suggestions-${spec.attribute_id || i}`}
+                    onChange={(e) => updateSpec(i, "value", e.target.value)}
+                    onKeyDown={(e) => {
+                      const attrType = String(selectedAttrDef?.attribute_type || "display").toLowerCase();
+                      if (e.key === "," && attrType === "select") {
+                        e.preventDefault();
+                        setStepError("Commas are not allowed in select specification values. Add each value separately.");
+                      }
+                    }}
+                  />
+                  <datalist id={`attr-value-suggestions-${spec.attribute_id || i}`}>
+                    {(attributeValueSuggestions[spec.attribute_id] || []).map((value) => (
+                      <option key={value} value={value} />
+                    ))}
+                  </datalist>
+                  {specGroups.length > 1 && (
+                    <button className="btn-sm btn-danger" onClick={() => removeSpec(i)} type="button">✕</button>
+                  )}
+                </div>
+              );
+            }
+
+            const attributeId = spec.attribute_id;
+            const chipValues = group.specIndexes
+              .map((idx) => ({ idx, value: specs[idx].value }))
+              .filter((entry) => entry.value.trim() !== "");
+            const draftValue = chipDrafts[attributeId] || "";
+
+            return (
+              <div className="spec-row spec-row-multiselect" key={groupIndex}>
+                <div className="spec-attribute-cell">
+                  {attributeSelect}
+                  {attributeTypeControl}
+                </div>
+                <div className="spec-chip-field">
+                  <div className="spec-chip-list">
+                    {chipValues.map(({ idx, value }) => (
+                      <span className="spec-chip" key={idx}>
+                        {value}
+                        <button
+                          type="button"
+                          className="spec-chip-remove"
+                          onClick={() => removeSpec(idx)}
+                          aria-label={`Remove ${value}`}
+                        >
+                          ✕
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <input
+                    className="setu-input"
+                    placeholder="Type a value and press Enter"
+                    value={draftValue}
+                    list={`attr-value-suggestions-${attributeId}`}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (value.includes(",")) {
+                        setStepError("Commas are not allowed in specification values. Add each value separately.");
+                        return;
+                      }
+                      setStepError("");
+                      setChipDrafts((prev) => ({ ...prev, [attributeId]: value }));
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === ",") {
+                        e.preventDefault();
+                        setStepError("Commas are not allowed in specification values. Add each value separately.");
+                      }
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addSpecChip(attributeId, draftValue);
+                      }
+                    }}
+                  />
+                  <datalist id={`attr-value-suggestions-${attributeId}`}>
+                    {(attributeValueSuggestions[attributeId] || []).map((value) => (
+                      <option key={value} value={value} />
+                    ))}
+                  </datalist>
+                </div>
+                {specGroups.length > 1 && (
+                  <button
+                    className="btn-sm btn-danger"
+                    onClick={() => removeSpecIndexes(group.specIndexes)}
+                    type="button"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            );
+          })}
+          <button className="btn-outline" onClick={addSpec} type="button">+ Add Row</button>
+        </div>
+      )}
+
+      {/* ── Step 4: Review ── */}
+      {step === 4 && (
         <div className="form-card">
           <div className="form-card-head">
             <h3 className="section-title">✅ Review & Confirm</h3>
@@ -1765,7 +1969,7 @@ export default function ProductCreateWizard({
         </button>
         <span className="wizard-nav-step-hint">Step {step} of {totalSteps}</span>
         <div style={{ flex: 1 }} />
-        {step < 5 ? (
+        {step < 4 ? (
           <button
             className="btn-primary"
             disabled={!canNext()}
@@ -1774,14 +1978,23 @@ export default function ProductCreateWizard({
           >
             {stepSaving ? "Saving…" : "Next →"}
           </button>
-        ) : (
+        ) : step === 4 ? (
           <button
             className="btn-success-lg"
             disabled={submitLoading}
             onClick={handleSubmit}
             type="button"
           >
-            {submitLoading ? "Saving…" : "🚀 Save Product"}
+            {submitLoading ? "Saving…" : productSaved ? "Save Product Again" : "Save Product"}
+          </button>
+        ) : (
+          <button
+            className="btn-success-lg"
+            disabled={submitLoading}
+            onClick={handleSaveSpecificationsAndFinish}
+            type="button"
+          >
+            {submitLoading ? "Saving…" : "Save Specifications"}
           </button>
         )}
       </div>
@@ -1789,6 +2002,26 @@ export default function ProductCreateWizard({
       {submitError && <div className="error-msg">{submitError}</div>}
       {categoriesError && (
         <div className="error-msg">Categories could not be loaded: {categoriesError}</div>
+      )}
+
+      {showSavedSpecsPrompt && (
+        <div className="category-modal-overlay">
+          <div className="category-modal product-saved-modal" role="dialog" aria-modal="true" aria-labelledby="product-saved-title">
+            <div className="product-saved-icon">✓</div>
+            <div className="product-saved-copy">
+              <h3 id="product-saved-title">Product saved successfully</h3>
+              <p>Do you want to add specifications now?</p>
+            </div>
+            <div className="product-saved-actions">
+              <button className="btn-outline" type="button" onClick={handleSkipSpecifications}>
+                No, go to product list
+              </button>
+              <button className="btn-primary" type="button" onClick={handleAddSpecifications}>
+                Yes, add specifications
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ── Category Manager Modal ── */}
@@ -1807,7 +2040,15 @@ export default function ProductCreateWizard({
 
             <div className="crop-modal-body">
               <div className="crop-editor">
-                <div className="crop-frame crop-frame-list">
+                <div
+                  className={`crop-frame crop-frame-list ${isDraggingCrop ? "is-dragging" : ""}`}
+                  onPointerDown={handleCropPointerDown}
+                  onPointerMove={handleCropPointerMove}
+                  onPointerUp={handleCropPointerEnd}
+                  onPointerCancel={handleCropPointerEnd}
+                  onWheel={handleCropWheel}
+                  role="presentation"
+                >
                   <img
                     src={cropDraft.previewUrl}
                     alt="Selected product crop"

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Edit2, House, Info, List, Plus, Power, RotateCcw, Ruler, Receipt, RefreshCw, Tag, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Edit2, House, Info, List, Plus, Power, RotateCcw, Ruler, Receipt, RefreshCw, SlidersHorizontal, Tag, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
@@ -41,6 +41,19 @@ const STATUS_TOAST_OPTIONS = {
   draggable: true,
   theme: "light",
 };
+
+const STATUS_FILTER_OPTIONS = [
+  { value: "all", label: "All Status" },
+  { value: "active", label: "Active" },
+  { value: "draft", label: "Draft" },
+  { value: "inactive", label: "Inactive" },
+];
+
+const TYPE_FILTER_OPTIONS = [
+  { value: "all", label: "All Types" },
+  { value: "product", label: "Products" },
+  { value: "subscription", label: "Subscriptions" },
+];
 
 // Builds a truncated page list like [1, "ellipsis-left", 4, 5, 6, "ellipsis-right", 12]
 // so the pagination bar stays compact regardless of how many pages there are.
@@ -118,10 +131,11 @@ function ProductListPage() {
   const [heroIndex, setHeroIndex] = useState(0);
   const [zoomIndex, setZoomIndex] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [typeFilter, setTypeFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("active");
+  const [typeFilter, setTypeFilter] = useState("product");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [sortBy, setSortBy] = useState("newest");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 12;
 
@@ -373,6 +387,11 @@ function ProductListPage() {
     setSortBy("newest");
   };
 
+  const refreshProducts = () => {
+    const controller = new AbortController();
+    loadSnapshot(controller.signal);
+  };
+
   return (
     <PageShell
       title="Products"
@@ -418,6 +437,28 @@ function ProductListPage() {
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
                 </div>
+                <div className="products-mobile-filter-actions">
+                  <button
+                    type="button"
+                    className={mobileFiltersOpen ? "products-mobile-tool active" : "products-mobile-tool"}
+                    onClick={() => setMobileFiltersOpen((open) => !open)}
+                  >
+                    <SlidersHorizontal size={15} />
+                    Filter
+                  </button>
+                  <label className="products-mobile-sort" htmlFor="product-sort-filter-mobile">
+                    <span>Sort</span>
+                    <select id="product-sort-filter-mobile" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+                      <option value="newest">Newest</option>
+                      <option value="oldest">Oldest</option>
+                      <option value="name_asc">A-Z</option>
+                      <option value="name_desc">Z-A</option>
+                    </select>
+                  </label>
+                  <button type="button" className="products-mobile-icon-btn" onClick={refreshProducts} title="Refresh products" aria-label="Refresh products">
+                    <RefreshCw size={16} />
+                  </button>
+                </div>
                 <div className="products-filter-row">
                   <label className="products-filter-field" htmlFor="product-status-filter">
                     <span>Status</span>
@@ -447,7 +488,7 @@ function ProductListPage() {
                       ))}
                     </select>
                   </label>
-                  <label className="products-filter-field" htmlFor="product-sort-filter">
+                  <label className="products-filter-field products-filter-sort-field" htmlFor="product-sort-filter">
                     <span>Sort</span>
                     <select id="product-sort-filter" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
                       <option value="newest">Newest</option>
@@ -470,7 +511,8 @@ function ProductListPage() {
                   title={!permissions.can_add ? "You do not have add access for products" : ""}
                 >
                   <Plus size={16} />
-                  Create Product
+                  <span className="products-action-label-full">Create Product</span>
+                  <span className="products-action-label-short">Product</span>
                 </button>
                 <button
                   type="button"
@@ -480,10 +522,88 @@ function ProductListPage() {
                   title={!permissions.can_add ? "You do not have add access for products" : ""}
                 >
                   <Plus size={16} />
-                  Create Category
+                  <span className="products-action-label-full">Create Category</span>
+                  <span className="products-action-label-short">Category</span>
                 </button>
               </div>
             </div>
+
+            {mobileFiltersOpen ? (
+              <div className="products-mobile-filter-sheet" role="presentation">
+                <button
+                  type="button"
+                  className="products-mobile-filter-backdrop"
+                  aria-label="Close filters"
+                  onClick={() => setMobileFiltersOpen(false)}
+                />
+                <div className="products-mobile-filter-panel" role="dialog" aria-modal="true" aria-labelledby="products-mobile-filter-title">
+                  <div className="products-mobile-filter-head">
+                    <div>
+                      <h3 id="products-mobile-filter-title">Filters</h3>
+                      <p>Status, type, and category</p>
+                    </div>
+                    <div className="products-mobile-filter-head-actions">
+                      <button type="button" className="products-mobile-filter-clear" onClick={resetFilters}>
+                        Clear
+                      </button>
+                      <button type="button" className="products-mobile-filter-close" onClick={() => setMobileFiltersOpen(false)} aria-label="Close filters">
+                        <X size={18} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="products-mobile-filter-fields">
+                    <div className="products-filter-field">
+                      <span>Status</span>
+                      <div className="products-filter-chip-group" role="group" aria-label="Status">
+                        {STATUS_FILTER_OPTIONS.map((option) => (
+                          <button
+                            key={option.value}
+                            type="button"
+                            className={statusFilter === option.value ? "products-filter-chip active" : "products-filter-chip"}
+                            onClick={() => setStatusFilter(option.value)}
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="products-filter-field">
+                      <span>Type</span>
+                      <div className="products-filter-chip-group" role="group" aria-label="Type">
+                        {TYPE_FILTER_OPTIONS.map((option) => (
+                          <button
+                            key={option.value}
+                            type="button"
+                            className={typeFilter === option.value ? "products-filter-chip active" : "products-filter-chip"}
+                            onClick={() => setTypeFilter(option.value)}
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <label className="products-filter-field" htmlFor="product-category-filter-mobile">
+                      <span>Category</span>
+                      <select id="product-category-filter-mobile" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+                        <option value="all">All Categories</option>
+                        {categoryFilterOptions.map((category) => (
+                          <option key={category.id} value={category.id}>
+                            {category.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="products-mobile-filter-footer">
+                    <button type="button" className="products-action-btn" onClick={() => setMobileFiltersOpen(false)}>
+                      Apply filters
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : null}
 
             {loading ? <div className="products-empty">Loading products...</div> : null}
             {!loading && error ? <div className="products-error">{error}</div> : null}

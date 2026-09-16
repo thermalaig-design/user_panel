@@ -841,6 +841,13 @@
   width: min(100%, 420px);
   aspect-ratio: 3 / 4;
   margin: 0 auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.crop-frame-list.is-dragging {
+  cursor: grabbing;
 }
 
 .crop-frame-detail {
@@ -1243,6 +1250,51 @@
   margin: 18px 24px 24px;
 }
 
+.product-saved-modal {
+  width: min(430px, 100%);
+  padding: 26px;
+  text-align: center;
+  display: grid;
+  justify-items: center;
+}
+
+.product-saved-icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(135deg, #28a745 0%, #1f8f3a 100%);
+  font-size: 1.7rem;
+  font-weight: 900;
+  box-shadow: 0 14px 30px rgba(40, 167, 69, 0.24);
+}
+
+.product-saved-copy h3 {
+  margin: 14px 0 6px;
+  color: var(--setu-text);
+  font-size: 1.28rem;
+  font-weight: 900;
+}
+
+.product-saved-copy p {
+  margin: 0;
+  color: var(--setu-text-2);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.product-saved-actions {
+  width: 100%;
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+
 /* ── Success Screen ───────────────────────────────────── */
 .success-card {
   background: rgba(255, 251, 244, 0.96);
@@ -1448,6 +1500,111 @@
 
   .category-modal-header {
     padding-top: 16px;
+  }
+
+  .crop-modal {
+    width: min(100%, 560px);
+    max-height: calc(100dvh - 20px);
+    border-radius: 26px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .crop-modal .category-modal-header {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    margin: 0;
+    padding: 18px 18px 14px;
+    background: linear-gradient(160deg, #fffaf2, #f8efd9);
+    border-bottom: 1px solid rgba(181, 122, 56, 0.12);
+  }
+
+  .crop-modal .category-modal-header h3 {
+    font-size: 1.18rem;
+    line-height: 1.15;
+  }
+
+  .crop-modal .category-modal-header p {
+    max-width: 34ch;
+    font-size: 0.86rem;
+    line-height: 1.35;
+  }
+
+  .crop-modal .category-modal-close {
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+  }
+
+  .crop-modal-body {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 14px 14px 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .crop-editor {
+    gap: 12px;
+  }
+
+  .crop-frame-list {
+    width: min(100%, 430px);
+    max-height: min(58dvh, 560px);
+    justify-self: center;
+  }
+
+  .crop-controls {
+    gap: 8px;
+    padding: 0 2px;
+  }
+
+  .crop-controls label {
+    gap: 5px;
+    font-size: 0.72rem;
+  }
+
+  .crop-side-preview {
+    grid-template-columns: minmax(96px, 132px) minmax(0, 1fr);
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .crop-frame-detail {
+    width: 100%;
+    align-self: start;
+  }
+
+  .crop-guidance {
+    align-content: center;
+    padding: 10px;
+    font-size: 0.74rem;
+  }
+
+  .crop-modal-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 12px 14px 14px;
+    background: linear-gradient(180deg, rgba(248, 239, 217, 0.84), #f8efd9 38%);
+    border-top: 1px solid rgba(181, 122, 56, 0.14);
+  }
+
+  .crop-modal-actions span {
+    grid-column: 1 / -1;
+    margin: 0;
+    text-align: center;
+  }
+
+  .crop-modal-actions .btn-outline,
+  .crop-modal-actions .btn-primary {
+    width: 100%;
+    min-height: 44px;
   }
 
   .spec-row {

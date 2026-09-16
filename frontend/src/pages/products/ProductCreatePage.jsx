@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
@@ -167,19 +167,27 @@ function ProductCreatePage() {
       }
     >
       <section className="products-shell">
-        {productLoading ? <div className="products-empty">Loading product...</div> : null}
-        {!productLoading && productError ? <div className="products-error">{productError}</div> : null}
-        <ProductCreateWizard
-          trustId={trustId}
-          initialCategories={categories}
-          categoriesError={categoriesError}
-          initialCategoryId={initialCategoryId}
-          initialProduct={initialProduct}
-          mode={editProductId ? "edit" : "create"}
-          creationMode={creationMode}
-          onCloseEditor={() => navigate(returnTo, { replace: true })}
-          {...wizardHandlers}
-        />
+        {productLoading ? (
+          <div className="products-loading-card">
+            <Loader2 className="products-loading-spin" size={30} />
+            <span>Loading product...</span>
+          </div>
+        ) : productError ? (
+          <div className="products-error">{productError}</div>
+        ) : (
+          <ProductCreateWizard
+            trustId={trustId}
+            initialCategories={categories}
+            categoriesError={categoriesError}
+            initialCategoryId={initialCategoryId}
+            initialProduct={initialProduct}
+            mode={editProductId ? "edit" : "create"}
+            creationMode={creationMode}
+            onCloseEditor={() => navigate(returnTo, { replace: true })}
+            onGoToProductList={() => navigate("/products/list", { replace: true })}
+            {...wizardHandlers}
+          />
+        )}
       </section>
       <ToastContainer />
     </PageShell>
