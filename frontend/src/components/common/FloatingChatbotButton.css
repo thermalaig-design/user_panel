@@ -1,7 +1,7 @@
 .floating-chatbot-button {
   position: fixed;
   right: 22px;
-  bottom: 22px;
+  bottom: calc(22px + 1.5rem);
   z-index: 9999;
   width: 74px;
   height: 74px;
@@ -38,7 +38,7 @@
 @media (max-width: 640px) {
   .floating-chatbot-button {
     right: 14px;
-    bottom: 14px;
+    bottom: calc(14px + 1.5rem);
     width: 52px;
     height: 52px;
     border-radius: 16px;
@@ -48,7 +48,7 @@
 @media (max-width: 420px) {
   .floating-chatbot-button {
     right: 12px;
-    bottom: 12px;
+    bottom: calc(12px + 1.5rem);
     width: 46px;
     height: 46px;
     border-radius: 14px;
