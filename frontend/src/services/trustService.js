@@ -167,3 +167,29 @@ export async function updateTrustPanelDetails(trustId, {
   invalidateCache("trusts:list:");
   return trust;
 }
+
+export async function updateTrustAppVisibility(trustId, appVisibility) {
+  const normalizedTrustId = String(trustId || "").trim();
+  const normalizedAppVisibility = String(appVisibility || "").trim();
+
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+  if (!["public", "private"].includes(normalizedAppVisibility)) {
+    throw new Error("App visibility must be public or private");
+  }
+
+  const res = await fetch(`${API_BASE_URL}/trusts/${encodeURIComponent(normalizedTrustId)}/app-visibility`, {
+    method: "PATCH",
+    headers: getAuthHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ app_visibility: normalizedAppVisibility })
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || payload.success === false) {
+    throw new Error(payload.message || "Failed to update app privacy");
+  }
+
+  const trust = normalizeTrustPanelDetails(payload.data, normalizedTrustId);
+  updateStoredSelectedTrust(normalizedTrustId, trust);
+  invalidateCache(getTrustsCacheKey("", normalizedTrustId));
+  invalidateCache("trusts:list:");
+  return trust;
+}
