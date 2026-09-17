@@ -123,6 +123,8 @@ const SOCIAL_FIELDS = [
   { key: "youtubeUrl", label: "YouTube URL", placeholder: "Enter your YouTube URL" }
 ];
 
+const DEFAULT_WHATSAPP_MESSAGE = "Hi, I’d like to know more about your services.";
+
 const STORAGE_THEME_KEY = "selectedThemeTemplateId";
 
 function getAppPreviewPalette(theme) {
@@ -373,8 +375,10 @@ export default function ManageTrustPage() {
   });
   const [selectedLogoFile, setSelectedLogoFile] = useState(null);
   const [logoDataUrl, setLogoDataUrl] = useState("");
-  const [whatsappDetails, setWhatsappDetails] = useState({ number: "", message: "" });
-  const [appPrivacyEnabled, setAppPrivacyEnabled] = useState(false);
+  const [whatsappDetails, setWhatsappDetails] = useState({
+    number: "",
+    message: DEFAULT_WHATSAPP_MESSAGE
+  });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [preparingLogo, setPreparingLogo] = useState(false);
@@ -416,6 +420,7 @@ export default function ManageTrustPage() {
         const activeTemplateId = mergedTrust?.template_id || localStorage.getItem(STORAGE_THEME_KEY) || "";
         const matchedTheme = (templateData || []).find((item) => String(item?.id || "") === String(activeTemplateId || ""));
         const loadedWhatsappLink = data?.whatsapp_link || "";
+        const parsedWhatsapp = parseWhatsAppLink(loadedWhatsappLink);
         setTrust(mergedTrust);
         setActiveTheme(matchedTheme || null);
         setForm({
@@ -428,8 +433,10 @@ export default function ManageTrustPage() {
           linkedinLink: data?.linkedin_link || "",
           youtubeUrl: data?.youtube_url || ""
         });
-        setWhatsappDetails(parseWhatsAppLink(loadedWhatsappLink));
-        setAppPrivacyEnabled(String(data?.app_visibility || "public").toLowerCase() === "private");
+        setWhatsappDetails({
+          number: parsedWhatsapp.number,
+          message: parsedWhatsapp.message || DEFAULT_WHATSAPP_MESSAGE
+        });
         setImageFailed(false);
       } catch (err) {
         if (active) setError(err.message || "Unable to load trust details.");
@@ -576,8 +583,7 @@ export default function ManageTrustPage() {
         facebookLink: form.facebookLink,
         whatsappLink: form.whatsappLink,
         linkedinLink: form.linkedinLink,
-        youtubeUrl: form.youtubeUrl,
-        appVisibility: appPrivacyEnabled ? "private" : "public"
+        youtubeUrl: form.youtubeUrl
       });
       setTrust(updatedTrust);
       const savedWhatsappLink = updatedTrust?.whatsapp_link || form.whatsappLink;
@@ -592,7 +598,6 @@ export default function ManageTrustPage() {
         youtubeUrl: updatedTrust?.youtube_url || form.youtubeUrl
       });
       setWhatsappDetails(parseWhatsAppLink(savedWhatsappLink));
-      setAppPrivacyEnabled(String(updatedTrust?.app_visibility || "public").toLowerCase() === "private");
       setSelectedLogoFile(null);
       setLogoDataUrl("");
       setImageFailed(false);
@@ -638,19 +643,6 @@ export default function ManageTrustPage() {
         ) : (
         <div className="manage-trust-content">
           <form id="manage-trust-form" className="manage-trust-form" onSubmit={handleSubmit}>
-            <div className="manage-trust-form-privacy">
-              <span>App privacy</span>
-              <button
-                type="button"
-                className={`manage-trust-toggle ${appPrivacyEnabled ? "on" : ""}`}
-                aria-label={appPrivacyEnabled ? "Disable app privacy" : "Enable app privacy"}
-                aria-pressed={appPrivacyEnabled}
-                onClick={() => setAppPrivacyEnabled((current) => !current)}
-              >
-                <span className="manage-trust-toggle-knob" />
-              </button>
-            </div>
-
             <div className="manage-trust-preview-panel">
               <div className="manage-trust-logo-frame">
                 {previewLogoUrl && !imageFailed ? (
@@ -727,7 +719,7 @@ export default function ManageTrustPage() {
                   <textarea
                     value={whatsappDetails.message}
                     onChange={handleWhatsappChange("message")}
-                    placeholder="Hi, I want to know more about your app."
+                    placeholder={DEFAULT_WHATSAPP_MESSAGE}
                     disabled={loading || saving}
                     rows={3}
                   />
