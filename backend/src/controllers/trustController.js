@@ -67,6 +67,33 @@ function normalizeAppVisibility(value) {
   return String(value).trim().toLowerCase();
 }
 
+export async function updateTrustAppVisibility(req, res) {
+  try {
+    const trustId = String(req.params.id || "").trim();
+    const appVisibility = normalizeAppVisibility(req.body?.app_visibility ?? req.body?.appVisibility);
+
+    if (!appVisibility || !["public", "private"].includes(appVisibility)) {
+      return res.status(400).json({ success: false, message: "App visibility must be public or private" });
+    }
+    if (!(await ensureTrustAccess(req, res, trustId))) return;
+
+    const currentTrust = await viewTrustPanelDetails(trustId);
+    const trust = await updateTrustPanelDetailsService(trustId, {
+      name: currentTrust.name,
+      iconUrl: currentTrust.icon_url,
+      instagramLink: currentTrust.instagram_link,
+      facebookLink: currentTrust.facebook_link,
+      whatsappLink: currentTrust.whatsapp_link,
+      linkedinLink: currentTrust.linkedin_link,
+      youtubeUrl: currentTrust.youtube_url,
+      appVisibility
+    });
+    return res.status(200).json({ success: true, data: trust });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
 export async function updateTrustPanelDetails(req, res) {
   try {
     const trustId = String(req.params.id || "").trim();

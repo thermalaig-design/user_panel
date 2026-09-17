@@ -201,6 +201,8 @@ export default function ProductCreateWizard({
   const [stepSaving, setStepSaving] = useState(false);
   const [stepError, setStepError] = useState("");
   const [productCodeError, setProductCodeError] = useState("");
+  const [validationAttempted, setValidationAttempted] = useState(false);
+  const [showValidationModal, setShowValidationModal] = useState(false);
 
   const [categories, setCategories] = useState([]);
   const [attributesMaster, setAttributesMaster] = useState([]);
@@ -274,6 +276,12 @@ export default function ProductCreateWizard({
   }, [currentStep, step]);
 
   useEffect(() => {
+    if (step === 4) {
+      setValidationAttempted(true);
+    }
+  }, [step]);
+
+  useEffect(() => {
     if (!initialProduct) return;
 
     setDraftId(initialProduct.id ?? null);
@@ -320,6 +328,8 @@ export default function ProductCreateWizard({
     setStepError("");
     setSubmitError("");
     setProductCodeError("");
+    setValidationAttempted(false);
+    setShowValidationModal(false);
     setExistingSubscriptionId(initialProduct.subscription?.id ?? null);
     setProductSaved(mode === "edit");
     setShowSavedSpecsPrompt(false);
@@ -860,26 +870,61 @@ export default function ProductCreateWizard({
     }
   };
 
-  const canNext = () => {
-    if (stepSaving) return false;
-    if (step === 1) return basic.product_name && basic.category_id;
-    if (step === 2) return images.length > 0;
-    if (step === 3) {
-      if (!pricing.mrp) return false;
-      // DB check constraint (chk_duration_unit_pair) rejects any non-"lifetime"
-      // duration_unit with a null duration, so it must be required here too —
-      // otherwise the failure only surfaces at final save, as an unhandled error.
-      if (
-        typeChoice === "subscription" &&
-        !String(subscription.duration || "").trim()
-      ) {
-        return false;
-      }
-      if (typeChoice === "subscription" && !deriveBillingType(typeChoice, subscription)) return false;
-      return true;
+  const validationIssues = useMemo(() => {
+    const issues = {
+      1: [],
+      2: [],
+      3: [],
+      4: [],
+      5: [],
+    };
+
+    if (!String(basic.product_name || "").trim()) {
+      issues[1].push({ field: "product_name", message: "Product name is required." });
     }
-    return true;
+    if (!String(basic.category_id || "").trim()) {
+      issues[1].push({ field: "category_id", message: "Category is required." });
+    }
+    if (images.length === 0) {
+      issues[2].push({ field: "images", message: "At least one product image is required." });
+    }
+    if (!String(pricing.mrp || "").trim()) {
+      issues[3].push({ field: "mrp", message: "MRP is required." });
+    }
+    if (typeChoice === "subscription") {
+      if (!String(subscription.duration || "").trim()) {
+        issues[3].push({ field: "subscription_duration", message: "Subscription duration is required." });
+      } else if (!deriveBillingType(typeChoice, subscription)) {
+        issues[3].push({ field: "subscription_duration", message: SUBSCRIPTION_BILLING_TYPE_MESSAGE });
+      }
+    }
+
+    return issues;
+  }, [basic.product_name, basic.category_id, images.length, pricing.mrp, subscription, typeChoice]);
+
+  const missingRequiredIssues = useMemo(
+    () => Object.values(validationIssues).flat(),
+    [validationIssues],
+  );
+  const hasValidationIssues = missingRequiredIssues.length > 0;
+  const hasFieldIssue = (stepNumber, field) =>
+    validationAttempted && validationIssues[stepNumber]?.some((issue) => issue.field === field);
+  const hasStepIssue = (stepNumber) =>
+    validationAttempted && (validationIssues[stepNumber]?.length || 0) > 0;
+  const validationStepSummaries = STEP_META
+    .map((meta, index) => ({
+      stepNumber: index + 1,
+      label: meta.label,
+      issues: validationIssues[index + 1] || [],
+    }))
+    .filter((item) => item.issues.length > 0);
+
+  const canNext = () => !stepSaving;
+  /*
+      // duration_unit with a null duration, so it must be required here too —
   };
+
+  */
 
   const saveSpecifications = async ({ finalSubmit = false } = {}) => {
     const setSaveError = finalSubmit ? setSubmitError : setStepError;
@@ -921,16 +966,6 @@ export default function ProductCreateWizard({
 
   const goNext = async (target = step + 1) => {
     if (!canNext()) {
-      toast.error("Please fill all required fields before continuing.", {
-        toastId: "required-fields-warning",
-        position: "top-center",
-        autoClose: 3000,
-        hideProgressBar: false,
-        closeOnClick: true,
-        pauseOnHover: true,
-        draggable: true,
-        theme: "light",
-      });
       return;
     }
     setStepSaving(true);
@@ -939,24 +974,10 @@ export default function ProductCreateWizard({
 
     try {
       if (step === 1) {
-        const result = await onSaveDraft?.(basic, draftId);
-        setDraftId(result.product.id);
-        toast.success("Product saved as draft.", {
-          position: "top-center",
-          autoClose: 3000,
-          hideProgressBar: false,
-          closeOnClick: true,
-          pauseOnHover: true,
-          draggable: true,
-          theme: "light",
-        });
-        goToStep(target);
-        return;
-      }
-
-      if (step === 2) {
-        if (images.length === 0) {
-          toast.error("At least one product image is required.", {
+        if (basic.product_name && basic.category_id) {
+          const result = await onSaveDraft?.(basic, draftId);
+          setDraftId(result.product.id);
+          toast.success("Product saved as draft.", {
             position: "top-center",
             autoClose: 3000,
             hideProgressBar: false,
@@ -965,10 +986,14 @@ export default function ProductCreateWizard({
             draggable: true,
             theme: "light",
           });
-          return;
         }
+        goToStep(target);
+        return;
+      }
+
+      if (step === 2) {
         const newFiles = images.filter((img) => !img.uploaded).map((img) => img.file);
-        if (newFiles.length === 0 && removedImageIds.length === 0) {
+        if (!draftId || (newFiles.length === 0 && removedImageIds.length === 0)) {
           goToStep(target);
           return;
         }
@@ -984,13 +1009,17 @@ export default function ProductCreateWizard({
       }
 
       if (step === 3) {
+        if (!draftId || !pricing.mrp) {
+          goToStep(target);
+          return;
+        }
         const nonNeg = (value, parser) => {
           const parsed = value ? parser(value) : 0;
           return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
         };
         const billingType = deriveBillingType(typeChoice, subscription);
         if (!billingType) {
-          setStepError(SUBSCRIPTION_BILLING_TYPE_MESSAGE);
+          goToStep(target);
           return;
         }
         const pricingPayload = {
@@ -1032,22 +1061,15 @@ export default function ProductCreateWizard({
   };
 
   const handleSubmit = async () => {
-    setSubmitLoading(true);
     setSubmitError("");
+    setStepError("");
+    setValidationAttempted(true);
+    if (hasValidationIssues) {
+      setShowValidationModal(true);
+      return;
+    }
+    setSubmitLoading(true);
     try {
-      if (!basic.product_name || !basic.category_id) {
-        setSubmitError("Product name and category are required.");
-        return;
-      }
-      if (images.length === 0) {
-        setSubmitError("At least one product image is required.");
-        return;
-      }
-      if (!pricing.mrp) {
-        setSubmitError("MRP is required.");
-        return;
-      }
-
       let productId = draftId;
       const draftResult = await onSaveDraft?.(basic, productId);
       productId = draftResult?.product?.id || productId;
@@ -1268,6 +1290,8 @@ export default function ProductCreateWizard({
     setDraftId(null);
     setStepError("");
     setProductCodeError("");
+    setValidationAttempted(false);
+    setShowValidationModal(false);
   };
 
   const handleSkipSpecifications = () => {
@@ -1345,7 +1369,7 @@ export default function ProductCreateWizard({
         {STEP_META.map((meta, i) => (
           <div
             key={meta.label}
-            className={`step-item ${step > i + 1 ? "done" : ""} ${step === i + 1 ? "active" : ""}`}
+            className={`step-item ${step > i + 1 ? "done" : ""} ${step === i + 1 ? "active" : ""} ${hasStepIssue(i + 1) ? "has-error" : ""}`}
             onClick={() => {
               if (stepSaving) return;
               const target = i + 1;
@@ -1373,17 +1397,18 @@ export default function ProductCreateWizard({
                 <div className="form-group form-group-span-2">
                   <label>{typeChoice === "subscription" ? "Subscription Name *" : "Product Name *"}</label>
                   <input
-                    className="setu-input"
+                    className={`setu-input ${hasFieldIssue(1, "product_name") ? "input-error" : ""}`}
                     placeholder="e.g. ASUS ROG Phone 9"
                     value={basic.product_name}
                     onChange={(e) => updateBasic("product_name", e.target.value)}
                   />
+                  {hasFieldIssue(1, "product_name") && <div className="field-error">Product name is required.</div>}
                 </div>
                 <div className="form-group form-group-span-2">
                   <label>Category *</label>
                   <div className="category-select-row">
                     <select
-                      className="setu-input"
+                      className={`setu-input ${hasFieldIssue(1, "category_id") ? "input-error" : ""}`}
                       value={basic.category_id}
                       onChange={(e) => handleCategorySelect(e.target.value)}
                     >
@@ -1416,15 +1441,7 @@ export default function ProductCreateWizard({
                       🗂 Manage
                     </button>
                   </div>
-                </div>
-                <div className="form-group">
-                  <label>Alias Name</label>
-                  <input
-                    className="setu-input"
-                    placeholder="e.g. ROG Phone"
-                    value={basic.alias_name}
-                    onChange={(e) => updateBasic("alias_name", e.target.value)}
-                  />
+                  {hasFieldIssue(1, "category_id") && <div className="field-error">Category is required.</div>}
                 </div>
                 <div className="form-group">
                   <label>{typeChoice === "subscription" ? "Subscription Code" : "Product Code"}</label>
@@ -1514,6 +1531,7 @@ export default function ProductCreateWizard({
                   <span className="upload-hint">Crop to 3:4 portrait, exported at 1200 x 1600 px - max 5MB per image</span>
                 </div>
               </label>
+              {hasFieldIssue(2, "images") && <div className="field-error">At least one product image is required.</div>}
             </div>
           </div>
           {images.length > 0 && (
@@ -1573,13 +1591,14 @@ export default function ProductCreateWizard({
                 <div className="form-group">
                   <label>Total MRP (Rs) *</label>
                   <input
-                    className="setu-input"
+                    className={`setu-input ${hasFieldIssue(3, "mrp") ? "input-error" : ""}`}
                     type="number"
                     min="0"
                     placeholder="0.00"
                     value={pricing.mrp}
                     onChange={(e) => updatePricingNonNegative("mrp", e.target.value)}
                   />
+                  {hasFieldIssue(3, "mrp") && <div className="field-error">MRP is required.</div>}
                 </div>
                 <div className="form-group">
                   <label>Discount (%)</label>
@@ -1649,7 +1668,7 @@ export default function ProductCreateWizard({
                     <div className="form-group">
                       <label>Duration</label>
                       <input
-                        className="setu-input"
+                        className={`setu-input ${hasFieldIssue(3, "subscription_duration") ? "input-error" : ""}`}
                         type="number"
                         min="1"
                         step="1"
@@ -1657,6 +1676,11 @@ export default function ProductCreateWizard({
                         value={subscription.duration}
                         onChange={(e) => setSubscription((p) => ({ ...p, duration: e.target.value }))}
                       />
+                      {hasFieldIssue(3, "subscription_duration") && (
+                        <div className="field-error">
+                          {validationIssues[3].find((issue) => issue.field === "subscription_duration")?.message}
+                        </div>
+                      )}
                     </div>
                     {subscription.duration && !deriveBillingType(typeChoice, subscription) ? (
                       <div className="error-msg" style={{ gridColumn: "1 / -1" }}>
@@ -1874,6 +1898,23 @@ export default function ProductCreateWizard({
             <h3 className="section-title">✅ Review & Confirm</h3>
             <div className="section-badge">{`Step ${step} of ${totalSteps}`}</div>
           </div>
+          {validationStepSummaries.length > 0 && (
+            <div className="review-validation-panel">
+              <strong>Required information is missing</strong>
+              <div className="review-validation-list">
+                {validationStepSummaries.map((item) => (
+                  <button
+                    key={item.stepNumber}
+                    type="button"
+                    className="review-validation-chip"
+                    onClick={() => goToStep(item.stepNumber)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="review-layout">
             <div className="review-layout-main">
               <div className="review-section review-section-basic">
@@ -1886,10 +1927,6 @@ export default function ProductCreateWizard({
                   <div className="review-item">
                     <span>Category</span>
                     <strong>{selectedCatName}</strong>
-                  </div>
-                  <div className="review-item">
-                    <span>Alias Name</span>
-                    <strong>{basic.alias_name || "—"}</strong>
                   </div>
                   <div className="review-item">
                     <span>Code</span>
@@ -2002,6 +2039,49 @@ export default function ProductCreateWizard({
       {submitError && <div className="error-msg">{submitError}</div>}
       {categoriesError && (
         <div className="error-msg">Categories could not be loaded: {categoriesError}</div>
+      )}
+
+      {showValidationModal && (
+        <div className="category-modal-overlay">
+          <div className="category-modal product-validation-modal" role="dialog" aria-modal="true" aria-labelledby="product-validation-title">
+            <div className="product-validation-icon">!</div>
+            <div className="product-saved-copy">
+              <h3 id="product-validation-title">Complete required information</h3>
+              <p>Some mandatory fields are still missing before this product can be saved.</p>
+            </div>
+            <div className="product-validation-list">
+              {validationStepSummaries.map((item) => (
+                <button
+                  key={item.stepNumber}
+                  type="button"
+                  className="product-validation-row"
+                  onClick={() => {
+                    setShowValidationModal(false);
+                    goToStep(item.stepNumber);
+                  }}
+                >
+                  <span>{item.label}</span>
+                  <strong>{item.issues.length}</strong>
+                </button>
+              ))}
+            </div>
+            <div className="product-saved-actions">
+              <button className="btn-outline" type="button" onClick={() => setShowValidationModal(false)}>
+                Stay on Review
+              </button>
+              <button
+                className="btn-primary"
+                type="button"
+                onClick={() => {
+                  setShowValidationModal(false);
+                  goToStep(validationStepSummaries[0]?.stepNumber || 1);
+                }}
+              >
+                Go to First Missing Step
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {showSavedSpecsPrompt && (

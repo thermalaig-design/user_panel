@@ -14,7 +14,7 @@ import {
   Settings2
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { fetchTrusts } from "../../services/trustService";
+import { fetchTrustPanelDetails, fetchTrusts, updateTrustAppVisibility } from "../../services/trustService";
 import { logoutSession } from "../../services/authService";
 import { hasVisibleQuickActionsModules } from "../../services/quickActionsService";
 import { canViewModule, usePermissions } from "../../context/PermissionsContext";
@@ -99,6 +99,9 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
   const [switchingTrust, setSwitchingTrust] = useState(false);
   const [quickActionsTabVisible, setQuickActionsTabVisible] = useState(true);
   const [canSwitchTrust, setCanSwitchTrust] = useState(false);
+  const [isAppPublic, setIsAppPublic] = useState(true);
+  const [appPrivacyLoaded, setAppPrivacyLoaded] = useState(false);
+  const [appPrivacySaving, setAppPrivacySaving] = useState(false);
 
   useEffect(() => {
     const onResize = () => {
@@ -154,6 +157,45 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    const trustId = getSelectedTrustId();
+    setAppPrivacyLoaded(false);
+    if (!trustId) return undefined;
+
+    fetchTrustPanelDetails(trustId)
+      .then((trust) => {
+        if (cancelled) return;
+        setIsAppPublic(String(trust?.app_visibility || "public").toLowerCase() !== "private");
+        setAppPrivacyLoaded(true);
+      })
+      .catch(() => {
+        if (!cancelled) setAppPrivacyLoaded(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedTrust.name, selectedTrust.iconUrl]);
+
+  const handleTogglePrivacy = async () => {
+    const trustId = getSelectedTrustId();
+    if (!trustId || appPrivacySaving || !appPrivacyLoaded) return;
+
+    const nextIsPublic = !isAppPublic;
+    setIsAppPublic(nextIsPublic);
+    setAppPrivacySaving(true);
+
+    try {
+      await updateTrustAppVisibility(trustId, nextIsPublic ? "public" : "private");
+    } catch (error) {
+      setIsAppPublic(!nextIsPublic);
+      console.error("[trust] failed to update app privacy:", error?.message || error);
+    } finally {
+      setAppPrivacySaving(false);
+    }
+  };
+
   const homeTabVisible = homeSectionModuleIds.some((moduleId) => (
     (flagsLoading || isModuleEnabled(flags, moduleId)) &&
     (permissionsLoading || canViewModule(permissions, moduleId))
@@ -197,9 +239,26 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
           <div className={selectedTrust.iconUrl ? "brand-icon has-image" : "brand-icon"}>
             {selectedTrust.iconUrl ? <img src={selectedTrust.iconUrl} alt="" /> : <span>{selectedTrust.name.charAt(0).toUpperCase()}</span>}
           </div>
-          <div>
+          <div className="brand-text">
             <h2>{selectedTrust.name}</h2>
             <p>User Panel</p>
+          </div>
+        </div>
+
+        <div className="brand-privacy-row">
+          <div className="brand-privacy-toggle-group">
+            <span className={isAppPublic ? "brand-privacy-word" : "brand-privacy-word active"}>Private</span>
+            <button
+              type="button"
+              className={`brand-privacy-toggle ${isAppPublic ? "on" : ""}`}
+              aria-label={isAppPublic ? "Switch app to private" : "Switch app to public"}
+              aria-pressed={isAppPublic}
+              disabled={!appPrivacyLoaded || appPrivacySaving}
+              onClick={handleTogglePrivacy}
+            >
+              <span className="brand-privacy-toggle-knob" />
+            </button>
+            <span className={isAppPublic ? "brand-privacy-word active" : "brand-privacy-word"}>Public</span>
           </div>
         </div>
 
