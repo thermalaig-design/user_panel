@@ -487,15 +487,20 @@ function DashboardPage() {
           title: `${activeTrust?.name || "Trust"} app`,
           url
         });
-      } else if (navigator.clipboard?.writeText) {
+        return;
+      }
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+    }
+
+    try {
+      if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(url);
       } else {
         window.prompt("Copy app link", url);
       }
     } catch (err) {
-      if (err?.name !== "AbortError") {
-        setError(err.message || "Unable to share app link.");
-      }
+      setError(err.message || "Unable to share app link.");
     }
   };
 
