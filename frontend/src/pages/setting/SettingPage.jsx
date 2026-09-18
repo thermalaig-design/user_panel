@@ -1,5 +1,5 @@
 import PageShell from "../../components/layout/PageShell";
-import { ArrowRight, Landmark, Megaphone, PhoneCall, Settings2 } from "lucide-react";
+import { ArrowRight, Landmark, Megaphone, PhoneCall, Settings2, SlidersHorizontal } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchHomeActionsByTrust } from "../../services/homeActionsService";
@@ -78,6 +78,19 @@ function SettingPage() {
             <span className="setting-module-copy">
               <span className="setting-module-title">Theme</span>
               <span className="setting-module-desc">Preview and manage visual themes</span>
+            </span>
+            <span className="setting-module-arrow">
+              <ArrowRight className="setting-module-arrow-icon" />
+            </span>
+          </button>
+
+          <button type="button" className="setting-module-card features" onClick={() => navigate("/setting/features-control")}>
+            <span className="setting-module-icon-wrap">
+              <SlidersHorizontal className="setting-module-icon" />
+            </span>
+            <span className="setting-module-copy">
+              <span className="setting-module-title">Features control</span>
+              <span className="setting-module-desc">Turn app modules on or off</span>
             </span>
             <span className="setting-module-arrow">
               <ArrowRight className="setting-module-arrow-icon" />
