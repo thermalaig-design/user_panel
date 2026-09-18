@@ -719,6 +719,36 @@ function MemberDetailsPage() {
     );
   }
 
+  function renderAddStatusField() {
+    return (
+      <label className="member-details-box member-details-input-box">
+        <span>Profile Status</span>
+        <select
+          value={addForm.is_active ? "active" : "inactive"}
+          onChange={(event) => setAddForm((current) => ({ ...current, is_active: event.target.value === "active" }))}
+        >
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+      </label>
+    );
+  }
+
+  function renderEditStatusField() {
+    return (
+      <label className="member-details-box member-details-input-box">
+        <span>Profile Status</span>
+        <select
+          value={editForm.is_active ? "active" : "inactive"}
+          onChange={(event) => setEditForm((current) => ({ ...current, is_active: event.target.value === "active" }))}
+        >
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+      </label>
+    );
+  }
+
   async function handleSave() {
     if (!selected) return;
 
@@ -1513,6 +1543,7 @@ function MemberDetailsPage() {
                     ) : (
                       <>
                         {renderAddRoleField()}
+                        {renderAddStatusField()}
                         <div className="member-details-more-actions">
                           {renderMoreDetailsButton()}
                         </div>
@@ -1525,13 +1556,7 @@ function MemberDetailsPage() {
                         <DetailInputBox label="Membership No" value={addForm.membership_no} onChange={(value) => setAddForm((current) => ({ ...current, membership_no: value }))} />
                         {renderAddRoleField()}
                         <DetailInputBox label="Joined Date" type="date" value={addForm.joined_date} onChange={(value) => setAddForm((current) => ({ ...current, joined_date: value }))} />
-                        <label className="member-details-box member-details-input-box">
-                          <span>Profile Status</span>
-                          <select value={addForm.is_active ? "active" : "inactive"} onChange={(event) => setAddForm((current) => ({ ...current, is_active: event.target.value === "active" }))}>
-                            <option value="active">Active</option>
-                            <option value="inactive">Inactive</option>
-                          </select>
-                        </label>
+                        {renderAddStatusField()}
                       </DetailSection>
                       <DetailSection title="Profile" subtitle="Personal and identity details">
                     <div className="member-details-photo-panel member-details-photo-inline-panel">
@@ -1677,9 +1702,10 @@ function MemberDetailsPage() {
                         <PhoneInputBox label="Resident Landline" value={editForm.resident_landline} onChange={(value) => setEditForm((current) => ({ ...current, resident_landline: value }))} />
                         <PhoneInputBox label="Office Landline" value={editForm.office_landline} onChange={(value) => setEditForm((current) => ({ ...current, office_landline: value }))} />
                       </>
-                    ) : (
+                    ) : showSelectedFullDetails ? null : (
                       <>
                         {renderEditRoleField()}
+                        {renderEditStatusField()}
                         <div className="member-details-more-actions">
                           {renderMoreDetailsButton()}
                         </div>
@@ -1700,7 +1726,9 @@ function MemberDetailsPage() {
                         <DetailBox label="Resident Landline" value={selected.resident_landline} />
                         <DetailBox label="Office Landline" value={selected.office_landline} />
                       </>
-                    ) : null}
+                    ) : (
+                      <DetailBox label="Profile Status" value={selected.is_active === false ? "Inactive" : "Active"} />
+                    )}
                     <div className="member-details-more-actions">
                       {renderMoreDetailsButton()}
                     </div>
@@ -1719,16 +1747,7 @@ function MemberDetailsPage() {
                         <DetailInputBox label="Membership No" value={editForm.membership_no} onChange={(value) => setEditForm((current) => ({ ...current, membership_no: value }))} />
                         {renderEditRoleField()}
                         <DetailInputBox label="Joined Date" type="date" value={editForm.joined_date} onChange={(value) => setEditForm((current) => ({ ...current, joined_date: value }))} />
-                        <label className="member-details-box member-details-input-box">
-                          <span>Profile Status</span>
-                          <select
-                            value={editForm.is_active ? "active" : "inactive"}
-                            onChange={(event) => setEditForm((current) => ({ ...current, is_active: event.target.value === "active" }))}
-                          >
-                            <option value="active">Active</option>
-                            <option value="inactive">Inactive</option>
-                          </select>
-                        </label>
+                        {renderEditStatusField()}
                       </>
                     ) : (
                       <>
