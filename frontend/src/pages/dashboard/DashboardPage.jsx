@@ -496,12 +496,13 @@ function DashboardPage() {
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(url);
-      } else {
-        window.prompt("Copy app link", url);
+        return;
       }
-    } catch (err) {
-      setError(err.message || "Unable to share app link.");
+    } catch {
+      // Clipboard API unavailable or blocked (e.g. iframe permissions policy) — fall through to prompt.
     }
+
+    window.prompt("Copy app link", url);
   };
 
   const statCards = useMemo(() => {
