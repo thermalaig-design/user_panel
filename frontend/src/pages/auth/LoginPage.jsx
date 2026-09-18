@@ -16,7 +16,19 @@ function LoginPage() {
   const hasMobile = String(mobile || "").trim().length > 0;
 
   const openAppDownload = () => {
-    window.open("https://teiltd.in/app-download", "_blank", "noopener,noreferrer");
+    const url = "https://teiltd.in/app-download";
+    // When this page is embedded inside the member app's WebView (Android/
+    // Capacitor), window.open() from inside this iframe doesn't reliably
+    // open a new top-level window — it can fall back to navigating this same
+    // iframe, and the eventual redirect to play.google.com then gets refused
+    // because Google blocks its pages from loading inside any frame. Posting
+    // to the parent lets it open the link from the top-level window instead,
+    // where that redirect works normally.
+    if (window.self !== window.top) {
+      window.parent.postMessage({ type: "OPEN_EXTERNAL_LINK", url }, "*");
+      return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
   };
 
   const handleContinue = async () => {
