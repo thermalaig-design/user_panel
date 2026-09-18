@@ -16,7 +16,7 @@ function LoginPage() {
   const hasMobile = String(mobile || "").trim().length > 0;
 
   const openAppDownload = () => {
-    window.location.assign("https://teiltd.in/app-download");
+    window.open("https://teiltd.in/app-download", "_blank", "noopener,noreferrer");
   };
 
   const handleContinue = async () => {

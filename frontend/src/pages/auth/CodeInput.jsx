@@ -110,7 +110,7 @@ const CodeInput = forwardRef(function CodeInput({ id, value, onChange, label = "
               type="text"
               inputMode="numeric"
               autoComplete={index === 0 ? "one-time-code" : "off"}
-              maxLength={1}
+              maxLength={CODE_LENGTH}
               value={digit}
               onChange={(event) => handleChange(index, event)}
               onKeyDown={(event) => handleKeyDown(index, event)}
