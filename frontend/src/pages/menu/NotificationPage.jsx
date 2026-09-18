@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Pencil, Trash2, X } from "lucide-react";
+import { ArrowLeft, House, Pencil, Trash2, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { createNotification, deleteNotification, fetchNotifications, updateNotification } from "../../services/notificationService";
+import { fetchMembersFullDetailsByTrustId } from "../../services/membersService";
 import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./NotificationPage.css";
 
 const initialForm = {
   title: "",
   message: "",
-  type: "general",
-  targetAudience: "all",
-  isRead: false
+  audienceType: "all",
+  audiencePayload: "{}",
+  clickAction: "none",
+  expiresAt: ""
 };
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 const NOTIFICATION_CACHE_TTL_MS = 15 * 60 * 1000;
@@ -41,6 +43,22 @@ function formatDate(rawDate) {
   }).format(new Date(rawDate));
 }
 
+function safePrettyJson(value) {
+  if (!value) return "{}";
+  if (typeof value === "string") {
+    try {
+      return JSON.stringify(JSON.parse(value), null, 2);
+    } catch {
+      return value;
+    }
+  }
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return "{}";
+  }
+}
+
 function NotificationPage() {
   const navigate = useNavigate();
   const trustId = useMemo(() => getSelectedTrustId(), []);
@@ -51,16 +69,50 @@ function NotificationPage() {
   const [loading, setLoading] = useState(() => !cachedPayload);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({ title: "", message: "", expiresAt: "" });
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [formState, setFormState] = useState(initialForm);
   const [permissions, setPermissions] = useState(() => cachedPayload?.permissions || DEFAULT_PERMISSIONS);
   const [editingNotification, setEditingNotification] = useState(null);
+  const [roleOptions, setRoleOptions] = useState([]);
+  const [roleLoading, setRoleLoading] = useState(false);
+  const [selectedRoles, setSelectedRoles] = useState([]);
+  const [includeNullRoles, setIncludeNullRoles] = useState(false);
+  const [directoryItems, setDirectoryItems] = useState([]);
+  const [directoryLoading, setDirectoryLoading] = useState(false);
+  const [memberSearch, setMemberSearch] = useState("");
+  const [selectedMemberIds, setSelectedMemberIds] = useState([]);
+
+  const loadDirectoryData = async () => {
+    if (!trustId) return;
+    if (directoryLoading) return;
+    try {
+      setDirectoryLoading(true);
+      const response = await fetchMembersFullDetailsByTrustId(trustId);
+      const items = Array.isArray(response.items) ? response.items : [];
+      setDirectoryItems(items);
+      const uniqueRoles = [...new Set(items.map((item) => String(item.member_role || "").trim()).filter(Boolean))].sort((a, b) =>
+        a.localeCompare(b)
+      );
+      setRoleOptions(uniqueRoles);
+    } catch (err) {
+      setError(err.message || "Failed to load roles");
+    } finally {
+      setDirectoryLoading(false);
+    }
+  };
 
   const loadNotifications = async () => {
+    console.info("[notifications][load] start", {
+      trustId,
+      userId,
+      cached: Boolean(cachedPayload)
+    });
     if (!trustId) {
       setNotifications([]);
       setLoading(false);
       setError("Trust select nahi hua hai. Pehle trust select karo.");
+      console.warn("[notifications][load] blocked because trustId is empty", { userId });
       return;
     }
 
@@ -70,6 +122,12 @@ function NotificationPage() {
       }
       setError("");
       const payload = await fetchNotifications(trustId);
+      console.info("[notifications][load] response", {
+        trustId,
+        userId,
+        count: Array.isArray(payload.data) ? payload.data.length : 0,
+        permissions: payload.permissions || null
+      });
       setNotifications(payload.data || []);
       setPermissions(payload.permissions || DEFAULT_PERMISSIONS);
       primeCachedQuery(
@@ -81,6 +139,11 @@ function NotificationPage() {
         NOTIFICATION_CACHE_TTL_MS
       );
     } catch (err) {
+      console.error("[notifications][load] failed", {
+        trustId,
+        userId,
+        message: String(err?.message || err || "").trim()
+      });
       setError(err.message || "Failed to load notifications");
     } finally {
       setLoading(false);
@@ -90,6 +153,20 @@ function NotificationPage() {
   useEffect(() => {
     loadNotifications();
   }, [trustId]);
+
+  useEffect(() => {
+    if (!isFormOpen) return;
+    if (formState.audienceType !== "role") return;
+    if (roleOptions.length > 0) return;
+    loadDirectoryData();
+  }, [isFormOpen, formState.audienceType, roleOptions.length, trustId]);
+
+  useEffect(() => {
+    if (!isFormOpen) return;
+    if (formState.audienceType !== "users") return;
+    if (directoryItems.length > 0) return;
+    loadDirectoryData();
+  }, [isFormOpen, formState.audienceType, directoryItems.length, trustId]);
 
   useEffect(() => {
     if (!isFormOpen) return;
@@ -105,7 +182,13 @@ function NotificationPage() {
     if (!query) return notifications;
 
     return notifications.filter((item) =>
-      [item.title, item.message, item.type]
+      [
+        item.title,
+        item.message,
+        item.audience_type,
+        item.click_action,
+        JSON.stringify(item.audience_payload || {})
+      ]
         .map((value) => String(value || "").toLowerCase())
         .some((value) => value.includes(query))
     );
@@ -115,7 +198,12 @@ function NotificationPage() {
     if (!permissions.can_add) return;
     setEditingNotification(null);
     setFormState(initialForm);
+    setSelectedRoles([]);
+    setIncludeNullRoles(false);
+    setSelectedMemberIds([]);
+    setMemberSearch("");
     setError("");
+    setFieldErrors({ title: "", message: "", expiresAt: "" });
     setIsFormOpen(true);
   };
 
@@ -124,19 +212,33 @@ function NotificationPage() {
     setIsFormOpen(false);
     setFormState(initialForm);
     setEditingNotification(null);
+    setSelectedRoles([]);
+    setIncludeNullRoles(false);
+    setSelectedMemberIds([]);
+    setMemberSearch("");
+    setError("");
+    setFieldErrors({ title: "", message: "", expiresAt: "" });
   };
 
   const openEditForm = (item) => {
     if (!permissions.can_edit || !item) return;
+    const payload = item.audience_payload || {};
+    const existingRoles = Array.isArray(payload.roles) ? payload.roles.map((role) => String(role || "").trim()).filter(Boolean) : [];
     setEditingNotification(item);
     setFormState({
       title: item.title || "",
       message: item.message || "",
-      type: item.type || "general",
-      targetAudience: item.target_audience || "all",
-      isRead: item.is_read === true
+      audienceType: item.audience_type || "all",
+      audiencePayload: safePrettyJson(item.audience_payload),
+      clickAction: item.click_action || "none",
+      expiresAt: item.expires_at ? String(item.expires_at).slice(0, 16) : ""
     });
+    setSelectedRoles(existingRoles);
+    setIncludeNullRoles(payload.include_null_roles === true);
+    setSelectedMemberIds(Array.isArray(payload.member_ids) ? payload.member_ids.map((id) => String(id || "").trim()).filter(Boolean) : []);
+    setMemberSearch("");
     setError("");
+    setFieldErrors({ title: "", message: "", expiresAt: "" });
     setIsFormOpen(true);
   };
 
@@ -149,16 +251,33 @@ function NotificationPage() {
       setError("");
       return;
     }
+
     const title = formState.title.trim();
     const message = formState.message.trim();
+    const expiresAt = String(formState.expiresAt || "").trim();
 
-    if (!title) {
-      setError("Title is required");
+    const nextFieldErrors = {
+      title: title ? "" : "Title is required",
+      message: message ? "" : "Message is required",
+      expiresAt: expiresAt ? "" : "Expiry date/time is required"
+    };
+    setFieldErrors(nextFieldErrors);
+    if (nextFieldErrors.title || nextFieldErrors.message || nextFieldErrors.expiresAt) {
       return;
     }
-    if (!message) {
-      setError("Message is required");
-      return;
+
+    let audiencePayload = {};
+    if (formState.audienceType === "role") {
+      audiencePayload = { roles: selectedRoles.length > 0 ? selectedRoles : null, include_null_roles: includeNullRoles };
+    } else if (formState.audienceType === "users") {
+      audiencePayload = { member_ids: selectedMemberIds };
+    } else if (formState.audiencePayload.trim()) {
+      try {
+        audiencePayload = JSON.parse(formState.audiencePayload);
+      } catch {
+        setError("Audience payload valid JSON hona chahiye");
+        return;
+      }
     }
 
     try {
@@ -169,19 +288,27 @@ function NotificationPage() {
         userId,
         title,
         message,
-        type: formState.type,
-        targetAudience: formState.targetAudience,
-        isRead: formState.isRead
+        audienceType: formState.audienceType,
+        audiencePayload,
+        clickAction: formState.clickAction,
+        expiresAt: formState.expiresAt
       };
+
       if (editingNotification?.id) {
         await updateNotification(editingNotification.id, payload);
       } else {
         await createNotification(payload);
       }
+
       await loadNotifications();
       setIsFormOpen(false);
       setFormState(initialForm);
       setEditingNotification(null);
+      setSelectedRoles([]);
+      setIncludeNullRoles(false);
+      setSelectedMemberIds([]);
+      setMemberSearch("");
+      navigate("/menu/notifications", { replace: true });
     } catch (err) {
       setError(err.message || "Failed to save notification");
     } finally {
@@ -217,19 +344,59 @@ function NotificationPage() {
     }
   };
 
+  const audienceOptions = [
+    { value: "all", label: "All Members" },
+    { value: "role", label: "By Role" },
+    { value: "users", label: "Selected Users" }
+  ];
+
+  const memberOptions = useMemo(() => {
+    const query = memberSearch.trim().toLowerCase();
+    const items = directoryItems || [];
+    if (!query) return items;
+
+    return items.filter((item) =>
+      [item.name, item.mobile, item.membership_no, item.member_role]
+        .map((value) => String(value || "").toLowerCase())
+        .some((value) => value.includes(query))
+    );
+  }, [directoryItems, memberSearch]);
+
+  const hasNullRoleMembers = useMemo(
+    () => (directoryItems || []).some((item) => !String(item.member_role || "").trim()),
+    [directoryItems]
+  );
+
+  const clickActions = [
+    { value: "none", label: "None" },
+    { value: "noticeboard", label: "Noticeboard" },
+    { value: "events", label: "Events" },
+    { value: "gallery", label: "Gallery" },
+    { value: "directory", label: "Directory" },
+    { value: "donations", label: "Donations" },
+    { value: "facilities", label: "Facilities" },
+    { value: "achievements", label: "Achievements" },
+    { value: "executive_body", label: "Executive Body" },
+    { value: "contact_us", label: "Contact Us" }
+  ];
+
   return (
     <PageShell
       title="Notification"
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="notification-header module-page-header">
-          <button type="button" className="notification-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/menu")}>
+          <button type="button" className="notification-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/home")}>
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
             <h2>Notification</h2>
-            <p>Manage records from notifications table</p>
+            <p>Manage records from notification table</p>
           </div>
-          <button
+          <button type="button" className="notification-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <House size={18} />
+          </button>
+          {isFormOpen ? null : (
+            <button
             type="button"
             className="notification-create-btn"
             onClick={openCreateForm}
@@ -238,71 +405,93 @@ function NotificationPage() {
           >
             Create Notification
           </button>
+          ) }
+          
         </div>
-      }
+      )}
     >
       <section className="notification-page">
         <div className="notification-toolbar">
           <strong>Total Notifications: {notifications.length}</strong>
           <input
             type="search"
-            placeholder="Search by title, message, type..."
+            placeholder="Search by title, message, audience, action..."
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
         </div>
 
-        {error ? <p className="notification-state error">{error}</p> : null}
-        {loading ? <p className="notification-state">Loading notifications...</p> : null}
+        {!isFormOpen ? (
+          <>
+            {error ? <p className="notification-state error">{error}</p> : null}
+            {loading ? <p className="notification-state">Loading notifications...</p> : null}
 
-        {!loading && filteredNotifications.length === 0 ? (
-          <article className="notification-empty-card empty-state-card">
-            <h3>No Data</h3>
-            <p>No notifications data available.</p>
-          </article>
-        ) : null}
-
-        {filteredNotifications.length > 0 ? (
-          <div className="notification-list">
-            {filteredNotifications.map((item) => (
-              <article key={item.id} className="notification-card">
-                <div className="notification-card-top">
-                  <span className={item.type === "vip" ? "notification-pill vip" : "notification-pill"}>
-                    {item.type === "vip" ? "VIP" : "general"}
-                  </span>
-                  <span className="notification-audience">{item.target_audience || "all"}</span>
-                  <time>{formatDate(item.created_at)}</time>
-                  <div className="notification-card-actions">
-                    <button type="button" onClick={() => openEditForm(item)} disabled={saving || !permissions.can_edit} aria-label="Edit notification">
-                      <Pencil size={16} />
-                    </button>
-                    <button type="button" onClick={() => handleDelete(item)} disabled={saving || !permissions.can_delete} aria-label="Delete notification">
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                </div>
-                <h3>{item.title}</h3>
-                <p>{item.message}</p>
+            {!loading && filteredNotifications.length === 0 ? (
+              <article className="notification-empty-card empty-state-card">
+                <h3>No Data</h3>
+                <p>No notifications data available.</p>
               </article>
-            ))}
-          </div>
+            ) : null}
+
+            {filteredNotifications.length > 0 ? (
+              <div className="notification-list">
+                {filteredNotifications.map((item) => (
+                  <article key={item.id} className="notification-card">
+                    <div className="notification-card-top">
+                      <span className={item.audience_type === "all" ? "notification-pill" : "notification-pill muted"}>
+                        {item.audience_type || "all"}
+                      </span>
+                      <span className="notification-audience">{item.click_action || "none"}</span>
+                      <time>{formatDate(item.created_at)}</time>
+                      <div className="notification-card-actions">
+                        <button type="button" onClick={() => openEditForm(item)} disabled={saving || !permissions.can_edit} aria-label="Edit notification">
+                          <Pencil size={16} />
+                        </button>
+                        <button type="button" onClick={() => handleDelete(item)} disabled={saving || !permissions.can_delete} aria-label="Delete notification">
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </div>
+                    <h3>{item.title}</h3>
+                    <p>{item.message}</p>
+                    <div className="notification-meta">
+                      <span>Expires: {item.expires_at ? formatDate(item.expires_at) : "No expiry"}</span>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : null}
+          </>
         ) : null}
 
         {isFormOpen ? (
-          <div className="notification-modal-overlay" onClick={closeCreateForm}>
-            <form className="notification-modal-card" onSubmit={handleSubmit} onClick={(event) => event.stopPropagation()}>
-              <button type="button" className="notification-modal-close" onClick={closeCreateForm}>
-                <X size={18} />
-              </button>
-              <h3>{editingNotification ? "Edit Notification" : "Create Notification"}</h3>
+          <div className="notification-form-screen">
+            <form className="notification-form-card" onSubmit={handleSubmit}>
+              <div className="notification-form-head">
+                <div>
+                  <h3>{editingNotification ? "Edit Notification" : "Create Notification"}</h3>
+                  <p>Compose and target a notification for the selected trust.</p>
+                </div>
+                <button type="button" className="notification-modal-close" onClick={closeCreateForm}>
+                  <X size={18} />
+                </button>
+              </div>
+
+              {error ? <p className="notification-inline-error" role="alert" aria-live="assertive">{error}</p> : null}
+
               <label>
                 <span>Title *</span>
                 <input
                   type="text"
                   placeholder="Enter notification title"
                   value={formState.title}
-                  onChange={(event) => setFormState((prev) => ({ ...prev, title: event.target.value }))}
+                  onChange={(event) => {
+                    const nextValue = event.target.value;
+                    setFormState((prev) => ({ ...prev, title: nextValue }));
+                    if (nextValue.trim()) setFieldErrors((prev) => ({ ...prev, title: "" }));
+                  }}
                 />
+                {fieldErrors.title ? <p className="notification-inline-error" role="alert" aria-live="assertive">{fieldErrors.title}</p> : null}
               </label>
               <label>
                 <span>Message *</span>
@@ -310,42 +499,160 @@ function NotificationPage() {
                   rows={5}
                   placeholder="Enter notification message"
                   value={formState.message}
-                  onChange={(event) => setFormState((prev) => ({ ...prev, message: event.target.value }))}
+                  onChange={(event) => {
+                    const nextValue = event.target.value;
+                    setFormState((prev) => ({ ...prev, message: nextValue }));
+                    if (nextValue.trim()) setFieldErrors((prev) => ({ ...prev, message: "" }));
+                  }}
                 />
+                {fieldErrors.message ? <p className="notification-inline-error" role="alert" aria-live="assertive">{fieldErrors.message}</p> : null}
               </label>
               <div className="notification-form-row">
                 <label>
-                  <span>Type</span>
+                  <span>Audience Type</span>
                   <select
-                    value={formState.type}
-                    onChange={(event) => setFormState((prev) => ({ ...prev, type: event.target.value }))}
+                    value={formState.audienceType}
+                    onChange={(event) => {
+                      const nextType = event.target.value;
+                      setFormState((prev) => ({ ...prev, audienceType: nextType }));
+                      if ((nextType === "role" || nextType === "users") && directoryItems.length === 0) {
+                        loadDirectoryData();
+                      }
+                      if (nextType !== "role") {
+                        setSelectedRoles([]);
+                        setIncludeNullRoles(false);
+                      }
+                      if (nextType !== "users") {
+                        setSelectedMemberIds([]);
+                        setMemberSearch("");
+                      }
+                    }}
                   >
-                    <option value="general">general</option>
-                    <option value="vip">VIP</option>
+                    {audienceOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <label>
-                  <span>Audience</span>
+                  <span>Click Action</span>
                   <select
-                    value={formState.targetAudience}
-                    onChange={(event) => setFormState((prev) => ({ ...prev, targetAudience: event.target.value }))}
+                    value={formState.clickAction}
+                    onChange={(event) => setFormState((prev) => ({ ...prev, clickAction: event.target.value }))}
                   >
-                    <option value="all">all</option>
-                    <option value="Trustee">Trustee</option>
-                    <option value="Patron">Patron</option>
-                    <option value="Doctor">Doctor</option>
-                    <option value="Employee">Employee</option>
+                    {clickActions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
                   </select>
                 </label>
               </div>
-              <label className="notification-checkbox">
-                <input
-                  type="checkbox"
-                  checked={formState.isRead}
-                  onChange={(event) => setFormState((prev) => ({ ...prev, isRead: event.target.checked }))}
-                />
-                <span>Mark as read</span>
-              </label>
+              <div className="notification-form-row">
+                <label>
+                  <span>Expires At</span>
+                  <input
+                    type="datetime-local"
+                    className="notification-datetime-input"
+                    value={formState.expiresAt}
+                    onClick={(event) => {
+                      try { event.target.showPicker(); } catch {}
+                    }}
+                    onChange={(event) => {
+                      const nextValue = event.target.value;
+                      setFormState((prev) => ({ ...prev, expiresAt: nextValue }));
+                      if (nextValue.trim()) setFieldErrors((prev) => ({ ...prev, expiresAt: "" }));
+                    }}
+                  />
+                  {fieldErrors.expiresAt ? <p className="notification-inline-error" role="alert" aria-live="assertive">{fieldErrors.expiresAt}</p> : null}
+                </label>
+                <div className="notification-audience-panel">
+                  {formState.audienceType === "role" ? (
+                    <div className="notification-role-box">
+                      <div className="notification-role-box-head">
+                        <span>Roles</span>
+                        {directoryLoading ? <strong>Loading...</strong> : null}
+                      </div>
+                      <div className="notification-role-list">
+                        {roleOptions.length > 0 ? (
+                          roleOptions.map((role) => {
+                            const checked = selectedRoles.includes(role);
+                            return (
+                              <label key={role} className="notification-role-item">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={(event) => {
+                                    const nextChecked = event.target.checked;
+                                    setSelectedRoles((current) => {
+                                      if (nextChecked) return [...new Set([...current, role])];
+                                      return current.filter((item) => item !== role);
+                                    });
+                                  }}
+                                />
+                                <span>{role}</span>
+                              </label>
+                            );
+                          })
+                        ) : (
+                          <p className="notification-state">No roles available.</p>
+                        )}
+                      </div>
+                      <label className="notification-checkbox notification-role-null-option">
+                        <input
+                          type="checkbox"
+                          checked={includeNullRoles}
+                          onChange={(event) => setIncludeNullRoles(event.target.checked)}
+                        />
+                        <span>No Role</span>
+                      </label>
+                    </div>
+                  ) : formState.audienceType === "users" ? (
+                    <div className="notification-user-box">
+                      <div className="notification-role-box-head">
+                        <span>Members</span>
+                        {directoryLoading ? <strong>Loading...</strong> : null}
+                      </div>
+                      <input
+                        type="search"
+                        placeholder="Search by name or mobile..."
+                        value={memberSearch}
+                        onChange={(event) => setMemberSearch(event.target.value)}
+                      />
+                      <div className="notification-user-list">
+                        {memberOptions.length > 0 ? (
+                          memberOptions.map((item) => {
+                            const memberId = item.reg_id || item.member_id || item.members_id || item.id || "";
+                            const checked = selectedMemberIds.includes(memberId);
+                            return (
+                              <label key={memberId || `${item.name}-${item.mobile}`} className="notification-user-item">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={(event) => {
+                                    const nextChecked = event.target.checked;
+                                    setSelectedMemberIds((current) => {
+                                      if (nextChecked) return [...new Set([...current, memberId])];
+                                      return current.filter((id) => id !== memberId);
+                                    });
+                                  }}
+                                />
+                                <span className="notification-user-copy">
+                                  <strong>{item.name || "Unnamed Member"}</strong>
+                                  <small>{item.mobile || item.membership_no || "-"}</small>
+                                </span>
+                              </label>
+                            );
+                          })
+                        ) : (
+                          <p className="notification-state">No members found.</p>
+                        )}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
               <div className="notification-modal-actions">
                 <button type="button" className="notification-soft-btn" onClick={closeCreateForm}>
                   Cancel

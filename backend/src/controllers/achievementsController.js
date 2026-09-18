@@ -1,5 +1,5 @@
 import { supabase } from "../config/supabaseClient.js";
-import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { ensureModuleEnabledForTrust, getUserFeaturePermissions } from "../services/permissionService.js";
 import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
 import {
   prepareAchievementAttachments,
@@ -7,6 +7,10 @@ import {
 } from "../utils/achievementsAttachmentStorage.js";
 
 const ACHIEVEMENTS_TABLE = process.env.ACHIEVEMENTS_TABLE || "achievements";
+const ACHIEVEMENTS_BUCKET =
+  process.env.ACHIEVEMENTS_STORAGE_BUCKET ||
+  process.env.VITE_ACHIEVEMENTS_BUCKET ||
+  "achievements";
 const ACHIEVEMENTS_CACHE_TTL_MS = 60 * 1000;
 
 function normalizeAchievementType(value) {
@@ -68,6 +72,37 @@ function normalizeAttachments(value) {
     .filter(Boolean);
 }
 
+function extractAchievementStoragePath(url = "") {
+  const cleanUrl = String(url || "").trim();
+  if (!cleanUrl) return null;
+
+  try {
+    const parsed = new URL(cleanUrl);
+    const marker = `/object/public/${ACHIEVEMENTS_BUCKET}/`;
+    const index = parsed.pathname.indexOf(marker);
+    if (index >= 0) {
+      return decodeURIComponent(parsed.pathname.slice(index + marker.length)).trim() || null;
+    }
+
+    const pathPart = parsed.pathname.replace(/^\/+/, "");
+    const bucketPrefix = `${ACHIEVEMENTS_BUCKET}/`;
+    const bucketIndex = pathPart.indexOf(bucketPrefix);
+    if (bucketIndex >= 0) {
+      return decodeURIComponent(pathPart.slice(bucketIndex + bucketPrefix.length)).trim() || null;
+    }
+  } catch {
+    // fallback below
+  }
+
+  const marker = `${ACHIEVEMENTS_BUCKET}/`;
+  const index = cleanUrl.indexOf(marker);
+  if (index >= 0) {
+    return cleanUrl.slice(index + marker.length).split("?")[0].trim() || null;
+  }
+
+  return null;
+}
+
 function normalizeAchievement(row = {}) {
   return {
     id: row.id || null,
@@ -104,6 +139,7 @@ export async function fetchAchievements(req, res) {
     if (!trustId) {
       return res.status(400).json({ success: false, message: "trustId is required" });
     }
+    if (!(await ensureModuleEnabledForTrust(req, res, trustId, "achievements", "Achievements"))) return;
 
     const permissions = userId
       ? await getUserFeaturePermissions(userId, "achievements")
@@ -353,6 +389,24 @@ export async function deleteAchievement(req, res) {
       if (!canDelete) {
         return res.status(403).json({ success: false, message: "You do not have delete access for achievements" });
       }
+    }
+
+    const { data: existingAchievement, error: fetchError } = await supabase
+      .from(ACHIEVEMENTS_TABLE)
+      .select("attachments")
+      .eq("trust_id", trustId)
+      .eq("id", achievementId)
+      .maybeSingle();
+
+    if (fetchError) throw new Error(fetchError.message);
+
+    const attachmentPaths = normalizeAttachments(existingAchievement?.attachments)
+      .map((item) => extractAchievementStoragePath(item?.url || item?.value || item?.publicUrl || ""))
+      .filter(Boolean);
+
+    if (attachmentPaths.length) {
+      const { error: storageError } = await supabase.storage.from(ACHIEVEMENTS_BUCKET).remove(attachmentPaths);
+      if (storageError) throw new Error(storageError.message);
     }
 
     const { error } = await supabase.from(ACHIEVEMENTS_TABLE).delete().eq("trust_id", trustId).eq("id", achievementId);

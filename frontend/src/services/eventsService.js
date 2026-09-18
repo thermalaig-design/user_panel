@@ -1,4 +1,5 @@
 import { cachedQuery, invalidateCache } from "../utils/responseCache";
+import { getAuthHeaders } from "./authHeaders";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
@@ -50,7 +51,7 @@ export async function fetchEventsByTrust(trustId, userId = "") {
   const payload = await cachedQuery(
     key,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/events?${params.toString()}`);
+      const res = await fetch(`${API_BASE_URL}/events?${params.toString()}`, { headers: getAuthHeaders() });
       return readPayload(res, "Failed to fetch events");
     },
     15000
@@ -73,7 +74,7 @@ export async function fetchEventById(trustId, eventId, userId = "") {
   const payload = await cachedQuery(
     key,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/events/${eventId}${query}`);
+      const res = await fetch(`${API_BASE_URL}/events/${eventId}${query}`, { headers: getAuthHeaders() });
       return readPayload(res, "Failed to fetch event details");
     },
     15000
@@ -90,7 +91,7 @@ export async function uploadEventAttachment(file, { trustId = "", eventId = "" }
 
   const res = await fetch(`${API_BASE_URL}/events/upload`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, eventId, attachment })
   });
 
@@ -101,7 +102,7 @@ export async function uploadEventAttachment(file, { trustId = "", eventId = "" }
 export async function createEvent(payload = {}) {
   const res = await fetch(`${API_BASE_URL}/events`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify(payload)
   });
 
@@ -113,7 +114,7 @@ export async function createEvent(payload = {}) {
 export async function updateEvent(eventId, payload = {}, trustId = "") {
   const res = await fetch(`${API_BASE_URL}/events/${eventId}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify(payload)
   });
 
@@ -126,7 +127,7 @@ export async function updateEvent(eventId, payload = {}, trustId = "") {
 export async function updateEventStatus(eventId, payload = {}, trustId = "") {
   const res = await fetch(`${API_BASE_URL}/events/${eventId}/status`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify(payload)
   });
 
@@ -139,7 +140,7 @@ export async function updateEventStatus(eventId, payload = {}, trustId = "") {
 export async function deleteEvent(eventId, trustId = "", userId = "") {
   const res = await fetch(`${API_BASE_URL}/events/${eventId}`, {
     method: "DELETE",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId })
   });
 

@@ -1,4 +1,5 @@
 import { cachedQuery, invalidateCache } from "../utils/responseCache";
+import { getAuthHeaders } from "./authHeaders";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
@@ -49,7 +50,7 @@ export async function fetchNoticeboard({ trustId, userId, search = "", sortBy = 
   const payload = await cachedQuery(
     key,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/noticeboard?${params.toString()}`);
+      const res = await fetch(`${API_BASE_URL}/noticeboard?${params.toString()}`, { headers: getAuthHeaders() });
       return readPayload(res, "Failed to fetch notices");
     },
     15000
@@ -57,6 +58,7 @@ export async function fetchNoticeboard({ trustId, userId, search = "", sortBy = 
 
   return {
     data: (payload.data || []).map(normalizeNotice),
+    totalSizeKb: Number.isFinite(Number(payload.totalSizeKb)) ? Number(payload.totalSizeKb) : 0,
     permissions: payload.permissions || { can_view: true, can_add: true, can_edit: true, can_delete: true }
   };
 }
@@ -71,7 +73,7 @@ export async function fetchNoticeById(trustId, noticeId, userId) {
   const payload = await cachedQuery(
     key,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/noticeboard/${noticeId}${query}`);
+      const res = await fetch(`${API_BASE_URL}/noticeboard/${noticeId}${query}`, { headers: getAuthHeaders() });
       return readPayload(res, "Failed to fetch notice details");
     },
     15000
@@ -83,7 +85,7 @@ export async function fetchNoticeById(trustId, noticeId, userId) {
 export async function createNoticeboardEntry({ trustId, userId, name, description, type, status, startDate, endDate, attachments }) {
   const res = await fetch(`${API_BASE_URL}/noticeboard`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({
       trustId,
       userId,
@@ -106,7 +108,7 @@ export async function createNoticeboardEntry({ trustId, userId, name, descriptio
 export async function updateNoticeboardEntry(noticeId, { trustId, userId, name, description, type, status, startDate, endDate, attachments }) {
   const res = await fetch(`${API_BASE_URL}/noticeboard/${noticeId}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({
       trustId,
       userId,
@@ -129,7 +131,7 @@ export async function updateNoticeboardEntry(noticeId, { trustId, userId, name, 
 export async function updateNoticeboardStatus(noticeId, { trustId, userId, status }) {
   const res = await fetch(`${API_BASE_URL}/noticeboard/${noticeId}/status`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId, status })
   });
 
@@ -142,7 +144,7 @@ export async function updateNoticeboardStatus(noticeId, { trustId, userId, statu
 export async function deleteNoticeboardEntry(noticeId, { trustId, userId }) {
   const res = await fetch(`${API_BASE_URL}/noticeboard/${noticeId}`, {
     method: "DELETE",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId })
   });
 

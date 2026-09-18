@@ -1,9 +1,9 @@
-import { ArrowLeft, Eye, Pencil, X } from "lucide-react";
+import { ArrowLeft, Eye, House, Pencil, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { fetchSponsors, removeSponsorFlash, updateSponsorFlash } from "../../services/sponsorService";
-import { readModuleCache, writeModuleCache } from "../../utils/moduleCache";
+import { peekStaleModuleCache, readModuleCache, writeModuleCache } from "../../utils/moduleCache";
 import "./SponsorPage.css";
 
 function getSelectedTrust() {
@@ -41,6 +41,10 @@ function clearCachedCreatedSponsor() {
 function normalizeSponsorForList(item, trustId) {
   if (!item) return null;
   const isMy = String(item.trust_id || "").trim() === String(trustId || "").trim();
+  // --- Old logic: flash was only "active" if it also fell within a start_date/end_date
+  // window. The getsponsors RPC no longer returns start_date/end_date, so this always
+  // evaluated to inactive. Replaced below by using flash_status straight from the API.
+  /*
   const startDate = item.start_date ? new Date(item.start_date) : null;
   const endDate = item.end_date ? new Date(item.end_date) : null;
   const isValidDateRange =
@@ -49,6 +53,8 @@ function normalizeSponsorForList(item, trustId) {
   const now = new Date();
   const isLiveWindow = isValidDateRange && now >= startDate && now <= endDate;
   const effectiveFlashStatus = item.flash_status === "active" && isLiveWindow ? "active" : "inactive";
+  */
+  const effectiveFlashStatus = item.flash_status === "active" ? "active" : "inactive";
   return {
     ...item,
     co_partner: item.co_partner || item.copartner || "",
@@ -77,7 +83,7 @@ function buildSummary(rows) {
   return {
     total: rows.length,
     my: rows.filter((r) => r.is_my).length,
-    others: rows.filter((r) => !r.is_my).length,
+    others: rows.filter((r) => r.is_setu).length,
     active: rows.filter((r) => r.flash_status === "active").length,
     inactive: rows.filter((r) => r.flash_status !== "active").length
   };
@@ -111,7 +117,9 @@ function SponsorPage() {
   const trust = useMemo(() => getSelectedTrust(), []);
   const userId = useMemo(() => getUserId(), []);
   const sponsorCacheKey = useMemo(() => `sponsors:${trust.id}:${userId}`, [trust.id, userId]);
-  const cachedPayload = useMemo(() => readModuleCache(sponsorCacheKey, SPONSOR_CACHE_AGE), [sponsorCacheKey]);
+  const cachedPayload = useMemo(() => {
+    return readModuleCache(sponsorCacheKey, SPONSOR_CACHE_AGE) || peekStaleModuleCache(sponsorCacheKey);
+  }, [sponsorCacheKey]);
   const cachedRows = useMemo(
     () => (cachedPayload?.data || []).map((item) => normalizeSponsorForList(item, trust.id)).filter(Boolean),
     [cachedPayload, trust.id]
@@ -132,7 +140,8 @@ function SponsorPage() {
     can_delete: false
   });
   const [actionBusy, setActionBusy] = useState("");
-  const [actionError, setActionError] = useState("");
+  const [pageError, setPageError] = useState("");
+  const [launchError, setLaunchError] = useState("");
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isLaunchOpen, setIsLaunchOpen] = useState(false);
   const [isMobileView, setIsMobileView] = useState(false);
@@ -236,7 +245,7 @@ function SponsorPage() {
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     const filteredRows = rows.filter((item) => {
-      const typeOk = typeTab === "my" ? item.is_my : !item.is_my && item.is_setu;
+      const typeOk = typeTab === "my" ? item.is_my : item.is_setu;
       const statusOk =
         statusTab === "all" ? true : statusTab === "active" ? item.flash_status === "active" : item.flash_status !== "active";
       const textOk =
@@ -260,7 +269,7 @@ function SponsorPage() {
   }, [rows, search, typeTab, statusTab, sortBy]);
 
   const typeSummary = useMemo(() => {
-    const typedRows = rows.filter((item) => (typeTab === "my" ? item.is_my : !item.is_my && item.is_setu));
+    const typedRows = rows.filter((item) => (typeTab === "my" ? item.is_my : item.is_setu));
     return buildSummary(typedRows);
   }, [rows, typeTab]);
 
@@ -305,7 +314,7 @@ function SponsorPage() {
     if (!sponsor?.id || !trust.id || actionBusy) return;
     try {
       setActionBusy(`status-${sponsor.id}`);
-      setActionError("");
+      setPageError("");
       if (nextStatus === "active") {
         const hasStart = Boolean(sponsor.start_date);
         const hasEnd = Boolean(sponsor.end_date);
@@ -318,7 +327,7 @@ function SponsorPage() {
 
         if (!isValidRange || now < startDate || now > endDate) {
           const message = "Please schedule valid start and end dates before activating sponsor.";
-          setActionError(message);
+          setPageError(message);
           setIsLaunchOpen(false);
           setSelectedId(sponsor.id);
           setLaunchForm(createLaunchForm(sponsor));
@@ -346,7 +355,7 @@ function SponsorPage() {
         end_date: flash?.end_date ?? item.end_date
       }));
     } catch (error) {
-      setActionError(error.message || "Failed to update sponsor status");
+      setPageError(error.message || "Failed to update sponsor status");
     } finally {
       setActionBusy("");
     }
@@ -356,7 +365,7 @@ function SponsorPage() {
     if (!sponsor?.id || !trust.id || actionBusy) return;
     try {
       setActionBusy(`remove-${sponsor.id}`);
-      setActionError("");
+      setPageError("");
       const response = await removeSponsorFlash(sponsor.id, trust.id, userId);
       const updatedSponsor = response?.sponsor || null;
       setRows((prev) => {
@@ -385,7 +394,7 @@ function SponsorPage() {
 
       setSelectedId((prev) => (prev === sponsor.id ? "" : prev));
     } catch (error) {
-      setActionError(error.message || "Failed to remove sponsor from flash");
+      setPageError(error.message || "Failed to remove sponsor from flash");
     } finally {
       setActionBusy("");
     }
@@ -398,18 +407,19 @@ function SponsorPage() {
       launchForm.priority === "" || launchForm.priority === null ? null : Number(launchForm.priority);
 
     if (!Number.isFinite(durationValue) || durationValue <= 0) {
-      setActionError("Duration must be greater than 0 seconds.");
+      setLaunchError("Duration must be greater than 0 seconds.");
       return;
     }
     if (priorityValue !== null && !Number.isFinite(priorityValue)) {
-      setActionError("Priority must be a valid number.");
+      setLaunchError("Priority must be a valid number.");
       return;
     }
 
     const hasSchedule = Boolean(launchForm.start_date && launchForm.end_date);
     try {
       setActionBusy(`launch-${selected.id}`);
-      setActionError("");
+      setLaunchError("");
+      setPageError("");
       const flash = await updateSponsorFlash(selected.id, {
         trustId: trust.id,
         userId,
@@ -431,8 +441,8 @@ function SponsorPage() {
       setIsLaunchOpen(false);
       setIsDetailsOpen(false);
     } catch (error) {
-      setActionError(error.message || "Failed to save launch advertisement");
       setIsLaunchOpen(false);
+      setPageError(error.message || "Failed to save launch advertisement");
     } finally {
       setActionBusy("");
     }
@@ -463,7 +473,7 @@ function SponsorPage() {
   return (
     <PageShell
       title="Sponsors"
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="sponsor-topbar module-page-header">
           <button type="button" className="sponsor-back-btn module-page-back" aria-label="Go back" onClick={handleHeaderBack}>
             <ArrowLeft size={18} />
@@ -472,6 +482,9 @@ function SponsorPage() {
             <h2>Sponsors</h2>
             <p>Manage sponsor profiles and details</p>
           </div>
+          <button type="button" className="sponsor-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <House size={18} />
+          </button>
           <button
             type="button"
             className="mobile-header-create-btn"
@@ -481,7 +494,7 @@ function SponsorPage() {
             + Create
           </button>
         </div>
-      }
+      )}
     >
       <section className="sponsor-page">
         <section className={isMobileDetailOpen ? "sponsor-left panel mobile-hidden" : "sponsor-left panel"}>
@@ -614,20 +627,24 @@ function SponsorPage() {
                     <option value="inactive">Inactive</option>
                   </select>
                 </label>
-                {selected.is_my ? (
-                  <button
-                    type="button"
-                    className="flash-remove-btn"
-                    onClick={() => handleFlashRemove(selected)}
-                    disabled={Boolean(actionBusy) || !permissions.can_delete}
-                  >
-                    {actionBusy === `remove-${selected.id}` ? "Removing..." : "Remove"}
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  className="flash-remove-btn"
+                  onClick={() => handleFlashRemove(selected)}
+                  disabled={Boolean(actionBusy) || !permissions.can_delete}
+                >
+                  {actionBusy === `remove-${selected.id}`
+                    ? "Removing..."
+                    : selected.is_my
+                      ? "Remove"
+                      : "Remove from my list"}
+                </button>
               </div>
             ) : null}
           </div>
-          {actionError ? <p className="form-error sponsor-inline-error">{actionError}</p> : null}
+          {pageError && !isDetailsOpen && !isLaunchOpen ? (
+            <p className="form-error sponsor-inline-error">{pageError}</p>
+          ) : null}
           {selected ? (
             <>
               <article className="preview-card">
@@ -658,7 +675,10 @@ function SponsorPage() {
                     <button
                       type="button"
                       className="preview-secondary-btn"
-                      onClick={() => setIsDetailsOpen(true)}
+                      onClick={() => {
+                        setPageError("");
+                        setIsDetailsOpen(true);
+                      }}
                     >
                       <Eye size={16} />
                       View Details
@@ -746,6 +766,7 @@ function SponsorPage() {
                 type="button"
                 className="preview-secondary-btn launch-btn"
                 onClick={() => {
+                  setLaunchError("");
                   setLaunchForm(createLaunchForm(selected));
                   setIsLaunchOpen(true);
                 }}
@@ -782,7 +803,7 @@ function SponsorPage() {
               <h3>Activate Sponsor</h3>
               <p>Set schedule, duration, and priority.</p>
             </div>
-            {actionError ? <p className="form-error sponsor-inline-error">{actionError}</p> : null}
+            {launchError ? <p className="form-error sponsor-inline-error">{launchError}</p> : null}
             <div className="launch-form-grid">
               <label>
                 <span>Start Date</span>

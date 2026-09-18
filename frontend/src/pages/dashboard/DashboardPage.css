@@ -49,6 +49,97 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
+.dashboard-hero-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dashboard-share-app-btn {
+  min-height: 52px;
+  border: 0;
+  border-radius: 16px;
+  padding: 0 22px;
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: #fff;
+  background: linear-gradient(135deg, #0877f2 0%, #14b8ff 46%, #c026d3 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+    inset 20px 0 28px rgba(255, 255, 255, 0.12),
+    0 16px 30px rgba(37, 99, 235, 0.32),
+    0 0 0 4px rgba(255, 255, 255, 0.12);
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  isolation: isolate;
+}
+
+.dashboard-share-app-btn::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+.dashboard-share-app-btn::before {
+  inset: 0;
+  padding: 2px;
+  border-radius: inherit;
+  background: conic-gradient(from var(--share-ring-angle, 0deg), transparent 0 18%, #ffffff 26%, #60a5fa 31%, #f0abfc 37%, transparent 50% 100%);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  animation: dashboard-share-ring 2.6s linear infinite;
+}
+
+.dashboard-share-app-btn .dashboard-share-app-glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 26% 50%, rgba(255, 255, 255, 0.28), transparent 24%),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.18), transparent 42%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0));
+  opacity: 1;
+  pointer-events: none;
+}
+
+.dashboard-share-app-btn svg,
+.dashboard-share-app-btn span {
+  position: relative;
+  z-index: 1;
+}
+
+.dashboard-share-app-btn:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+    inset 20px 0 28px rgba(255, 255, 255, 0.14),
+    0 20px 34px rgba(37, 99, 235, 0.38),
+    0 0 0 5px rgba(255, 255, 255, 0.16);
+}
+
+.dashboard-share-app-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.82;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 10px 22px rgba(37, 99, 235, 0.2);
+}
+
+.dashboard-share-app-btn:disabled::before {
+  animation: none;
+  opacity: 0;
+}
+
 .dashboard-hero-meta strong,
 .dashboard-hero-meta span {
   display: block;
@@ -113,6 +204,7 @@
 .dashboard-stat-card h3 {
   margin: 10px 0 6px;
   font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .dashboard-stat-card span {
@@ -130,8 +222,12 @@
 
 .dashboard-main-grid {
   display: grid;
-  grid-template-columns: 1.05fr 1fr;
+  grid-template-columns: 1fr;
   gap: 16px;
+}
+
+.dashboard-main-grid.with-products {
+  grid-template-columns: 1.05fr 1fr;
 }
 
 .dashboard-main-grid.secondary {
@@ -155,110 +251,6 @@
   margin: 6px 0 0;
   color: #8b6f55;
   font-size: 0.82rem;
-}
-
-.dashboard-panel-highlight {
-  background:
-    radial-gradient(circle at left center, rgba(36, 93, 131, 0.08), transparent 34%),
-    linear-gradient(180deg, #fffaf3, #fff5e7);
-}
-
-.dashboard-ring {
-  min-width: 112px;
-  min-height: 112px;
-  border-radius: 999px;
-  border: 10px solid #2f7e70;
-  display: grid;
-  place-items: center;
-  text-align: center;
-  color: #16384f;
-  background: #fff;
-}
-
-.dashboard-ring strong,
-.dashboard-ring span {
-  display: block;
-}
-
-.dashboard-ring strong {
-  font-size: 1.5rem;
-  line-height: 1;
-}
-
-.dashboard-ring span {
-  font-size: 0.76rem;
-  color: #8b6f55;
-}
-
-.dashboard-ring-3d {
-  min-width: 184px;
-  min-height: 184px;
-  padding: 14px;
-  border: none;
-  background: conic-gradient(#2d7f71 0 180deg, #c79247 180deg 360deg);
-  box-shadow:
-    inset 0 -14px 22px rgba(28, 43, 69, 0.18),
-    0 24px 34px rgba(28, 43, 69, 0.16);
-  position: relative;
-}
-
-.dashboard-ring-3d::before {
-  content: "";
-  position: absolute;
-  inset: 12px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0));
-  pointer-events: none;
-}
-
-.dashboard-ring-core {
-  width: 100%;
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #fffdf8, #f6ebd9);
-  display: grid;
-  place-items: center;
-  align-content: center;
-  box-shadow:
-    inset 0 8px 12px rgba(255, 255, 255, 0.9),
-    inset 0 -10px 18px rgba(178, 145, 96, 0.16);
-  position: relative;
-  z-index: 1;
-}
-
-.dashboard-breakdown {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.dashboard-breakdown div {
-  padding: 14px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.8);
-  border: 1px solid #e7d5c1;
-}
-
-.dashboard-breakdown label,
-.dashboard-breakdown strong,
-.dashboard-breakdown small {
-  display: block;
-}
-
-.dashboard-breakdown label {
-  color: #8b6f55;
-  font-size: 0.9rem;
-}
-
-.dashboard-breakdown strong {
-  margin-top: 8px;
-  font-size: 1.6rem;
-}
-
-.dashboard-breakdown small {
-  margin-top: 8px;
-  color: #8b6f55;
-  line-height: 1.45;
 }
 
 .dashboard-list {
@@ -378,9 +370,15 @@
   align-items: start;
 }
 
+.dashboard-insight-head > div:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .dashboard-insight-head span,
 .dashboard-insight-head strong {
   display: block;
+  overflow-wrap: break-word;
 }
 
 .dashboard-insight-head span {
@@ -395,6 +393,7 @@
 .dashboard-insight-icon {
   width: 42px;
   height: 42px;
+  flex-shrink: 0;
   border-radius: 14px;
   display: grid;
   place-items: center;
@@ -425,6 +424,63 @@
 .dashboard-insight-card.blue {
   background: linear-gradient(180deg, #f7fbff, #e5f0ff);
   color: #245d83;
+}
+
+.dashboard-products-overview {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background:
+    radial-gradient(circle at top right, rgba(22, 56, 79, 0.08), transparent 32%),
+    linear-gradient(180deg, #fffdf9, #f2f8f7);
+}
+
+.dashboard-products-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(126px, 1fr));
+  gap: 12px;
+  height: 100%;
+}
+
+.dashboard-products-metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #d8e5df;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.dashboard-products-metric span,
+.dashboard-products-metric strong,
+.dashboard-products-metric small {
+  display: block;
+}
+
+.dashboard-products-metric span {
+  color: #547267;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.dashboard-products-metric strong {
+  margin-top: 10px;
+  color: #16384f;
+  font-size: 2rem;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-products-metric small {
+  margin-top: 10px;
+  color: #6f5a49;
+  line-height: 1.35;
+}
+
+.dashboard-products-top {
+  grid-column: 1 / -1;
 }
 
 .dashboard-panel.error {
@@ -464,6 +520,7 @@
 .dashboard-downloads-block strong {
   font-size: 1.8rem;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .dashboard-downloads-block button {
@@ -476,6 +533,11 @@
   font-weight: 700;
   cursor: pointer;
   font-size: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  line-height: 1.15;
 }
 
 .dashboard-downloads-block button:disabled {
@@ -515,16 +577,103 @@
   font-size: 0.82rem;
 }
 
+.dashboard-premium-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(20, 24, 31, 0.52);
+  backdrop-filter: blur(4px);
+}
+
+.dashboard-premium-modal {
+  width: min(100%, 420px);
+  position: relative;
+  padding: 28px;
+  border-radius: 20px;
+  border: 1px solid #e2cfb8;
+  background: linear-gradient(180deg, #fffdf8, #fff5e7);
+  box-shadow: 0 26px 70px rgba(22, 31, 45, 0.28);
+  text-align: center;
+}
+
+.dashboard-premium-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #e2cfb8;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.8);
+  color: #3b2a1d;
+  cursor: pointer;
+}
+
+.dashboard-premium-icon {
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 16px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  color: #8a5717;
+  background: linear-gradient(180deg, #fff4d8, #f4d6a0);
+  box-shadow: inset 0 0 0 1px rgba(138, 87, 23, 0.14);
+}
+
+.dashboard-premium-modal h3 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.dashboard-premium-modal p {
+  margin: 10px auto 20px;
+  max-width: 320px;
+  color: #765f49;
+  line-height: 1.5;
+}
+
+.dashboard-premium-buy-btn {
+  min-height: 44px;
+  width: 100%;
+  border: 0;
+  border-radius: 14px;
+  padding: 0 18px;
+  background: linear-gradient(135deg, #16384f, #2d7f71);
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 14px 28px rgba(22, 56, 79, 0.22);
+}
+
+@property --share-ring-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes dashboard-share-ring {
+  to {
+    --share-ring-angle: 360deg;
+  }
+}
+
 @media (max-width: 980px) {
   .dashboard-hero,
   .dashboard-main-grid,
-  .dashboard-main-grid.secondary,
-  .dashboard-breakdown {
+  .dashboard-main-grid.secondary {
     grid-template-columns: 1fr;
   }
 
   .dashboard-stats-grid,
   .dashboard-insight-grid,
+  .dashboard-products-grid,
   .dashboard-downloads-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -536,6 +685,10 @@
   .dashboard-hero-meta,
   .dashboard-list-meta {
     min-width: 0;
+  }
+
+  .dashboard-hero-actions {
+    justify-content: flex-start;
   }
 
   .dashboard-list-item {
@@ -563,15 +716,14 @@
     grid-template-columns: 1fr;
   }
 
-  .dashboard-ring {
-    min-width: 96px;
-    min-height: 96px;
-    border-width: 8px;
+  .dashboard-products-grid {
+    grid-template-columns: 1fr;
   }
 
-  .dashboard-ring-3d {
-    min-width: 150px;
-    min-height: 150px;
-    margin-inline: auto;
+  .dashboard-hero-actions,
+  .dashboard-share-app-btn,
+  .dashboard-hero-meta {
+    width: 100%;
   }
+
 }

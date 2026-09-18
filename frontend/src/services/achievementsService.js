@@ -1,4 +1,5 @@
 import { cachedQuery, invalidateCache } from "../utils/responseCache";
+import { getAuthHeaders } from "./authHeaders";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
@@ -36,7 +37,15 @@ async function readPayload(res, fallbackMessage) {
   return payload;
 }
 
-export async function fetchAchievementsByTrust({ trustId, userId = "", search = "", sortBy = "date_latest", status = "all", type = "all" }) {
+export async function fetchAchievementsByTrust({
+  trustId,
+  userId = "",
+  search = "",
+  sortBy = "date_latest",
+  status = "all",
+  type = "all",
+  bypassCache = false
+}) {
   const params = new URLSearchParams();
   if (trustId) params.set("trustId", trustId);
   if (userId) params.set("userId", userId);
@@ -46,14 +55,12 @@ export async function fetchAchievementsByTrust({ trustId, userId = "", search = 
   if (type) params.set("type", type);
 
   const key = `achievements:list:${trustId}:${userId}:${search}:${sortBy}:${status}:${type}`;
-  const payload = await cachedQuery(
-    key,
-    async () => {
-      const res = await fetch(`${API_BASE_URL}/achievements?${params.toString()}`);
-      return readPayload(res, "Failed to fetch achievements");
-    },
-    15000
-  );
+  const queryFn = async () => {
+    const res = await fetch(`${API_BASE_URL}/achievements?${params.toString()}`, { headers: getAuthHeaders() });
+    return readPayload(res, "Failed to fetch achievements");
+  };
+
+  const payload = bypassCache ? await queryFn() : await cachedQuery(key, queryFn, 15000);
 
   return {
     data: (payload.data || []).map(normalizeAchievement),
@@ -71,7 +78,7 @@ export async function fetchAchievementById(trustId, achievementId, userId = "") 
   const payload = await cachedQuery(
     key,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/achievements/${achievementId}${query}`);
+      const res = await fetch(`${API_BASE_URL}/achievements/${achievementId}${query}`, { headers: getAuthHeaders() });
       return readPayload(res, "Failed to fetch achievement details");
     },
     15000
@@ -83,7 +90,7 @@ export async function fetchAchievementById(trustId, achievementId, userId = "") 
 export async function createAchievementEntry({ trustId, userId, name, description, type, status, attachments }) {
   const res = await fetch(`${API_BASE_URL}/achievements`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId, name, description, type, status, attachments })
   });
 
@@ -96,7 +103,7 @@ export async function createAchievementEntry({ trustId, userId, name, descriptio
 export async function updateAchievementEntry(achievementId, { trustId, userId, name, description, type, status, attachments }) {
   const res = await fetch(`${API_BASE_URL}/achievements/${achievementId}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId, name, description, type, status, attachments })
   });
 
@@ -109,7 +116,7 @@ export async function updateAchievementEntry(achievementId, { trustId, userId, n
 export async function updateAchievementStatusEntry(achievementId, { trustId, userId, status }) {
   const res = await fetch(`${API_BASE_URL}/achievements/${achievementId}/status`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId, status })
   });
 
@@ -122,7 +129,7 @@ export async function updateAchievementStatusEntry(achievementId, { trustId, use
 export async function deleteAchievementEntry(achievementId, { trustId, userId }) {
   const res = await fetch(`${API_BASE_URL}/achievements/${achievementId}`, {
     method: "DELETE",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId })
   });
 

@@ -1,5 +1,5 @@
 import { supabase } from "../config/supabaseClient.js";
-import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { ensureModuleEnabledForTrust, getUserFeaturePermissions } from "../services/permissionService.js";
 import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
 import { prepareEventAttachments, serializeStoredEventAttachment, uploadEventAttachment } from "../utils/eventsAttachmentStorage.js";
 
@@ -93,6 +93,26 @@ function normalizeAttachments(value) {
     .filter(Boolean);
 }
 
+function getEventStoragePathFromUrl(url = "") {
+  const cleanUrl = String(url || "").trim();
+  if (!cleanUrl) return null;
+
+  try {
+    const parsed = new URL(cleanUrl);
+    const marker = "/storage/v1/object/public/";
+    const markerIndex = parsed.pathname.indexOf(marker);
+    if (markerIndex === -1) return null;
+
+    const remainder = parsed.pathname.slice(markerIndex + marker.length);
+    const parts = remainder.split("/").filter(Boolean);
+    if (parts.length < 2) return null;
+
+    return parts.slice(1).join("/");
+  } catch {
+    return null;
+  }
+}
+
 function normalizeEvent(row = {}) {
   return {
     id: row.id || null,
@@ -115,7 +135,7 @@ function normalizeEvent(row = {}) {
 }
 
 async function ensurePermissions(userId, action = "view") {
-  const permissions = await getUserFeaturePermissions(userId, "events");
+  const permissions = await getUserFeaturePermissions(userId, "Events");
   if (action === "add") return permissions.can_add;
   if (action === "edit") return permissions.can_edit;
   if (action === "delete") return permissions.can_delete;
@@ -131,9 +151,10 @@ export async function fetchEvents(req, res) {
     if (!trustId) {
       return res.status(400).json({ success: false, message: "trustId is required" });
     }
+    if (!(await ensureModuleEnabledForTrust(req, res, trustId, "events", "Events"))) return;
 
     const permissions = userId
-      ? await getUserFeaturePermissions(userId, "events")
+      ? await getUserFeaturePermissions(userId, "Events")
       : { can_view: true, can_add: true, can_edit: true, can_delete: true };
 
     if (userId) {
@@ -415,6 +436,25 @@ export async function deleteEvent(req, res) {
       if (!canDelete) {
         return res.status(403).json({ success: false, message: "You do not have delete access for events" });
       }
+    }
+
+    const { data: existingRows, error: fetchError } = await supabase
+      .from(EVENTS_TABLE)
+      .select("attachments")
+      .eq("id", eventId)
+      .eq("trust_id", trustId)
+      .limit(1);
+
+    if (fetchError) throw new Error(fetchError.message);
+
+    const attachmentUrls = Array.isArray(existingRows?.[0]?.attachments) ? existingRows[0].attachments : [];
+    const storagePaths = attachmentUrls
+      .map(getEventStoragePathFromUrl)
+      .filter(Boolean);
+
+    if (storagePaths.length > 0) {
+      const { error: removeError } = await supabase.storage.from(process.env.EVENTS_STORAGE_BUCKET || process.env.VITE_EVENTS_BUCKET || "events").remove(storagePaths);
+      if (removeError) throw new Error(removeError.message);
     }
 
     const { error } = await supabase.from(EVENTS_TABLE).delete().eq("id", eventId).eq("trust_id", trustId);

@@ -1,31 +1,49 @@
 import { ArrowRight, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { fetchTrusts } from "../../services/trustService";
+import { fetchTrusts, getTrustsCacheKey } from "../../services/trustService";
+import { peekCachedQuery } from "../../utils/responseCache";
+import { selectTrustAndNavigate } from "./postLoginTrustRouting";
 import "./SelectTrustPage.css";
 
 function SelectTrustPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
-  const [trusts, setTrusts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const userId = localStorage.getItem("userId") || "";
   const loginIdentifier = localStorage.getItem("loginIdentifier") || "";
+  const cacheKey = getTrustsCacheKey("", "", userId, loginIdentifier);
+  const cachedPayload = peekCachedQuery(cacheKey);
+  const cachedTrusts = useMemo(
+    () => (Array.isArray(cachedPayload?.data) ? cachedPayload.data : []),
+    [cachedPayload]
+  );
+  const hasCachedTrusts = cachedTrusts.length > 0;
+  const [trusts, setTrusts] = useState(cachedTrusts);
+  const [loading, setLoading] = useState(() => !hasCachedTrusts);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (hasCachedTrusts) {
+      setTrusts(cachedTrusts);
+      setLoading(false);
+    }
+  }, [cachedTrusts, hasCachedTrusts]);
 
   useEffect(() => {
     let mounted = true;
 
     const load = async () => {
-      setLoading(true);
       setError("");
+      if (!hasCachedTrusts) {
+        setLoading(true);
+      }
       try {
         const data = await fetchTrusts("", "", userId, loginIdentifier);
         if (mounted) setTrusts(data);
       } catch (err) {
         if (mounted) setError(err.message || "Unable to load trusts");
       } finally {
-        if (mounted) setLoading(false);
+        if (mounted && !hasCachedTrusts) setLoading(false);
       }
     };
 
@@ -33,7 +51,7 @@ function SelectTrustPage() {
     return () => {
       mounted = false;
     };
-  }, [userId, loginIdentifier]);
+  }, [hasCachedTrusts, userId, loginIdentifier]);
 
   const filteredTrusts = useMemo(() => {
     const term = String(search || "").trim().toLowerCase();
@@ -47,10 +65,17 @@ function SelectTrustPage() {
 
   const hasTrusts = useMemo(() => filteredTrusts.length > 0, [filteredTrusts]);
 
-  const handleTrustSelect = (trust) => {
-    localStorage.setItem("selectedTrust", JSON.stringify(trust));
-    localStorage.setItem("trustId", trust.id || "");
-    navigate("/dashboard", { state: { trust } });
+  const handleTrustSelect = async (trust) => {
+    // Each trust can have its own users.id for the same logged-in person, so the
+    // trust-specific id returned by fetchTrusts() must win over the id captured
+    // at login — otherwise permission checks after switching trusts run against
+    // the wrong trust's user_roles rows.
+    await selectTrustAndNavigate({
+      trust,
+      navigate,
+      fallbackUserId: userId,
+      loginIdentifier
+    });
   };
 
   return (

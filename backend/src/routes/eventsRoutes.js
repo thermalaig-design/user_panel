@@ -8,8 +8,10 @@ import {
   updateEventStatus,
   uploadEventImage
 } from "../controllers/eventsController.js";
+import { requireAuth } from "../middleware/authMiddleware.js";
 
 const router = Router();
+router.use(requireAuth);
 
 router.get("/", fetchEvents);
 router.get("/:id", fetchEventById);

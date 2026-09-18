@@ -1,14 +1,17 @@
 import { supabase } from "../config/supabaseClient.js";
 import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { uploadProfilePhotoToBucket } from "../utils/profilePhotoStorage.js";
 
 const REG_MEMBERS_TABLE = process.env.REG_MEMBERS_TABLE || "reg_members";
 const MEMBERS_TABLE = process.env.MEMBERS_TABLE || "Members";
 const MEMBER_PROFILES_TABLE = process.env.MEMBER_PROFILES_TABLE || "member_profiles";
 const FAMILY_MEMBERS_TABLE = process.env.FAMILY_MEMBERS_TABLE || "family_members";
 const MEMBER_TABLE_CANDIDATES = [...new Set([MEMBERS_TABLE, "Members", "members"].filter(Boolean))];
-const MEMBER_FEATURE_KEY = process.env.MEMBER_FEATURE_KEY || "User Profile";
+const MEMBER_PROFILE_TABLE_CANDIDATES = [...new Set([MEMBER_PROFILES_TABLE, "member_profile", "Member_Profile", "MemberProfile"].filter(Boolean))];
+const MEMBER_FEATURE_KEY = process.env.MEMBER_FEATURE_KEY || "Profile";
 const TRUST_TABLE_CANDIDATES = [...new Set([process.env.TRUSTS_TABLE, "Trust", "trusts", "trust", "mst_trusts"].filter(Boolean))];
 const REG_MEMBERS_FETCH_BATCH_SIZE = 1000;
+const REMOVED_MEMBER_TRUST_ID = "39d43f73-19f6-4f02-8950-f9f81c7706ce";
 
 function cleanText(value) {
   return String(value || "").trim();
@@ -213,10 +216,20 @@ async function fetchRegMemberById(regId) {
 }
 
 async function fetchMemberProfileByMemberId(memberId) {
-  const { data, error } = await supabase.from(MEMBER_PROFILES_TABLE).select("*");
-  if (error) throw new Error(error.message);
-  const row = (data || []).find((item) => rowMatchesIdentifier(item, memberId));
-  return row ? normalizeMemberProfileRow(row) : null;
+  const normalizedMemberId = cleanText(memberId);
+  if (!normalizedMemberId) return null;
+
+  for (const table of MEMBER_PROFILE_TABLE_CANDIDATES) {
+    const { data, error } = await supabase.from(table).select("*");
+    if (error) {
+      if (isMissingTableError(error)) continue;
+      throw new Error(error.message);
+    }
+    const row = (data || []).find((item) => rowMatchesIdentifier(item, normalizedMemberId));
+    if (row) return normalizeMemberProfileRow(row);
+  }
+
+  return null;
 }
 
 async function fetchOtherMemberships(memberId, currentRegId = "") {
@@ -331,6 +344,27 @@ async function fetchMembersByIds(memberIds = []) {
     if (matches.length) break;
   }
   return matches;
+}
+
+async function fetchMemberProfilesByMemberIds(memberIds = []) {
+  const normalizedIds = [...new Set((memberIds || []).map((value) => cleanText(value)).filter(Boolean))];
+  if (!normalizedIds.length) return [];
+
+  for (const table of MEMBER_PROFILE_TABLE_CANDIDATES) {
+    const columnCandidates = ["members_id", "member_id", "memberId"];
+    for (const column of columnCandidates) {
+      const { data, error } = await supabase.from(table).select("*").in(column, normalizedIds);
+      if (error) {
+        if (isMissingTableError(error) || isMissingColumnError(error, column)) continue;
+        throw new Error(error.message);
+      }
+      if ((data || []).length) {
+        return (data || []).map(normalizeMemberProfileRow);
+      }
+    }
+  }
+
+  return [];
 }
 
 async function fetchRegisteredMembersByExactMobile(mobileDigits = "", trustId = "") {
@@ -476,6 +510,30 @@ function buildLowercaseMemberNamePayload(body = {}) {
     member_name: resolvedName,
     members_name: resolvedName
   };
+}
+
+function hasOwnValue(body = {}, key) {
+  return Object.prototype.hasOwnProperty.call(body, key);
+}
+
+function buildRegisteredMemberUpdatePayload(body = {}, namePayloadBuilder = getNamePayload) {
+  let payload = {};
+  if (hasOwnValue(body, "membership_number")) {
+    payload = buildMembershipNumberPayload(body.membership_number, payload);
+  }
+  if (hasOwnValue(body, "name")) {
+    payload = { ...payload, ...namePayloadBuilder(body) };
+  }
+  if (hasOwnValue(body, "role")) {
+    payload.role = cleanDisplayText(body.role);
+  }
+  if (hasOwnValue(body, "joined_date")) {
+    payload.joined_date = body.joined_date || null;
+  }
+  if (hasOwnValue(body, "is_active")) {
+    payload.is_active = body.is_active !== false;
+  }
+  return payload;
 }
 
 async function getMemberPermissions(userId) {
@@ -681,6 +739,171 @@ export async function fetchRegisteredMembersDirectory(req, res) {
   }
 }
 
+export async function fetchMembersFullDetailsByTrustId(req, res) {
+  try {
+    const trustId = cleanText(req.query?.trustId || req.query?.trust_id);
+    const userId = cleanText(req.query?.userId || req.query?.user_id);
+    const permissions = await getMemberPermissions(userId);
+    if (!permissions.can_view) {
+      return res.status(403).json({ success: false, message: "You do not have view access for members" });
+    }
+    if (!trustId) {
+      return res.status(400).json({ success: false, message: "trust_id is required" });
+    }
+
+    let items = [];
+    let rpcError = null;
+
+    const rpcResponse = await supabase.rpc("get_members_full_details_by_trust_id", {
+      p_trust_id: trustId
+    });
+
+    rpcError = rpcResponse.error || null;
+    console.log("[fetchMembersFullDetailsByTrustId] rpc response", {
+      trustId,
+      error: rpcError?.message || null,
+      rows: Array.isArray(rpcResponse.data) ? rpcResponse.data.length : 0,
+      sample: rpcResponse.data?.[0]
+        ? {
+            reg_member_id: rpcResponse.data[0].reg_member_id || null,
+            reg_members_trust_id: rpcResponse.data[0].reg_members_trust_id || null,
+            member_id: rpcResponse.data[0].members_id || rpcResponse.data[0].member_id || null,
+            members_trust_id: rpcResponse.data[0].members_trust_id || null,
+            trust_id: rpcResponse.data[0].trust_id || null
+          }
+        : null
+    });
+    const rpcItems = (rpcResponse.data || []).map((row) => {
+      const memberId = cleanText(row.members_id || row.member_id || row.id);
+      const regId = cleanText(row.reg_member_id || row.reg_id || row.registration_id || row.id);
+      const memberTrustId = cleanText(row.member_trust_id || row.members_trust_id || "");
+      return {
+        reg_id: regId || null,
+        member_id: memberId || null,
+        trust_id: cleanText(row.trust_id || trustId),
+        reg_members_trust_id: cleanText(row.reg_members_trust_id || row.trust_id || trustId),
+        member_trust_id: memberTrustId,
+        members_trust_id: memberTrustId,
+        name: cleanDisplayText(row.name || row.member_name || row.Name || ""),
+        mobile: cleanDisplayText(row.mobile || row.Mobile || row.phone || row.phone_no || row.mobile_no || ""),
+        phone: cleanDisplayText(row.phone || row.mobile || row.Mobile || row.phone_no || row.mobile_no || ""),
+        phone_no: cleanDisplayText(row.phone_no || row.phone || row.mobile || row.Mobile || row.mobile_no || ""),
+        trust_name: cleanDisplayText(row.trust_name || row.trustTitle || ""),
+        legal_name: cleanDisplayText(row.legal_name || row.company_name || row.company || ""),
+        member_role: cleanDisplayText(row.member_role || row.role || ""),
+        gender: cleanDisplayText(row.gender || ""),
+        membership_no: cleanDisplayText(row.membership_number || row.membership_no || row.membership_id || ""),
+        joined_date: row.joined_date || null,
+        is_active: row.is_active !== false,
+        dob: row.date_of_birth || row.dob || row.DOB || row.birth_date || row.date_of_birthday || null,
+        blood_group: cleanDisplayText(row.blood_group || ""),
+        marital_status: cleanDisplayText(row.marital_status || row.maritalStatus || ""),
+        home_address: cleanDisplayText(row.home_address || row.address_home || row.address || ""),
+        office_address: cleanDisplayText(row.office_address || row.address_office || ""),
+        company_name: cleanDisplayText(row.company_name || ""),
+        resident_landline: cleanDisplayText(row.resident_landline || ""),
+        office_landline: cleanDisplayText(row.office_landline || ""),
+        email: cleanDisplayText(row.email || row.Email || ""),
+        nationality: cleanDisplayText(row.nationality || ""),
+        aadhaar_id: cleanDisplayText(row.aadhaar_id || ""),
+        whatsapp: cleanDisplayText(row.whatsapp || row.whatsapp_no || ""),
+        instagram: cleanDisplayText(row.instagram || ""),
+        linkedin: cleanDisplayText(row.linkedin || ""),
+        facebook: cleanDisplayText(row.facebook || ""),
+        twitter: cleanDisplayText(row.twitter || ""),
+        emergency_name: cleanDisplayText(row.emergency_contact_name || row.emergency_name || ""),
+        emergency_number: cleanDisplayText(row.emergency_contact_number || row.emergency_number || ""),
+        spouse_name: cleanDisplayText(row.spouse_name || ""),
+        spouse_contact: cleanDisplayText(row.spouse_contact || ""),
+        no_of_children: Number.isFinite(Number(row.no_of_children)) ? Number(row.no_of_children) : "",
+        profile_photo_url: cleanDisplayText(row.profile_photo_url || ""),
+        size: row.size ?? null
+      };
+    });
+
+    if (rpcError) {
+      // Fallback for environments where the RPC name or schema differs.
+      const regRowsResult = await supabase
+        .from(REG_MEMBERS_TABLE)
+        .select("*")
+        .eq("trust_id", trustId)
+        .order("joined_date", { ascending: false, nullsFirst: false });
+      if (regRowsResult.error) throw new Error(regRowsResult.error.message);
+
+      const regMembers = (regRowsResult.data || []).map(normalizeRegMemberRow);
+      const memberIds = [...new Set(regMembers.map((item) => cleanText(item.members_id)).filter(Boolean))];
+      const members = memberIds.length ? await fetchMembersByIds(memberIds) : [];
+      const profiles = memberIds.length ? await fetchMemberProfilesByMemberIds(memberIds) : [];
+
+      const memberById = new Map(members.map((item) => [cleanText(item.members_id), item]));
+      const profileById = new Map(profiles.map((item) => [cleanText(item.members_id), item]));
+
+      items = regMembers.map((registration) => {
+        const memberId = cleanText(registration.members_id);
+        const member = memberById.get(memberId) || null;
+        const profile = profileById.get(memberId) || null;
+        const memberTrustId = cleanText(member?.trust_id || "");
+        return {
+          reg_id: registration.id || null,
+          member_id: member?.members_id || memberId || null,
+          trust_id: registration.trust_id || trustId,
+          reg_members_trust_id: registration.trust_id || trustId,
+          member_trust_id: memberTrustId,
+          members_trust_id: memberTrustId,
+          name: cleanDisplayText(registration.name || member?.name || ""),
+          mobile: cleanDisplayText(registration.mobile || member?.mobile || ""),
+          phone: cleanDisplayText(member?.mobile || registration.mobile || ""),
+          phone_no: cleanDisplayText(member?.mobile || registration.mobile || ""),
+          trust_name: cleanDisplayText(registration.trust_name || ""),
+          legal_name: cleanDisplayText(member?.company_name || ""),
+          member_role: cleanDisplayText(registration.role || ""),
+          gender: cleanDisplayText(profile?.gender || ""),
+          membership_no: cleanDisplayText(registration.membership_number || ""),
+          joined_date: registration.joined_date || null,
+          is_active: registration.is_active !== false,
+          dob: profile?.date_of_birth || null,
+          blood_group: cleanDisplayText(profile?.blood_group || ""),
+          marital_status: cleanDisplayText(profile?.marital_status || ""),
+          home_address: cleanDisplayText(member?.address_home || ""),
+          office_address: cleanDisplayText(member?.address_office || ""),
+          company_name: cleanDisplayText(member?.company_name || ""),
+          resident_landline: cleanDisplayText(member?.resident_landline || ""),
+          office_landline: cleanDisplayText(member?.office_landline || ""),
+          email: cleanDisplayText(member?.email || ""),
+          nationality: cleanDisplayText(profile?.nationality || ""),
+          aadhaar_id: cleanDisplayText(profile?.aadhaar_id || ""),
+          whatsapp: cleanDisplayText(profile?.whatsapp || ""),
+          instagram: cleanDisplayText(profile?.instagram || ""),
+          linkedin: cleanDisplayText(profile?.linkedin || ""),
+          facebook: cleanDisplayText(profile?.facebook || ""),
+          twitter: cleanDisplayText(profile?.twitter || ""),
+          emergency_name: cleanDisplayText(profile?.emergency_contact_name || ""),
+          emergency_number: cleanDisplayText(profile?.emergency_contact_number || ""),
+          spouse_name: cleanDisplayText(profile?.spouse_name || ""),
+          spouse_contact: cleanDisplayText(profile?.spouse_contact || ""),
+          no_of_children: Number.isFinite(Number(profile?.no_of_children)) ? Number(profile.no_of_children) : "",
+          profile_photo_url: cleanDisplayText(profile?.profile_photo_url || ""),
+          size: profile?.size ?? null
+        };
+      });
+    } else {
+      items = rpcItems;
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: items,
+      permissions
+    });
+  } catch (error) {
+    console.error("fetchMembersFullDetailsByTrustId failed:", {
+      message: error?.message,
+      stack: error?.stack
+    });
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
 export async function searchMembersByMobile(req, res) {
   try {
     const trustId = cleanText(req.query?.trustId || req.query?.trust_id);
@@ -836,29 +1059,20 @@ export async function updateRegisteredMember(req, res) {
     if (!hasMemberPermission(permissions, "edit")) {
       return res.status(403).json({ success: false, message: "You do not have edit access for members" });
     }
-    const payload = buildMembershipNumberPayload(req.body?.membership_number, {
-      ...getNamePayload(req.body),
-      role: cleanDisplayText(req.body?.role),
-      joined_date: req.body?.joined_date || null,
-      is_active: req.body?.is_active !== false
-    });
+    const payload = buildRegisteredMemberUpdatePayload(req.body, getNamePayload);
+    if (Object.keys(payload).length === 0) {
+      return res.status(400).json({ success: false, message: "No updates provided" });
+    }
     let result = await supabase.from(REG_MEMBERS_TABLE).update(payload).eq("id", regId).select("*").maybeSingle();
     if (result.error && (isMissingColumnError(result.error, "Name") || isMissingColumnError(result.error, "name"))) {
-      const fallbackPayload = buildMembershipNumberPayload(req.body?.membership_number, {
-        ...buildLowercaseMemberNamePayload(req.body),
-        role: cleanDisplayText(req.body?.role),
-        joined_date: req.body?.joined_date || null,
-        is_active: req.body?.is_active !== false
-      });
+      const fallbackPayload = buildRegisteredMemberUpdatePayload(req.body, buildLowercaseMemberNamePayload);
       result = await supabase.from(REG_MEMBERS_TABLE).update(fallbackPayload).eq("id", regId).select("*").maybeSingle();
     }
     if (result.error && isMissingColumnError(result.error, "Membership number")) {
-      const fallbackPayload = {
-        ...buildLowercaseMemberNamePayload(req.body),
-        role: cleanDisplayText(req.body?.role),
-        joined_date: req.body?.joined_date || null,
-        is_active: req.body?.is_active !== false
-      };
+      const fallbackPayload = buildRegisteredMemberUpdatePayload(
+        Object.fromEntries(Object.entries(req.body || {}).filter(([key]) => key !== "membership_number")),
+        buildLowercaseMemberNamePayload
+      );
       result = await supabase.from(REG_MEMBERS_TABLE).update(fallbackPayload).eq("id", regId).select("*").maybeSingle();
     }
     const { data, error } = result;
@@ -879,9 +1093,34 @@ export async function deleteRegisteredMember(req, res) {
       return res.status(403).json({ success: false, message: "You do not have delete access for members" });
     }
 
-    const { error } = await supabase.from(REG_MEMBERS_TABLE).delete().eq("id", regId);
-    if (error) throw new Error(error.message);
-    return res.status(200).json({ success: true, data: { id: regId } });
+    const registration = await fetchRegMemberById(regId);
+    if (!registration) return res.status(404).json({ success: false, message: "Registration not found" });
+
+    const membersId = cleanText(registration.members_id);
+    const member = membersId ? await fetchMemberById(membersId) : null;
+    const isMyMember = Boolean(
+      membersId && member && cleanText(member.trust_id).toLowerCase() === cleanText(registration.trust_id).toLowerCase()
+    );
+
+    const { error: regDeleteError } = await supabase.from(REG_MEMBERS_TABLE).delete().eq("id", regId);
+    if (regDeleteError) throw new Error(regDeleteError.message);
+
+    if (isMyMember && membersId) {
+      const { error: profileDeleteError } = await supabase.from(MEMBER_PROFILES_TABLE).delete().eq("members_id", membersId);
+      if (profileDeleteError && !isMissingTableError(profileDeleteError)) throw new Error(profileDeleteError.message);
+
+      for (const table of MEMBER_TABLE_CANDIDATES) {
+        const { error: memberUpdateError } = await supabase
+          .from(table)
+          .update({ trust_id: REMOVED_MEMBER_TRUST_ID })
+          .eq("members_id", membersId);
+        if (!memberUpdateError) break;
+        if (isMissingTableError(memberUpdateError)) continue;
+        throw new Error(memberUpdateError.message);
+      }
+    }
+
+    return res.status(200).json({ success: true, data: { id: regId, memberId: membersId || null, wasMyMember: isMyMember } });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -964,6 +1203,114 @@ export async function createMember(req, res) {
   }
 }
 
+export async function createMemberFull(req, res) {
+  try {
+    const userId = cleanText(req.body?.userId || req.body?.user_id);
+    const trustId = cleanText(req.body?.trustId || req.body?.trust_id);
+    const permissions = await getMemberPermissions(userId);
+    if (!trustId) return res.status(400).json({ success: false, message: "trustId is required" });
+    if (!hasMemberPermission(permissions, "add")) {
+      return res.status(403).json({ success: false, message: "You do not have add access for members" });
+    }
+
+    const memberPayload = buildMemberInsertPayload({ ...req.body, trustId });
+    if (!memberPayload.Name) return res.status(400).json({ success: false, message: "name is required" });
+
+    let createdMember = null;
+    let lastError = null;
+    for (const table of MEMBER_TABLE_CANDIDATES) {
+      let result = await supabase.from(table).insert([memberPayload]).select("*").maybeSingle();
+      if (result.error && isMissingColumnError(result.error, "trust_id")) {
+        const { trust_id, ...fallbackPayload } = memberPayload;
+        result = await supabase.from(table).insert([fallbackPayload]).select("*").maybeSingle();
+      }
+      const { data, error } = result;
+      if (error) {
+        lastError = error;
+        if (isMissingTableError(error)) continue;
+        throw new Error(error.message);
+      }
+      if (data) {
+        createdMember = normalizeMemberRow(data);
+        break;
+      }
+    }
+    if (!createdMember && lastError && !isMissingTableError(lastError)) throw new Error(lastError.message);
+    if (!createdMember) throw new Error("Unable to create member");
+
+    const memberId = createdMember.members_id;
+
+    const regPayload = buildMembershipNumberPayload(req.body?.membership_number, {
+      trust_id: trustId,
+      members_id: memberId,
+      ...getNamePayload(req.body),
+      role: cleanDisplayText(req.body?.role || req.body?.member_role),
+      joined_date: req.body?.joined_date || null,
+      is_active: req.body?.is_active !== false
+    });
+    let regResult = await supabase.from(REG_MEMBERS_TABLE).insert([regPayload]).select("*").maybeSingle();
+    if (regResult.error && isMissingColumnError(regResult.error, "Membership number")) {
+      const fallbackRegPayload = {
+        trust_id: trustId,
+        members_id: memberId,
+        ...getNamePayload(req.body),
+        role: cleanDisplayText(req.body?.role || req.body?.member_role),
+        joined_date: req.body?.joined_date || null,
+        is_active: req.body?.is_active !== false
+      };
+      regResult = await supabase.from(REG_MEMBERS_TABLE).insert([fallbackRegPayload]).select("*").maybeSingle();
+    }
+    if (regResult.error) throw new Error(regResult.error.message);
+    const regMember = normalizeRegMemberRow(regResult.data || regPayload);
+
+    const profilePhoto = await uploadProfilePhotoToBucket({
+      value: req.body?.profile_photo_url,
+      memberId,
+      name: req.body?.name || req.body?.member_name || ""
+    });
+
+    const profilePayload = {
+      members_id: memberId,
+      profile_photo_url: cleanDisplayText(profilePhoto.url || req.body?.profile_photo_url) || null,
+      gender: cleanDisplayText(req.body?.gender) || null,
+      date_of_birth: req.body?.date_of_birth || req.body?.dob || null,
+      blood_group: cleanDisplayText(req.body?.blood_group) || null,
+      marital_status: cleanDisplayText(req.body?.marital_status) || null,
+      nationality: cleanDisplayText(req.body?.nationality) || null,
+      aadhaar_id: cleanDisplayText(req.body?.aadhaar_id) || null,
+      emergency_contact_name: cleanDisplayText(req.body?.emergency_contact_name || req.body?.emergency_name) || null,
+      emergency_contact_number: cleanDisplayText(req.body?.emergency_contact_number || req.body?.emergency_number) || null,
+      spouse_name: cleanDisplayText(req.body?.spouse_name) || null,
+      spouse_contact: cleanDisplayText(req.body?.spouse_contact) || null,
+      no_of_children: Number.isFinite(Number(req.body?.no_of_children)) ? Number(req.body.no_of_children) : 0,
+      facebook: cleanDisplayText(req.body?.facebook) || null,
+      twitter: cleanDisplayText(req.body?.twitter) || null,
+      instagram: cleanDisplayText(req.body?.instagram) || null,
+      linkedin: cleanDisplayText(req.body?.linkedin) || null,
+      whatsapp: cleanDisplayText(req.body?.whatsapp) || null,
+      size: null,
+      updated_at: new Date().toISOString()
+    };
+    const { data: profileData, error: profileError } = await supabase
+      .from(MEMBER_PROFILES_TABLE)
+      .upsert(profilePayload, { onConflict: "members_id" })
+      .select("*")
+      .maybeSingle();
+    if (profileError) throw new Error(profileError.message);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        member: createdMember,
+        regMember,
+        profile: profileData ? normalizeMemberProfileRow(profileData) : null
+      }
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
 export async function updateRegisteredMembership(req, res) {
   return updateRegisteredMember(req, res);
 }
@@ -989,8 +1336,34 @@ export async function updateMemberProfile(req, res) {
       "Email": cleanDisplayText(req.body?.email),
       contact: cleanDisplayText(req.body?.contact)
     };
+    const existingProfile = await fetchMemberProfileByMemberId(memberId);
+    const profilePhoto = await uploadProfilePhotoToBucket({
+      value: req.body?.profile_photo_url,
+      memberId,
+      name: req.body?.name || req.body?.member_name || ""
+    });
+
+    console.log("[updateMemberProfile] incoming", {
+      memberId,
+      blood_group: req.body?.blood_group || null,
+      gender: req.body?.gender || null,
+      profile_photo_type: String(req.body?.profile_photo_url || "").slice(0, 30),
+      existingProfile: existingProfile
+        ? {
+            blood_group: existingProfile.blood_group || null,
+            profile_photo_url: existingProfile.profile_photo_url || null,
+            size: existingProfile.size ?? null
+          }
+        : null,
+      profilePhoto: {
+        url: profilePhoto.url || null,
+        storagePath: profilePhoto.storagePath || null,
+        sizeKb: profilePhoto.sizeKb ?? null
+      }
+    });
+
     const profilePayload = {
-      profile_photo_url: cleanDisplayText(req.body?.profile_photo_url) || null,
+      profile_photo_url: cleanDisplayText(profilePhoto.url || req.body?.profile_photo_url) || null,
       gender: cleanDisplayText(req.body?.gender) || null,
       date_of_birth: req.body?.date_of_birth || null,
       blood_group: cleanDisplayText(req.body?.blood_group) || null,
@@ -1007,8 +1380,16 @@ export async function updateMemberProfile(req, res) {
       instagram: cleanDisplayText(req.body?.instagram) || null,
       linkedin: cleanDisplayText(req.body?.linkedin) || null,
       whatsapp: cleanDisplayText(req.body?.whatsapp) || null,
+      size: Number.isFinite(Number(profilePhoto.sizeKb))
+        ? Number(profilePhoto.sizeKb)
+        : (Number.isFinite(Number(existingProfile?.size)) ? Number(existingProfile.size) : null),
       updated_at: new Date().toISOString()
     };
+
+    console.log("[updateMemberProfile] profilePayload", {
+      memberId,
+      profilePayload
+    });
 
     let updated = null;
     let lastError = null;
@@ -1057,6 +1438,17 @@ export async function updateMemberProfile(req, res) {
     if (profileError) throw new Error(profileError.message);
 
     const profile = await fetchMemberProfileByMemberId(memberId);
+    console.log("[updateMemberProfile] stored profile", {
+      memberId,
+      profile: profile
+        ? {
+            blood_group: profile.blood_group || null,
+            date_of_birth: profile.date_of_birth || null,
+            profile_photo_url: profile.profile_photo_url || null,
+            size: profile.size ?? null
+          }
+        : null
+    });
     return res.status(200).json({ success: true, data: { member: updated, profile } });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

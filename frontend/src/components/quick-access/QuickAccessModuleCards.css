@@ -1,3 +1,9 @@
+.quick-actions-status {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--muted-text, #6b7280);
+}
+
 .quick-actions-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
