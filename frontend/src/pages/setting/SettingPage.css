@@ -55,6 +55,11 @@
   box-shadow: 0 16px 32px rgba(37, 99, 235, 0.14);
 }
 
+.setting-module-card.features {
+  background: linear-gradient(135deg, #6366f1 0%, #7c3aed 52%, #a21caf 100%);
+  box-shadow: 0 16px 32px rgba(124, 58, 237, 0.18);
+}
+
 .setting-module-card.marquee {
   background: linear-gradient(135deg, #ff9fbd 0%, #ef4f78 52%, #c51f4f 100%);
   box-shadow: 0 16px 32px rgba(197, 31, 79, 0.18);

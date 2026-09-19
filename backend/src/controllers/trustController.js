@@ -1,5 +1,6 @@
 import {
   getTrusts,
+  updateTrustFeatureFlags,
   updateTrustPanelDetails as updateTrustPanelDetailsService,
   updateTrustTemplate,
   viewTrustPanelDetails
@@ -142,6 +143,23 @@ export async function updateTrustPanelDetails(req, res) {
       youtubeUrl,
       appVisibility
     });
+    return res.status(200).json({ success: true, data: trust });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+export async function updateTrustFeatures(req, res) {
+  try {
+    const trustId = String(req.params.id || "").trim();
+    const features = Array.isArray(req.body?.features) ? req.body.features : [];
+
+    if (features.length === 0) {
+      return res.status(400).json({ success: false, message: "At least one feature update is required" });
+    }
+    if (!(await ensureTrustAccess(req, res, trustId))) return;
+
+    const trust = await updateTrustFeatureFlags(trustId, features);
     return res.status(200).json({ success: true, data: trust });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
