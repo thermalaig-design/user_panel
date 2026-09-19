@@ -20,7 +20,7 @@ jobs:
           script: |
             set -e
 
-            cd /var/www/user-panel/production
+            cd /var/www/user-panel/live
 
             git remote set-url origin github-user-panel:thermalaig-design/user_panel.git
             git fetch origin
