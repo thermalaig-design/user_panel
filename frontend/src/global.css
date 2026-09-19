@@ -89,6 +89,16 @@ body,
   min-height: 100%;
 }
 
+/* Below 900px the document itself scrolls (see the comment further down), so
+   this is what actually receives the drag gesture. Without it, dragging past
+   the top of the page falls through to the WebView/Chrome native
+   pull-to-refresh, which does a full page reload instead of an in-app one —
+   that reload can 404 on a deep route and can race the session rehydration. */
+html,
+body {
+  overscroll-behavior-y: contain;
+}
+
 /* Desktop only (matches PageShell.css's 900px breakpoint): .page-shell-main
    handles all real scrolling there, so the document itself should never scroll.
    Without this, a sub-pixel mismatch between .page-shell's 100dvh and the true
