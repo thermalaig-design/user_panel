@@ -9,8 +9,10 @@ import {
   uploadGalleryPhoto,
   updateGalleryFolder
 } from "../controllers/galleryController.js";
+import { requireAuth } from "../middleware/authMiddleware.js";
 
 const router = Router();
+router.use(requireAuth);
 
 router.get("/folders", fetchGalleryFolders);
 router.post("/folders", createGalleryFolder);

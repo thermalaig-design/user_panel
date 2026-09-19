@@ -1,4 +1,5 @@
 import { requireAuth } from "../middleware/authMiddleware.js";
+import { viewTrustPanelDetails } from "../services/trustService.js";
 
 const SUPABASE_URL = String(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").trim();
 const SUPABASE_SERVICE_ROLE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE || "").trim();
@@ -19,20 +20,66 @@ function csvEscape(value) {
   return `"${text.replace(/"/g, '""')}"`;
 }
 
+function pickValue(row, keys = []) {
+  for (const key of keys) {
+    const value = row?.[key];
+    if (value !== null && value !== undefined && String(value).trim() !== "") {
+      return value;
+    }
+  }
+  return "";
+}
+
 function toCsv(rows = []) {
-  const headers = ["contact_name", "phone", "trust_name", "member_id", "member_role", "phone_no", "legal_name"];
+  const headers = [
+    "contact_name",
+    "phone",
+    "phone_no",
+    "trust_name",
+    "legal_name",
+    "member_role",
+    "gender",
+    "membership_no",
+    "DOB",
+    "Marital status",
+    "home_address",
+    "Nationality",
+    "Whatsapp",
+    "insta",
+    "linkedin",
+    "fb",
+    "twitter",
+    "emergency name & number",
+    "spouse_name",
+    "app_download"
+  ];
   const lines = [headers.join(",")];
 
   for (const row of rows) {
     lines.push(
       [
-        csvEscape(row.contact_name ?? ""),
-        csvEscape(row.phone ?? ""),
-        csvEscape(row.trust_name ?? ""),
-        csvEscape(row.membership_number ?? ""),
-        csvEscape(row.member_role ?? ""),
-        csvEscape(row.phone_no ?? ""),
-        csvEscape(row.legal_name ?? "")
+        csvEscape(pickValue(row, ["contact_name", "name", "member_name", "full_name"])),
+        csvEscape(pickValue(row, ["phone", "mobile", "phone_no", "mobile_no", "mobile_number"])),
+        csvEscape(pickValue(row, ["phone_no", "mobile_no", "mobile_number", "phone"])),
+        csvEscape(pickValue(row, ["trust_name"])),
+        csvEscape(pickValue(row, ["legal_name", "organization_name", "company_name"])),
+        csvEscape(pickValue(row, ["member_role", "role", "role_type"])),
+        csvEscape(pickValue(row, ["gender"])),
+        csvEscape(pickValue(row, ["membership_no", "membership_number", "membership_id"])),
+        csvEscape(pickValue(row, ["DOB", "date_of_birth", "dob"])),
+        csvEscape(pickValue(row, ["Marital status", "marital_status"])),
+        csvEscape(pickValue(row, ["home_address", "address_home", "address"])),
+        csvEscape(pickValue(row, ["Nationality", "nationality"])),
+        csvEscape(pickValue(row, ["Whatsapp", "whatsapp"])),
+        csvEscape(pickValue(row, ["insta", "instagram"])),
+        csvEscape(pickValue(row, ["linkedin"])),
+        csvEscape(pickValue(row, ["fb", "facebook"])),
+        csvEscape(pickValue(row, ["twitter"])),
+        csvEscape(
+          pickValue(row, ["emergency name & number", "emergency_contact_name", "emergency_contact_number"])
+        ),
+        csvEscape(pickValue(row, ["spouse_name"])),
+        csvEscape(normalizeBool(row.app_download) ? "true" : "false")
       ].join(",")
     );
   }
@@ -83,9 +130,15 @@ function splitByDownloadStatus(rows = []) {
   return { downloaded, notDownloaded };
 }
 
+async function requirePremiumSubscription(trustId) {
+  const trust = await viewTrustPanelDetails(trustId);
+  const subscriptionType = cleanText(trust?.subscription_type).toLowerCase();
+  return subscriptionType === "premium";
+}
+
 export async function fetchAppDownloads(req, res) {
   try {
-    const trustId = cleanText(req.auth?.trustId);
+    const trustId = cleanText(req.query?.trustId || req.auth?.trustId);
     if (!trustId) {
       return res.status(401).json({ success: false, message: "Trust not found in session" });
     }
@@ -108,7 +161,7 @@ export async function fetchAppDownloads(req, res) {
 
 export async function exportAppDownloadsCsv(req, res) {
   try {
-    const trustId = cleanText(req.auth?.trustId);
+    const trustId = cleanText(req.query?.trustId || req.auth?.trustId);
     const group = cleanText(req.query?.group).toLowerCase();
 
     if (!trustId) {
@@ -117,6 +170,11 @@ export async function exportAppDownloadsCsv(req, res) {
 
     if (!["downloaded", "not_downloaded"].includes(group)) {
       return res.status(400).json({ success: false, message: "Invalid group" });
+    }
+
+    const isPremium = await requirePremiumSubscription(trustId);
+    if (!isPremium) {
+      return res.status(402).json({ success: false, message: "This is a premium feature" });
     }
 
     const rows = await fetchMembersByTrustId(trustId);
@@ -136,4 +194,18 @@ export async function exportAppDownloadsCsv(req, res) {
   }
 }
 
-export const appDownloadsAuth = requireAuth;
+export function appDownloadsAuth(req, res, next) {
+  const hasToken = Boolean(String(req.headers.authorization || "").trim());
+  const hasTrustId = Boolean(cleanText(req.query?.trustId));
+
+  if (hasToken) {
+    return requireAuth(req, res, next);
+  }
+
+  if (hasTrustId) {
+    req.auth = { trustId: cleanText(req.query.trustId) };
+    return next();
+  }
+
+  return res.status(401).json({ success: false, message: "Authentication required" });
+}

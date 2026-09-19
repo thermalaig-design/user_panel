@@ -1,5 +1,7 @@
 
 import { supabase } from "../config/supabaseClient.js";
+import { supabaseAdmin } from "../supabaseAdmin.js";
+import { uploadTrustIconToBucket } from "../utils/trustIconStorage.js";
 
 const TRUST_TABLE_CANDIDATES = [
   process.env.TRUSTS_TABLE,
@@ -35,7 +37,9 @@ function mapTrustRow(row, index) {
   return {
     id: row.id ?? row.trust_id ?? index + 1,
     name: pickValue(row, nameKeys, "Unnamed Trust"),
-    note: pickValue(row, noteKeys, "")
+    note: pickValue(row, noteKeys, ""),
+    icon_url: row.icon_url ?? row.iconUrl ?? row.logo_url ?? "",
+    template_id: row.template_id ?? row.templateId ?? null
   };
 }
 
@@ -91,7 +95,7 @@ function matchesTrustAccess(row, identifier = "") {
     TRUST_MOBILE_KEYS.some((key) => normalizeMobile(row?.[key]) === mobile && mobile.length > 0);
 }
 
-async function getUserTrustIds(userId = "", fallbackTrustId = "", identifier = "") {
+export async function getUserTrustIds(userId = "", fallbackTrustId = "", identifier = "") {
   const cleanUserId = String(userId || "").trim();
   const cleanIdentifier = String(identifier || "").trim();
   const trustIds = [];
@@ -121,6 +125,44 @@ async function getUserTrustIds(userId = "", fallbackTrustId = "", identifier = "
   }
 
   return uniqueStrings([...trustIds, fallbackTrustId]);
+}
+
+// Same matching logic as getUserTrustIds, but keeps each row's own `id` alongside
+// its trust_id — needed because this schema has one `users` row per (trust, person),
+// so the correct per-request userId depends on which trust is currently selected.
+// Kept separate from getUserTrustIds (which trustAccess.js relies on for the
+// flat trustId array) so that function's return shape stays unchanged.
+export async function getUserTrustIdentities(userId = "", identifier = "") {
+  const cleanUserId = String(userId || "").trim();
+  const cleanIdentifier = String(identifier || "").trim();
+  const identities = [];
+
+  if (!cleanUserId && !cleanIdentifier) {
+    return identities;
+  }
+
+  for (const table of USER_TABLE_CANDIDATES) {
+    const { data, error } = await supabase.from(table).select("*").limit(500);
+    if (error) {
+      if (isMissingTableError(error)) continue;
+      throw new Error(error.message);
+    }
+
+    const matchedRows = findMatchingUserRows(data || [], cleanUserId, cleanIdentifier);
+    if (!matchedRows.length) continue;
+
+    for (const row of matchedRows) {
+      const rowTrustId = String(
+        row.trust_id ?? row.trustId ?? row.primary_trust_id ?? row.primaryTrustId ?? ""
+      ).trim();
+      const rowUserId = String(row.id ?? "").trim();
+      if (rowTrustId && rowUserId) {
+        identities.push({ trustId: rowTrustId, userId: rowUserId });
+      }
+    }
+  }
+
+  return identities;
 }
 
 async function getTrustsByIds(trustIds = []) {
@@ -153,33 +195,18 @@ export async function getTrusts(search = "", trustId = "", userId = "", identifi
   const cleanUserId = String(userId || "").trim();
   const cleanIdentifier = String(identifier || "").trim();
 
-  if (cleanIdentifier) {
-    for (const table of TRUST_TABLE_CANDIDATES) {
-      const { data, error } = await supabase.from(table).select("*").limit(500);
-      if (error) {
-        if (isMissingTableError(error)) continue;
-        throw new Error(error.message);
-      }
-
-      const matched = (data || [])
-        .filter((row) => matchesTrustAccess(row, cleanIdentifier))
-        .map(mapTrustRow);
-
-      const filtered = normalizedSearch
-        ? matched.filter(
-            (item) =>
-              item.name.toLowerCase().includes(normalizedSearch) ||
-              item.note.toLowerCase().includes(normalizedSearch)
-          )
-        : matched;
-
-      if (filtered.length) return filtered;
-    }
-  }
-
   if (cleanUserId || explicitTrustId || cleanIdentifier) {
     const assignedTrustIds = await getUserTrustIds(cleanUserId, explicitTrustId, cleanIdentifier);
-    const assignedTrusts = await getTrustsByIds(assignedTrustIds);
+    const rawAssignedTrusts = await getTrustsByIds(assignedTrustIds);
+
+    const identities = await getUserTrustIdentities(cleanUserId, cleanIdentifier);
+    const userIdByTrustId = new Map(identities.map((item) => [item.trustId, item.userId]));
+    // Fall back to the userId that was passed in when no per-trust match is found
+    // (e.g. the explicitTrustId-only case), so this never regresses existing behaviour.
+    const assignedTrusts = rawAssignedTrusts.map((trust) => ({
+      ...trust,
+      userId: userIdByTrustId.get(String(trust.id)) || cleanUserId || ""
+    }));
 
     if (!normalizedSearch) {
       return assignedTrusts;
@@ -229,3 +256,166 @@ export async function getTrusts(search = "", trustId = "", userId = "", identifi
   return [];
 }
 
+export async function updateTrustTemplate(trustId = "", templateId = "") {
+  const normalizedTrustId = String(trustId || "").trim();
+  const normalizedTemplateId = String(templateId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+  if (!normalizedTemplateId) throw new Error("Template id is required");
+
+  let lastError = null;
+  for (const table of TRUST_TABLE_CANDIDATES) {
+    const { data, error } = await supabaseAdmin
+      .from(table)
+      .update({ template_id: normalizedTemplateId })
+      .eq("id", normalizedTrustId)
+      .select("*")
+      .maybeSingle();
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        lastError = error;
+        continue;
+      }
+      throw new Error(error.message);
+    }
+
+    if (data) return mapTrustRow(data, 0);
+  }
+
+  if (lastError) {
+    throw new Error("No trust table found. Set TRUSTS_TABLE in backend/.env to your actual table name.");
+  }
+
+  throw new Error("Trust not found");
+}
+
+function mapTrustPanelFeatureRow(feature = {}) {
+  return {
+    features_id: feature.features_id ?? feature.featuresId ?? "",
+    name: feature.name ?? "",
+    display_name: feature.display_name ?? feature.displayName ?? "",
+    display_option: feature.display_option ?? feature.displayOption ?? null,
+    default_display: feature.default_display ?? feature.defaultDisplay ?? null,
+    display_in_app: feature.display_in_app ?? feature.displayInApp ?? null,
+    is_enabled: feature.is_enabled ?? feature.isEnabled ?? null
+  };
+}
+
+function mapTrustPanelRow(row = {}) {
+  return {
+    id: row.id ?? row.trust_id ?? "",
+    name: row.name ?? row.trust_name ?? "",
+    subscription_type: row.subscription_type ?? row.subscriptionType ?? null,
+    icon_url: row.icon_url ?? row.iconUrl ?? row.logo_url ?? "",
+    app_visibility: row.app_visibility ?? row.appVisibility ?? "public",
+    web_app_url: row.web_app_url ?? row.webAppUrl ?? "",
+    instagram_link: row.instagram_link ?? row.instagramLink ?? "",
+    facebook_link: row.facebook_link ?? row.facebookLink ?? "",
+    whatsapp_link: row.whatsapp_link ?? row.whatsappLink ?? "",
+    linkedin_link: row.linkedin_link ?? row.linkedinLink ?? "",
+    youtube_url: row.youtube_url ?? row.youtubeUrl ?? "",
+    features: Array.isArray(row.features) ? row.features.map(mapTrustPanelFeatureRow) : []
+  };
+}
+
+export async function viewTrustPanelDetails(trustId = "") {
+  const normalizedTrustId = String(trustId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+
+  const { data, error } = await supabaseAdmin.rpc("manage_user_panel_by_trust_details", {
+    p_action: "view",
+    p_trust_id: normalizedTrustId
+  });
+
+  if (error) throw new Error(error.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error("Trust not found");
+
+  return mapTrustPanelRow(row);
+}
+
+export async function updateTrustPanelDetails(trustId = "", payload = {}) {
+  const normalizedTrustId = String(trustId || "").trim();
+  const name = String(payload.name || "").trim();
+  const iconDataUrl = String(payload.iconDataUrl ?? payload.icon_data_url ?? "").trim();
+  const iconFileName = String(payload.iconFileName ?? payload.icon_file_name ?? "").trim();
+  const instagramLink = payload.instagramLink ?? payload.instagram_link;
+  const facebookLink = payload.facebookLink ?? payload.facebook_link;
+  const whatsappLink = payload.whatsappLink ?? payload.whatsapp_link;
+  const linkedinLink = payload.linkedinLink ?? payload.linkedin_link;
+  const youtubeUrl = payload.youtubeUrl ?? payload.youtube_url;
+  const appVisibility = payload.appVisibility ?? payload.app_visibility;
+  let iconUrl = String(payload.iconUrl ?? payload.icon_url ?? "").trim();
+
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+  if (!name) throw new Error("Trust name is required");
+
+  if (iconDataUrl) {
+    const uploadedIcon = await uploadTrustIconToBucket({
+      value: iconDataUrl,
+      trustId: normalizedTrustId,
+      name: iconFileName
+    });
+    iconUrl = uploadedIcon.url;
+  }
+
+  const rpcPayload = {
+    p_action: "update",
+    p_trust_id: normalizedTrustId,
+    p_name: name,
+    p_icon_url: iconUrl || null,
+    p_instagram_link: instagramLink === undefined ? null : String(instagramLink || "").trim(),
+    p_facebook_link: facebookLink === undefined ? null : String(facebookLink || "").trim(),
+    p_whatsapp_link: whatsappLink === undefined ? null : String(whatsappLink || "").trim(),
+    p_linkedin_link: linkedinLink === undefined ? null : String(linkedinLink || "").trim(),
+    p_youtube_url: youtubeUrl === undefined ? null : String(youtubeUrl || "").trim()
+  };
+
+  if (appVisibility !== undefined && appVisibility !== null) {
+    rpcPayload.p_app_visibility = String(appVisibility || "").trim();
+  }
+
+  const { data, error } = await supabaseAdmin.rpc("manage_user_panel_by_trust_details", rpcPayload);
+
+  if (error) throw new Error(error.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error("Trust not found");
+
+  return mapTrustPanelRow(row);
+}
+
+// Feature-only update (Settings > Features control) — the RPC upserts the
+// underlying feature_flags row itself, so this doesn't need to resend the
+// trust's name/socials the way updateTrustPanelDetails does.
+export async function updateTrustFeatureFlags(trustId = "", features = []) {
+  const normalizedTrustId = String(trustId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+
+  const featureList = Array.isArray(features) ? features : [];
+  const normalizedFeatures = featureList
+    .map((feature) => {
+      const featuresId = String(feature?.features_id ?? feature?.featuresId ?? "").trim();
+      if (!featuresId) return null;
+
+      const entry = { features_id: featuresId };
+      if (feature?.is_enabled !== undefined) entry.is_enabled = Boolean(feature.is_enabled);
+      if (feature?.display_name !== undefined) entry.display_name = String(feature.display_name || "").trim();
+      if (feature?.display_in_app !== undefined) entry.display_in_app = String(feature.display_in_app || "").trim();
+      return entry;
+    })
+    .filter(Boolean);
+
+  if (normalizedFeatures.length === 0) throw new Error("At least one feature update is required");
+
+  const { data, error } = await supabaseAdmin.rpc("manage_user_panel_by_trust_details", {
+    p_action: "update",
+    p_trust_id: normalizedTrustId,
+    p_features: normalizedFeatures
+  });
+
+  if (error) throw new Error(error.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error("Trust not found");
+
+  return mapTrustPanelRow(row);
+}

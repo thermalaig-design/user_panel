@@ -93,6 +93,22 @@ export async function developerLogin(identifier, developerCode) {
   return payload.data;
 }
 
+export async function logoutSession() {
+  const token = getSessionToken();
+  if (!token) return null;
+
+  const res = await fetch(`${API_BASE_URL}/auth/logout`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`
+    }
+  });
+
+  const payload = await parseResponse(res, "Failed to log out");
+  return payload.data;
+}
+
 export async function activateTrust(trustId) {
   const token = getSessionToken();
   const res = await fetch(`${API_BASE_URL}/auth/activate-trust`, {

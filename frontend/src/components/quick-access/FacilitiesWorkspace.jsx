@@ -10,19 +10,19 @@ import {
   updateFacilityStatus
 } from "../../services/facilitiesService";
 import { parseAttachmentItem, readFileAsDataUrl, serializeAttachmentItem } from "../../utils/attachmentUtils";
-import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
+import { peekCachedQuery, peekStaleCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./NoticeboardWorkspace.css";
 
 const initialForm = {
   name: "",
   description: "",
-  type: "general",
+  type: "vip",
   status: "active",
   attachments: []
 };
 
 const MAX_ATTACHMENTS = 3;
-const MAX_IMAGE_BYTES = 20 * 1024;
+const MAX_IMAGE_BYTES = 100 * 1024;
 const ITEMS_PER_PAGE = 10;
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 const FACILITIES_CACHE_TTL_MS = 15 * 60 * 1000;
@@ -116,7 +116,7 @@ async function compressImageToLimit(file, maxBytes) {
     scale *= 0.76;
   }
 
-  throw new Error("Image could not be compressed near 20KB.");
+  throw new Error("Image could not be compressed near 100KB.");
 }
 
 function buildCounts(facilities) {
@@ -137,6 +137,11 @@ function getStatusTone(status) {
   return String(status || "").toLowerCase() === "active" ? "active" : "paused";
 }
 
+function getEmptyFilterLabel(statusFilter, typeFilter) {
+  const statusLabel = statusFilter === "paused" ? "paused" : statusFilter === "active" ? "active" : "all";
+  return statusLabel;
+}
+
 function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -148,7 +153,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
   const isFormRoute = isCreateRoute || isEditRoute;
   const routeEditFacilityId = new URLSearchParams(location.search).get("id") || "";
   const initialListCacheKey = `facilities:list:${trustId}:${userId}::newest:all:all`;
-  const cachedList = useMemo(() => peekCachedQuery(initialListCacheKey), [initialListCacheKey]);
+  const cachedList = useMemo(() => peekCachedQuery(initialListCacheKey) || peekStaleCachedQuery(initialListCacheKey), [initialListCacheKey]);
 
   const [facilities, setFacilities] = useState(() => cachedList?.data || []);
   const [selectedFacility, setSelectedFacility] = useState(null);
@@ -164,27 +169,17 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
   const [permissions, setPermissions] = useState(() => cachedList?.permissions || DEFAULT_PERMISSIONS);
+  const [summary, setSummary] = useState(() => cachedList?.summary || { all: 0, active: 0, paused: 0, general: 0, vip: 0 });
+  const [totalSizeKb, setTotalSizeKb] = useState(() => Number(cachedList?.totalSizeKb) || 0);
   const [form, setForm] = useState(initialForm);
   const [editingFacilityId, setEditingFacilityId] = useState("");
   const [isDragActive, setIsDragActive] = useState(false);
   const [openActionMenuId, setOpenActionMenuId] = useState("");
   const [previewFacility, setPreviewFacility] = useState(null);
+  const [previewImageItem, setPreviewImageItem] = useState(null);
   const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 720);
-  const [mobileStep, setMobileStep] = useState(1);
   const [mobileGateOpen, setMobileGateOpen] = useState(true);
   const [mobileDraftStatus, setMobileDraftStatus] = useState("");
-  const [mobileDraftType, setMobileDraftType] = useState("");
-
-  const persistFacilityList = (nextFacilities, nextPermissions = permissions) => {
-    primeCachedQuery(
-      initialListCacheKey,
-      {
-        data: nextFacilities,
-        permissions: nextPermissions
-      },
-      FACILITIES_CACHE_TTL_MS
-    );
-  };
 
   useEffect(() => {
     const handleResize = () => setIsMobileLayout(window.innerWidth <= 720);
@@ -203,9 +198,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
       return;
     }
     setMobileGateOpen(true);
-    setMobileStep(1);
     setMobileDraftStatus("");
-    setMobileDraftType("");
   }, [isMobileLayout]);
 
   useEffect(() => {
@@ -222,6 +215,26 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
   }, [navigate, trustId]);
 
   const routeState = useMemo(() => ({ trustId }), [trustId]);
+
+  const loadFacilitySummary = async () => {
+    if (!trustId) return;
+
+    try {
+      const payload = await fetchFacilitiesByTrust({
+        trustId,
+        userId,
+        search: "",
+        sortBy: "newest",
+        status: "all",
+        type: "all",
+        bypassCache: true
+      });
+      setSummary(payload.summary || { all: 0, active: 0, paused: 0, general: 0, vip: 0 });
+      setTotalSizeKb(Number(payload.totalSizeKb) || 0);
+    } catch (err) {
+      setError(err.message || "Failed to load facilities summary");
+    }
+  };
 
   const loadFacilities = async () => {
     if (!trustId) return;
@@ -242,7 +255,26 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
       const nextFacilities = payload.data || [];
       setFacilities(nextFacilities);
       setPermissions(payload.permissions || DEFAULT_PERMISSIONS);
-      persistFacilityList(nextFacilities, payload.permissions || DEFAULT_PERMISSIONS);
+      if (nextFacilities.length === 0 && !isFormRoute) {
+        setSelectedFacility(null);
+        setDetailError("");
+        setDetailLoading(false);
+        if (selectedFacilityRouteId) {
+          navigate("/facilities", { replace: true, state: routeState });
+        }
+      }
+      if (statusFilter === "all" && typeFilter === "all" && !deferredSearch && sortBy === "newest") {
+        primeCachedQuery(
+          initialListCacheKey,
+          {
+            data: nextFacilities,
+            summary: payload.summary || summary || { all: 0, active: 0, paused: 0, general: 0, vip: 0 },
+            totalSizeKb: Number(payload.totalSizeKb) || 0,
+            permissions: payload.permissions || DEFAULT_PERMISSIONS
+          },
+          FACILITIES_CACHE_TTL_MS
+        );
+      }
     } catch (err) {
       setError(err.message || "Failed to load facilities");
     } finally {
@@ -253,12 +285,22 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
   useEffect(() => {
     if (cachedList?.data) {
       setFacilities(cachedList.data || []);
+      setSummary(cachedList.summary || { all: 0, active: 0, paused: 0, general: 0, vip: 0 });
+      setTotalSizeKb(Number(cachedList.totalSizeKb) || 0);
       setPermissions(cachedList.permissions || DEFAULT_PERMISSIONS);
     }
     loadFacilities();
   }, [trustId, userId, deferredSearch, sortBy, statusFilter, typeFilter]);
 
-  const counts = useMemo(() => buildCounts(facilities), [facilities]);
+  useEffect(() => {
+    loadFacilitySummary();
+  }, [trustId, userId]);
+
+  const counts = useMemo(
+    () => (summary?.all > 0 ? summary : buildCounts(cachedList?.data || facilities)),
+    [cachedList?.data, facilities, summary]
+  );
+  const trustTotalSizeLabel = useMemo(() => formatAttachmentSize(totalSizeKb) || "0 KB", [totalSizeKb]);
   const totalPages = Math.max(1, Math.ceil(facilities.length / ITEMS_PER_PAGE));
   const paginatedFacilities = useMemo(() => {
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -271,6 +313,23 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
   useEffect(() => {
     setCurrentPage(1);
   }, [deferredSearch, sortBy, statusFilter, typeFilter]);
+
+  useEffect(() => {
+    if (selectedFacilityRouteId) return;
+    if (facilities.length > 0) return;
+    setSelectedFacility(null);
+    setOpenActionMenuId("");
+    setPreviewFacility(null);
+  }, [facilities.length, selectedFacilityRouteId]);
+
+  useEffect(() => {
+    if (!facilities.length) {
+      setSelectedFacility(null);
+      return;
+    }
+    if (selectedFacilityRouteId) return;
+    setSelectedFacility(null);
+  }, [facilities, selectedFacilityRouteId, statusFilter, typeFilter, deferredSearch, sortBy]);
 
   useEffect(() => {
     if (currentPage > totalPages) setCurrentPage(totalPages);
@@ -331,6 +390,13 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
       ignore = true;
     };
   }, [facilities, isFormRoute, isMobileLayout, loading, navigate, routeState, selectedFacilityRouteId, trustId, userId]);
+
+  useEffect(() => {
+    if (isFormRoute || loading || selectedFacilityRouteId || isMobileLayout) return;
+    if (selectedFacility?.id || !facilities[0]?.id) return;
+    setSelectedFacility(facilities[0]);
+    navigate("/facilities", { replace: true, state: { ...routeState, selectedFacilityId: facilities[0].id } });
+  }, [facilities, isFormRoute, isMobileLayout, loading, navigate, routeState, selectedFacility, selectedFacilityRouteId]);
 
   useEffect(() => {
     if (!isFormRoute) return;
@@ -423,8 +489,8 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
         userId,
         name,
         description: form.description,
-        type: form.type,
-        status: form.status,
+        type: editingFacilityId ? form.type : "vip",
+        status: editingFacilityId ? form.status : "active",
         attachments: form.attachments.map((item) => serializeAttachmentItem(item)).filter(Boolean)
       };
 
@@ -432,7 +498,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
         ? await updateFacilityEntry(editingFacilityId, payload)
         : await createFacilityEntry(payload);
 
-      await loadFacilities();
+      await Promise.all([loadFacilities(), loadFacilitySummary()]);
       setForm(initialForm);
       setEditingFacilityId("");
       navigate("/facilities", { state: { ...routeState, selectedFacilityId: saved.id } });
@@ -459,7 +525,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
       setOpenActionMenuId("");
       const updated = await updateFacilityStatus(selectedFacility.id, { trustId, userId, status: nextStatus });
       setSelectedFacility(updated);
-      await loadFacilities();
+      await Promise.all([loadFacilities(), loadFacilitySummary()]);
     } catch (err) {
       setError(err.message || "Failed to update facility status.");
     }
@@ -475,7 +541,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
       setError("");
       setOpenActionMenuId("");
       await deleteFacilityEntry(selectedFacility.id, { trustId, userId });
-      await loadFacilities();
+      await Promise.all([loadFacilities(), loadFacilitySummary()]);
       navigate("/facilities", { state: routeState });
     } catch (err) {
       setError(err.message || "Failed to delete facility.");
@@ -493,6 +559,14 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
   const previewImageAttachments = useMemo(
     () => previewAttachments.filter((item) => item.isImage),
     [previewAttachments]
+  );
+  const previewImageThumb = previewImageItem || null;
+  const attachmentMeta = useMemo(
+    () => ({
+      count: parsedAttachments.length,
+      totalSizeKb: parsedAttachments.reduce((sum, item) => sum + (Number(item.sizeKb) || 0), 0)
+    }),
+    [parsedAttachments]
   );
   const showListPane = !showMobileDetailScreen;
   const showDetailPane = !isMobileLayout || showMobileDetailScreen;
@@ -529,27 +603,16 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
 
                 <div className="noticeboard-type-field">
                   <span>Type</span>
-                  <div className="noticeboard-radio-row">
-                    {["general", "vip"].map((type) => (
-                      <label key={type} className={form.type === type ? "noticeboard-radio active" : "noticeboard-radio"}>
-                        <input
-                          type="radio"
-                          name="facilityType"
-                          checked={form.type === type}
-                          onChange={() => setForm((prev) => ({ ...prev, type }))}
-                        />
-                        <span>{type === "vip" ? "VIP" : "General"}</span>
-                      </label>
-                    ))}
+                  <div className="noticeboard-static-field">
+                    <span>VIP</span>
                   </div>
                 </div>
 
-                <label>
+                <label className="noticeboard-status-field">
                   <span>Status</span>
-                  <select value={form.status} onChange={(event) => setForm((prev) => ({ ...prev, status: event.target.value }))}>
-                    <option value="active">active</option>
-                    <option value="paused">paused</option>
-                  </select>
+                  <div className="noticeboard-static-field">
+                    <span>active</span>
+                  </div>
                 </label>
               </div>
             </section>
@@ -571,7 +634,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
               <h4>ATTACHMENTS</h4>
               <div className="noticeboard-attachment-help">
                 <span>Upload attachments</span>
-                <p>Only images allowed. Max 3 images. Images auto-compress near 20KB.</p>
+                <p>Only images allowed. Max 3 images. Images above 100KB auto-compress to 100KB.</p>
               </div>
               <label
                 className={isDragActive ? "noticeboard-dropzone drag-active" : "noticeboard-dropzone"}
@@ -624,59 +687,43 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
 
       {!isFormRoute ? (
         <>
-          {!loading && showMobileWizard ? (
+        {!loading && showMobileWizard ? (
             <section className="noticeboard-mobile-flow">
-          <div className="noticeboard-mobile-flow-head">
-            <h3>Facilities</h3>
-            <p>Manage facility records from your trust database.</p>
-          </div>
-          <button type="button" className="noticeboard-add-btn" onClick={() => navigate("/facilities/create_facility", { state: routeState })} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for facilities" : ""}>
-            <span>Add Facility</span>
-          </button>
-          <div className="noticeboard-mobile-stepper" aria-hidden="true">
-            <span className={mobileStep >= 1 ? "active" : ""}>1</span>
-            <i />
-            <span className={mobileStep >= 2 ? "active" : ""}>2</span>
-          </div>
-          {mobileStep === 1 ? (
-            <>
-              <div className="noticeboard-mobile-section">
-                <h4>Select Status</h4>
-                <p>Choose one status to continue.</p>
-              </div>
-              <button type="button" className={mobileDraftStatus === "all" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("all")}><span>All</span><b>{counts.all}</b></button>
-              <button type="button" className={mobileDraftStatus === "active" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("active")}><span>Active</span><b>{counts.active}</b></button>
-              <button type="button" className={mobileDraftStatus === "paused" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("paused")}><span>Paused</span><b>{counts.paused}</b></button>
-              <button type="button" className="noticeboard-add-btn" disabled={!mobileDraftStatus} onClick={() => {
-                if (!mobileDraftStatus) return;
-                setStatusFilter(mobileDraftStatus);
-                setMobileStep(2);
-              }}>Continue</button>
-            </>
-          ) : null}
-          {mobileStep === 2 ? (
-            <>
-              <div className="noticeboard-mobile-section">
-                <h4>Select Type</h4>
-                <p>Choose the facility type to view.</p>
-              </div>
-              <button type="button" className={mobileDraftType === "general" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftType("general")}><span>General</span><b>{counts.general}</b></button>
-              <button type="button" className={mobileDraftType === "vip" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftType("vip")}><span>VIP</span><b>{counts.vip}</b></button>
-              <div className="noticeboard-flow-actions">
-                <button type="button" className="noticeboard-mobile-back" onClick={() => setMobileStep(1)}>
-                  <ArrowLeft size={16} />
-                  <span>Back</span>
-                </button>
-              <button type="button" className="noticeboard-add-btn" disabled={!mobileDraftType} onClick={() => {
-                  if (!mobileDraftType) return;
-                  setTypeFilter(mobileDraftType);
-                  setMobileGateOpen(false);
-                }}>View Facilities</button>
+            <div className="noticeboard-mobile-flow-head">
+              <h3>Facilities</h3>
+              <p>Manage facility records from your trust database.</p>
             </div>
-            </>
-          ) : null}
-        </section>
-      ) : null}
+            <button
+              type="button"
+              className="noticeboard-add-btn"
+              onClick={() => navigate("/facilities/create_facility", { state: routeState })}
+              disabled={!permissions.can_add}
+              title={!permissions.can_add ? "You do not have add access for facilities" : ""}
+            >
+              <span>Add Facility</span>
+            </button>
+            <div className="facilities-mobile-total-size">
+              <span>Total Size</span>
+              <strong>{trustTotalSizeLabel}</strong>
+            </div>
+            <div className="noticeboard-mobile-stepper" aria-hidden="true">
+              <span className="active">1</span>
+            </div>
+            <div className="noticeboard-mobile-section">
+              <h4>Select Status</h4>
+              <p>Choose one status to continue.</p>
+            </div>
+            <button type="button" className={mobileDraftStatus === "all" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("all")}><span>All</span><b>{counts.all}</b></button>
+            <button type="button" className={mobileDraftStatus === "active" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("active")}><span>Active</span><b>{counts.active}</b></button>
+            <button type="button" className={mobileDraftStatus === "paused" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("paused")}><span>Paused</span><b>{counts.paused}</b></button>
+            <button type="button" className="noticeboard-add-btn" disabled={!mobileDraftStatus} onClick={() => {
+              if (!mobileDraftStatus) return;
+              setStatusFilter(mobileDraftStatus);
+              setTypeFilter("all");
+              setMobileGateOpen(false);
+            }}>Continue</button>
+          </section>
+        ) : null}
 
       {showMobileListScreen ? (
         <div className="noticeboard-layout">
@@ -690,9 +737,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
                   setSearch("");
                   setSortBy("newest");
                   setMobileGateOpen(true);
-                  setMobileStep(1);
                   setMobileDraftStatus("");
-                  setMobileDraftType("");
                   navigate("/facilities", { replace: true, state: routeState });
                 }}>
                   Reset
@@ -700,7 +745,6 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
               </div>
               <div className="noticeboard-active-path">
                 <span className="ev-filter-chip">{statusFilter === "all" ? "All" : statusFilter === "paused" ? "Paused" : "Active"}</span>
-                <span className="ev-filter-chip">{typeFilter === "all" ? "General" : "VIP"}</span>
               </div>
               <label className="noticeboard-search-box">
                 <Search size={16} />
@@ -717,10 +761,10 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
             </div>
 
             <div className="noticeboard-list facilities-list">
-              {loading ? <div className="noticeboard-empty">Loading facilities...</div> : null}
+              {loading && facilities.length === 0 ? <div className="noticeboard-empty">Loading facilities...</div> : null}
               {!loading && error ? <div className="noticeboard-error">{error}</div> : null}
-              {!loading && !error && facilities.length === 0 ? <div className="noticeboard-empty">No facilities found for this trust.</div> : null}
-              {!loading && !error
+              {!loading && !error && facilities.length === 0 ? <div className="noticeboard-empty">No facilities found for this trust in {getEmptyFilterLabel(statusFilter, typeFilter)}.</div> : null}
+              {!error
                 ? paginatedFacilities.map((facility) => (
                     <button
                       key={facility.id}
@@ -736,7 +780,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
                     </button>
                   ))
                 : null}
-              {!loading && !error && facilities.length > 0 ? (
+              {!error && facilities.length > 0 ? (
                 <div className="noticeboard-pagination">
                   <button type="button" className="noticeboard-page-btn" disabled={currentPage === 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}>
                     Prev
@@ -758,9 +802,8 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
             <ArrowLeft size={16} />
             <span>Back to facilities</span>
           </button>
-          {detailLoading ? <div className="noticeboard-empty noticeboard-detail-card">Loading facility details...</div> : null}
           {!detailLoading && detailError ? <div className="noticeboard-empty noticeboard-detail-card">{detailError}</div> : null}
-          {!detailLoading && !detailError && !selectedFacility ? <div className="noticeboard-empty noticeboard-detail-card">Select a facility to view details.</div> : null}
+          {!detailLoading && !detailError && !selectedFacility ? <div className="noticeboard-empty noticeboard-detail-card">{facilities.length === 0 ? `No facilities found for ${getEmptyFilterLabel(statusFilter, typeFilter)}.` : "Select a facility to view details."}</div> : null}
           {selectedFacility ? (
             <article className="noticeboard-detail-card noticeboard-unified-card facilities-detail-stack facilities-unified-card">
               <div className="noticeboard-hero-card facilities-hero-card facilities-unified-hero">
@@ -770,9 +813,18 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
                   <div className="noticeboard-hero-actions">
                     <span className={`noticeboard-status-pill ${getStatusTone(selectedFacility.status)}`}>{selectedFacility.status}</span>
                     <button type="button" className="noticeboard-view-btn facilities-view-btn" onClick={() => setPreviewFacility(selectedFacility)}>View Details</button>
+                    <button
+                      type="button"
+                      className="noticeboard-pencil-btn facilities-pencil-btn facilities-inline-pencil-btn"
+                      onClick={() => setOpenActionMenuId((value) => (value === selectedFacility.id ? "" : selectedFacility.id))}
+                      disabled={!permissions.can_edit && !permissions.can_delete}
+                      aria-label="Edit facility"
+                    >
+                      <Pencil size={14} />
+                    </button>
                   </div>
                 </div>
-                <div className="noticeboard-card-menu facilities-card-menu">
+                <div className="noticeboard-card-menu facilities-card-menu facilities-card-menu-mobile">
                   <button type="button" className="noticeboard-pencil-btn facilities-pencil-btn" onClick={() => setOpenActionMenuId((value) => (value === selectedFacility.id ? "" : selectedFacility.id))} disabled={!permissions.can_edit && !permissions.can_delete}>
                     <Pencil size={14} />
                   </button>
@@ -795,16 +847,24 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
                   <div className="noticeboard-detail-box facilities-detail-box"><span>Type</span><strong>{selectedFacility.type}</strong></div>
                   <div className="noticeboard-detail-box facilities-detail-box"><span>Created Date</span><strong>{formatDate(selectedFacility.created_at)}</strong></div>
                   <div className="noticeboard-detail-box noticeboard-wide-box facilities-detail-box"><span>Description</span><p>{selectedFacility.description || "No description added."}</p></div>
-                  <div className="noticeboard-detail-box facilities-detail-box"><span>Total Attachments</span><strong>{parsedAttachments.length}</strong></div>
+                  <div className="noticeboard-detail-box facilities-detail-box"><span>Total Attachments</span><strong>{attachmentMeta.count}</strong></div>
+                  <div className="noticeboard-detail-box facilities-detail-box"><span>Total Size</span><strong>{formatAttachmentSize(selectedFacility.size) || "0 KB"}</strong></div>
                   {parsedAttachments.length > 0 ? (
                     <div className="noticeboard-detail-box noticeboard-wide-box facilities-detail-box">
                       <span>Image Preview</span>
                       <div className="noticeboard-attachment-preview-grid facilities-preview-grid">
                         {parsedAttachments.map((item, index) => (
-                          <div key={`${item.url || item.value}-${index}`} className="noticeboard-attachment-preview-card facilities-preview-card">
+                          <button
+                            key={`${item.url || item.value}-${index}`}
+                            type="button"
+                            className="noticeboard-attachment-preview-card facilities-preview-card facilities-preview-button"
+                            onClick={() => setPreviewImageItem(item)}
+                            aria-label={`Preview ${item.name}`}
+                          >
                             <img src={item.previewUrl || item.url || item.value} alt={item.name} className="noticeboard-attachment-preview-image facilities-preview-image" />
                             <div className="noticeboard-attachment-meta"><strong>{item.name}</strong></div>
-                          </div>
+                            {item.sizeKb ? <div className="noticeboard-attachment-meta"><span>{formatAttachmentSize(item.sizeKb)}</span></div> : null}
+                          </button>
                         ))}
                       </div>
                     </div>
@@ -830,6 +890,10 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
                 <h3>All Facilities</h3>
                 <span className="noticeboard-count-badge facilities-count-badge">{counts.all}</span>
               </div>
+              <div className="facilities-sidebar-total-size">
+                <span>Total Size</span>
+                <strong>{trustTotalSizeLabel}</strong>
+              </div>
               <div className="noticeboard-meta-grid facilities-filter-grid facilities-status-grid">
                 <button
                   type="button"
@@ -853,22 +917,6 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
                   Paused <strong>{counts.paused}</strong>
                 </button>
               </div>
-              <div className="noticeboard-meta-grid facilities-filter-grid facilities-type-grid">
-                <button
-                  type="button"
-                  className={typeFilter === "general" ? "facilities-filter-chip is-indigo is-active" : "facilities-filter-chip"}
-                  onClick={() => setTypeFilter((value) => (value === "general" ? "all" : "general"))}
-                >
-                  General <strong>{counts.general}</strong>
-                </button>
-                <button
-                  type="button"
-                  className={typeFilter === "vip" ? "facilities-filter-chip is-indigo is-active" : "facilities-filter-chip"}
-                  onClick={() => setTypeFilter((value) => (value === "vip" ? "all" : "vip"))}
-                >
-                  VIP <strong>{counts.vip}</strong>
-                </button>
-              </div>
               <button type="button" className="noticeboard-add-btn facilities-add-btn" onClick={() => navigate("/facilities/create_facility", { state: routeState })} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for facilities" : ""}>
                 <span>Add Facility</span>
               </button>
@@ -885,7 +933,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
             <div className="noticeboard-list facilities-list">
               {loading ? <div className="noticeboard-empty">Loading facilities...</div> : null}
               {!loading && error ? <div className="noticeboard-error">{error}</div> : null}
-              {!loading && !error && facilities.length === 0 ? <div className="noticeboard-empty">No facilities found for this trust.</div> : null}
+              {!loading && !error && facilities.length === 0 ? <div className="noticeboard-empty">No facilities found for this trust in {getEmptyFilterLabel(statusFilter, typeFilter)}.</div> : null}
               {!loading && !error
                 ? paginatedFacilities.map((facility) => (
                     <button
@@ -925,9 +973,8 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
                 <span>Back to facilities</span>
               </button>
             ) : null}
-            {detailLoading ? <div className="noticeboard-empty noticeboard-detail-card">Loading facility details...</div> : null}
             {!detailLoading && detailError ? <div className="noticeboard-empty noticeboard-detail-card">{detailError}</div> : null}
-            {!detailLoading && !detailError && !selectedFacility ? <div className="noticeboard-empty noticeboard-detail-card">Select a facility to view details.</div> : null}
+            {!detailLoading && !detailError && !selectedFacility ? <div className="noticeboard-empty noticeboard-detail-card">{facilities.length === 0 ? `No facilities found for ${getEmptyFilterLabel(statusFilter, typeFilter)}.` : "Select a facility to view details."}</div> : null}
             {selectedFacility ? (
               <article className="noticeboard-detail-card noticeboard-unified-card facilities-detail-stack facilities-unified-card">
                 <div className="noticeboard-hero-card facilities-hero-card facilities-unified-hero">
@@ -962,16 +1009,24 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
                     <div className="noticeboard-detail-box facilities-detail-box"><span>Type</span><strong>{selectedFacility.type}</strong></div>
                     <div className="noticeboard-detail-box facilities-detail-box"><span>Created Date</span><strong>{formatDate(selectedFacility.created_at)}</strong></div>
                     <div className="noticeboard-detail-box noticeboard-wide-box facilities-detail-box"><span>Description</span><p>{selectedFacility.description || "No description added."}</p></div>
-                    <div className="noticeboard-detail-box facilities-detail-box"><span>Total Attachments</span><strong>{parsedAttachments.length}</strong></div>
+                    <div className="noticeboard-detail-box facilities-detail-box"><span>Total Attachments</span><strong>{attachmentMeta.count}</strong></div>
+                    <div className="noticeboard-detail-box facilities-detail-box"><span>Total Size</span><strong>{formatAttachmentSize(selectedFacility.size) || "0 KB"}</strong></div>
                     {parsedAttachments.length > 0 ? (
                       <div className="noticeboard-detail-box noticeboard-wide-box facilities-detail-box">
                         <span>Image Preview</span>
                         <div className="noticeboard-attachment-preview-grid facilities-preview-grid">
                           {parsedAttachments.map((item, index) => (
-                            <div key={`${item.url || item.value}-${index}`} className="noticeboard-attachment-preview-card facilities-preview-card">
+                            <button
+                              key={`${item.url || item.value}-${index}`}
+                              type="button"
+                              className="noticeboard-attachment-preview-card facilities-preview-card facilities-preview-button"
+                              onClick={() => setPreviewImageItem(item)}
+                              aria-label={`Preview ${item.name}`}
+                            >
                               <img src={item.previewUrl || item.url || item.value} alt={item.name} className="noticeboard-attachment-preview-image facilities-preview-image" />
                               <div className="noticeboard-attachment-meta"><strong>{item.name}</strong></div>
-                            </div>
+                              {item.sizeKb ? <div className="noticeboard-attachment-meta"><span>{formatAttachmentSize(item.sizeKb)}</span></div> : null}
+                            </button>
                           ))}
                         </div>
                       </div>
@@ -989,6 +1044,27 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
           ) : null}
         </div>
         ) : null}
+        {previewImageThumb ? (
+          <div className="noticeboard-image-preview-modal" onClick={() => setPreviewImageItem(null)}>
+            <article className="noticeboard-image-preview-card" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true">
+              <button type="button" className="noticeboard-image-preview-close" onClick={() => setPreviewImageItem(null)} aria-label="Close image preview">
+                <X size={16} />
+              </button>
+              <div className="noticeboard-image-preview-head">
+                <strong>Image Preview</strong>
+                <span>{previewImageThumb.name || "Attachment"}</span>
+              </div>
+              <div className="facilities-image-preview-stage">
+                <img
+                  src={previewImageThumb.previewUrl || previewImageThumb.url || previewImageThumb.value}
+                  alt={previewImageThumb.name}
+                  className="facilities-preview-image-full"
+                />
+              </div>
+            </article>
+          </div>
+        ) : null}
+
         {previewFacility ? (
           <div className="ev-preview-backdrop" onClick={() => setPreviewFacility(null)}>
             <article className="ev-preview-modal" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true">

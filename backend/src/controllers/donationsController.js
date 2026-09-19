@@ -1,5 +1,5 @@
 import { supabase } from "../config/supabaseClient.js";
-import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { ensureModuleEnabledForTrust, getUserFeaturePermissions } from "../services/permissionService.js";
 import { getOrSetServerCache, invalidateServerCache } from "../utils/serverResponseCache.js";
 import {
   prepareDonationAttachments,
@@ -61,7 +61,7 @@ function normalizeDonation(row = {}) {
 }
 
 async function ensurePermissions(userId, action = "view") {
-  const permissions = await getUserFeaturePermissions(userId, "donations");
+  const permissions = await getUserFeaturePermissions(userId, "Donation");
   if (action === "add") return permissions.can_add;
   if (action === "edit") return permissions.can_edit;
   if (action === "delete") return permissions.can_delete;
@@ -79,9 +79,10 @@ export async function fetchDonations(req, res) {
     if (!trustId) {
       return res.status(400).json({ success: false, message: "trustId is required" });
     }
+    if (!(await ensureModuleEnabledForTrust(req, res, trustId, "donations", "Donations"))) return;
 
     const permissions = userId
-      ? await getUserFeaturePermissions(userId, "donations")
+      ? await getUserFeaturePermissions(userId, "Donation")
       : { can_view: true, can_add: true, can_edit: true, can_delete: true };
 
     if (userId) {

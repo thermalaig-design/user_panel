@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Eye, Pencil, Search, UploadCloud, X } from "lucide-react";
+import { ArrowLeft, Eye, Paperclip, Pencil, Search, UploadCloud, X } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   createEvent,
@@ -19,6 +19,7 @@ const DEFAULT_START_TIME = "07:00";
 const DEFAULT_END_TIME = "20:00";
 const MAX_EVENT_IMAGE_ATTACHMENTS = 3;
 const MAX_EVENT_IMAGE_SIZE_BYTES = 20 * 1024;
+const MAX_EVENT_DOC_SIZE_BYTES = 30 * 1024 * 1024;
 const EVENT_PAGE_SIZE = 10;
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 const EVENTS_CACHE_TTL_MS = 15 * 60 * 1000;
@@ -51,6 +52,13 @@ function toUiType(value) {
 function formatTypeLabel(value) {
   return String(value || "").toLowerCase() === "vip" ? "VIP" : "general";
 }
+
+const SORT_OPTIONS = [
+  { value: "start_date", label: "Start Date" },
+  { value: "end_date", label: "End Date" },
+  { value: "name_asc", label: "Name A-Z" },
+  { value: "name_desc", label: "Name Z-A" }
+];
 
 function formatDate(value) {
   if (!value) return "-";
@@ -107,6 +115,22 @@ function isImageAttachment(item = {}) {
 function isImageFile(file) {
   const type = String(file?.type || "").toLowerCase();
   return type === "image/png" || type === "image/jpeg" || type === "image/jpg";
+}
+
+function isDocFile(file) {
+  const type = String(file?.type || "").toLowerCase();
+  return (
+    type === "application/pdf" ||
+    type === "application/msword" ||
+    type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  );
+}
+
+function getDocExtension(fileName = "") {
+  const name = String(fileName || "").toLowerCase();
+  if (name.endsWith(".docx")) return "docx";
+  if (name.endsWith(".doc")) return "doc";
+  return "pdf";
 }
 
 function loadImageFromFile(file) {
@@ -169,8 +193,16 @@ function buildAttachmentMeta(rawItems = []) {
   const parsed = (rawItems || []).map((item, index) => parseAttachmentItem(item, index)).filter(Boolean);
   return {
     count: parsed.length,
-    images: parsed.filter(isImageAttachment)
+    images: parsed.filter(isImageAttachment),
+    totalSizeKb: parsed.reduce((sum, item) => sum + (Number(item.sizeKb) || 0), 0)
   };
+}
+
+function formatAttachmentSize(sizeKb) {
+  const size = Number(sizeKb);
+  if (!Number.isFinite(size) || size <= 0) return "";
+  if (size >= 1024) return `${(size / 1024).toFixed(2)} MB`;
+  return `${size.toFixed(size >= 100 ? 0 : 2)} KB`;
 }
 
 function createInitialForm() {
@@ -183,7 +215,7 @@ function createInitialForm() {
     startTime: DEFAULT_START_TIME,
     endTime: DEFAULT_END_TIME,
     endEventDate: "",
-    type: "general",
+    type: "vip",
     status: "active"
   };
 }
@@ -219,7 +251,6 @@ export default function EventsWorkspace() {
   const [previewEvent, setPreviewEvent] = useState(null);
   const [previewImage, setPreviewImage] = useState(null);
   const [statusTab, setStatusTab] = useState("current");
-  const [typeFilter, setTypeFilter] = useState("general");
   const [statusFilter, setStatusFilter] = useState("all");
   const [listSearch, setListSearch] = useState("");
   const [sortBy, setSortBy] = useState("start_date");
@@ -292,7 +323,8 @@ export default function EventsWorkspace() {
   }, [routeSelectedEventId]);
 
   const goToEventsList = () => {
-    navigate("/quick-access/events", { replace: true });
+    setSelectedEventId("");
+    navigate("/quick-access/events", { replace: true, state: { trustId } });
   };
 
   const resetEventForm = () => {
@@ -405,14 +437,15 @@ export default function EventsWorkspace() {
     const term = deferredListSearch.trim().toLowerCase();
     let list = [...scopedEvents];
 
-    list = list.filter((event) => toUiType(event?.type) === typeFilter);
-
     if (term) {
       list = list.filter((event) => String(event?._searchText || "").includes(term));
     }
 
-    if (sortBy === "name") {
-      list.sort((left, right) => String(left?.title || "").localeCompare(String(right?.title || "")));
+    if (sortBy === "name_asc" || sortBy === "name_desc") {
+      list.sort((left, right) => {
+        const comparison = String(left?.title || "").localeCompare(String(right?.title || ""));
+        return sortBy === "name_desc" ? comparison * -1 : comparison;
+      });
     } else if (sortBy === "end_date") {
       list.sort((left, right) => getDateSortValue(left?.endEventDate).localeCompare(getDateSortValue(right?.endEventDate)));
     } else {
@@ -420,20 +453,7 @@ export default function EventsWorkspace() {
     }
 
     return list;
-  }, [deferredListSearch, scopedEvents, sortBy, typeFilter]);
-
-  const scopedTypeCounts = useMemo(
-    () =>
-      scopedEvents.reduce(
-        (acc, event) => {
-          if (toUiType(event?.type) === "vip") acc.vip += 1;
-          else acc.general += 1;
-          return acc;
-        },
-        { general: 0, vip: 0 }
-      ),
-    [scopedEvents]
-  );
+  }, [deferredListSearch, scopedEvents, sortBy]);
 
   const filteredStatusCounts = useMemo(
     () =>
@@ -453,6 +473,17 @@ export default function EventsWorkspace() {
     return baseFilteredEvents.filter((event) => toUiStatus(event?.status) === statusFilter);
   }, [baseFilteredEvents, statusFilter]);
 
+  const totalEventsSizeKb = useMemo(
+    () => events.reduce((sum, event) => sum + (Number(event?.size) || 0), 0),
+    [events]
+  );
+
+  const selectedEventExistsInFilteredList = useMemo(() => {
+    const selectedId = String(routeSelectedEventId || eventId || selectedEventId || "").trim();
+    if (!selectedId) return false;
+    return filteredEvents.some((event) => String(event?.id) === selectedId);
+  }, [eventId, filteredEvents, routeSelectedEventId, selectedEventId]);
+
   const totalPages = useMemo(() => Math.max(1, Math.ceil(filteredEvents.length / EVENT_PAGE_SIZE)), [filteredEvents.length]);
 
   const paginatedEvents = useMemo(() => {
@@ -462,11 +493,28 @@ export default function EventsWorkspace() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [statusTab, sortBy, listSearch, typeFilter, statusFilter]);
+  }, [statusTab, sortBy, listSearch, statusFilter]);
 
   useEffect(() => {
     if (currentPage > totalPages) setCurrentPage(totalPages);
   }, [currentPage, totalPages]);
+
+  useEffect(() => {
+    const selectedId = String(routeSelectedEventId || eventId || selectedEventId || "").trim();
+    if (!selectedId) {
+      setSelectedEvent(null);
+      return;
+    }
+
+    if (filteredEvents.length === 0 || !selectedEventExistsInFilteredList) {
+      setSelectedEvent(null);
+      setDetailError("");
+      setDetailLoading(false);
+      if (!routeSelectedEventId && !eventId) {
+        setSelectedEventId("");
+      }
+    }
+  }, [eventId, filteredEvents.length, routeSelectedEventId, selectedEventExistsInFilteredList, selectedEventId]);
 
   useEffect(() => {
     if (!isFormRoute || !trustId || permissions.can_add) return;
@@ -483,7 +531,8 @@ export default function EventsWorkspace() {
     if (loading || isFormRoute) return;
 
     if (!preferredId) {
-      setSelectedEvent(null);
+      const fallbackEvent = currentEvents[0] || filteredEvents[0] || optimizedEvents[0] || null;
+      setSelectedEvent(fallbackEvent);
       setDetailError("");
       setDetailLoading(false);
       return;
@@ -515,6 +564,15 @@ export default function EventsWorkspace() {
       ignore = true;
     };
   }, [eventId, events, filteredEvents, isFormRoute, loading, routeSelectedEventId, selectedEventId, trustId, userId]);
+
+  useEffect(() => {
+    if (loading || isFormRoute) return;
+    if (selectedEvent) return;
+    const fallbackEvent = currentEvents[0] || filteredEvents[0] || optimizedEvents[0] || null;
+    if (fallbackEvent) {
+      setSelectedEvent(fallbackEvent);
+    }
+  }, [currentEvents, filteredEvents, isFormRoute, loading, optimizedEvents, selectedEvent]);
 
   useEffect(() => {
     if (!isFormRoute) return;
@@ -619,8 +677,16 @@ export default function EventsWorkspace() {
     let nextImageCount = existingImageCount;
 
     files.forEach((file) => {
+      if (isDocFile(file)) {
+        if (file.size > MAX_EVENT_DOC_SIZE_BYTES) {
+          warningMessages.push(`"${file.name}" skipped: PDF/DOC files must be 30MB or smaller.`);
+          return;
+        }
+        acceptedFiles.push(file);
+        return;
+      }
       if (!isImageFile(file)) {
-        warningMessages.push(`"${file.name}" skipped: image should be JPG/JPEG/PNG.`);
+        warningMessages.push(`"${file.name}" skipped: supported files are JPG/JPEG/PNG, PDF, DOC and DOCX.`);
         return;
       }
       if (nextImageCount >= MAX_EVENT_IMAGE_ATTACHMENTS) {
@@ -638,6 +704,21 @@ export default function EventsWorkspace() {
     try {
       const uploadedItems = [];
       for (const file of acceptedFiles) {
+        if (isDocFile(file)) {
+          const parsed = await readFileAsDataUrl(file);
+          uploadedItems.push({
+            name: parsed.name || file.name,
+            value: parsed.value,
+            url: parsed.url,
+            isDataUrl: true,
+            isImage: false,
+            mimeType: parsed.mimeType || file.type,
+            sizeKb: parsed.sizeKb || null,
+            previewUrl: ""
+          });
+          continue;
+        }
+
         const processed = await compressImageToLimit(file, MAX_EVENT_IMAGE_SIZE_BYTES);
         if (!processed?.file) {
           warningMessages.push(`"${file.name}" skipped: image could not be compressed to 20KB.`);
@@ -740,6 +821,10 @@ export default function EventsWorkspace() {
   );
 
   const selectedAttachmentMeta = useMemo(() => buildAttachmentMeta(selectedEvent?.attachments || []), [selectedEvent]);
+  const selectedDocumentAttachments = useMemo(
+    () => (selectedEvent?.attachments || []).map((item, index) => parseAttachmentItem(item, index)).filter((item) => item && !item.isImage),
+    [selectedEvent]
+  );
   const formImageAttachments = useMemo(
     () => form.attachments.map((item, index) => parseAttachmentItem(item, index)).filter((item) => item?.isImage),
     [form.attachments]
@@ -764,22 +849,14 @@ export default function EventsWorkspace() {
                   <span>Title *</span>
                   <input value={form.title} onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))} />
                 </label>
-                <label>
+                <div className="ev-type-field">
                   <span>Type</span>
-                  <select value={form.type} onChange={(event) => setForm((prev) => ({ ...prev, type: event.target.value }))}>
-                    {EVENT_TYPES.map((type) => (
-                      <option key={type} value={type}>{formatTypeLabel(type)}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
+                  <div className="ev-static-value">VIP</div>
+                </div>
+                <div className="ev-static-field">
                   <span>Status</span>
-                  <select value={form.status} onChange={(event) => setForm((prev) => ({ ...prev, status: event.target.value }))}>
-                    {EVENT_STATUSES.map((status) => (
-                      <option key={status} value={status}>{status}</option>
-                    ))}
-                  </select>
-                </label>
+                  <div className="ev-static-value">active</div>
+                </div>
                 <label>
                   <span>Location</span>
                   <input value={form.location} onChange={(event) => setForm((prev) => ({ ...prev, location: event.target.value }))} />
@@ -809,7 +886,7 @@ export default function EventsWorkspace() {
 
             <section className="ev-form-section">
               <h4 className="ev-section-title">Attachments</h4>
-              <p className="ev-attachment-limit-note">Only images allowed. Max 3 images. Images are compressed near 20KB before upload.</p>
+              <p className="ev-attachment-limit-note">Images, PDF, DOC and DOCX are allowed. Max 3 images and PDF/DOC files up to 30MB.</p>
               <label
                 className={attachmentDragOver ? "ev-attachment-dropzone drag" : "ev-attachment-dropzone"}
                 onDragOver={(event) => {
@@ -823,14 +900,14 @@ export default function EventsWorkspace() {
                   handleAttachmentFile(event.dataTransfer.files);
                 }}
               >
-                <input type="file" accept=".jpg,.jpeg,.png" multiple onChange={(event) => {
+                <input type="file" accept=".jpg,.jpeg,.png,.pdf,.doc,.docx" multiple onChange={(event) => {
                   handleAttachmentFile(event.target.files);
                   event.target.value = "";
                 }} />
                 <div className="ev-attachment-drop-inner">
                   <UploadCloud size={18} />
                   <span>{uploadingAttachment ? "Uploading..." : "Drag & drop files here"}</span>
-                  <span className="ev-attachment-drop-sub">or click to choose images</span>
+                  <span className="ev-attachment-drop-sub">or click to choose JPG, JPEG, PNG, PDF, DOC or DOCX files</span>
                 </div>
               </label>
               {attachmentWarning ? <div className="ev-warning-inline">{attachmentWarning}</div> : null}
@@ -887,7 +964,7 @@ export default function EventsWorkspace() {
 
       {!isFormRoute && !loading && events.length === 0 ? (
         <div className="ev-empty">
-          <div>No event found for this trust. Create your first event.</div>
+          <div>Not found</div>
         </div>
       ) : null}
 
@@ -900,13 +977,15 @@ export default function EventsWorkspace() {
           <button type="button" className="ev-add-btn" onClick={() => navigate("/quick-access/events/create_event", { state: routeState })} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for events" : ""}>
             Add Event
           </button>
+          <div className="ev-left-total-size ev-mobile-total-size">
+            <span>Total Size</span>
+            <strong>{formatAttachmentSize(totalEventsSizeKb) || "0 KB"}</strong>
+          </div>
 
           <div className="noticeboard-mobile-stepper" aria-hidden="true">
             <span className={mobileStep >= 1 ? "active" : ""}>1</span>
             <i />
             <span className={mobileStep >= 2 ? "active" : ""}>2</span>
-            <i />
-            <span className={mobileStep >= 3 ? "active" : ""}>3</span>
           </div>
 
           {mobileStep === 1 ? (
@@ -925,31 +1004,13 @@ export default function EventsWorkspace() {
           {mobileStep === 2 ? (
             <>
               <div className="noticeboard-mobile-section">
-                <h4>Select Event Type</h4>
-                <p>Choose which events you want to see.</p>
-              </div>
-              <button type="button" className={typeFilter === "general" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setTypeFilter("general")}><span>General</span><b>{scopedTypeCounts.general}</b></button>
-              <button type="button" className={typeFilter === "vip" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setTypeFilter("vip")}><span>VIP</span><b>{scopedTypeCounts.vip}</b></button>
-              <div className="noticeboard-flow-actions">
-                <button type="button" className="noticeboard-mobile-back" onClick={() => setMobileStep(1)}>
-                  <ArrowLeft size={16} />
-                  <span>Back</span>
-                </button>
-                <button type="button" className="ev-add-btn" onClick={() => setMobileStep(3)}>Continue</button>
-              </div>
-            </>
-          ) : null}
-
-          {mobileStep === 3 ? (
-            <>
-              <div className="noticeboard-mobile-section">
                 <h4>Select Status</h4>
                 <p>Choose the event status to view.</p>
               </div>
               <button type="button" className={statusFilter === "active" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setStatusFilter((prev) => (prev === "active" ? "all" : "active"))}><span>Active</span><b>{filteredStatusCounts.active}</b></button>
               <button type="button" className={statusFilter === "paused" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setStatusFilter((prev) => (prev === "paused" ? "all" : "paused"))}><span>Paused</span><b>{filteredStatusCounts.paused}</b></button>
               <div className="noticeboard-flow-actions">
-                <button type="button" className="noticeboard-mobile-back" onClick={() => setMobileStep(2)}>
+                <button type="button" className="noticeboard-mobile-back" onClick={() => setMobileStep(1)}>
                   <ArrowLeft size={16} />
                   <span>Back</span>
                 </button>
@@ -960,21 +1021,24 @@ export default function EventsWorkspace() {
         </section>
       ) : null}
 
-      {showMobileListScreen ? (
+          {showMobileListScreen ? (
         <div className="noticeboard-layout">
           <aside className="noticeboard-sidebar">
-            <div className="noticeboard-sidebar-top">
+              <div className="noticeboard-sidebar-top">
+              <div className="ev-left-total-size ev-mobile-total-size">
+                <span>Total Size</span>
+                <strong>{formatAttachmentSize(totalEventsSizeKb) || "0 KB"}</strong>
+              </div>
               <div className="noticeboard-selected-filters noticeboard-selected-filters-inline">
                 <strong>Selected Filters</strong>
                 <button
                   type="button"
                   className="noticeboard-reset-link"
-                  onClick={() => {
-                    setStatusTab("current");
-                    setTypeFilter("general");
-                    setStatusFilter("all");
-                    setListSearch("");
-                    setSortBy("start_date");
+                onClick={() => {
+                  setStatusTab("current");
+                  setStatusFilter("all");
+                  setListSearch("");
+                  setSortBy("start_date");
                     setSelectedEventId("");
                     setMobileGateOpen(true);
                     setMobileStep(1);
@@ -986,7 +1050,6 @@ export default function EventsWorkspace() {
               </div>
               <div className="noticeboard-active-path">
                 <span className="ev-filter-chip">{statusTab === "past" ? "Past" : statusTab === "upcoming" ? "Upcoming" : "Current"}</span>
-                <span className="ev-filter-chip">{typeFilter === "vip" ? "VIP" : "General"}</span>
                 <span className="ev-filter-chip">{statusFilter === "paused" ? "Paused" : "Active"}</span>
               </div>
               <label className="noticeboard-search-box">
@@ -996,9 +1059,11 @@ export default function EventsWorkspace() {
               <div className="noticeboard-sort-row">
                 <span>Sort By</span>
                 <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
-                  <option value="start_date">Start Date</option>
-                  <option value="end_date">End Date</option>
-                  <option value="name">Name</option>
+                  {SORT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -1044,7 +1109,7 @@ export default function EventsWorkspace() {
       {showMobileDetailScreen ? (
         <section className="ev-profile-layout ev-mobile-detail-layout">
           <section className="ev-right-panel">
-            <button type="button" className="ev-mobile-back" onClick={() => navigate("/quick-access/events")}>
+            <button type="button" className="ev-mobile-back" onClick={goToEventsList}>
               <ArrowLeft size={16} />
               <span>Back to events</span>
             </button>
@@ -1064,10 +1129,22 @@ export default function EventsWorkspace() {
                         <button className="ev-secondary-btn" type="button" onClick={() => setPreviewEvent(selectedEvent)}>
                           View Details
                         </button>
+                        <button
+                          type="button"
+                          className="ev-card-menu-btn ev-inline-pencil-btn"
+                          title="Edit"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setActiveEventMenuId((prev) => (prev === selectedEvent.id ? "" : selectedEvent.id));
+                          }}
+                          disabled={!permissions.can_edit && !permissions.can_delete}
+                        >
+                          <Pencil size={15} />
+                        </button>
                       </div>
                     </div>
                   </div>
-                  <div className="ev-card-menu-wrap">
+                  <div className="ev-card-menu-wrap ev-card-menu-wrap-mobile">
                     <button
                       type="button"
                       className="ev-card-menu-btn"
@@ -1083,9 +1160,6 @@ export default function EventsWorkspace() {
                     {activeEventMenuId === selectedEvent.id ? (
                       <div className="ev-card-menu">
                         <button type="button" onClick={() => handleEditEventDetails(selectedEvent)} disabled={updatingEventId === selectedEvent.id || !permissions.can_edit}>Edit Details</button>
-                        <button type="button" onClick={handleToggleEventStatus} disabled={!permissions.can_edit}>
-                          {toUiStatus(selectedEvent.status) === "active" ? "Set Paused" : "Set Active"}
-                        </button>
                         <button type="button" className="danger" onClick={handleDeleteEvent} disabled={!permissions.can_delete}>Delete</button>
                       </div>
                     ) : null}
@@ -1106,7 +1180,11 @@ export default function EventsWorkspace() {
                     <div className="ev-detail-span-2"><span>Description</span><strong>{selectedEvent.description || "No description added."}</strong></div>
                     <div className="ev-detail-span-2">
                       <span>Total Attachments</span>
-                      <strong>{selectedAttachmentMeta.length}</strong>
+                      <strong>{selectedAttachmentMeta.count}</strong>
+                    </div>
+                    <div>
+                      <span>Total Size</span>
+                      <strong>{formatAttachmentSize(selectedEvent.size) || formatAttachmentSize(selectedAttachmentMeta.totalSizeKb) || "0 KB"}</strong>
                     </div>
                   </div>
                 </section>
@@ -1121,8 +1199,14 @@ export default function EventsWorkspace() {
           {showListPane ? (
           <aside className="ev-left-panel">
             <div className="ev-left-head">
-              <h3>All Events</h3>
+              <div className="ev-left-head-copy">
+                <h3>All Events</h3>
+              </div>
               <span className="ev-left-count">{events.length}</span>
+            </div>
+            <div className="ev-left-total-size">
+              <span>Total Size</span>
+              <strong>{formatAttachmentSize(totalEventsSizeKb) || "0 KB"}</strong>
             </div>
 
             <div className="ev-tabs">
@@ -1134,15 +1218,6 @@ export default function EventsWorkspace() {
               </button>
               <button type="button" className={`ev-tab ${statusTab === "upcoming" ? "active" : ""}`} onClick={() => setStatusTab("upcoming")}>
                 <span>Upcoming</span><b>{upcomingEvents.length}</b>
-              </button>
-            </div>
-
-            <div className="ev-type-tabs">
-              <button type="button" className={`ev-type-tab ${typeFilter === "general" ? "active" : ""}`} onClick={() => setTypeFilter("general")}>
-                <span>General</span><b>{scopedTypeCounts.general}</b>
-              </button>
-              <button type="button" className={`ev-type-tab ${typeFilter === "vip" ? "active" : ""}`} onClick={() => setTypeFilter("vip")}>
-                <span>VIP</span><b>{scopedTypeCounts.vip}</b>
               </button>
             </div>
 
@@ -1163,9 +1238,11 @@ export default function EventsWorkspace() {
             <label className="ev-inline-field ev-sort-block">
               <span>Sort By</span>
               <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
-                <option value="start_date">Start Date</option>
-                <option value="end_date">End Date</option>
-                <option value="name">Name</option>
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
               </select>
             </label>
             <button
@@ -1180,7 +1257,7 @@ export default function EventsWorkspace() {
 
             <div className="ev-left-list">
               {filteredEvents.length === 0 ? (
-                <div className="ev-empty">No event found for this trust.</div>
+                <div className="ev-empty">Not found</div>
               ) : null}
               {paginatedEvents.map((event) => (
                 <button
@@ -1217,7 +1294,7 @@ export default function EventsWorkspace() {
           {showDetailPane ? (
           <section className="ev-right-panel">
             {showDetailScreen ? (
-              <button type="button" className="ev-mobile-back" onClick={() => navigate("/quick-access/events")}>
+              <button type="button" className="ev-mobile-back" onClick={goToEventsList}>
                 <ArrowLeft size={16} />
                 <span>Back to events</span>
               </button>
@@ -1257,9 +1334,6 @@ export default function EventsWorkspace() {
                     {activeEventMenuId === selectedEvent.id ? (
                       <div className="ev-card-menu">
                         <button type="button" onClick={() => handleEditEventDetails(selectedEvent)} disabled={updatingEventId === selectedEvent.id || !permissions.can_edit}>Edit Details</button>
-                        <button type="button" onClick={() => handleToggleStatus(selectedEvent)} disabled={updatingEventId === selectedEvent.id || !permissions.can_edit}>
-                          {String(selectedEvent.status || "").toLowerCase() === "active" ? "Set Paused" : "Set Active"}
-                        </button>
                         <button type="button" className="danger" onClick={() => handleDeleteEvent(selectedEvent)} disabled={updatingEventId === selectedEvent.id || !permissions.can_delete}>Delete</button>
                       </div>
                     ) : null}
@@ -1281,6 +1355,7 @@ export default function EventsWorkspace() {
                     <div><span>Location</span><strong>{selectedEvent.location || "-"}</strong></div>
                     <div className="ev-detail-span-2"><span>Description</span><strong>{selectedEvent.description || "No description added."}</strong></div>
                     <div><span>Total Attachments</span><strong>{selectedAttachmentMeta.count}</strong></div>
+                    <div><span>Total Size</span><strong>{formatAttachmentSize(selectedEvent.size) || formatAttachmentSize(selectedAttachmentMeta.totalSizeKb) || "0 KB"}</strong></div>
                     <div className="ev-detail-span-2">
                       <span>Image Preview</span>
                       {selectedAttachmentMeta.images.length > 0 ? (
@@ -1293,6 +1368,7 @@ export default function EventsWorkspace() {
                               onClick={() => setPreviewImage({ src: item.value, alt: item.name || "Event attachment preview" })}
                             >
                               <img src={item.value} alt={item.name || "Event attachment preview"} className="ev-attachment-preview-thumb" />
+                              {item.sizeKb ? <span className="ev-attachment-size">{formatAttachmentSize(item.sizeKb)}</span> : null}
                             </button>
                           ))}
                         </div>
@@ -1300,6 +1376,28 @@ export default function EventsWorkspace() {
                         <strong>-</strong>
                       )}
                     </div>
+                    {selectedDocumentAttachments.length > 0 ? (
+                      <div className="ev-detail-span-2">
+                        <span>Other Attachments</span>
+                        <div className="ev-document-list">
+                          {selectedDocumentAttachments.map((item, index) => (
+                            <button
+                              key={`${item.value}-${index}`}
+                              type="button"
+                            className="ev-document-card"
+                            onClick={() => window.open(item.value, "_blank", "noopener,noreferrer")}
+                          >
+                            <Paperclip size={16} />
+                            <div className="ev-document-copy">
+                              <strong>{item.name || "Document"}</strong>
+                              <span>{item.isPdf ? "PDF attachment" : item.isDoc ? "DOC / DOCX attachment" : "Attachment"}</span>
+                            </div>
+                            {item.sizeKb ? <span className="ev-document-size">{formatAttachmentSize(item.sizeKb)}</span> : null}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                   </div>
                 </div>
               </article>
@@ -1331,16 +1429,15 @@ export default function EventsWorkspace() {
             {previewImageAttachments.length > 0 ? (
               <div className="ev-attachment-list">
                 {previewImageAttachments.map((item, index) => (
-                  <a
+                  <button
                     key={`${item.value}-${index}`}
-                    href={item.value}
-                    target={item.isDataUrl ? undefined : "_blank"}
-                    rel={item.isDataUrl ? undefined : "noreferrer"}
-                    download={item.name}
+                    type="button"
                     className="ev-attachment-thumb-link"
+                    onClick={() => setPreviewImage({ src: item.previewUrl || item.value, alt: item.name })}
+                    aria-label={`Preview ${item.name}`}
                   >
                     <img src={item.previewUrl || item.value} alt={item.name} className="ev-attachment-thumb" />
-                  </a>
+                  </button>
                 ))}
               </div>
             ) : null}
@@ -1355,6 +1452,7 @@ export default function EventsWorkspace() {
               <X size={16} />
               <span>Close</span>
             </button>
+            <div className="ev-image-lightbox-title">{previewImage.alt || "Image preview"}</div>
             <img src={previewImage.src} alt={previewImage.alt || "Event attachment preview"} className="ev-image-lightbox-img" />
           </article>
         </div>

@@ -2,16 +2,22 @@
   display: grid;
   gap: 16px;
 }
+.members-head {
+  display: grid;
+  gap: 6px;
+}
 
 .members-head h2 {
   margin: 0;
-  font-size: clamp(1.8rem, 3vw, 2.5rem);
+  font-size: clamp(1.3rem, 1.9vw, 1.65rem);
+  line-height: 1;
 }
 
 .members-head p {
-  margin: 6px 0 0;
+  margin:0;
   color: var(--muted);
-  font-size: 1rem;
+  font-size: 0.86rem;
+  font-weight: 500;
 }
 
 .members-module-grid {

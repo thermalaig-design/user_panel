@@ -1,4 +1,5 @@
 import { supabase } from "../config/supabaseClient.js";
+import { ensureFeatureAccess, ensureModuleEnabledForTrust } from "../services/permissionService.js";
 
 const DASHBOARD_TABLE = process.env.DASHBOARD_TABLE || "dashboard";
 const REG_MEMBERS_TABLE = process.env.REG_MEMBERS_TABLE || "reg_members";
@@ -9,6 +10,8 @@ const GALLERY_FOLDERS_TABLE = process.env.GALLERY_FOLDERS_TABLE || "gallery_fold
 const GALLERY_PHOTOS_TABLE = process.env.GALLERY_PHOTOS_TABLE || "gallery_photos";
 const USER_TABLE_CANDIDATES = [...new Set([process.env.USERS_TABLE, "users", "Users", "user"].filter(Boolean))];
 const QUERY_BATCH_SIZE = 100;
+const CATALOG_RPC = "get_products_by_trust_id";
+const PURCHASE_RPC = "manage_purchase_by_member";
 
 function cleanText(value) {
   return String(value || "").trim();
@@ -40,6 +43,50 @@ function chunkArray(values = [], size = QUERY_BATCH_SIZE) {
     chunks.push(values.slice(index, index + size));
   }
   return chunks;
+}
+
+function startOfCurrentMonth() {
+  const date = new Date();
+  date.setDate(1);
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+
+function startOfNextMonth() {
+  const date = startOfCurrentMonth();
+  date.setMonth(date.getMonth() + 1);
+  return date;
+}
+
+function getPurchaseDate(purchase = {}) {
+  const value = purchase.created_at || purchase.createdAt || purchase.purchase_date || purchase.purchaseDate || purchase.order_date || purchase.orderDate || purchase.start_date || purchase.startDate;
+  return toDateValue(value);
+}
+
+function getPurchaseQuantity(purchase = {}) {
+  const quantity = Number(purchase.quantity || purchase.qty || 1);
+  return Number.isFinite(quantity) && quantity > 0 ? quantity : 1;
+}
+
+function buildProductOverviewPriceLookup(catalogData = {}) {
+  const map = new Map();
+  let totalProducts = 0;
+
+  for (const category of catalogData?.categories || []) {
+    for (const product of category.products || []) {
+      totalProducts += 1;
+      for (const price of product.prices || []) {
+        if (!price?.id) continue;
+        map.set(String(price.id), {
+          id: product.id || null,
+          name: product.product_name || product.name || "Unnamed product",
+          code: product.product_code || product.productCode || ""
+        });
+      }
+    }
+  }
+
+  return { totalProducts, priceLookup: map };
 }
 
 async function fetchCount(table, column = "*", filters = []) {
@@ -260,6 +307,87 @@ export async function fetchDashboard(req, res) {
         updated_at: new Date().toISOString()
       },
       permissions
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+export async function fetchProductsOverview(req, res) {
+  try {
+    const trustId = cleanText(req.query?.trustId || req.query?.trust_id);
+
+    if (!trustId) {
+      return res.status(400).json({ success: false, message: "trustId is required" });
+    }
+
+    if (!(await ensureModuleEnabledForTrust(req, res, trustId, "products", "Products"))) return;
+    if (!(await ensureFeatureAccess(req, res, "Products", "view", "products"))) return;
+
+    const { data: catalogData, error: catalogError } = await supabase.rpc(CATALOG_RPC, {
+      p_trust_id: trustId,
+      p_action: "get"
+    });
+    if (catalogError) throw new Error(catalogError.message);
+    if (catalogData?.success === false) throw new Error(catalogData.error || "Failed to load products.");
+
+    const { totalProducts, priceLookup } = buildProductOverviewPriceLookup(catalogData || {});
+
+    const { data: purchaseData, error: purchaseError } = await supabase.rpc(PURCHASE_RPC, {
+      p_member_id: null,
+      p_trust_id: trustId,
+      p_action: "get_all_by_trust",
+      p_payload: null
+    });
+    if (purchaseError) throw new Error(purchaseError.message);
+    if (purchaseData?.success === false) throw new Error(purchaseData.error || "Failed to load purchases.");
+
+    const monthStart = startOfCurrentMonth();
+    const monthEnd = startOfNextMonth();
+    const monthlyPurchases = (purchaseData?.purchases || []).filter((purchase) => {
+      const purchaseDate = getPurchaseDate(purchase);
+      return purchaseDate && purchaseDate >= monthStart && purchaseDate < monthEnd;
+    });
+
+    const soldByProduct = new Map();
+    for (const purchase of monthlyPurchases) {
+      const priceId = String(purchase.product_price_id || purchase.productPriceId || "").trim();
+      const product = priceLookup.get(priceId) || {
+        id: purchase.product_id || null,
+        name: purchase.product_name || "Unknown product",
+        code: purchase.product_code || ""
+      };
+      const key = product.id || priceId || product.name;
+      const current = soldByProduct.get(key) || {
+        id: product.id,
+        name: product.name,
+        code: product.code,
+        quantity: 0,
+        orders: 0
+      };
+      current.quantity += getPurchaseQuantity(purchase);
+      current.orders += 1;
+      soldByProduct.set(key, current);
+    }
+
+    const mostSoldProduct = [...soldByProduct.values()]
+      .sort((left, right) => right.quantity - left.quantity || right.orders - left.orders || String(left.name).localeCompare(String(right.name)))[0] || null;
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        total_products: totalProducts,
+        orders_this_month: monthlyPurchases.length,
+        most_sold_product: mostSoldProduct
+          ? {
+              id: mostSoldProduct.id,
+              name: mostSoldProduct.name,
+              code: mostSoldProduct.code,
+              quantity: mostSoldProduct.quantity,
+              orders: mostSoldProduct.orders
+            }
+          : null
+      }
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

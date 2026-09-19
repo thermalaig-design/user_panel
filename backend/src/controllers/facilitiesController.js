@@ -1,5 +1,5 @@
 import { supabase } from "../config/supabaseClient.js";
-import { getUserFeaturePermissions } from "../services/permissionService.js";
+import { ensureModuleEnabledForTrust, getUserFeaturePermissions } from "../services/permissionService.js";
 import { prepareFacilityAttachments, serializeStoredFacilityAttachment } from "../utils/facilitiesAttachmentStorage.js";
 
 const FACILITIES_TABLE = process.env.FACILITIES_TABLE || "facilities";
@@ -12,7 +12,7 @@ function normalizeFacilityType(value) {
 }
 
 function toDbFacilityType(value) {
-  return String(value || "").trim().toLowerCase() === "vip" ? "vip" : "gen";
+  return String(value || "").trim().toLowerCase() === "general" ? "gen" : "vip";
 }
 
 function toDbFacilityStatus(value) {
@@ -22,6 +22,39 @@ function toDbFacilityStatus(value) {
 
 function toUiFacilityStatus(value) {
   return String(value || "").trim().toLowerCase() === "inactive" ? "paused" : "active";
+}
+
+function extractFacilityStoragePath(url = "") {
+  const cleanUrl = String(url || "").trim();
+  if (!cleanUrl) return null;
+
+  const bucket = process.env.FACILITIES_STORAGE_BUCKET || "facilities";
+
+  try {
+    const parsed = new URL(cleanUrl);
+    const marker = `/object/public/${bucket}/`;
+    const index = parsed.pathname.indexOf(marker);
+    if (index >= 0) {
+      return decodeURIComponent(parsed.pathname.slice(index + marker.length)).trim() || null;
+    }
+
+    const pathPart = parsed.pathname.replace(/^\/+/, "");
+    const bucketPrefix = `${bucket}/`;
+    const bucketIndex = pathPart.indexOf(bucketPrefix);
+    if (bucketIndex >= 0) {
+      return decodeURIComponent(pathPart.slice(bucketIndex + bucketPrefix.length)).trim() || null;
+    }
+  } catch {
+    // fallback below
+  }
+
+  const marker = `${bucket}/`;
+  const index = cleanUrl.indexOf(marker);
+  if (index >= 0) {
+    return cleanUrl.slice(index + marker.length).split("?")[0].trim() || null;
+  }
+
+  return null;
 }
 
 function normalizeAttachments(value) {
@@ -79,6 +112,23 @@ function normalizeFacility(row = {}) {
   };
 }
 
+function buildFacilitySummary(rows = []) {
+  return rows.reduce(
+    (acc, row) => {
+      acc.all += 1;
+      const normalizedType = normalizeFacilityType(row.type);
+      if (normalizedType === "vip") acc.vip += 1;
+      else acc.general += 1;
+
+      const normalizedStatus = String(row.status || "").trim().toLowerCase();
+      if (normalizedStatus === "inactive") acc.paused += 1;
+      else acc.active += 1;
+      return acc;
+    },
+    { all: 0, active: 0, paused: 0, general: 0, vip: 0 }
+  );
+}
+
 async function ensurePermissions(userId, action = "view") {
   const permissions = await getUserFeaturePermissions(userId, "facilities");
   if (action === "add") return permissions.can_add;
@@ -99,6 +149,7 @@ export async function fetchFacilities(req, res) {
     if (!trustId) {
       return res.status(400).json({ success: false, message: "trustId is required" });
     }
+    if (!(await ensureModuleEnabledForTrust(req, res, trustId, "facilities", "Facilities"))) return;
 
     const permissions = userId
       ? await getUserFeaturePermissions(userId, "facilities")
@@ -109,6 +160,9 @@ export async function fetchFacilities(req, res) {
         return res.status(403).json({ success: false, message: "You do not have view access for facilities" });
       }
     }
+
+    const { data: summaryRows, error: summaryError } = await supabase.from(FACILITIES_TABLE).select("type, status, size").eq("trust_id", trustId);
+    if (summaryError) throw new Error(summaryError.message);
 
     let query = supabase.from(FACILITIES_TABLE).select("*").eq("trust_id", trustId);
 
@@ -133,7 +187,15 @@ export async function fetchFacilities(req, res) {
     const { data, error } = await query;
     if (error) throw new Error(error.message);
 
-    return res.status(200).json({ success: true, data: (data || []).map(normalizeFacility), permissions });
+    const totalSizeKb = (summaryRows || []).reduce((sum, row) => sum + (Number(row.size) || 0), 0);
+
+    return res.status(200).json({
+      success: true,
+      data: (data || []).map(normalizeFacility),
+      summary: buildFacilitySummary(summaryRows || []),
+      totalSizeKb: Number(totalSizeKb.toFixed(2)),
+      permissions
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -328,6 +390,27 @@ export async function deleteFacility(req, res) {
       if (!canDelete) {
         return res.status(403).json({ success: false, message: "You do not have delete access for facilities" });
       }
+    }
+
+    const { data: facility, error: fetchError } = await supabase
+      .from(FACILITIES_TABLE)
+      .select("attachments")
+      .eq("trust_id", trustId)
+      .eq("id", facilityId)
+      .maybeSingle();
+
+    if (fetchError) throw new Error(fetchError.message);
+
+    const storagePaths = Array.isArray(facility?.attachments)
+      ? facility.attachments.map((item) => extractFacilityStoragePath(item)).filter(Boolean)
+      : [];
+
+    if (storagePaths.length) {
+      const { error: removeError } = await supabase.storage
+        .from(process.env.FACILITIES_STORAGE_BUCKET || "facilities")
+        .remove(storagePaths);
+
+      if (removeError) throw new Error(removeError.message);
     }
 
     const { error } = await supabase.from(FACILITIES_TABLE).delete().eq("trust_id", trustId).eq("id", facilityId);

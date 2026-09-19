@@ -1,4 +1,5 @@
 import { cachedQuery, invalidateCache } from "../utils/responseCache";
+import { getAuthHeaders } from "./authHeaders";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
@@ -39,7 +40,7 @@ export async function fetchDonationsByTrust({ trustId, userId = "", search = "",
   const payload = await cachedQuery(
     key,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/donations?${params.toString()}`);
+      const res = await fetch(`${API_BASE_URL}/donations?${params.toString()}`, { headers: getAuthHeaders() });
       return readPayload(res, "Failed to fetch donations");
     },
     15000
@@ -61,7 +62,7 @@ export async function fetchDonationById(trustId, donationId, userId = "") {
   const payload = await cachedQuery(
     key,
     async () => {
-      const res = await fetch(`${API_BASE_URL}/donations/${donationId}${query}`);
+      const res = await fetch(`${API_BASE_URL}/donations/${donationId}${query}`, { headers: getAuthHeaders() });
       return readPayload(res, "Failed to fetch donation details");
     },
     15000
@@ -73,7 +74,7 @@ export async function fetchDonationById(trustId, donationId, userId = "") {
 export async function createDonationEntry({ trustId, userId, name, description, amount, amount_type, status, type, attachments }) {
   const res = await fetch(`${API_BASE_URL}/donations`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId, name, description, amount, amount_type, status, type, attachments })
   });
 
@@ -86,7 +87,7 @@ export async function createDonationEntry({ trustId, userId, name, description, 
 export async function updateDonationEntry(donationId, { trustId, userId, name, description, amount, amount_type, status, type, attachments }) {
   const res = await fetch(`${API_BASE_URL}/donations/${donationId}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId, name, description, amount, amount_type, status, type, attachments })
   });
 
@@ -99,7 +100,7 @@ export async function updateDonationEntry(donationId, { trustId, userId, name, d
 export async function deleteDonationEntry(donationId, { trustId, userId }) {
   const res = await fetch(`${API_BASE_URL}/donations/${donationId}`, {
     method: "DELETE",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ trustId, userId })
   });
 

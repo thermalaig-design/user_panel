@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, House, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import {
@@ -61,11 +61,14 @@ function MarqueeUpdatesPage() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({ message: "", priority: "" });
   const [pendingActionId, setPendingActionId] = useState("");
   const [creating, setCreating] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [formMode, setFormMode] = useState("create");
   const [formState, setFormState] = useState(initialForm);
+  const overlayMouseDownRef = useRef(false);
   const cacheKey = useMemo(() => `marquee:${trustId}:${userId}`, [trustId, userId]);
   const cachedPayload = useMemo(() => readModuleCache(cacheKey, MARQUEE_CACHE_AGE), [cacheKey]);
 
@@ -116,6 +119,8 @@ function MarqueeUpdatesPage() {
     if (!trustId || creating || !permissions.can_add) return;
     setFormMode("create");
     setFormState(initialForm);
+    setFormError("");
+    setFieldErrors({ message: "", priority: "" });
     setIsFormOpen(true);
   };
 
@@ -142,6 +147,8 @@ function MarqueeUpdatesPage() {
       priority: String(item.priority ?? 1),
       isActive: item.is_active ? "active" : "inactive"
     });
+    setFormError("");
+    setFieldErrors({ message: "", priority: "" });
     setIsFormOpen(true);
   };
 
@@ -149,6 +156,8 @@ function MarqueeUpdatesPage() {
     if (creating || pendingActionId) return;
     setIsFormOpen(false);
     setFormState(initialForm);
+    setFormError("");
+    setFieldErrors({ message: "", priority: "" });
   };
 
   const handleFormSubmit = async () => {
@@ -156,17 +165,17 @@ function MarqueeUpdatesPage() {
     const cleanMessage = String(formState.message || "").trim();
     const priority = Number(formState.priority);
 
-    if (!cleanMessage) {
-      setError("Message is required");
-      return;
-    }
-    if (!Number.isFinite(priority)) {
-      setError("Priority must be a valid number");
+    const nextFieldErrors = {
+      message: cleanMessage ? "" : "Message is required",
+      priority: Number.isFinite(priority) ? "" : "Priority must be a valid number"
+    };
+    setFieldErrors(nextFieldErrors);
+    if (nextFieldErrors.message || nextFieldErrors.priority) {
       return;
     }
 
     try {
-      setError("");
+      setFormError("");
       if (formMode === "create") {
         setCreating(true);
         await createMarqueeUpdate({
@@ -195,7 +204,7 @@ function MarqueeUpdatesPage() {
       await refreshInPlace();
       closeForm();
     } catch (err) {
-      setError(err.message || `Failed to ${formMode} marquee update`);
+      setFormError(err.message || `Failed to ${formMode} marquee update`);
     } finally {
       setCreating(false);
       setPendingActionId("");
@@ -244,7 +253,7 @@ function MarqueeUpdatesPage() {
   return (
     <PageShell
       title="Marquee"
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="marquee-topbar in-header module-page-header">
           <button type="button" className="marquee-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/home")}>
             <ArrowLeft size={18} />
@@ -253,6 +262,9 @@ function MarqueeUpdatesPage() {
             <h2>Marquee</h2>
             <p>Manage scrolling marquee announcements</p>
           </div>
+          <button type="button" className="marquee-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <House size={18} />
+          </button>
           <button
             type="button"
             className="create-btn header-create-btn"
@@ -262,7 +274,7 @@ function MarqueeUpdatesPage() {
             {creating ? "Creating..." : "Create Marquee"}
           </button>
         </div>
-      }
+      )}
     >
       <section className="marquee-page">
         <div className="marquee-hero">
@@ -353,20 +365,34 @@ function MarqueeUpdatesPage() {
           ))}
         </div>
         {isFormOpen ? (
-          <div className="marquee-modal-overlay" onClick={closeForm}>
+          <div
+            className="marquee-modal-overlay"
+            onMouseDown={(e) => {
+              overlayMouseDownRef.current = e.target === e.currentTarget;
+            }}
+            onClick={(e) => {
+              if (overlayMouseDownRef.current && e.target === e.currentTarget) closeForm();
+            }}
+          >
             <div className="marquee-modal-card" onClick={(e) => e.stopPropagation()}>
               <button type="button" className="marquee-modal-close" onClick={closeForm}>
                 <X size={18} />
               </button>
               <h3>{formMode === "create" ? "Create Marquee Announcement" : "Edit Marquee Announcement"}</h3>
+              {formError ? <p className="state-line error">{formError}</p> : null}
               <label>
                 <span>Message *</span>
                 <textarea
                   rows={5}
                   placeholder="Enter marquee message..."
                   value={formState.message}
-                  onChange={(e) => setFormState((prev) => ({ ...prev, message: e.target.value }))}
+                  onChange={(e) => {
+                    const nextValue = e.target.value;
+                    setFormState((prev) => ({ ...prev, message: nextValue }));
+                    if (nextValue.trim()) setFieldErrors((prev) => ({ ...prev, message: "" }));
+                  }}
                 />
+                {fieldErrors.message ? <p className="state-line error">{fieldErrors.message}</p> : null}
               </label>
               <label>
                 <span>Status</span>
@@ -384,8 +410,15 @@ function MarqueeUpdatesPage() {
                   type="number"
                   min="1"
                   value={formState.priority}
-                  onChange={(e) => setFormState((prev) => ({ ...prev, priority: e.target.value }))}
+                  onChange={(e) => {
+                    const nextValue = e.target.value;
+                    setFormState((prev) => ({ ...prev, priority: nextValue }));
+                    if (Number.isFinite(Number(nextValue)) && nextValue.trim()) {
+                      setFieldErrors((prev) => ({ ...prev, priority: "" }));
+                    }
+                  }}
                 />
+                {fieldErrors.priority ? <p className="state-line error">{fieldErrors.priority}</p> : null}
               </label>
               <div className="marquee-modal-actions">
                 <button type="button" className="soft-btn" onClick={closeForm}>

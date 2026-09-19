@@ -7,8 +7,10 @@ import {
   updateFacility,
   updateFacilityStatus
 } from "../controllers/facilitiesController.js";
+import { requireAuth } from "../middleware/authMiddleware.js";
 
 const router = Router();
+router.use(requireAuth);
 
 router.get("/", fetchFacilities);
 router.get("/:id", fetchFacilityById);

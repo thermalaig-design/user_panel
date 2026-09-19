@@ -7,7 +7,8 @@ const FEATURE_BUCKETS = [
   process.env.ACHIEVEMENTS_STORAGE_BUCKET || "achievements",
   process.env.DONATIONS_STORAGE_BUCKET || "donations",
   process.env.SPONSORS_STORAGE_BUCKET || "sponsors",
-  process.env.GALLERY_STORAGE_BUCKET || "gallery"
+  process.env.GALLERY_STORAGE_BUCKET || "gallery",
+  process.env.TRUST_ICONS_STORAGE_BUCKET || "trust-icons"
 ]
   .map((item) => String(item || "").trim())
   .filter(Boolean);

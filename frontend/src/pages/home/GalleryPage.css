@@ -3,6 +3,7 @@
 .gallery-topbar h2 { margin: 0; font-size: 1rem; }
 .gallery-topbar p { margin: 2px 0 0; color: #7b88a6; font-size: .9rem; }
 .gallery-back-btn { border: 1px solid #cad7fa; background: #f4f7ff; color: #4050a8; border-radius: 10px; padding: 8px 10px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 700; }
+.gallery-home-menu { display: none; align-items: center; justify-content: center; width: 44px; min-width: 44px; height: 44px; border: 1px solid #cad7fa; border-radius: 14px; background: #f4f7ff; color: #4050a8; cursor: pointer; }
 
 .gallery-hero { border-radius: 20px; padding: 16px; background: linear-gradient(130deg, #172047, #243a74 56%, #305ca1); color: #f8fbff; display: grid; gap: 12px; }
 .gallery-tag { margin: 0 0 8px; display: inline-block; border: 1px solid rgba(255,255,255,.24); border-radius: 999px; padding: 5px 10px; font-weight: 700; font-size: .78rem; }
@@ -254,8 +255,13 @@
   }
 
   .gallery-topbar {
-    grid-template-columns: 110px 1fr;
+    grid-template-columns: 110px 1fr auto;
     gap: 10px;
+  }
+
+  .gallery-home-menu {
+    display: inline-flex;
+    justify-self: end;
   }
 
   .gallery-hero {
