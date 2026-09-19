@@ -289,6 +289,18 @@ export async function updateTrustTemplate(trustId = "", templateId = "") {
   throw new Error("Trust not found");
 }
 
+function mapTrustPanelFeatureRow(feature = {}) {
+  return {
+    features_id: feature.features_id ?? feature.featuresId ?? "",
+    name: feature.name ?? "",
+    display_name: feature.display_name ?? feature.displayName ?? "",
+    display_option: feature.display_option ?? feature.displayOption ?? null,
+    default_display: feature.default_display ?? feature.defaultDisplay ?? null,
+    display_in_app: feature.display_in_app ?? feature.displayInApp ?? null,
+    is_enabled: feature.is_enabled ?? feature.isEnabled ?? null
+  };
+}
+
 function mapTrustPanelRow(row = {}) {
   return {
     id: row.id ?? row.trust_id ?? "",
@@ -301,7 +313,8 @@ function mapTrustPanelRow(row = {}) {
     facebook_link: row.facebook_link ?? row.facebookLink ?? "",
     whatsapp_link: row.whatsapp_link ?? row.whatsappLink ?? "",
     linkedin_link: row.linkedin_link ?? row.linkedinLink ?? "",
-    youtube_url: row.youtube_url ?? row.youtubeUrl ?? ""
+    youtube_url: row.youtube_url ?? row.youtubeUrl ?? "",
+    features: Array.isArray(row.features) ? row.features.map(mapTrustPanelFeatureRow) : []
   };
 }
 
@@ -363,6 +376,42 @@ export async function updateTrustPanelDetails(trustId = "", payload = {}) {
   }
 
   const { data, error } = await supabaseAdmin.rpc("manage_user_panel_by_trust_details", rpcPayload);
+
+  if (error) throw new Error(error.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error("Trust not found");
+
+  return mapTrustPanelRow(row);
+}
+
+// Feature-only update (Settings > Features control) — the RPC upserts the
+// underlying feature_flags row itself, so this doesn't need to resend the
+// trust's name/socials the way updateTrustPanelDetails does.
+export async function updateTrustFeatureFlags(trustId = "", features = []) {
+  const normalizedTrustId = String(trustId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+
+  const featureList = Array.isArray(features) ? features : [];
+  const normalizedFeatures = featureList
+    .map((feature) => {
+      const featuresId = String(feature?.features_id ?? feature?.featuresId ?? "").trim();
+      if (!featuresId) return null;
+
+      const entry = { features_id: featuresId };
+      if (feature?.is_enabled !== undefined) entry.is_enabled = Boolean(feature.is_enabled);
+      if (feature?.display_name !== undefined) entry.display_name = String(feature.display_name || "").trim();
+      if (feature?.display_in_app !== undefined) entry.display_in_app = String(feature.display_in_app || "").trim();
+      return entry;
+    })
+    .filter(Boolean);
+
+  if (normalizedFeatures.length === 0) throw new Error("At least one feature update is required");
+
+  const { data, error } = await supabaseAdmin.rpc("manage_user_panel_by_trust_details", {
+    p_action: "update",
+    p_trust_id: normalizedTrustId,
+    p_features: normalizedFeatures
+  });
 
   if (error) throw new Error(error.message);
   const row = Array.isArray(data) ? data[0] : data;

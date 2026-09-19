@@ -62,6 +62,18 @@ function safeParse(value, fallback) {
   }
 }
 
+function normalizeTrustPanelFeature(feature = {}) {
+  return {
+    features_id: feature.features_id ?? feature.featuresId ?? "",
+    name: feature.name ?? "",
+    display_name: feature.display_name ?? feature.displayName ?? "",
+    display_option: feature.display_option ?? feature.displayOption ?? null,
+    default_display: feature.default_display ?? feature.defaultDisplay ?? null,
+    display_in_app: feature.display_in_app ?? feature.displayInApp ?? null,
+    is_enabled: feature.is_enabled ?? feature.isEnabled ?? null
+  };
+}
+
 function normalizeTrustPanelDetails(item = {}, fallbackTrustId = "") {
   return {
     id: item.id ?? item.trust_id ?? fallbackTrustId,
@@ -74,7 +86,8 @@ function normalizeTrustPanelDetails(item = {}, fallbackTrustId = "") {
     facebook_link: item.facebook_link ?? item.facebookLink ?? "",
     whatsapp_link: item.whatsapp_link ?? item.whatsappLink ?? "",
     linkedin_link: item.linkedin_link ?? item.linkedinLink ?? "",
-    youtube_url: item.youtube_url ?? item.youtubeUrl ?? ""
+    youtube_url: item.youtube_url ?? item.youtubeUrl ?? "",
+    features: Array.isArray(item.features) ? item.features.map(normalizeTrustPanelFeature) : []
   };
 }
 
@@ -166,6 +179,26 @@ export async function updateTrustPanelDetails(trustId, {
   invalidateCache(getTrustsCacheKey("", normalizedTrustId));
   invalidateCache("trusts:list:");
   return trust;
+}
+
+export async function updateTrustFeatures(trustId, features) {
+  const normalizedTrustId = String(trustId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+  if (!Array.isArray(features) || features.length === 0) {
+    throw new Error("At least one feature update is required");
+  }
+
+  const res = await fetch(`${API_BASE_URL}/trusts/${encodeURIComponent(normalizedTrustId)}/features`, {
+    method: "PATCH",
+    headers: getAuthHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ features })
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || payload.success === false) {
+    throw new Error(payload.message || "Failed to update feature");
+  }
+
+  return normalizeTrustPanelDetails(payload.data, normalizedTrustId);
 }
 
 export async function updateTrustAppVisibility(trustId, appVisibility) {

@@ -72,6 +72,21 @@ function getSelectedTrustId() {
   }
 }
 
+// Seeds the Private/Public toggle from the last-known value cached in
+// localStorage (updateStoredSelectedTrust in trustService.js keeps this in
+// sync after every fetch/update) so the toggle paints correctly on first
+// render instead of always flashing "Public" until the network call resolves.
+function getCachedAppIsPublic() {
+  try {
+    const raw = localStorage.getItem("selectedTrust");
+    if (!raw) return true;
+    const trust = JSON.parse(raw);
+    return String(trust?.app_visibility || "public").toLowerCase() !== "private";
+  } catch {
+    return true;
+  }
+}
+
 function clearAuthSession() {
   const keys = [
     "sessionToken",
@@ -99,7 +114,7 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
   const [switchingTrust, setSwitchingTrust] = useState(false);
   const [quickActionsTabVisible, setQuickActionsTabVisible] = useState(true);
   const [canSwitchTrust, setCanSwitchTrust] = useState(false);
-  const [isAppPublic, setIsAppPublic] = useState(true);
+  const [isAppPublic, setIsAppPublic] = useState(getCachedAppIsPublic);
   const [appPrivacyLoaded, setAppPrivacyLoaded] = useState(false);
   const [appPrivacySaving, setAppPrivacySaving] = useState(false);
 
