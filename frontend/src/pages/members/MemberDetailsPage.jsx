@@ -1211,7 +1211,7 @@ function MemberDetailsPage() {
       title="Membership"
       headerContent={({ openMobileSidebar }) => (
         <div className="member-details-shell-head module-page-header">
-          <button type="button" className="member-details-back member-details-shell-back-icon module-page-back" onClick={() => navigate("/members")} aria-label="Go back">
+          <button type="button" className="member-details-back member-details-shell-back-icon module-page-back" onClick={() => navigate(-1)} aria-label="Go back">
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
