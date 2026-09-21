@@ -8,8 +8,7 @@ import "./FeaturesControlPage.css";
 const DISPLAY_LABELS = { home: "Home", sidebar: "Sidebar", both: "Both" };
 const DISPLAY_OPTIONS = [
   { value: "home", label: "Home" },
-  { value: "sideBar", label: "Sidebar" },
-  { value: "both", label: "Both" }
+  { value: "sideBar", label: "Sidebar" }
 ];
 
 function normalizeDisplayValue(value) {

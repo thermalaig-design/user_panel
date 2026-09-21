@@ -2,18 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, Eye, Palette } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
-import { fetchTrustDetails, fetchTrusts } from "../../services/trustService";
+import { fetchTrustDetails } from "../../services/trustService";
 import { assignTemplateToTrust, fetchTemplates } from "../../services/themeService";
 import "./ThemePage.css";
 
 const STORAGE_THEME_KEY = "selectedThemeTemplateId";
+const SETU_TRUST_ID = "7dfd3e03-7ff9-4543-9485-e169a4586738";
 
 function formatTemplateCount(count) {
   return `${count} ${count === 1 ? "template" : "templates"}`;
-}
-
-function formatTotalTemplateCount(count) {
-  return `All Templates ${count}`;
 }
 
 function getStoredTrust() {
@@ -37,16 +34,6 @@ function resolveTrustId(locationState) {
 
 function resolveTrustName(trust) {
   return trust?.name || "Selected Trust";
-}
-
-async function resolveSetuTrustId() {
-  try {
-    const trusts = await fetchTrusts();
-    const setuTrust = (trusts || []).find((item) => String(item?.name || "").trim().toLowerCase() === "setu");
-    return String(setuTrust?.id || "").trim();
-  } catch {
-    return "";
-  }
 }
 
 function normalizeThemeList(items, trustId) {
@@ -97,7 +84,6 @@ function getPreviewPalette(theme) {
 function ThemeCard({ theme, active, trustName, onView, onApply }) {
   const palette = getPreviewPalette(theme);
   const cardTitle = theme.name || "Unnamed Theme";
-  const cardDescription = theme.description || "Manage and customize your app theme";
   const orgName = trustName || "Org Name";
 
   return (
@@ -134,7 +120,6 @@ function ThemeCard({ theme, active, trustName, onView, onApply }) {
         <div className="theme-card-top">
           <div>
             <h3 style={{ color: palette.heading }}>{cardTitle}</h3>
-            <p style={{ color: palette.subheading }}>{cardDescription}</p>
           </div>
           <div className="theme-card-badges">
             <span className={theme.is_my ? "theme-badge my" : "theme-badge setu"}>{theme.is_my ? "MY" : "SETU"}</span>
@@ -168,7 +153,6 @@ function ThemePickRow({ theme, active, onView, onApply }) {
           <strong style={{ color: palette.heading }}>{theme.name || "Unnamed Theme"}</strong>
           <span className={theme.is_my ? "theme-badge my" : "theme-badge setu"}>{theme.is_my ? "MY" : "SETU"}</span>
         </div>
-        <p style={{ color: palette.subheading }}>{theme.description || "Manage and customize your app theme"}</p>
       </div>
       <div className="theme-pick-actions">
         <button type="button" className="theme-action ghost" onClick={() => onView(theme)}>
@@ -246,7 +230,6 @@ export default function ThemePage() {
   const [showSelectModal, setShowSelectModal] = useState(false);
   const [detailTheme, setDetailTheme] = useState(null);
   const [applyingId, setApplyingId] = useState("");
-  const [setuTrustId, setSetuTrustId] = useState("");
   const [themeFilter, setThemeFilter] = useState("all");
 
   useEffect(() => {
@@ -266,17 +249,15 @@ export default function ThemePage() {
       setError("");
 
       try {
-        const [templateData, trustData, resolvedSetuTrustId] = await Promise.all([
+        const [templateData, trustData] = await Promise.all([
           fetchTemplates(),
-          fetchTrustDetails(locationTrustId),
-          resolveSetuTrustId()
+          fetchTrustDetails(locationTrustId)
         ]);
 
         if (!active) return;
 
         setTemplates(normalizeThemeList(templateData, locationTrustId));
         setTrust(trustData);
-        setSetuTrustId(resolvedSetuTrustId);
         setSelectedTemplateId(trustData?.template_id || localStorage.getItem(STORAGE_THEME_KEY) || "");
       } catch (err) {
         if (active) setError(err.message || "Unable to load themes.");
@@ -299,15 +280,14 @@ export default function ThemePage() {
       templates.filter((item) => {
         const itemTrustId = String(item.trust_id || "").trim();
         const currentTrustIdNormalized = String(trustId || "").trim();
-        const setuTrustIdNormalized = String(setuTrustId || "").trim();
         return (
           itemTrustId !== currentTrustIdNormalized &&
-          itemTrustId === setuTrustIdNormalized &&
+          itemTrustId === SETU_TRUST_ID &&
           !item.is_my &&
           item.is_setu
         );
       }),
-    [setuTrustId, templates, trustId]
+    [templates, trustId]
   );
   const visibleTemplateCount = myThemes.length + otherThemes.length;
   const visibleThemes = useMemo(() => {
@@ -324,8 +304,7 @@ export default function ThemePage() {
     if (!trustId || !theme?.id) return;
     const normalizedThemeTrustId = String(theme?.trust_id || "").trim();
     const normalizedCurrentTrustId = String(trustId || "").trim();
-    const normalizedSetuTrustId = String(setuTrustId || "").trim();
-    if (!(normalizedThemeTrustId === normalizedCurrentTrustId || normalizedThemeTrustId === normalizedSetuTrustId)) return;
+    if (!(normalizedThemeTrustId === normalizedCurrentTrustId || normalizedThemeTrustId === SETU_TRUST_ID)) return;
 
     setApplyingId(theme.id);
     try {
@@ -354,18 +333,15 @@ export default function ThemePage() {
       title="Theme"
       hideMobileMenu
       headerContent={
-        <div className="theme-page-header">
-          <div className="theme-page-title-wrap">
-            <button type="button" className="theme-back-btn module-page-back" onClick={() => navigate("/setting")} aria-label="Back to settings">
-              <ArrowLeft size={18} />
-            </button>
-            <div className="module-page-copy">
-              <h1>Theme</h1>
-              <p>Manage themes for {resolveTrustName(trust)}</p>
-            </div>
+        <div className="theme-page-header module-page-header">
+          <button type="button" className="theme-back-btn module-page-back" onClick={() => navigate("/setting")} aria-label="Back to settings">
+            <ArrowLeft size={18} />
+          </button>
+          <div className="module-page-copy">
+            <h2>Theme</h2>
+            <p>Manage themes for {resolveTrustName(trust)}</p>
           </div>
           <div className="theme-page-header-actions">
-            <span className="theme-total-chip">{formatTotalTemplateCount(visibleTemplateCount)}</span>
             <button
               type="button"
               className="theme-select-btn"
