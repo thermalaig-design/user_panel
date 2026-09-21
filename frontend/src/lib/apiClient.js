@@ -7,10 +7,20 @@ function encodePathSegment(value) {
 }
 
 async function request(path, options = {}) {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers: getAuthHeaders(options.headers || {}),
-  });
+  let res;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers: getAuthHeaders(options.headers || {}),
+    });
+  } catch (fetchError) {
+    // The browser reports both "server unreachable" and "server rejected the
+    // request before it could attach CORS headers" (e.g. a proxy-level 413)
+    // as this same opaque failure — there is no way to tell them apart here.
+    const error = new Error(fetchError?.message || "Could not reach the server.");
+    error.isNetworkError = true;
+    throw error;
+  }
   const isJson = res.headers.get("content-type")?.includes("application/json");
   const body = isJson ? await res.json() : null;
   if (!res.ok) {
@@ -57,13 +67,27 @@ export const api = {
       body: JSON.stringify({ specs, removedSpecIds }),
     }),
 
-  uploadProductImages: (id, imageFiles = [], removedImageIds = []) => {
+  uploadProductImages: async (id, imageFiles = [], removedImageIds = []) => {
     const formData = new FormData();
     imageFiles.forEach((file) => formData.append("images", file));
     if (removedImageIds.length > 0) {
       formData.append("removedImageIds", JSON.stringify(removedImageIds));
     }
-    return request(`/products/${encodePathSegment(id)}/images`, { method: "PATCH", body: formData });
+    try {
+      return await request(`/products/${encodePathSegment(id)}/images`, { method: "PATCH", body: formData });
+    } catch (error) {
+      // A raw network-level failure on this specific request is almost always
+      // the proxy's request-size limit rejecting the upload before it reaches
+      // the app (that response carries no CORS header, so the browser can't
+      // tell us it was a 413) — the pre-upload size check should catch this
+      // first, so reaching here means the batch snuck past that estimate.
+      if (error?.isNetworkError) {
+        const sizeError = new Error("Image size exceeded the 25MB upload limit. Please reduce image sizes and try again.");
+        sizeError.code = "IMAGE_UPLOAD_TOO_LARGE";
+        throw sizeError;
+      }
+      throw error;
+    }
   },
 
   saveProductPricing: (id, pricing) =>

@@ -11,6 +11,10 @@ function formatSizeKb(kb) {
 }
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+// Server accepts up to 25MB per request; stay comfortably under that to leave
+// room for multipart overhead and because a request this large would fail
+// with a bare "Failed to fetch" (no readable status) rather than a clear error.
+const MAX_UPLOAD_BATCH_BYTES = 20 * 1024 * 1024;
 const PRODUCT_IMAGE_WIDTH = 1200;
 const PRODUCT_IMAGE_HEIGHT = 1600;
 const GST_OPTIONS = [0, 5, 12, 18, 28];
@@ -87,23 +91,57 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
+// scale = 1 means "just covers the 1200x1600 frame" (the old fixed floor);
+// zoom can now go below 1 down to a per-image minZoom, at which the whole
+// source image fits inside the frame with nothing cropped off.
+function getProductCropAxis({ sourceSize, canvasSize, scale, focusPct }) {
+  const renderSize = sourceSize * scale;
+  if (renderSize <= canvasSize) {
+    // Whole axis fits (or fits exactly) — no crop needed, center it and
+    // leave the leftover canvas space blank (letterbox/pillarbox).
+    return { sOffset: 0, sSize: sourceSize, dOffset: (canvasSize - renderSize) / 2, dSize: renderSize };
+  }
+  // Doesn't fit — crop this axis to the visible window and pan via focus %.
+  const sSize = canvasSize / scale;
+  const center = (focusPct / 100) * sourceSize;
+  const sOffset = clamp(center - sSize / 2, 0, Math.max(0, sourceSize - sSize));
+  return { sOffset, sSize, dOffset: 0, dSize: canvasSize };
+}
+
 async function createCroppedProductImage({ file, previewUrl, focusX, focusY, zoom }) {
   const sourceImage = await loadImageElement(previewUrl);
   const sourceWidth = sourceImage.naturalWidth || sourceImage.width;
   const sourceHeight = sourceImage.naturalHeight || sourceImage.height;
-  const coverScale = Math.max(PRODUCT_IMAGE_WIDTH / sourceWidth, PRODUCT_IMAGE_HEIGHT / sourceHeight) * zoom;
-  const cropWidth = PRODUCT_IMAGE_WIDTH / coverScale;
-  const cropHeight = PRODUCT_IMAGE_HEIGHT / coverScale;
-  const centerX = (focusX / 100) * sourceWidth;
-  const centerY = (focusY / 100) * sourceHeight;
-  const sourceX = clamp(centerX - cropWidth / 2, 0, Math.max(0, sourceWidth - cropWidth));
-  const sourceY = clamp(centerY - cropHeight / 2, 0, Math.max(0, sourceHeight - cropHeight));
+  const coverBaseScale = Math.max(PRODUCT_IMAGE_WIDTH / sourceWidth, PRODUCT_IMAGE_HEIGHT / sourceHeight);
+  const scale = coverBaseScale * zoom;
+
+  const x = getProductCropAxis({ sourceSize: sourceWidth, canvasSize: PRODUCT_IMAGE_WIDTH, scale, focusPct: focusX });
+  const y = getProductCropAxis({ sourceSize: sourceHeight, canvasSize: PRODUCT_IMAGE_HEIGHT, scale, focusPct: focusY });
 
   const canvas = document.createElement("canvas");
   canvas.width = PRODUCT_IMAGE_WIDTH;
   canvas.height = PRODUCT_IMAGE_HEIGHT;
   const ctx = canvas.getContext("2d");
-  ctx.drawImage(sourceImage, sourceX, sourceY, cropWidth, cropHeight, 0, 0, PRODUCT_IMAGE_WIDTH, PRODUCT_IMAGE_HEIGHT);
+
+  // Zoomed out below cover-scale leaves blank margins on one axis — fill them
+  // with a blurred, stretched-to-cover copy of the same image (Instagram-style
+  // "fit" backdrop) instead of leaving them blank.
+  if (x.dSize < PRODUCT_IMAGE_WIDTH || y.dSize < PRODUCT_IMAGE_HEIGHT) {
+    const bg = getProductCropAxis({ sourceSize: sourceWidth, canvasSize: PRODUCT_IMAGE_WIDTH, scale: coverBaseScale, focusPct: focusX });
+    const bgY = getProductCropAxis({ sourceSize: sourceHeight, canvasSize: PRODUCT_IMAGE_HEIGHT, scale: coverBaseScale, focusPct: focusY });
+    ctx.save();
+    ctx.filter = "blur(28px) brightness(0.82)";
+    // Oversize slightly so the blur's own edge falloff doesn't reveal a gap.
+    const pad = 24;
+    ctx.drawImage(
+      sourceImage,
+      bg.sOffset, bgY.sOffset, bg.sSize, bgY.sSize,
+      -pad, -pad, PRODUCT_IMAGE_WIDTH + pad * 2, PRODUCT_IMAGE_HEIGHT + pad * 2,
+    );
+    ctx.restore();
+  }
+
+  ctx.drawImage(sourceImage, x.sOffset, y.sOffset, x.sSize, y.sSize, x.dOffset, y.dOffset, x.dSize, y.dSize);
 
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
   if (!blob) throw new Error("Cropped image could not be created.");
@@ -249,7 +287,11 @@ export default function ProductCreateWizard({
     startCenterX: 0,
     startCenterY: 0,
     startDistance: 0,
+    lockedAxis: null,
   });
+  // Below this many px of total drag, direction is too noisy to read reliably —
+  // wait for a deliberate movement before locking the gesture to an axis.
+  const CROP_DRAG_AXIS_LOCK_THRESHOLD = 6;
 
   // Product Type toggles freely both ways: Product -> Subscription just adds a new
   // product_subscription row on save, and Subscription -> Product soft-deactivates
@@ -712,7 +754,7 @@ export default function ProductCreateWizard({
       setCropQueue((prev) => {
         if (!cropDraft && prev.length === 0) {
           const [first, ...rest] = queuedFiles;
-          setCropDraft(first);
+          activateCropDraft(first);
           return rest;
         }
         return [...prev, ...queuedFiles];
@@ -721,9 +763,32 @@ export default function ProductCreateWizard({
     e.target.value = "";
   };
 
+  // Zoom = 1 always means "just covers the frame" (old fixed floor); once the
+  // image's natural size loads we can compute how far below that it may go
+  // — down to minZoom, the point where the whole image fits with no crop.
+  const activateCropDraft = (item) => {
+    if (!item) {
+      setCropDraft(null);
+      return;
+    }
+    setCropDraft({ ...item, minZoom: item.minZoom ?? 1 });
+    loadImageElement(item.previewUrl)
+      .then((img) => {
+        const naturalWidth = img.naturalWidth || img.width;
+        const naturalHeight = img.naturalHeight || img.height;
+        const coverBase = Math.max(PRODUCT_IMAGE_WIDTH / naturalWidth, PRODUCT_IMAGE_HEIGHT / naturalHeight);
+        const containBase = Math.min(PRODUCT_IMAGE_WIDTH / naturalWidth, PRODUCT_IMAGE_HEIGHT / naturalHeight);
+        const minZoom = containBase / coverBase;
+        setCropDraft((prev) => (prev && prev.previewUrl === item.previewUrl ? { ...prev, minZoom } : prev));
+      })
+      .catch(() => {
+        // Keep the default minZoom of 1 (cover-only) if dimensions can't be read.
+      });
+  };
+
   const openNextCrop = (queue) => {
     const [next, ...rest] = queue;
-    setCropDraft(next || null);
+    activateCropDraft(next || null);
     setCropQueue(rest);
     setIsDraggingCrop(false);
     cropGestureRef.current.pointers.clear();
@@ -777,6 +842,7 @@ export default function ProductCreateWizard({
       x: event.clientX,
       y: event.clientY,
     });
+    cropGestureRef.current.lockedAxis = null;
     resetCropGestureBaseline(event.currentTarget);
     setIsDraggingCrop(true);
   };
@@ -792,14 +858,25 @@ export default function ProductCreateWizard({
 
     const points = getCropGesturePoints();
     const center = getCropGestureCenter(points);
-    const deltaX = center.x - gesture.startCenterX;
-    const deltaY = center.y - gesture.startCenterY;
+    let deltaX = center.x - gesture.startCenterX;
+    let deltaY = center.y - gesture.startCenterY;
     const frameWidth = gesture.frameWidth || event.currentTarget.clientWidth || 1;
     const frameHeight = gesture.frameHeight || event.currentTarget.clientHeight || 1;
     const nextZoom = points.length >= 2 && gesture.startDistance > 0
-      ? clamp(gesture.startZoom * (getCropGestureDistance(points) / gesture.startDistance), 1, 2.5)
+      ? clamp(gesture.startZoom * (getCropGestureDistance(points) / gesture.startDistance), cropDraft?.minZoom ?? 1, 2.5)
       : gesture.startZoom;
     const dragScale = Math.max(nextZoom, 1);
+
+    // Single-finger drags lock to whichever axis the movement starts in, so an
+    // intentional horizontal drag doesn't bleed a bit of unintended vertical
+    // movement into focusY (and vice versa) just from natural hand imprecision.
+    if (points.length < 2) {
+      if (!gesture.lockedAxis && Math.hypot(deltaX, deltaY) >= CROP_DRAG_AXIS_LOCK_THRESHOLD) {
+        gesture.lockedAxis = Math.abs(deltaX) >= Math.abs(deltaY) ? "x" : "y";
+      }
+      if (gesture.lockedAxis === "x") deltaY = 0;
+      else if (gesture.lockedAxis === "y") deltaX = 0;
+    }
 
     setCropDraft((prev) => {
       if (!prev) return prev;
@@ -818,6 +895,7 @@ export default function ProductCreateWizard({
     gesture.pointers.delete(event.pointerId);
     event.currentTarget.releasePointerCapture?.(event.pointerId);
     if (gesture.pointers.size > 0) {
+      gesture.lockedAxis = null;
       setCropDraft((current) => {
         resetCropGestureBaseline(event.currentTarget, current);
         return current;
@@ -835,7 +913,7 @@ export default function ProductCreateWizard({
       if (!prev) return prev;
       return {
         ...prev,
-        zoom: clamp(Number(prev.zoom || 1) + zoomDelta, 1, 2.5),
+        zoom: clamp(Number(prev.zoom || 1) + zoomDelta, prev.minZoom ?? 1, 2.5),
       };
     });
   };
@@ -997,6 +1075,13 @@ export default function ProductCreateWizard({
           goToStep(target);
           return;
         }
+        const totalBytes = newFiles.reduce((sum, file) => sum + (file.size || 0), 0);
+        if (totalBytes > MAX_UPLOAD_BATCH_BYTES) {
+          setStepError(
+            `These images total ${formatSizeKb(totalBytes / 1024)}, which is over the ${formatSizeKb((MAX_UPLOAD_BATCH_BYTES / 1024))} combined upload limit. Remove an image or use smaller files, then try again.`
+          );
+          return;
+        }
         const result = await onUploadImages?.(draftId, newFiles, removedImageIds);
         if (!result?.ok) {
           setStepError(result?.message || "Failed to upload images.");
@@ -1081,6 +1166,13 @@ export default function ProductCreateWizard({
 
       const newFiles = images.filter((img) => !img.uploaded).map((img) => img.file);
       if (newFiles.length > 0 || removedImageIds.length > 0) {
+        const totalBytes = newFiles.reduce((sum, file) => sum + (file.size || 0), 0);
+        if (totalBytes > MAX_UPLOAD_BATCH_BYTES) {
+          setSubmitError(
+            `These images total ${formatSizeKb(totalBytes / 1024)}, which is over the ${formatSizeKb((MAX_UPLOAD_BATCH_BYTES / 1024))} combined upload limit. Remove an image or use smaller files, then try again.`
+          );
+          return;
+        }
         const imageResult = await onUploadImages?.(productId, newFiles, removedImageIds);
         if (!imageResult?.ok) {
           setSubmitError(imageResult?.message || "Failed to upload images.");
@@ -2094,10 +2186,10 @@ export default function ProductCreateWizard({
             </div>
             <div className="product-saved-actions">
               <button className="btn-outline" type="button" onClick={handleSkipSpecifications}>
-                No, go to product list
+                Skip
               </button>
               <button className="btn-primary" type="button" onClick={handleAddSpecifications}>
-                Yes, add specifications
+                Add details
               </button>
             </div>
           </div>
@@ -2129,12 +2221,22 @@ export default function ProductCreateWizard({
                   onWheel={handleCropWheel}
                   role="presentation"
                 >
+                  {cropDraft.zoom < 1 && (
+                    <img
+                      className="crop-frame-bg"
+                      src={cropDraft.previewUrl}
+                      alt=""
+                      aria-hidden="true"
+                      style={{ objectPosition: `${cropDraft.focusX}% ${cropDraft.focusY}%` }}
+                    />
+                  )}
                   <img
                     src={cropDraft.previewUrl}
                     alt="Selected product crop"
                     style={{
                       objectPosition: `${cropDraft.focusX}% ${cropDraft.focusY}%`,
-                      transform: `scale(${cropDraft.zoom})`,
+                      transformOrigin: `${cropDraft.focusX}% ${cropDraft.focusY}%`,
+                      transform: `scale(${cropDraft.zoom / (cropDraft.minZoom ?? 1)})`,
                     }}
                   />
                   <div className="crop-shade" />
@@ -2165,7 +2267,7 @@ export default function ProductCreateWizard({
                     Zoom
                     <input
                       type="range"
-                      min="1"
+                      min={cropDraft.minZoom ?? 1}
                       max="2.5"
                       step="0.01"
                       value={cropDraft.zoom}
@@ -2177,12 +2279,22 @@ export default function ProductCreateWizard({
 
               <div className="crop-side-preview">
                 <div className="crop-frame crop-frame-detail">
+                  {cropDraft.zoom < 1 && (
+                    <img
+                      className="crop-frame-bg"
+                      src={cropDraft.previewUrl}
+                      alt=""
+                      aria-hidden="true"
+                      style={{ objectPosition: `${cropDraft.focusX}% ${cropDraft.focusY}%` }}
+                    />
+                  )}
                   <img
                     src={cropDraft.previewUrl}
                     alt="Detail crop preview"
                     style={{
                       objectPosition: `${cropDraft.focusX}% ${cropDraft.focusY}%`,
-                      transform: `scale(${cropDraft.zoom})`,
+                      transformOrigin: `${cropDraft.focusX}% ${cropDraft.focusY}%`,
+                      transform: `scale(${cropDraft.zoom / (cropDraft.minZoom ?? 1)})`,
                     }}
                   />
                   <span className="crop-ratio-label">4:5 detail</span>
