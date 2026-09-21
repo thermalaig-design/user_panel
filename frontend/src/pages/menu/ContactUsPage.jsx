@@ -305,7 +305,7 @@ function ContactUsPage() {
                 closeForm();
                 return;
               }
-              navigate("/home");
+              navigate("/setting");
             }}
           >
             <ArrowLeft size={18} />
