@@ -255,7 +255,7 @@ function MarqueeUpdatesPage() {
       title="Marquee"
       headerContent={({ openMobileSidebar }) => (
         <div className="marquee-topbar in-header module-page-header">
-          <button type="button" className="marquee-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/home")}>
+          <button type="button" className="marquee-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/setting")}>
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
