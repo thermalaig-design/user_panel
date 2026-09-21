@@ -155,7 +155,13 @@ async function uploadProductImages(productId, files) {
   let nextSortOrder = existingCount || 0;
 
   for (const file of files) {
-    const processed = await processImage(file);
+    let processed;
+    try {
+      processed = await processImage(file);
+    } catch (processError) {
+      uploadErrors.push(`${file.originalname}: ${processError.message || "Could not process image."}`);
+      continue;
+    }
     const path = `products/${productId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${processed.ext}`;
     const { error: uploadError } = await supabaseAdmin.storage
       .from("product-images")
@@ -524,54 +530,61 @@ router.patch("/:id/specs", async (req, res) => {
 
 router.patch("/:id/images", upload.array("images"), async (req, res) => {
   const productId = req.params.id;
-  if (!(await ensureProductAccess(req, res, productId))) return;
-  if (!(await ensureProductPermission(req, res, "edit"))) return;
+  try {
+    if (!(await ensureProductAccess(req, res, productId))) return;
+    if (!(await ensureProductPermission(req, res, "edit"))) return;
 
-  const files = req.files || [];
-  const removedImageIds = parseRemovedImageIds(req.body?.removedImageIds);
+    const files = req.files || [];
+    const removedImageIds = parseRemovedImageIds(req.body?.removedImageIds);
 
-  const { data: product, error: productError } = await fetchProductRow(productId);
-  if (productError) return res.status(500).json({ ok: false, message: productError.message });
+    const { data: product, error: productError } = await fetchProductRow(productId);
+    if (productError) return res.status(500).json({ ok: false, message: productError.message });
 
-  if (removedImageIds.length > 0) {
-    const { data: ownedImageRows, error: ownershipError } = await supabaseAdmin
-      .from("product_images")
-      .select("id")
-      .eq("product_id", productId)
-      .in("id", removedImageIds);
-    if (ownershipError) return res.status(500).json({ ok: false, message: ownershipError.message });
+    if (removedImageIds.length > 0) {
+      const { data: ownedImageRows, error: ownershipError } = await supabaseAdmin
+        .from("product_images")
+        .select("id")
+        .eq("product_id", productId)
+        .in("id", removedImageIds);
+      if (ownershipError) return res.status(500).json({ ok: false, message: ownershipError.message });
 
-    const ownedImageIds = new Set((ownedImageRows || []).map((row) => String(row.id)));
-    if (ownedImageIds.size !== removedImageIds.length) {
-      return res.status(400).json({ ok: false, message: "One or more image ids do not belong to this product." });
+      const ownedImageIds = new Set((ownedImageRows || []).map((row) => String(row.id)));
+      if (ownedImageIds.size !== removedImageIds.length) {
+        return res.status(400).json({ ok: false, message: "One or more image ids do not belong to this product." });
+      }
+    }
+
+    if (String(product?.status || "").toLowerCase() === "active") {
+      const { count: remainingImageCount, error: imageCountError } = await countActiveProductImages(productId, removedImageIds);
+      if (imageCountError) return res.status(500).json({ ok: false, message: imageCountError.message });
+      if ((remainingImageCount || 0) + files.length === 0) {
+        return res.status(400).json({
+          ok: false,
+          message: "Active products must keep at least one image. Add a replacement image before removing the last one.",
+        });
+      }
+    }
+
+    const uploadResult = files.length > 0 ? await uploadProductImages(productId, files) : { urls: [], error: null };
+    if (uploadResult.error && uploadResult.urls.length === 0) {
+      return res.status(500).json({ ok: false, message: uploadResult.error });
+    }
+
+    for (const imageId of removedImageIds) {
+      const { error } = await callCatalogRpc("delete_image", { id: imageId });
+      if (error) return res.status(500).json({ ok: false, message: `Image delete failed: ${error.message}` });
+    }
+
+    if (uploadResult.error) {
+      return res.json({ ok: false, message: uploadResult.error, urls: uploadResult.urls, removedImageIds });
+    }
+    res.json({ ok: true, urls: uploadResult.urls, removedImageIds });
+  } catch (error) {
+    console.error(`Product image upload failed for product ${productId}:`, error);
+    if (!res.headersSent) {
+      res.status(500).json({ ok: false, message: error.message || "Failed to process product images." });
     }
   }
-
-  if (String(product?.status || "").toLowerCase() === "active") {
-    const { count: remainingImageCount, error: imageCountError } = await countActiveProductImages(productId, removedImageIds);
-    if (imageCountError) return res.status(500).json({ ok: false, message: imageCountError.message });
-    if ((remainingImageCount || 0) + files.length === 0) {
-      return res.status(400).json({
-        ok: false,
-        message: "Active products must keep at least one image. Add a replacement image before removing the last one.",
-      });
-    }
-  }
-
-  const uploadResult = files.length > 0 ? await uploadProductImages(productId, files) : { urls: [], error: null };
-  if (uploadResult.error && uploadResult.urls.length === 0) {
-    return res.status(500).json({ ok: false, message: uploadResult.error });
-  }
-
-  for (const imageId of removedImageIds) {
-    const { error } = await callCatalogRpc("delete_image", { id: imageId });
-    if (error) return res.status(500).json({ ok: false, message: `Image delete failed: ${error.message}` });
-  }
-
-  if (uploadResult.error) {
-    return res.json({ ok: false, message: uploadResult.error, urls: uploadResult.urls, removedImageIds });
-  }
-  res.json({ ok: true, urls: uploadResult.urls, removedImageIds });
 });
 
 router.patch("/:id/pricing", async (req, res) => {

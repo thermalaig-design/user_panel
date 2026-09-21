@@ -389,65 +389,26 @@ function ProductAppDisplayPage() {
         <ToastContainer position="top-center" />
         {alertMessage ? (
           <div className="products-modal-overlay">
-            <div className="products-modal" style={{ width: "min(100%, 400px)", textAlign: "center" }}>
-              <div
-                style={{
-                  width: 56,
-                  height: 56,
-                  borderRadius: "50%",
-                  background: "rgba(184, 122, 51, 0.14)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  margin: "0 auto 18px",
-                }}
-              >
+            <div className="products-modal compact">
+              <div className="products-alert-icon warning">
                 <AlertCircle size={28} color="#8b5c1f" />
               </div>
-              <div className="products-modal-body" style={{ marginTop: 0 }}>
-                <p
-                  className="products-modal-message"
-                  style={{
-                    fontSize: "16px",
-                    fontFamily: "Segoe UI, sans-serif",
-                    color: "#2a1a12",
-                    fontWeight: "600",
-                    lineHeight: 1.5,
-                    margin: 0,
-                  }}
-                >
-                  {alertMessage}
-                </p>
+              <div className="products-modal-body no-top-margin">
+                <p className="products-modal-message title">{alertMessage}</p>
               </div>
-              <div className="products-modal-actions" style={{ display: "flex", justifyContent: "center", gap: "12px", marginTop: "22px" }}>
+              <div className="products-alert-actions">
                 {lockConflict ? (
                   <>
                     <button
                       type="button"
-                      className="products-mini-btn"
-                      style={{
-                        minWidth: 130,
-                        padding: "14px 22px",
-                        fontSize: 15,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
+                      className="products-mini-btn products-confirm-btn"
                       onClick={handleCancelLockedAction}
                     >
                       {lockConflict.type === "creating" ? "Cancel Adding" : "Cancel Editing"}
                     </button>
                     <button
                       type="button"
-                      className="products-action-btn small"
-                      style={{
-                        minWidth: 130,
-                        padding: "14px 22px",
-                        fontSize: 15,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
+                      className="products-action-btn small products-confirm-btn"
                       onClick={handleContinueLockedAction}
                     >
                       Continue
@@ -456,15 +417,7 @@ function ProductAppDisplayPage() {
                 ) : (
                   <button
                     type="button"
-                    className="products-action-btn small"
-                    style={{
-                      minWidth: 160,
-                      padding: "14px 22px",
-                      fontSize: 15,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
+                    className="products-action-btn small products-confirm-btn wide"
                     onClick={() => setAlertMessage("")}
                   >
                     OK
@@ -476,55 +429,18 @@ function ProductAppDisplayPage() {
         ) : null}
         {deleteTarget ? (
           <div className="products-modal-overlay">
-            <div className="products-modal" style={{ width: "min(100%, 400px)", textAlign: "center" }}>
-              <div
-                style={{
-                  width: 56,
-                  height: 56,
-                  borderRadius: "50%",
-                  background: "rgba(196, 62, 62, 0.12)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  margin: "0 auto 18px",
-                }}
-              >
+            <div className="products-modal compact">
+              <div className="products-alert-icon danger">
                 <Trash2 size={26} color="#c43e3e" />
               </div>
-              <div className="products-modal-body" style={{ marginTop: 0 }}>
-                <p
-                  className="products-modal-message"
-                  style={{
-                    fontSize: "17px",
-                    fontFamily: "Segoe UI, sans-serif",
-                    color: "#2a1a12",
-                    fontWeight: "700",
-                    margin: "0 0 8px",
-                  }}
-                >
-                  Remove from app display?
-                </p>
-                <p style={{ fontSize: "14px", fontFamily: "Segoe UI, sans-serif", color: "#6b5744", lineHeight: 1.5, margin: 0 }}>
-                  This category won't show in the app anymore.
-                </p>
+              <div className="products-modal-body no-top-margin">
+                <p className="products-modal-message title-strong">Remove from app display?</p>
+                <p className="products-modal-subtext">This category won't show in the app anymore.</p>
               </div>
-              <div className="products-modal-actions" style={{ display: "flex", justifyContent: "center", gap: "12px", marginTop: "22px" }}>
+              <div className="products-alert-actions">
                 <button
                   type="button"
-                  className="products-mini-btn danger"
-                  style={{
-                    minWidth: 130,
-                    padding: "14px 22px",
-                    fontSize: 15,
-                    fontWeight: 700,
-                    color: "#fff7f5",
-                    background: "linear-gradient(135deg, #b15a4c, #d9836a)",
-                    border: "none",
-                    borderRadius: 14,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
+                  className="products-mini-btn danger products-confirm-btn confirm-danger"
                   onClick={confirmDelete}
                   disabled={busyId === String(deleteTarget.id)}
                 >
@@ -532,20 +448,7 @@ function ProductAppDisplayPage() {
                 </button>
                 <button
                   type="button"
-                  className="products-mini-btn"
-                  style={{
-                    minWidth: 130,
-                    padding: "14px 22px",
-                    fontSize: 15,
-                    fontWeight: 700,
-                    color: "#fff7ef",
-                    background: "linear-gradient(135deg, #b87a33, #d49a51)",
-                    border: "none",
-                    borderRadius: 14,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
+                  className="products-mini-btn products-confirm-btn confirm-neutral"
                   onClick={cancelDelete}
                   disabled={busyId === String(deleteTarget.id)}
                 >
@@ -682,50 +585,56 @@ function ProductAppDisplayPage() {
                     </ul>
                   ) : null}
                 </div>
-                <input
-                  className="setu-input products-display-name-input"
-                  type="text"
-                  value={newRow.display_name}
-                  onFocus={(e) => {
-                    if (mode.type === "editing") {
-                      e.target.blur();
-                      showLockAlert(mode);
-                    }
-                  }}
-                  onChange={(e) => setNewRow((prev) => ({ ...prev, display_name: e.target.value }))}
-                  placeholder="Display name (optional)"
-                />
+                <div className="products-display-field" data-label="Display name">
+                  <input
+                    className="setu-input products-display-name-input"
+                    type="text"
+                    value={newRow.display_name}
+                    onFocus={(e) => {
+                      if (mode.type === "editing") {
+                        e.target.blur();
+                        showLockAlert(mode);
+                      }
+                    }}
+                    onChange={(e) => setNewRow((prev) => ({ ...prev, display_name: e.target.value }))}
+                    placeholder="Display name (optional)"
+                  />
+                </div>
                 {selectedNewCategory ? (
-                  <label
-                    className={`products-mini-btn status-chip ${
-                      String(selectedNewCategory.status || "active").toLowerCase() === "active" ? "success" : "danger"
-                    }`}
-                    title={!permissions.can_edit ? "You do not have edit access for products" : "Selected category status"}
-                  >
-                    <select
-                      value={String(selectedNewCategory.status || "active").toLowerCase()}
-                      disabled={busyId === "new-status" || !permissions.can_edit}
-                      onChange={(e) => handleCategoryStatusChange(selectedNewCategory.id, e.target.value, "new-status")}
+                  <div className="products-display-field" data-label="Status">
+                    <label
+                      className={`products-mini-btn status-chip ${
+                        String(selectedNewCategory.status || "active").toLowerCase() === "active" ? "success" : "danger"
+                      }`}
+                      title={!permissions.can_edit ? "You do not have edit access for products" : "Selected category status"}
                     >
-                      <option value="active">Active</option>
-                      <option value="inactive">Inactive</option>
-                    </select>
-                  </label>
+                      <select
+                        value={String(selectedNewCategory.status || "active").toLowerCase()}
+                        disabled={busyId === "new-status" || !permissions.can_edit}
+                        onChange={(e) => handleCategoryStatusChange(selectedNewCategory.id, e.target.value, "new-status")}
+                      >
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                      </select>
+                    </label>
+                  </div>
                 ) : null}
-                <input
-                  className="setu-input products-display-order-input"
-                  type="number"
-                  min="0"
-                  value={newRow.order}
-                  onFocus={(e) => {
-                    if (mode.type === "editing") {
-                      e.target.blur();
-                      showLockAlert(mode);
-                    }
-                  }}
-                  onChange={(e) => setNewRow((prev) => ({ ...prev, order: e.target.value }))}
-                  placeholder="Display order"
-                />
+                <div className="products-display-field" data-label="Display order">
+                  <input
+                    className="setu-input products-display-order-input"
+                    type="number"
+                    min="0"
+                    value={newRow.order}
+                    onFocus={(e) => {
+                      if (mode.type === "editing") {
+                        e.target.blur();
+                        showLockAlert(mode);
+                      }
+                    }}
+                    onChange={(e) => setNewRow((prev) => ({ ...prev, order: e.target.value }))}
+                    placeholder="Display order"
+                  />
+                </div>
                 <button
                   type="button"
                   className="products-action-btn small"
@@ -772,99 +681,107 @@ function ProductAppDisplayPage() {
                         </div>
                       </div>
                       <div className="products-display-row-actions">
-                        <label
-                          className={`products-mini-btn status-chip ${categoryStatus === "active" ? "success" : "danger"}`}
-                          title={!permissions.can_edit ? "You do not have edit access for products" : "Category status"}
-                        >
-                          <select
-                            value={categoryStatus}
-                            disabled={busyId === `status-${item.id}` || !permissions.can_edit}
-                            onChange={(e) => handleCategoryStatusChange(item.category_id, e.target.value, `status-${item.id}`)}
+                        <div className="products-display-field" data-label="Status">
+                          <label
+                            className={`products-mini-btn status-chip ${categoryStatus === "active" ? "success" : "danger"}`}
+                            title={!permissions.can_edit ? "You do not have edit access for products" : "Category status"}
                           >
-                            <option value="active">Active</option>
-                            <option value="inactive">Inactive</option>
-                          </select>
-                        </label>
-                        <input
-                          className="setu-input products-display-name-input"
-                          type="text"
-                          placeholder="Display name (optional)"
-                          value={draftNames[item.id] ?? ""}
-                          disabled={isRowBusy}
-                          onFocus={handleFieldFocus}
-                          onChange={(e) => {
-                            setDraftNames((prev) => ({ ...prev, [item.id]: e.target.value }));
-                          }}
-                        />
-                        <input
-                          className="setu-input products-display-order-input"
-                          type="number"
-                          min="0"
-                          value={draftOrders[item.id] ?? ""}
-                          disabled={isRowBusy}
-                          onFocus={handleFieldFocus}
-                          onChange={(e) => {
-                            setDraftOrders((prev) => ({ ...prev, [item.id]: e.target.value }));
-                          }}
-                        />
-                        {isThisRowEditing ? (
-                          <>
+                            <select
+                              value={categoryStatus}
+                              disabled={busyId === `status-${item.id}` || !permissions.can_edit}
+                              onChange={(e) => handleCategoryStatusChange(item.category_id, e.target.value, `status-${item.id}`)}
+                            >
+                              <option value="active">Active</option>
+                              <option value="inactive">Inactive</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div className="products-display-field" data-label="Display name">
+                          <input
+                            className="setu-input products-display-name-input"
+                            type="text"
+                            placeholder="Display name (optional)"
+                            value={draftNames[item.id] ?? ""}
+                            disabled={isRowBusy}
+                            onFocus={handleFieldFocus}
+                            onChange={(e) => {
+                              setDraftNames((prev) => ({ ...prev, [item.id]: e.target.value }));
+                            }}
+                          />
+                        </div>
+                        <div className="products-display-field" data-label="Display order">
+                          <input
+                            className="setu-input products-display-order-input"
+                            type="number"
+                            min="0"
+                            value={draftOrders[item.id] ?? ""}
+                            disabled={isRowBusy}
+                            onFocus={handleFieldFocus}
+                            onChange={(e) => {
+                              setDraftOrders((prev) => ({ ...prev, [item.id]: e.target.value }));
+                            }}
+                          />
+                        </div>
+                        <div className="products-display-field-buttons">
+                          {isThisRowEditing ? (
+                            <>
+                              <button
+                                type="button"
+                                className="products-mini-btn success"
+                                onClick={() => handleUpdate(item)}
+                                disabled={busyId === String(item.id) || !permissions.can_edit}
+                                title={!permissions.can_edit ? "You do not have edit access for products" : ""}
+                              >
+                                {busyId === String(item.id) ? "Saving..." : "Save"}
+                              </button>
+                              <button
+                                type="button"
+                                className="products-mini-btn"
+                                onClick={() => {
+                                  setMode({ type: "idle" });
+                                  setDraftOrders((prev) => ({ ...prev, [item.id]: String(item.order ?? "") }));
+                                  setDraftNames((prev) => ({ ...prev, [item.id]: item.display_name || "" }));
+                                }}
+                                disabled={busyId === String(item.id)}
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
                             <button
                               type="button"
                               className="products-mini-btn success"
-                              onClick={() => handleUpdate(item)}
+                              onClick={() => {
+                                if (isLocked) {
+                                  showLockAlert(mode);
+                                  return;
+                                }
+                                setMode({ type: "editing", rowId: String(item.id) });
+                              }}
                               disabled={busyId === String(item.id) || !permissions.can_edit}
                               title={!permissions.can_edit ? "You do not have edit access for products" : ""}
                             >
-                              {busyId === String(item.id) ? "Saving..." : "Save"}
+                              <Pencil size={14} />
+                              <span className="products-display-action-label">Edit</span>
                             </button>
-                            <button
-                              type="button"
-                              className="products-mini-btn"
-                              onClick={() => {
-                                setMode({ type: "idle" });
-                                setDraftOrders((prev) => ({ ...prev, [item.id]: String(item.order ?? "") }));
-                                setDraftNames((prev) => ({ ...prev, [item.id]: item.display_name || "" }));
-                              }}
-                              disabled={busyId === String(item.id)}
-                            >
-                              Cancel
-                            </button>
-                          </>
-                        ) : (
+                          )}
                           <button
                             type="button"
-                            className="products-mini-btn success"
+                            className="products-mini-btn danger"
                             onClick={() => {
                               if (isLocked) {
                                 showLockAlert(mode);
                                 return;
                               }
-                              setMode({ type: "editing", rowId: String(item.id) });
+                              handleDelete(item);
                             }}
-                            disabled={busyId === String(item.id) || !permissions.can_edit}
-                            title={!permissions.can_edit ? "You do not have edit access for products" : ""}
+                            disabled={busyId === String(item.id) || !permissions.can_delete}
+                            title={!permissions.can_delete ? "You do not have delete access for products" : ""}
                           >
-                            <Pencil size={14} />
-                            <span className="products-display-action-label">Edit</span>
+                            <Trash2 size={14} />
+                            <span className="products-display-action-label">{busyId === String(item.id) ? "Deleting..." : "Remove"}</span>
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          className="products-mini-btn danger"
-                          onClick={() => {
-                            if (isLocked) {
-                              showLockAlert(mode);
-                              return;
-                            }
-                            handleDelete(item);
-                          }}
-                          disabled={busyId === String(item.id) || !permissions.can_delete}
-                          title={!permissions.can_delete ? "You do not have delete access for products" : ""}
-                        >
-                          <Trash2 size={14} />
-                          <span className="products-display-action-label">{busyId === String(item.id) ? "Deleting..." : "Remove"}</span>
-                        </button>
+                        </div>
                       </div>
                     </article>
                     );

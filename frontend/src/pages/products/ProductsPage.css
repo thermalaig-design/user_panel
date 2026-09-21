@@ -373,6 +373,13 @@
   max-width: min(100%, 646px);
 }
 
+/* No-op on desktop — fields/buttons participate directly in the flex row
+   above. On mobile these become labeled, stacked blocks (see media query). */
+.products-display-field,
+.products-display-field-buttons {
+  display: contents;
+}
+
 .products-display-order-input {
   width: 132px;
   min-width: 132px;
@@ -1675,6 +1682,123 @@
   border: 1px solid rgba(168, 138, 102, 0.16);
   box-shadow: 0 28px 70px rgba(47, 28, 10, 0.28);
   padding: 22px;
+}
+
+.products-modal.compact {
+  width: min(100%, 400px);
+  text-align: center;
+}
+
+.products-modal-body.no-top-margin {
+  margin-top: 0;
+}
+
+.products-alert-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 18px;
+}
+
+.products-alert-icon.warning {
+  background: rgba(184, 122, 51, 0.14);
+}
+
+.products-alert-icon.danger {
+  background: rgba(196, 62, 62, 0.12);
+}
+
+.products-modal-message {
+  font-family: "Segoe UI", sans-serif;
+  color: #2a1a12;
+  margin: 0;
+}
+
+.products-modal-message.title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.products-modal-message.title-strong {
+  font-size: 17px;
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+
+.products-modal-subtext {
+  font-family: "Segoe UI", sans-serif;
+  font-size: 14px;
+  color: #6b5744;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.products-alert-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  margin-top: 22px;
+  flex-wrap: wrap;
+}
+
+.products-confirm-btn {
+  min-width: 130px;
+  padding: 14px 22px;
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+}
+
+.products-confirm-btn.wide {
+  min-width: 160px;
+}
+
+.products-confirm-btn.confirm-danger {
+  color: #fff7f5;
+  background: linear-gradient(135deg, #b15a4c, #d9836a);
+  border: none;
+}
+
+.products-confirm-btn.confirm-neutral {
+  color: #fff7ef;
+  background: linear-gradient(135deg, #b87a33, #d49a51);
+  border: none;
+}
+
+@media (max-width: 480px) {
+  .products-modal.compact {
+    padding: 18px;
+  }
+
+  .products-alert-icon {
+    width: 48px;
+    height: 48px;
+    margin-bottom: 14px;
+  }
+
+  .products-modal-message.title,
+  .products-modal-message.title-strong {
+    font-size: 15px;
+  }
+
+  .products-alert-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .products-confirm-btn {
+    width: 100%;
+    min-width: 0;
+    padding: 13px 18px;
+  }
 }
 
 .product-hierarchy-split,
@@ -3213,13 +3337,15 @@
     padding: 16px;
   }
 
-  .products-display-row,
-  .products-display-add-row {
+  .products-display-row {
     flex-direction: column;
     align-items: stretch;
   }
 
   .products-display-add-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: stretch;
     gap: 10px;
     padding: 12px;
     border-radius: 18px;
@@ -3242,22 +3368,65 @@
 
   .products-display-row-actions {
     width: 100%;
-    justify-content: stretch;
-    flex-wrap: wrap;
     display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  /* Same idea as the Features control table's mobile cards — each field gets
+     a small label above it instead of competing for space unlabeled — but
+     Display name/Display order are paired side by side via `order`, so the
+     pairing works regardless of where Status falls in the source markup. */
+  .products-display-field {
+    display: block;
+    padding: 8px 0 0;
+  }
+
+  .products-display-field::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #8b6f55;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 6px;
+  }
+
+  .products-display-field[data-label="Status"] {
+    order: 1;
+    flex-basis: 100%;
+    padding-top: 0;
+  }
+
+  .products-display-field[data-label="Display name"],
+  .products-display-field[data-label="Display order"] {
+    flex: 1 1 calc(50% - 5px);
+    min-width: 0;
+    border-top: 1px solid rgba(168, 138, 102, 0.14);
+  }
+
+  .products-display-field[data-label="Display name"]::before,
+  .products-display-field[data-label="Display order"]::before {
+    content: none;
+  }
+
+  .products-display-field[data-label="Display name"] {
+    order: 2;
+  }
+
+  .products-display-field[data-label="Display order"] {
+    order: 3;
   }
 
   .products-display-order-input,
   .products-display-name-input {
-    flex: 0 0 auto;
     width: 100%;
     min-width: 0;
   }
 
-  .products-display-add-row .products-combobox,
-  .products-display-add-row .products-display-name-input,
-  .products-display-add-row .products-display-order-input {
-    flex: 0 0 auto;
+  .products-display-add-row .products-combobox {
+    flex: 1 1 100%;
     width: 100%;
     min-width: 0;
   }
@@ -3272,33 +3441,31 @@
   }
 
   .products-display-add-row .products-action-btn.small {
+    order: 5;
+    flex-basis: 100%;
     min-height: 46px;
     border-radius: 14px;
   }
 
-  .products-display-row-actions .products-mini-btn,
-  .products-display-row-actions .products-display-order-input,
-  .products-display-row-actions .products-display-name-input {
-    flex: 1 1 0;
-  }
-
-  .products-display-row-actions .products-mini-btn.success,
-  .products-display-row-actions .products-mini-btn.danger {
-    flex: 0 0 44px;
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
-    padding: 0;
+  .products-display-field .products-mini-btn.status-chip {
+    width: 100%;
     justify-content: center;
   }
 
-  .products-display-row-actions .products-display-action-label {
-    display: none;
+  /* Buttons stay on one comfortable row at the bottom of the card, full
+     labels shown now that they aren't squeezed against three other fields. */
+  .products-display-field-buttons {
+    order: 4;
+    display: flex;
+    flex-basis: 100%;
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(168, 138, 102, 0.14);
   }
 
-  .products-display-add-row .products-action-btn.small {
-    flex: 0 0 auto;
-    width: 100%;
+  .products-display-field-buttons .products-mini-btn {
+    flex: 1 1 0;
+    justify-content: center;
   }
 
   .products-confirm-toast {
