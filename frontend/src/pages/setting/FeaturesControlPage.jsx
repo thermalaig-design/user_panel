@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, House, Loader2 } from "lucide-react";
+import { ArrowLeft, Menu, Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { fetchTrustPanelDetails, updateTrustFeatures } from "../../services/trustService";
@@ -91,7 +91,13 @@ export default function FeaturesControlPage() {
     )));
 
     try {
-      await updateTrustFeatures(trustId, [{ features_id: featuresId, ...patch }]);
+      const updatedTrust = await updateTrustFeatures(trustId, [{ features_id: featuresId, ...patch }]);
+      if (Array.isArray(updatedTrust?.features)) {
+        setFeatures(updatedTrust.features);
+        displayNameBaselineRef.current = Object.fromEntries(
+          updatedTrust.features.map((feature) => [feature.features_id, feature.display_name || ""])
+        );
+      }
       onSuccess?.();
     } catch (err) {
       setFeatures((current) => current.map((feature) => (
@@ -104,7 +110,7 @@ export default function FeaturesControlPage() {
   };
 
   const handleToggle = (feature) => {
-    const nextEnabled = !(feature.is_enabled !== false);
+    const nextEnabled = feature.is_enabled !== true;
     applyFeatureUpdate(
       feature.features_id,
       { is_enabled: nextEnabled },
@@ -154,7 +160,7 @@ export default function FeaturesControlPage() {
             <p>Turn modules on or off for this app</p>
           </div>
           <button type="button" className="features-control-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
-            <House size={18} />
+            <Menu size={18} />
           </button>
         </div>
       )}
@@ -182,7 +188,7 @@ export default function FeaturesControlPage() {
               </thead>
               <tbody>
                 {features.map((feature) => {
-                  const enabled = feature.is_enabled !== false;
+                  const enabled = feature.is_enabled === true;
                   const isPending = pendingIds.includes(feature.features_id);
                   const hasChoice = isDisplayChoiceEnabled(feature.display_option);
                   const selectedDisplay = resolveDisplayInApp(feature);
