@@ -1,4 +1,4 @@
-import { ArrowLeft, House, Pencil } from "lucide-react";
+import { ArrowLeft, Menu, Pencil } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
@@ -152,7 +152,7 @@ function GalleryPage() {
             <p>Upload and manage photo albums</p>
           </div>
           <button type="button" className="gallery-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
-            <House size={18} />
+            <Menu size={18} />
           </button>
         </div>
       )}
