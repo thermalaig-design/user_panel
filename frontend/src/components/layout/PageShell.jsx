@@ -1,6 +1,7 @@
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeftRight,
+  ChevronDown,
   Menu as MenuIcon,
   X,
   House,
@@ -24,9 +25,42 @@ import "./PageShell.css";
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: "grid" },
   { to: "/member-details", label: "Add Members", icon: "users" },
-  { to: "/home", label: "Home", icon: "home" },
-  { to: "/quick-access", label: "Quick Actions", icon: "bolt" },
-  { to: "/setting", label: "Setting", icon: "setting" }
+  {
+    to: "/home",
+    label: "Home",
+    icon: "home",
+    children: [
+      { to: "/home/sponsor", label: "Sponsor", moduleId: "sponsor" },
+      { to: "/home/gallery", label: "Gallery", moduleId: "gallery" },
+      { to: "/notification", label: "Notifications", moduleId: "notifications" }
+    ]
+  },
+  {
+    to: "/quick-access",
+    label: "Quick Actions",
+    icon: "bolt",
+    children: [
+      { to: "/quick-access/noticeboard", label: "Noticeboard", moduleId: "noticeboard" },
+      { to: "/quick-access/events", label: "Events", moduleId: "events" },
+      { to: "/facilities", label: "Facilities", moduleId: "facilities" },
+      { to: "/achievements", label: "Achievements", moduleId: "achievements" },
+      { to: "/donations", label: "Donations", moduleId: "donations" },
+      { to: "/executive-body", label: "Executive Bodies", moduleId: "executive-bodies" },
+      { to: "/directory-display", label: "Directory Display", moduleId: "directory-display" }
+    ]
+  },
+  {
+    to: "/setting",
+    label: "Setting",
+    icon: "setting",
+    children: [
+      { to: "/setting/theme", label: "Theme" },
+      { to: "/setting/features-control", label: "Features control" },
+      { to: "/setting/manage-trust", label: "Manage App" },
+      { to: "/home/marquee", label: "Marquee", moduleId: "marquee" },
+      { to: "/contact-us", label: "Contact Us", moduleId: "contact-us" }
+    ]
+  }
 ];
 
 const productNavItems = [
@@ -117,10 +151,13 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
   const [isAppPublic, setIsAppPublic] = useState(getCachedAppIsPublic);
   const [appPrivacyLoaded, setAppPrivacyLoaded] = useState(false);
   const [appPrivacySaving, setAppPrivacySaving] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() => typeof window !== "undefined" && window.innerWidth <= 900);
+  const [expandedNavSections, setExpandedNavSections] = useState({});
 
   useEffect(() => {
     const onResize = () => {
       if (window.innerWidth > 900) setIsMobileSidebarOpen(false);
+      setIsMobileViewport(window.innerWidth <= 900);
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
@@ -216,11 +253,23 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
     (permissionsLoading || canViewModule(permissions, moduleId))
   ));
 
-  const visibleNavItems = navItems.filter((item) => {
-    if (item.to === "/home") return homeTabVisible;
-    if (item.to === "/quick-access") return quickActionsTabVisible;
-    return true;
-  });
+  const isChildVisible = (child) => {
+    if (!child.moduleId) return true;
+    return (
+      (flagsLoading || isModuleEnabled(flags, child.moduleId)) &&
+      (permissionsLoading || canViewModule(permissions, child.moduleId))
+    );
+  };
+
+  const visibleNavItems = navItems
+    .filter((item) => {
+      if (item.to === "/home") return homeTabVisible;
+      if (item.to === "/quick-access") return quickActionsTabVisible;
+      return true;
+    })
+    .map((item) => (
+      item.children ? { ...item, children: item.children.filter(isChildVisible) } : item
+    ));
 
   const productCatalogVisible =
     (flagsLoading || isModuleEnabled(flags, "products")) &&
@@ -277,24 +326,63 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
           </div>
         </div>
 
+        <div className="sidebar-scroll">
         <p className="menu-label">Main Menu</p>
 
         <nav className="sidebar-nav">
-          {visibleNavItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              onClick={() => setIsMobileSidebarOpen(false)}
-              className={({ isActive }) =>
-                isActive ? "sidebar-link active" : "sidebar-link"
-              }
-            >
-              <span className="nav-icon">
-                <Icon type={item.icon} />
-              </span>
-              <span>{item.label}</span>
-            </NavLink>
-          ))}
+          {visibleNavItems.map((item) => {
+            const hasChildren = isMobileViewport && item.children && item.children.length > 0;
+            const isExpanded = Boolean(expandedNavSections[item.to]);
+
+            return (
+              <div key={item.to} className="sidebar-nav-item">
+                <div className={hasChildren ? "sidebar-link-row has-children" : "sidebar-link-row"}>
+                  <NavLink
+                    to={item.to}
+                    onClick={() => setIsMobileSidebarOpen(false)}
+                    className={({ isActive }) =>
+                      isActive ? "sidebar-link active" : "sidebar-link"
+                    }
+                  >
+                    <span className="nav-icon">
+                      <Icon type={item.icon} />
+                    </span>
+                    <span>{item.label}</span>
+                  </NavLink>
+                  {hasChildren ? (
+                    <button
+                      type="button"
+                      className={isExpanded ? "sidebar-expand-btn open" : "sidebar-expand-btn"}
+                      aria-label={isExpanded ? `Collapse ${item.label}` : `Expand ${item.label}`}
+                      aria-expanded={isExpanded}
+                      onClick={() =>
+                        setExpandedNavSections((prev) => ({ ...prev, [item.to]: !prev[item.to] }))
+                      }
+                    >
+                      <ChevronDown size={16} />
+                    </button>
+                  ) : null}
+                </div>
+
+                {hasChildren && isExpanded ? (
+                  <div className="sidebar-submenu">
+                    {item.children.map((child) => (
+                      <NavLink
+                        key={child.to}
+                        to={child.to}
+                        onClick={() => setIsMobileSidebarOpen(false)}
+                        className={({ isActive }) =>
+                          isActive ? "sidebar-sublink active" : "sidebar-sublink"
+                        }
+                      >
+                        {child.label}
+                      </NavLink>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
         </nav>
 
         {visibleProductsSectionItems.length > 0 ? (
@@ -365,6 +453,7 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
             <LogOut className="action-icon-svg" />
             <span>Logout</span>
           </button>
+        </div>
         </div>
       </aside>
 
