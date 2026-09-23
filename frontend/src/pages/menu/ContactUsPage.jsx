@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, House, Mail, Pencil, Phone, Trash2, UserRound } from "lucide-react";
+import { ArrowLeft, Menu, Mail, Pencil, Phone, Plus, Trash2, UserRound } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import {
@@ -145,6 +145,7 @@ function ContactUsPage() {
     setEditingContact(null);
     setFormState(initialForm);
     setContactNumberError("");
+    setError("");
     navigate("/contact-us");
   };
 
@@ -315,10 +316,11 @@ function ContactUsPage() {
             <p>Manage records from ContactTrust table</p>
           </div>
           <button type="button" className="contact-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
-            <House size={18} />
+            <Menu size={18} />
           </button>
           {!isFormRoute ? (
             <button type="button" className="contact-create-btn" onClick={openCreateForm} disabled={saving || !trustId || !permissions.can_add} title={!permissions.can_add ? "You do not have add access for contact us" : ""}>
+              <Plus size={16} />
               Create Contact
             </button>
           ) : null}
@@ -391,7 +393,19 @@ function ContactUsPage() {
         {!isFormRoute ? (
           <>
             <div className="contact-toolbar">
-              <strong>Total Contacts: {contacts.length}</strong>
+              <div className="contact-toolbar-heading">
+                <strong>Total Contacts: {contacts.length}</strong>
+                <button
+                  type="button"
+                  className="contact-create-btn contact-toolbar-create-btn"
+                  onClick={openCreateForm}
+                  disabled={saving || !trustId || !permissions.can_add}
+                  title={!permissions.can_add ? "You do not have add access for contact us" : ""}
+                >
+                  <Plus size={16} />
+                  Create Contact
+                </button>
+              </div>
               <input
                 type="search"
                 placeholder="Search by facility, person, number..."
@@ -414,8 +428,21 @@ function ContactUsPage() {
                 {filteredContacts.map((item) => (
                   <article key={item.id} className="contact-card">
                     <div className="contact-card-top">
-                      <div>
-                        <h3>{item.facility_name}</h3>
+                      <div className="contact-card-title-col">
+                        <h3
+                          className={
+                            (item.facility_name || "").length > 23
+                              ? "contact-card-title marquee"
+                              : "contact-card-title"
+                          }
+                        >
+                          <span className="contact-card-title-track">
+                            <span>{item.facility_name}</span>
+                            {(item.facility_name || "").length > 23 ? (
+                              <span aria-hidden="true">{item.facility_name}</span>
+                            ) : null}
+                          </span>
+                        </h3>
                         <time>{formatDate(item.created_at)}</time>
                       </div>
                       <div className="contact-card-actions">

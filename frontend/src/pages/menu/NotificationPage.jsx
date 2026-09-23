@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, House, Pencil, Trash2, X } from "lucide-react";
+import { ArrowLeft, Menu, Pencil, Trash2, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { createNotification, deleteNotification, fetchNotifications, updateNotification } from "../../services/notificationService";
@@ -393,7 +393,7 @@ function NotificationPage() {
             <p>Manage records from notification table</p>
           </div>
           <button type="button" className="notification-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
-            <House size={18} />
+            <Menu size={18} />
           </button>
           {isFormOpen ? null : (
             <button
