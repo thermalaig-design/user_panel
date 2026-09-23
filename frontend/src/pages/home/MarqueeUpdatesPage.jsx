@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, House, X } from "lucide-react";
+import { ArrowLeft, Menu, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import {
@@ -263,7 +263,7 @@ function MarqueeUpdatesPage() {
             <p>Manage scrolling marquee announcements</p>
           </div>
           <button type="button" className="marquee-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
-            <House size={18} />
+            <Menu size={18} />
           </button>
           <button
             type="button"

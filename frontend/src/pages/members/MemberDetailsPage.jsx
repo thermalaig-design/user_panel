@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Calendar, Check, House, LoaderCircle, Lock, Pencil, Phone, Plus, Search, SlidersHorizontal, Trash2, User, MapPin, ShieldCheck, Users, X } from "lucide-react";
+import { ArrowLeft, Calendar, Check, ChevronDown, Menu, LoaderCircle, Lock, Pencil, Phone, Plus, Search, SlidersHorizontal, Trash2, User, MapPin, ShieldCheck, Users, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { createMemberFull, deleteRegisteredMember, fetchMembersFullDetailsByTrustId, registerExistingMember, searchMembersByMobile, updateMemberProfile, updateRegisteredMember } from "../../services/membersService";
@@ -175,40 +175,108 @@ function GenderRadioGroup({ value, onChange, disabled = false }) {
   );
 }
 
-function SelectInputBox({ label, value, onChange, options = [], disabled = false }) {
-  const selectRef = useRef(null);
-  const openSelect = (select) => {
-    if (!select) return;
-    if (typeof select.showPicker === "function") {
-      select.showPicker();
-      return;
+function CustomSelectBox({ label, value, onChange, options = [], placeholder = "Select", disabled = false, extraOption = null }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    function handleOutside(event) {
+      if (rootRef.current && !rootRef.current.contains(event.target)) {
+        setOpen(false);
+      }
     }
-    select.focus?.();
-  };
+    function handleKeyDown(event) {
+      if (event.key === "Escape") setOpen(false);
+    }
+
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("touchstart", handleOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("touchstart", handleOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  const normalizedOptions = options.map((option) =>
+    typeof option === "string" ? { value: option, label: option } : option
+  );
+  const selectedOption = normalizedOptions.find((option) => option.value === value);
 
   return (
-    <label
-      className="member-details-box member-details-input-box"
-      onMouseDown={(event) => {
-        event.preventDefault();
-        openSelect(selectRef.current);
-      }}
+    <div
+      ref={rootRef}
+      className={
+        disabled
+          ? "member-details-box member-details-input-box member-details-custom-select disabled"
+          : "member-details-box member-details-input-box member-details-custom-select"
+      }
     >
       <span>{label}</span>
-      <select
-        ref={selectRef}
-        value={value || ""}
+      <button
+        type="button"
+        className={open ? "member-details-custom-select-trigger open" : "member-details-custom-select-trigger"}
+        onClick={() => !disabled && setOpen((prev) => !prev)}
         disabled={disabled}
-        onChange={(event) => onChange?.(event.target.value)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
       >
-        <option value="">Select</option>
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-    </label>
+        <span className={selectedOption ? "" : "member-details-custom-select-placeholder"}>
+          {selectedOption ? selectedOption.label : placeholder}
+        </span>
+        <ChevronDown size={16} className="member-details-custom-select-chevron" />
+      </button>
+
+      {open ? (
+        <ul className="member-details-custom-select-panel" role="listbox">
+          {normalizedOptions.map((option) => (
+            <li key={option.value}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={option.value === value}
+                className={option.value === value ? "active" : ""}
+                onClick={() => {
+                  onChange?.(option.value);
+                  setOpen(false);
+                }}
+              >
+                {option.label}
+              </button>
+            </li>
+          ))}
+          {extraOption ? (
+            <li>
+              <button
+                type="button"
+                className="member-details-custom-select-extra"
+                onClick={() => {
+                  extraOption.onClick?.();
+                  setOpen(false);
+                }}
+              >
+                {extraOption.label}
+              </button>
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+function SelectInputBox({ label, value, onChange, options = [], disabled = false }) {
+  return (
+    <CustomSelectBox
+      label={label}
+      value={value}
+      onChange={onChange}
+      options={options}
+      disabled={disabled}
+    />
   );
 }
 
@@ -249,46 +317,15 @@ function isStrictTenDigitNumber(value) {
 }
 
 function RoleSelectBox({ value, onChange, onCreateNewRole, roleOptions = [] }) {
-  const selectRef = useRef(null);
-  const openSelect = (select) => {
-    if (!select) return;
-    if (typeof select.showPicker === "function") {
-      select.showPicker();
-      return;
-    }
-    select.focus?.();
-  };
-
   return (
-    <label
-      className="member-details-box member-details-input-box"
-      onMouseDown={(event) => {
-        event.preventDefault();
-        openSelect(selectRef.current);
-      }}
-    >
-      <span>Role</span>
-      <select
-        ref={selectRef}
-        value={value || ""}
-        onChange={(event) => {
-          const nextValue = event.target.value;
-          if (nextValue === "__create_new_role__") {
-            onCreateNewRole?.();
-            return;
-          }
-          onChange?.(nextValue);
-        }}
-      >
-        <option value="">Select role</option>
-        {roleOptions.map((role) => (
-          <option key={role} value={role}>
-            {role}
-          </option>
-        ))}
-        <option value="__create_new_role__">+ Create New Role</option>
-      </select>
-    </label>
+    <CustomSelectBox
+      label="Role"
+      value={value}
+      onChange={onChange}
+      options={roleOptions}
+      placeholder="Select role"
+      extraOption={{ label: "+ Create New Role", onClick: onCreateNewRole }}
+    />
   );
 }
 
@@ -721,31 +758,29 @@ function MemberDetailsPage() {
 
   function renderAddStatusField() {
     return (
-      <label className="member-details-box member-details-input-box">
-        <span>Profile Status</span>
-        <select
-          value={addForm.is_active ? "active" : "inactive"}
-          onChange={(event) => setAddForm((current) => ({ ...current, is_active: event.target.value === "active" }))}
-        >
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-        </select>
-      </label>
+      <CustomSelectBox
+        label="Profile Status"
+        value={addForm.is_active ? "active" : "inactive"}
+        onChange={(value) => setAddForm((current) => ({ ...current, is_active: value === "active" }))}
+        options={[
+          { value: "active", label: "Active" },
+          { value: "inactive", label: "Inactive" }
+        ]}
+      />
     );
   }
 
   function renderEditStatusField() {
     return (
-      <label className="member-details-box member-details-input-box">
-        <span>Profile Status</span>
-        <select
-          value={editForm.is_active ? "active" : "inactive"}
-          onChange={(event) => setEditForm((current) => ({ ...current, is_active: event.target.value === "active" }))}
-        >
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-        </select>
-      </label>
+      <CustomSelectBox
+        label="Profile Status"
+        value={editForm.is_active ? "active" : "inactive"}
+        onChange={(value) => setEditForm((current) => ({ ...current, is_active: value === "active" }))}
+        options={[
+          { value: "active", label: "Active" },
+          { value: "inactive", label: "Inactive" }
+        ]}
+      />
     );
   }
 
@@ -1219,7 +1254,7 @@ function MemberDetailsPage() {
             <p>Full member records for {trust.name || "selected trust"}</p>
           </div>
           <button type="button" className="member-details-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
-            <House size={18} />
+            <Menu size={18} />
           </button>
         </div>
       )}
@@ -1354,19 +1389,29 @@ function MemberDetailsPage() {
                 <span>Status</span>
                 <strong>{statusCounts[statusFilter] ?? statusCounts.all}</strong>
               </label>
-              <label className="member-details-role-select">
-                <select
-                  value={statusFilter}
-                  onChange={(event) => {
-                    setStatusFilter(event.target.value);
-                    setCurrentPage(1);
-                  }}
-                >
-                  <option value="all">All Status </option>
-                  <option value="active">Active </option>
-                  <option value="inactive">Inactive </option>
-                </select>
-              </label>
+              <div className="member-details-status-chips">
+                {[
+                  { value: "all", label: "All Status" },
+                  { value: "active", label: "Active" },
+                  { value: "inactive", label: "Inactive" }
+                ].map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={
+                      statusFilter === option.value
+                        ? "member-details-status-chip active"
+                        : "member-details-status-chip"
+                    }
+                    onClick={() => {
+                      setStatusFilter(option.value);
+                      setCurrentPage(1);
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <label className="member-details-sort">
@@ -1623,9 +1668,8 @@ function MemberDetailsPage() {
             <>
               {isMobileView ? (
                 <div className="member-details-mobile-panel-head">
-                  <button type="button" className="member-details-mobile-back member-details-back-text" onClick={closeMobileDetail}>
-                    <ArrowLeft size={18} />
-                    <span>Back to list</span>
+                  <button type="button" className="member-details-mobile-back member-details-shell-back-icon" onClick={closeMobileDetail} aria-label="Back to list">
+                    <X size={18} />
                   </button>
                 </div>
               ) : null}
@@ -1638,18 +1682,18 @@ function MemberDetailsPage() {
                     <span className="member-details-chip muted">{selected.membership_no || "No Membership No."}</span>
                   </div>
                 </div>
-                <div className="member-details-hero-actions">
+                <div className={editMode ? "member-details-hero-actions" : "member-details-hero-actions view-actions"}>
                   {!editMode ? (
                     <>
                       {isMyMember ? (
-                        <button type="button" className="member-details-edit-btn danger" onClick={handleDeleteMember} disabled={deleting}>
+                        <button type="button" className="member-details-edit-btn danger" onClick={handleDeleteMember} disabled={deleting} aria-label={deleting ? "Deleting..." : "Delete Member"}>
                           {deleting ? <LoaderCircle size={16} className="spin" /> : <Trash2 size={16} />}
-                          {deleting ? "Deleting..." : "Delete Member"}
+                          <span className="member-details-edit-btn-label">{deleting ? "Deleting..." : "Delete Member"}</span>
                         </button>
                       ) : null}
-                      <button type="button" className="member-details-edit-btn" onClick={() => setEditMode(true)}>
+                      <button type="button" className="member-details-edit-btn" onClick={() => setEditMode(true)} aria-label="Edit Details">
                         <Pencil size={16} />
-                        Edit Details
+                        <span className="member-details-edit-btn-label">Edit Details</span>
                       </button>
                     </>
                   ) : (

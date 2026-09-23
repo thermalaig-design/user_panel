@@ -13,6 +13,13 @@ function SettingPage() {
   const [moduleStates, setModuleStates] = useState({ home: {}, menu: {} });
   const { permissions, loading: permissionsLoading } = usePermissions();
   const { flags, loading: flagsLoading } = useModuleFlags();
+  const [cardsAnimateIn, setCardsAnimateIn] = useState(false);
+
+  useEffect(() => {
+    setCardsAnimateIn(true);
+    const timeout = window.setTimeout(() => setCardsAnimateIn(false), 900);
+    return () => window.clearTimeout(timeout);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,7 +71,7 @@ function SettingPage() {
 
   return (
     <PageShell title="Setting">
-      <section className="setting-shell">
+      <section className={`setting-shell${cardsAnimateIn ? " modules-animate-in" : ""}`}>
         <div className="setting-head">
           <h2>Modules</h2>
           <p>Select a module to manage</p>

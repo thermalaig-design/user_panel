@@ -667,6 +667,7 @@
 @media (max-width: 980px) {
   .dashboard-hero,
   .dashboard-main-grid,
+  .dashboard-main-grid.with-products,
   .dashboard-main-grid.secondary {
     grid-template-columns: 1fr;
   }
@@ -708,22 +709,181 @@
     padding: 14px;
   }
 
+  .dashboard-hero {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .dashboard-hero h2 {
+    margin: 4px 0 0;
+    font-size: 1.35rem;
+  }
+
+  .dashboard-hero-actions {
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .dashboard-share-app-btn {
+    min-height: 42px;
+    padding: 0 16px;
+    font-size: 0.85rem;
+    width: auto;
+    flex-shrink: 0;
+  }
+
+  .dashboard-hero-meta {
+    min-width: 0;
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+  }
+
+  .dashboard-hero-meta strong {
+    font-size: 0.8rem;
+  }
+
   .dashboard-stats-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .dashboard-stats-grid .dashboard-downloads-card {
+    grid-column: 1 / -1;
+  }
+
+  .dashboard-stats-grid .dashboard-stat-card {
+    padding: 10px;
+    border-radius: 12px;
+  }
+
+  .dashboard-stats-grid .dashboard-stat-icon {
+    width: 28px;
+    height: 28px;
+    margin-bottom: 8px;
+  }
+
+  .dashboard-stats-grid .dashboard-stat-card p {
+    font-size: 0.72rem;
+  }
+
+  .dashboard-stats-grid .dashboard-stat-card h3 {
+    font-size: 1.15rem;
+    margin: 6px 0 4px;
+  }
+
+  .dashboard-stats-grid .dashboard-stat-card span {
+    font-size: 0.65rem;
   }
 
   .dashboard-downloads-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .dashboard-downloads-block {
+    padding: 10px;
+    border-radius: 12px;
+    gap: 4px;
+  }
+
+  .dashboard-downloads-block span {
+    font-size: 0.78rem;
+  }
+
+  .dashboard-downloads-block strong {
+    font-size: 1.4rem;
+  }
+
+  .dashboard-downloads-block button {
+    padding: 7px 6px;
+    font-size: 0.72rem;
   }
 
   .dashboard-products-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: none;
+    gap: 8px;
   }
 
-  .dashboard-hero-actions,
-  .dashboard-share-app-btn,
-  .dashboard-hero-meta {
+  .dashboard-products-top {
+    grid-column: auto;
+  }
+
+  .dashboard-products-metric {
+    padding: 10px;
+    border-radius: 12px;
+  }
+
+  .dashboard-products-metric span {
+    font-size: 0.68rem;
+  }
+
+  .dashboard-products-metric strong {
+    margin-top: 6px;
+    font-size: 1.15rem;
+  }
+
+  .dashboard-products-metric small {
+    margin-top: 6px;
+    font-size: 0.68rem;
+  }
+
+  .dashboard-hero-actions {
     width: 100%;
   }
 
+}
+
+@media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
+  @keyframes dashboard-card-in {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .dashboard-cards-animate-in .dashboard-hero,
+  .dashboard-cards-animate-in .dashboard-stats-grid > *,
+  .dashboard-cards-animate-in .dashboard-main-grid > .dashboard-panel,
+  .dashboard-cards-animate-in .dashboard-products-grid > .dashboard-products-metric,
+  .dashboard-cards-animate-in .dashboard-mini-grid > .dashboard-insight-grid > *,
+  .dashboard-cards-animate-in .dashboard-list > .dashboard-list-item {
+    animation: dashboard-card-in 0.45s ease-out both;
+  }
+
+  .dashboard-cards-animate-in .dashboard-hero {
+    animation-delay: 0ms;
+  }
+
+  .dashboard-cards-animate-in .dashboard-stats-grid > *:nth-child(1) { animation-delay: 60ms; }
+  .dashboard-cards-animate-in .dashboard-stats-grid > *:nth-child(2) { animation-delay: 110ms; }
+  .dashboard-cards-animate-in .dashboard-stats-grid > *:nth-child(3) { animation-delay: 160ms; }
+  .dashboard-cards-animate-in .dashboard-stats-grid > *:nth-child(4) { animation-delay: 210ms; }
+
+  .dashboard-cards-animate-in .dashboard-main-grid > .dashboard-panel:nth-child(1) { animation-delay: 260ms; }
+  .dashboard-cards-animate-in .dashboard-main-grid > .dashboard-panel:nth-child(2) { animation-delay: 310ms; }
+
+  .dashboard-cards-animate-in .dashboard-products-grid > .dashboard-products-metric:nth-child(1) { animation-delay: 260ms; }
+  .dashboard-cards-animate-in .dashboard-products-grid > .dashboard-products-metric:nth-child(2) { animation-delay: 300ms; }
+  .dashboard-cards-animate-in .dashboard-products-grid > .dashboard-products-metric:nth-child(3) { animation-delay: 340ms; }
+
+  .dashboard-cards-animate-in .dashboard-list > .dashboard-list-item:nth-child(1) { animation-delay: 340ms; }
+  .dashboard-cards-animate-in .dashboard-list > .dashboard-list-item:nth-child(2) { animation-delay: 380ms; }
+  .dashboard-cards-animate-in .dashboard-list > .dashboard-list-item:nth-child(3) { animation-delay: 420ms; }
+  .dashboard-cards-animate-in .dashboard-list > .dashboard-list-item:nth-child(n+4) { animation-delay: 460ms; }
+
+  .dashboard-cards-animate-in .dashboard-mini-grid > .dashboard-insight-grid > *:nth-child(1) { animation-delay: 340ms; }
+  .dashboard-cards-animate-in .dashboard-mini-grid > .dashboard-insight-grid > *:nth-child(2) { animation-delay: 380ms; }
+  .dashboard-cards-animate-in .dashboard-mini-grid > .dashboard-insight-grid > *:nth-child(3) { animation-delay: 420ms; }
+  .dashboard-cards-animate-in .dashboard-mini-grid > .dashboard-insight-grid > *:nth-child(n+4) { animation-delay: 460ms; }
 }

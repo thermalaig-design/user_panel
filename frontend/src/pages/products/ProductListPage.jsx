@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Edit2, House, Info, List, Plus, Power, RotateCcw, Ruler, Receipt, RefreshCw, SlidersHorizontal, Tag, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Edit2, Menu, Info, List, Plus, Power, RotateCcw, Ruler, Receipt, RefreshCw, SlidersHorizontal, Tag, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
@@ -138,6 +138,7 @@ function ProductListPage() {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 12;
+  const modalHistoryPushedRef = useRef(false);
 
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
 
@@ -307,6 +308,10 @@ function ProductListPage() {
   }, [currentPage, totalPages]);
 
   const openPreview = async (product) => {
+    if (!modalHistoryPushedRef.current) {
+      window.history.pushState({ productPreview: true }, "");
+      modalHistoryPushedRef.current = true;
+    }
     setPreviewProduct(product);
     setPreviewDetails(null);
     setPreviewError("");
@@ -325,12 +330,32 @@ function ProductListPage() {
   };
 
   const closePreview = () => {
+    if (modalHistoryPushedRef.current) {
+      modalHistoryPushedRef.current = false;
+      window.history.back();
+    }
     setPreviewProduct(null);
     setPreviewDetails(null);
     setPreviewError("");
     setHeroIndex(0);
     setZoomIndex(null);
   };
+
+  useEffect(() => {
+    if (!previewProduct) return undefined;
+
+    const onPopState = () => {
+      modalHistoryPushedRef.current = false;
+      setPreviewProduct(null);
+      setPreviewDetails(null);
+      setPreviewError("");
+      setHeroIndex(0);
+      setZoomIndex(null);
+    };
+
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [previewProduct]);
 
   const galleryImages = useMemo(() => {
     if (previewDetails?.images?.length) return previewDetails.images;
@@ -412,7 +437,7 @@ function ProductListPage() {
             <p>View and manage created products</p>
           </div>
           <button type="button" className="products-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
-            <House size={18} />
+            <Menu size={18} />
           </button>
         </div>
       )}

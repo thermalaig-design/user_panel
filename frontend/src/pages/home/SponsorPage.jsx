@@ -1,4 +1,4 @@
-import { ArrowLeft, Eye, House, Pencil, X } from "lucide-react";
+import { ArrowLeft, Eye, Menu, Pencil, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
@@ -483,7 +483,7 @@ function SponsorPage() {
             <p>Manage sponsor profiles and details</p>
           </div>
           <button type="button" className="sponsor-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
-            <House size={18} />
+            <Menu size={18} />
           </button>
           <button
             type="button"

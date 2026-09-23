@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Check, Eye, Palette } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Eye, Palette } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { fetchTrustDetails } from "../../services/trustService";
@@ -141,7 +141,7 @@ function ThemeCard({ theme, active, trustName, onView, onApply }) {
   );
 }
 
-function ThemePickRow({ theme, active, onView, onApply }) {
+function ThemePickRow({ theme, active, showBadge, onView, onApply }) {
   const palette = getPreviewPalette(theme);
   return (
     <div className={active ? "theme-pick-row active" : "theme-pick-row"}>
@@ -151,7 +151,9 @@ function ThemePickRow({ theme, active, onView, onApply }) {
       <div className="theme-pick-info">
         <div className="theme-pick-title">
           <strong style={{ color: palette.heading }}>{theme.name || "Unnamed Theme"}</strong>
-          <span className={theme.is_my ? "theme-badge my" : "theme-badge setu"}>{theme.is_my ? "MY" : "SETU"}</span>
+          {showBadge ? (
+            <span className={theme.is_my ? "theme-badge my" : "theme-badge setu"}>{theme.is_my ? "MY" : "SETU"}</span>
+          ) : null}
         </div>
       </div>
       <div className="theme-pick-actions">
@@ -168,6 +170,37 @@ function ThemePickRow({ theme, active, onView, onApply }) {
   );
 }
 
+function ThemeSelectSection({ title, tone, themes, emptyLabel, activeTemplateId, onView, onApply, showBadge }) {
+  const [expanded, setExpanded] = useState(true);
+  return (
+    <section className="theme-select-section">
+      <button
+        type="button"
+        className="theme-select-section-head"
+        onClick={() => setExpanded((prev) => !prev)}
+        aria-expanded={expanded}
+      >
+        <h4 className={tone ? `theme-select-heading ${tone}` : "theme-select-heading"}>{title}</h4>
+        <ChevronDown size={18} className={expanded ? "theme-select-chevron open" : "theme-select-chevron"} />
+      </button>
+      {expanded ? (
+        <div className="theme-select-list">
+          {themes.length > 0 ? themes.map((theme) => (
+            <ThemePickRow
+              key={theme.id}
+              theme={theme}
+              active={String(activeTemplateId || "") === String(theme.id || "")}
+              showBadge={showBadge}
+              onView={onView}
+              onApply={onApply}
+            />
+          )) : <div className="theme-empty-inline">{emptyLabel}</div>}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function ThemeSelectModal({ myThemes, otherThemes, activeTemplateId, onClose, onView, onApply }) {
   return (
     <div className="theme-modal-overlay" role="presentation" onClick={onClose}>
@@ -181,34 +214,26 @@ function ThemeSelectModal({ myThemes, otherThemes, activeTemplateId, onClose, on
         </div>
 
         <div className="theme-select-groups">
-          <section>
-            <h4>My Themes</h4>
-            <div className="theme-select-list">
-              {myThemes.length > 0 ? myThemes.map((theme) => (
-                <ThemePickRow
-                  key={theme.id}
-                  theme={theme}
-                  active={String(activeTemplateId || "") === String(theme.id || "")}
-                  onView={onView}
-                  onApply={onApply}
-                />
-              )) : <div className="theme-empty-inline">No themes are available for your trust yet.</div>}
-            </div>
-          </section>
-          <section>
-            <h4>Setu Themes</h4>
-            <div className="theme-select-list">
-              {otherThemes.length > 0 ? otherThemes.map((theme) => (
-                <ThemePickRow
-                  key={theme.id}
-                  theme={theme}
-                  active={String(activeTemplateId || "") === String(theme.id || "")}
-                  onView={onView}
-                  onApply={onApply}
-                />
-              )) : <div className="theme-empty-inline">No Setu themes are available yet.</div>}
-            </div>
-          </section>
+          <ThemeSelectSection
+            title="My Themes"
+            tone="mine"
+            themes={myThemes}
+            emptyLabel="No themes are available for your trust yet."
+            activeTemplateId={activeTemplateId}
+            onView={onView}
+            onApply={onApply}
+            showBadge={false}
+          />
+          <ThemeSelectSection
+            title="Setu Themes"
+            tone="setu"
+            themes={otherThemes}
+            emptyLabel="No Setu themes are available yet."
+            activeTemplateId={activeTemplateId}
+            onView={onView}
+            onApply={onApply}
+            showBadge={false}
+          />
         </div>
 
         <div className="theme-detail-actions" />

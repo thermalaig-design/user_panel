@@ -7,7 +7,7 @@ import {
   Eye,
   Heart,
   HeartOff,
-  House,
+  Menu,
   Pencil,
   Plus,
   Receipt,
@@ -990,7 +990,7 @@ function PurchaseDetailsPage() {
             <p>Search a member's purchases, invoices, payments and subscriptions.</p>
           </div>
           <button type="button" className="products-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
-            <House size={18} />
+            <Menu size={18} />
           </button>
         </div>
       )}
