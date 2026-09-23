@@ -284,6 +284,7 @@ function DashboardPage() {
   const [subscriptionType, setSubscriptionType] = useState(() => activeTrust?.subscription_type || activeTrust?.subscriptionType || null);
   const [subscriptionLoading, setSubscriptionLoading] = useState(() => !subscriptionType);
   const [animateCounts, setAnimateCounts] = useState(false);
+  const [cardsAnimateIn, setCardsAnimateIn] = useState(false);
   const [error, setError] = useState("");
   const [premiumModalOpen, setPremiumModalOpen] = useState(false);
   const countAnimationPlayedRef = useRef(false);
@@ -445,10 +446,13 @@ function DashboardPage() {
 
     countAnimationPlayedRef.current = true;
     setAnimateCounts(true);
+    setCardsAnimateIn(true);
     const timeout = window.setTimeout(() => setAnimateCounts(false), 1400);
+    const cardsTimeout = window.setTimeout(() => setCardsAnimateIn(false), 1200);
 
     return () => {
       window.clearTimeout(timeout);
+      window.clearTimeout(cardsTimeout);
     };
   }, [activeTrustId, dashboard, downloadsLoading, userId]);
 
@@ -538,7 +542,7 @@ function DashboardPage() {
 
   return (
     <PageShell title="Dashboard">
-      <section className="dashboard-page">
+      <section className={`dashboard-page${cardsAnimateIn ? " dashboard-cards-animate-in" : ""}`}>
         <PremiumFeatureModal open={premiumModalOpen} onClose={() => setPremiumModalOpen(false)} />
 
         <div className="dashboard-hero">
