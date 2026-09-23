@@ -888,6 +888,20 @@
   aspect-ratio: 4 / 5;
 }
 
+.crop-frame-square {
+  width: min(100%, 360px);
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  border-radius: 18px;
+}
+
+.crop-frame-square.is-dragging {
+  cursor: grabbing;
+}
+
 .crop-shade {
   position: absolute;
   inset: 8%;
@@ -927,6 +941,13 @@
 }
 
 .crop-side-preview {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.crop-guidance-panel {
   display: grid;
   align-content: start;
   gap: 12px;
@@ -1684,6 +1705,12 @@
   .crop-frame-list {
     width: min(100%, 430px);
     max-height: min(58dvh, 560px);
+    justify-self: center;
+  }
+
+  .crop-frame-square {
+    width: min(100%, 340px);
+    max-height: min(58dvh, 400px);
     justify-self: center;
   }
 

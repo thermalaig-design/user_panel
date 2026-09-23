@@ -2645,6 +2645,16 @@
   }
 }
 
+@media (max-width: 640px) {
+  .category-create-sidebar {
+    display: none;
+  }
+
+  .category-create-main .products-error {
+    display: none;
+  }
+}
+
 @media (max-width: 1100px) {
   .products-display-row {
     display: grid;
@@ -2814,8 +2824,29 @@
   }
 
   .products-view-toolbar {
-    grid-template-columns: 1fr;
-    gap: 12px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .products-view-toolbar > .products-action-btn {
+    grid-column: 1 / -1;
+  }
+
+  .products-view-toolbar .products-stat {
+    min-width: 0;
+    padding: 8px 6px;
+    border-radius: 12px;
+    gap: 2px;
+  }
+
+  .products-view-toolbar .products-stat strong {
+    font-size: 1.05rem;
+  }
+
+  .products-view-toolbar .products-stat span {
+    font-size: 0.52rem;
+    line-height: 1.05;
+    letter-spacing: 0.02em;
   }
 
   .products-view-toolbar-list {
