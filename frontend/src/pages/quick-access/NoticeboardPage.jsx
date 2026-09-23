@@ -1,4 +1,4 @@
-import { ArrowLeft, House } from "lucide-react";
+import { ArrowLeft, Menu } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import NoticeboardWorkspace from "../../components/quick-access/NoticeboardWorkspace";
@@ -20,7 +20,7 @@ function NoticeboardPage() {
             <p>Manage noticeboard records from your trust database.</p>
           </div>
           <button type="button" className="quick-access-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
-            <House size={18} />
+            <Menu size={18} />
           </button>
         </div>
       )}
