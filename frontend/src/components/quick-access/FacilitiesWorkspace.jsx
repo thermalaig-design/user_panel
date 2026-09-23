@@ -178,8 +178,6 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
   const [previewFacility, setPreviewFacility] = useState(null);
   const [previewImageItem, setPreviewImageItem] = useState(null);
   const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 720);
-  const [mobileGateOpen, setMobileGateOpen] = useState(true);
-  const [mobileDraftStatus, setMobileDraftStatus] = useState("");
 
   useEffect(() => {
     const handleResize = () => setIsMobileLayout(window.innerWidth <= 720);
@@ -190,22 +188,6 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
   useEffect(() => {
     if (!isMobileLayout || !selectedFacilityRouteId || isFormRoute) return;
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [isFormRoute, isMobileLayout, selectedFacilityRouteId]);
-
-  useEffect(() => {
-    if (!isMobileLayout) {
-      setMobileGateOpen(false);
-      return;
-    }
-    setMobileGateOpen(true);
-    setMobileDraftStatus("");
-  }, [isMobileLayout]);
-
-  useEffect(() => {
-    if (!isMobileLayout || isFormRoute) return;
-    if (selectedFacilityRouteId) {
-      setMobileGateOpen(false);
-    }
   }, [isFormRoute, isMobileLayout, selectedFacilityRouteId]);
 
   useEffect(() => {
@@ -307,8 +289,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
     return facilities.slice(startIndex, startIndex + ITEMS_PER_PAGE);
   }, [currentPage, facilities]);
   const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(selectedFacilityRouteId);
-  const showMobileWizard = isMobileLayout && !isFormRoute && mobileGateOpen;
-  const showMobileListScreen = isMobileLayout && !isFormRoute && !showMobileWizard && !showMobileDetailScreen;
+  const showMobileListScreen = isMobileLayout && !isFormRoute && !showMobileDetailScreen;
 
   useEffect(() => {
     setCurrentPage(1);
@@ -687,65 +668,37 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
 
       {!isFormRoute ? (
         <>
-        {!loading && showMobileWizard ? (
-            <section className="noticeboard-mobile-flow">
-            <div className="noticeboard-mobile-flow-head">
-              <h3>Facilities</h3>
-              <p>Manage facility records from your trust database.</p>
-            </div>
-            <button
-              type="button"
-              className="noticeboard-add-btn"
-              onClick={() => navigate("/facilities/create_facility", { state: routeState })}
-              disabled={!permissions.can_add}
-              title={!permissions.can_add ? "You do not have add access for facilities" : ""}
-            >
-              <span>Add Facility</span>
-            </button>
-            <div className="facilities-mobile-total-size">
-              <span>Total Size</span>
-              <strong>{trustTotalSizeLabel}</strong>
-            </div>
-            <div className="noticeboard-mobile-stepper" aria-hidden="true">
-              <span className="active">1</span>
-            </div>
-            <div className="noticeboard-mobile-section">
-              <h4>Select Status</h4>
-              <p>Choose one status to continue.</p>
-            </div>
-            <button type="button" className={mobileDraftStatus === "all" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("all")}><span>All</span><b>{counts.all}</b></button>
-            <button type="button" className={mobileDraftStatus === "active" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("active")}><span>Active</span><b>{counts.active}</b></button>
-            <button type="button" className={mobileDraftStatus === "paused" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("paused")}><span>Paused</span><b>{counts.paused}</b></button>
-            <button type="button" className="noticeboard-add-btn" disabled={!mobileDraftStatus} onClick={() => {
-              if (!mobileDraftStatus) return;
-              setStatusFilter(mobileDraftStatus);
-              setTypeFilter("all");
-              setMobileGateOpen(false);
-            }}>Continue</button>
-          </section>
-        ) : null}
-
       {showMobileListScreen ? (
         <div className="noticeboard-layout">
           <aside className="noticeboard-sidebar">
             <div className="noticeboard-sidebar-top">
-              <div className="noticeboard-selected-filters noticeboard-selected-filters-inline">
-                <strong>Selected Filters</strong>
-                <button type="button" className="noticeboard-reset-link" onClick={() => {
-                  setStatusFilter("all");
-                  setTypeFilter("all");
-                  setSearch("");
-                  setSortBy("newest");
-                  setMobileGateOpen(true);
-                  setMobileDraftStatus("");
-                  navigate("/facilities", { replace: true, state: routeState });
-                }}>
-                  Reset
+              <div className="facilities-mobile-total-size">
+                <span>Total Size</span>
+                <strong>{trustTotalSizeLabel}</strong>
+              </div>
+
+              <div className="noticeboard-mobile-chip-row">
+                <button type="button" className={statusFilter === "all" ? "noticeboard-mobile-chip is-active" : "noticeboard-mobile-chip"} onClick={() => setStatusFilter("all")}>
+                  All <span>{counts.all}</span>
+                </button>
+                <button type="button" className={statusFilter === "active" ? "noticeboard-mobile-chip is-green is-active" : "noticeboard-mobile-chip is-green"} onClick={() => setStatusFilter("active")}>
+                  Active <span>{counts.active}</span>
+                </button>
+                <button type="button" className={statusFilter === "paused" ? "noticeboard-mobile-chip is-green is-active" : "noticeboard-mobile-chip is-green"} onClick={() => setStatusFilter("paused")}>
+                  Paused <span>{counts.paused}</span>
                 </button>
               </div>
-              <div className="noticeboard-active-path">
-                <span className="ev-filter-chip">{statusFilter === "all" ? "All" : statusFilter === "paused" ? "Paused" : "Active"}</span>
-              </div>
+
+              <button
+                type="button"
+                className="noticeboard-add-btn"
+                onClick={() => navigate("/facilities/create_facility", { state: routeState })}
+                disabled={!permissions.can_add}
+                title={!permissions.can_add ? "You do not have add access for facilities" : ""}
+              >
+                <span>Add Facility</span>
+              </button>
+
               <label className="noticeboard-search-box">
                 <Search size={16} />
                 <input type="search" placeholder="Search facility..." value={search} onChange={(event) => setSearch(event.target.value)} />

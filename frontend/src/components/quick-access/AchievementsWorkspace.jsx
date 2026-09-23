@@ -179,9 +179,6 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
   const [previewImage, setPreviewImage] = useState(null);
   const [previewAchievement, setPreviewAchievement] = useState(null);
   const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 720);
-  const [mobileStep, setMobileStep] = useState(1);
-  const [mobileGateOpen, setMobileGateOpen] = useState(true);
-  const [mobileDraftStatus, setMobileDraftStatus] = useState("");
 
   const persistSummaryList = (nextAchievements, nextPermissions = permissions) => {
     primeCachedQuery(
@@ -214,23 +211,6 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
   useEffect(() => {
     if (!isMobileLayout || !selectedAchievementId || isFormRoute) return;
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [selectedAchievementId, isFormRoute, isMobileLayout]);
-
-  useEffect(() => {
-    if (!isMobileLayout) {
-      setMobileGateOpen(false);
-      return;
-    }
-    setMobileGateOpen(true);
-    setMobileStep(1);
-    setMobileDraftStatus("");
-  }, [isMobileLayout]);
-
-  useEffect(() => {
-    if (!isMobileLayout || isFormRoute) return;
-    if (selectedAchievementId) {
-      setMobileGateOpen(false);
-    }
   }, [selectedAchievementId, isFormRoute, isMobileLayout]);
 
   useEffect(() => {
@@ -299,8 +279,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
     () => summaryAchievements.reduce((sum, item) => sum + (Number(item?.size) || 0), 0),
     [summaryAchievements]
   );
-  const showMobileWizard = isMobileLayout && !isFormRoute && mobileGateOpen;
-  const showMobileListScreen = isMobileLayout && !isFormRoute && !mobileGateOpen && !selectedAchievementId;
+  const showMobileListScreen = isMobileLayout && !isFormRoute && !selectedAchievementId;
   const totalPages = Math.max(1, Math.ceil(achievements.length / ITEMS_PER_PAGE));
   const paginatedAchievements = useMemo(() => {
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -621,58 +600,26 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
 
       {!isFormRoute ? (
         <div>
-          {!loading && showMobileWizard ? (
-            <section className="noticeboard-mobile-flow">
-          <div className="noticeboard-mobile-flow-head">
-            <h3>Achievements</h3>
-            <p>Manage achievement records from your trust database.</p>
-          </div>
-          <button type="button" className="noticeboard-add-btn facilities-add-btn" onClick={() => navigate("/achievements/create_achievement", { state: routeState })} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for achievements" : ""}>
-            <span>Add Achievement</span>
-          </button>
-          <div className="noticeboard-mobile-stepper" aria-hidden="true">
-            <span className={mobileStep >= 1 ? "active" : ""}>1</span>
-          </div>
-          {mobileStep === 1 ? (
-            <>
-              <div className="noticeboard-mobile-section">
-                <h4>Select Status</h4>
-                <p>Choose one status to continue.</p>
-              </div>
-              <button type="button" className={mobileDraftStatus === "all" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("all")}><span>All</span><b>{counts.all}</b></button>
-              <button type="button" className={mobileDraftStatus === "active" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("active")}><span>Active</span><b>{counts.active}</b></button>
-              <button type="button" className={mobileDraftStatus === "paused" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("paused")}><span>Paused</span><b>{counts.paused}</b></button>
-              <button type="button" className="noticeboard-add-btn" disabled={!mobileDraftStatus} onClick={() => {
-                if (!mobileDraftStatus) return;
-                setStatusFilter(mobileDraftStatus);
-                setMobileGateOpen(false);
-              }}>View Achievements</button>
-            </>
-          ) : null}
-        </section>
-      ) : null}
-
       {showMobileListScreen ? (
         <div className="noticeboard-layout">
           <aside className="noticeboard-sidebar">
             <div className="noticeboard-sidebar-top">
-              <div className="noticeboard-selected-filters noticeboard-selected-filters-inline">
-                <strong>Selected Filters</strong>
-                <button type="button" className="noticeboard-reset-link" onClick={() => {
-                  setStatusFilter("all");
-                  setSearch("");
-                  setMobileGateOpen(true);
-                  setMobileStep(1);
-                  setMobileDraftStatus("");
-                  navigate("/achievements", { replace: true, state: routeState });
-                }}>
-                  Reset
+              <div className="noticeboard-mobile-chip-row">
+                <button type="button" className={statusFilter === "all" ? "noticeboard-mobile-chip is-active" : "noticeboard-mobile-chip"} onClick={() => setStatusFilter("all")}>
+                  All <span>{counts.all}</span>
+                </button>
+                <button type="button" className={statusFilter === "active" ? "noticeboard-mobile-chip is-green is-active" : "noticeboard-mobile-chip is-green"} onClick={() => setStatusFilter("active")}>
+                  Active <span>{counts.active}</span>
+                </button>
+                <button type="button" className={statusFilter === "paused" ? "noticeboard-mobile-chip is-green is-active" : "noticeboard-mobile-chip is-green"} onClick={() => setStatusFilter("paused")}>
+                  Paused <span>{counts.paused}</span>
                 </button>
               </div>
-              <div className="noticeboard-active-path">
-                <span className="ev-filter-chip">{statusFilter === "all" ? "All" : "Active"}</span>
-                <span className="ev-filter-chip">{statusFilter === "paused" ? "Paused" : "Active"}</span>
-              </div>
+
+              <button type="button" className="noticeboard-add-btn facilities-add-btn" onClick={() => navigate("/achievements/create_achievement", { state: routeState })} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for achievements" : ""}>
+                <span>Add Achievement</span>
+              </button>
+
               <label className="noticeboard-search-box">
                 <Search size={16} />
                 <input type="search" placeholder="Search achievement..." value={search} onChange={(event) => setSearch(event.target.value)} />

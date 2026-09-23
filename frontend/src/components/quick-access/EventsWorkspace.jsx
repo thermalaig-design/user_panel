@@ -255,8 +255,6 @@ export default function EventsWorkspace() {
   const [listSearch, setListSearch] = useState("");
   const [sortBy, setSortBy] = useState("start_date");
   const [currentPage, setCurrentPage] = useState(1);
-  const [mobileStep, setMobileStep] = useState(1);
-  const [mobileGateOpen, setMobileGateOpen] = useState(true);
   const [formError, setFormError] = useState("");
   const [form, setForm] = useState(createInitialForm);
   const [permissions, setPermissions] = useState(() => cachedList?.permissions || DEFAULT_PERMISSIONS);
@@ -300,21 +298,6 @@ export default function EventsWorkspace() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [eventId, routeSelectedEventId, isFormRoute, isMobileLayout]);
 
-  useEffect(() => {
-    if (!isMobileLayout) {
-      setMobileGateOpen(false);
-      return;
-    }
-    setMobileGateOpen(true);
-    setMobileStep(1);
-  }, [isMobileLayout]);
-
-  useEffect(() => {
-    if (!isMobileLayout || isFormRoute) return;
-    if (eventId || routeSelectedEventId) {
-      setMobileGateOpen(false);
-    }
-  }, [eventId, routeSelectedEventId, isFormRoute, isMobileLayout]);
 
   useEffect(() => {
     if (routeSelectedEventId) {
@@ -830,9 +813,8 @@ export default function EventsWorkspace() {
     [form.attachments]
   );
   const showDetailScreen = !isFormRoute && Boolean(routeSelectedEventId || selectedEventId);
-  const showMobileWizard = isMobileLayout && !isFormRoute && !showDetailScreen && mobileGateOpen;
-  const showMobileListScreen = isMobileLayout && !isFormRoute && !showMobileWizard && !showDetailScreen;
-  const showListPane = !isMobileLayout || (!showDetailScreen && !showMobileWizard);
+  const showMobileListScreen = isMobileLayout && !isFormRoute && !showDetailScreen;
+  const showListPane = !isMobileLayout || !showDetailScreen;
   const showDetailPane = !isMobileLayout || showDetailScreen;
   const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(routeSelectedEventId || selectedEventId);
 
@@ -968,60 +950,7 @@ export default function EventsWorkspace() {
         </div>
       ) : null}
 
-      {!isFormRoute && mobileGateOpen && showMobileWizard ? (
-        <section className="noticeboard-mobile-flow">
-          <div className="noticeboard-mobile-flow-head">
-            <h3>Events</h3>
-            <p>Manage event updates and details.</p>
-          </div>
-          <button type="button" className="ev-add-btn" onClick={() => navigate("/quick-access/events/create_event", { state: routeState })} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for events" : ""}>
-            Add Event
-          </button>
-          <div className="ev-left-total-size ev-mobile-total-size">
-            <span>Total Size</span>
-            <strong>{formatAttachmentSize(totalEventsSizeKb) || "0 KB"}</strong>
-          </div>
-
-          <div className="noticeboard-mobile-stepper" aria-hidden="true">
-            <span className={mobileStep >= 1 ? "active" : ""}>1</span>
-            <i />
-            <span className={mobileStep >= 2 ? "active" : ""}>2</span>
-          </div>
-
-          {mobileStep === 1 ? (
-            <>
-              <div className="noticeboard-mobile-section">
-                <h4>Select Time Period</h4>
-                <p>Choose one time period to continue.</p>
-              </div>
-              <button type="button" className={statusTab === "past" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setStatusTab("past")}><span>Past</span><b>{pastEvents.length}</b></button>
-              <button type="button" className={statusTab === "current" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setStatusTab("current")}><span>Current</span><b>{currentEvents.length}</b></button>
-              <button type="button" className={statusTab === "upcoming" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setStatusTab("upcoming")}><span>Upcoming</span><b>{upcomingEvents.length}</b></button>
-              <button type="button" className="ev-add-btn" onClick={() => setMobileStep(2)}>Continue</button>
-            </>
-          ) : null}
-
-          {mobileStep === 2 ? (
-            <>
-              <div className="noticeboard-mobile-section">
-                <h4>Select Status</h4>
-                <p>Choose the event status to view.</p>
-              </div>
-              <button type="button" className={statusFilter === "active" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setStatusFilter((prev) => (prev === "active" ? "all" : "active"))}><span>Active</span><b>{filteredStatusCounts.active}</b></button>
-              <button type="button" className={statusFilter === "paused" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setStatusFilter((prev) => (prev === "paused" ? "all" : "paused"))}><span>Paused</span><b>{filteredStatusCounts.paused}</b></button>
-              <div className="noticeboard-flow-actions">
-                <button type="button" className="noticeboard-mobile-back" onClick={() => setMobileStep(1)}>
-                  <ArrowLeft size={16} />
-                  <span>Back</span>
-                </button>
-                <button type="button" className="ev-add-btn" onClick={() => setMobileGateOpen(false)}>View Events</button>
-              </div>
-            </>
-          ) : null}
-        </section>
-      ) : null}
-
-          {showMobileListScreen ? (
+      {showMobileListScreen ? (
         <div className="noticeboard-layout">
           <aside className="noticeboard-sidebar">
               <div className="noticeboard-sidebar-top">
@@ -1029,29 +958,32 @@ export default function EventsWorkspace() {
                 <span>Total Size</span>
                 <strong>{formatAttachmentSize(totalEventsSizeKb) || "0 KB"}</strong>
               </div>
-              <div className="noticeboard-selected-filters noticeboard-selected-filters-inline">
-                <strong>Selected Filters</strong>
-                <button
-                  type="button"
-                  className="noticeboard-reset-link"
-                onClick={() => {
-                  setStatusTab("current");
-                  setStatusFilter("all");
-                  setListSearch("");
-                  setSortBy("start_date");
-                    setSelectedEventId("");
-                    setMobileGateOpen(true);
-                    setMobileStep(1);
-                    navigate("/quick-access/events");
-                  }}
-                >
-                  Reset
+
+              <div className="noticeboard-mobile-chip-row">
+                <button type="button" className={statusTab === "past" ? "noticeboard-mobile-chip is-active" : "noticeboard-mobile-chip"} onClick={() => setStatusTab("past")}>
+                  Past <span>{pastEvents.length}</span>
+                </button>
+                <button type="button" className={statusTab === "current" ? "noticeboard-mobile-chip is-active" : "noticeboard-mobile-chip"} onClick={() => setStatusTab("current")}>
+                  Current <span>{currentEvents.length}</span>
+                </button>
+                <button type="button" className={statusTab === "upcoming" ? "noticeboard-mobile-chip is-active" : "noticeboard-mobile-chip"} onClick={() => setStatusTab("upcoming")}>
+                  Upcoming <span>{upcomingEvents.length}</span>
                 </button>
               </div>
-              <div className="noticeboard-active-path">
-                <span className="ev-filter-chip">{statusTab === "past" ? "Past" : statusTab === "upcoming" ? "Upcoming" : "Current"}</span>
-                <span className="ev-filter-chip">{statusFilter === "paused" ? "Paused" : "Active"}</span>
+
+              <div className="noticeboard-mobile-chip-row">
+                <button type="button" className={statusFilter === "active" ? "noticeboard-mobile-chip is-green is-active" : "noticeboard-mobile-chip is-green"} onClick={() => setStatusFilter((prev) => (prev === "active" ? "all" : "active"))}>
+                  Active <span>{filteredStatusCounts.active}</span>
+                </button>
+                <button type="button" className={statusFilter === "paused" ? "noticeboard-mobile-chip is-green is-active" : "noticeboard-mobile-chip is-green"} onClick={() => setStatusFilter((prev) => (prev === "paused" ? "all" : "paused"))}>
+                  Paused <span>{filteredStatusCounts.paused}</span>
+                </button>
               </div>
+
+              <button type="button" className="ev-add-btn" onClick={() => navigate("/quick-access/events/create_event", { state: routeState })} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for events" : ""}>
+                Add Event
+              </button>
+
               <label className="noticeboard-search-box">
                 <Search size={16} />
                 <input placeholder="Search event..." value={listSearch} onChange={(event) => setListSearch(event.target.value)} />
