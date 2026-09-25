@@ -673,6 +673,13 @@ function ProductListPage() {
                             <span>Code: {product.productCode || "-"}</span>
                             <span>Type: {product.productType || "-"}</span>
                           </div>
+                          <div className="products-list-price">
+                            {product.totalPayable ? (
+                              <strong>Rs {parseFloat(product.totalPayable).toFixed(2)}</strong>
+                            ) : (
+                              <strong>-</strong>
+                            )}
+                          </div>
                         </article>
                       ))}
                     </div>
