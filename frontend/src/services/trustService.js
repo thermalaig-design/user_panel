@@ -87,6 +87,8 @@ function normalizeTrustPanelDetails(item = {}, fallbackTrustId = "") {
     whatsapp_link: item.whatsapp_link ?? item.whatsappLink ?? "",
     linkedin_link: item.linkedin_link ?? item.linkedinLink ?? "",
     youtube_url: item.youtube_url ?? item.youtubeUrl ?? "",
+    terms_and_conditions: item.terms_and_conditions ?? item.termsAndConditions ?? "",
+    privacy_policy: item.privacy_policy ?? item.privacyPolicy ?? "",
     features: Array.isArray(item.features) ? item.features.map(normalizeTrustPanelFeature) : []
   };
 }
@@ -199,6 +201,48 @@ export async function updateTrustFeatures(trustId, features) {
   }
 
   return normalizeTrustPanelDetails(payload.data, normalizedTrustId);
+}
+
+export async function updateTrustTermsAndConditions(trustId, termsAndConditions) {
+  const normalizedTrustId = String(trustId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+
+  const res = await fetch(`${API_BASE_URL}/trusts/${encodeURIComponent(normalizedTrustId)}/terms-and-conditions`, {
+    method: "PATCH",
+    headers: getAuthHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ terms_and_conditions: String(termsAndConditions || "") })
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || payload.success === false) {
+    throw new Error(payload.message || "Failed to update terms and conditions");
+  }
+
+  const trust = normalizeTrustPanelDetails(payload.data, normalizedTrustId);
+  updateStoredSelectedTrust(normalizedTrustId, trust);
+  invalidateCache(getTrustsCacheKey("", normalizedTrustId));
+  invalidateCache("trusts:list:");
+  return trust;
+}
+
+export async function updateTrustPrivacyPolicy(trustId, privacyPolicy) {
+  const normalizedTrustId = String(trustId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+
+  const res = await fetch(`${API_BASE_URL}/trusts/${encodeURIComponent(normalizedTrustId)}/privacy-policy`, {
+    method: "PATCH",
+    headers: getAuthHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ privacy_policy: String(privacyPolicy || "") })
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || payload.success === false) {
+    throw new Error(payload.message || "Failed to update privacy policy");
+  }
+
+  const trust = normalizeTrustPanelDetails(payload.data, normalizedTrustId);
+  updateStoredSelectedTrust(normalizedTrustId, trust);
+  invalidateCache(getTrustsCacheKey("", normalizedTrustId));
+  invalidateCache("trusts:list:");
+  return trust;
 }
 
 export async function updateTrustAppVisibility(trustId, appVisibility) {

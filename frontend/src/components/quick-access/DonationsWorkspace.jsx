@@ -28,8 +28,24 @@ function getUserId() {
   return String(localStorage.getItem("userId") || "").trim();
 }
 
+function getSelectedTrustId() {
+  try {
+    const raw = localStorage.getItem("selectedTrust");
+    if (!raw) return "";
+    return String(JSON.parse(raw)?.id || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+// Falls back to the selected-trust in localStorage when the route was
+// entered without navigation state — e.g. the sidebar's Donations link
+// navigates straight to "/donations" with no state, unlike the Quick
+// Access card which passes { trustId } explicitly. Without this fallback,
+// trustId resolves empty and the "no trustId" effect below immediately
+// redirects to the dashboard right after the page renders.
 function getTrustIdFromLocation(location) {
-  return String(location.state?.trustId || location.state?.trust?.id || "").trim();
+  return String(location.state?.trustId || location.state?.trust?.id || getSelectedTrustId() || "").trim();
 }
 
 function formatDate(value) {
