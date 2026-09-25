@@ -1,5 +1,5 @@
 import PageShell from "../../components/layout/PageShell";
-import { ArrowRight, Landmark, Megaphone, PhoneCall, Settings2, SlidersHorizontal } from "lucide-react";
+import { ArrowRight, FileText, Landmark, Megaphone, PhoneCall, Settings2, SlidersHorizontal } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchHomeActionsByTrust } from "../../services/homeActionsService";
@@ -111,6 +111,19 @@ function SettingPage() {
             <span className="setting-module-copy">
               <span className="setting-module-title">Manage App</span>
               <span className="setting-module-desc">Change app name and logo</span>
+            </span>
+            <span className="setting-module-arrow">
+              <ArrowRight className="setting-module-arrow-icon" />
+            </span>
+          </button>
+
+          <button type="button" className="setting-module-card terms" onClick={() => navigate("/setting/terms-and-policies")}>
+            <span className="setting-module-icon-wrap">
+              <FileText className="setting-module-icon" />
+            </span>
+            <span className="setting-module-copy">
+              <span className="setting-module-title">Terms and Policies</span>
+              <span className="setting-module-desc">Review terms and privacy policy</span>
             </span>
             <span className="setting-module-arrow">
               <ArrowRight className="setting-module-arrow-icon" />
