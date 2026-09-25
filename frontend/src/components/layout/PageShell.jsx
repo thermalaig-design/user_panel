@@ -57,6 +57,7 @@ const navItems = [
       { to: "/setting/theme", label: "Theme" },
       { to: "/setting/features-control", label: "Features control" },
       { to: "/setting/manage-trust", label: "Manage App" },
+      { to: "/setting/terms-and-policies", label: "Terms and Policies" },
       { to: "/home/marquee", label: "Marquee", moduleId: "marquee" },
       { to: "/contact-us", label: "Contact Us", moduleId: "contact-us" }
     ]
