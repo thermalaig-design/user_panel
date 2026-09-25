@@ -54,6 +54,7 @@ function flattenCatalogSnapshot(snapshot) {
   const products = categoriesList.flatMap((cat) =>
     (cat.products || []).map((product) => {
       const activeImages = getActiveImages(product);
+      const price = (product.prices || [])[0] || null;
 
       return {
         id: product.id,
@@ -68,6 +69,8 @@ function flattenCatalogSnapshot(snapshot) {
         created_at: product.created_at ?? null,
         imageUrl: activeImages[0]?.image_url ?? null,
         imageSizeKb: activeImages[0]?.size ?? null,
+        mrp: price?.mrp ?? null,
+        totalPayable: price?.total_payable ?? price?.member_price ?? price?.mrp ?? null,
       };
     }),
   );
