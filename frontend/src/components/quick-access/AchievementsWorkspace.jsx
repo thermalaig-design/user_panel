@@ -32,8 +32,24 @@ function getUserId() {
   return String(localStorage.getItem("userId") || "").trim();
 }
 
+function getSelectedTrustId() {
+  try {
+    const raw = localStorage.getItem("selectedTrust");
+    if (!raw) return "";
+    return String(JSON.parse(raw)?.id || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+// Falls back to the selected-trust in localStorage when the route was
+// entered without navigation state — e.g. the sidebar's Achievements link
+// navigates straight to "/achievements" with no state, unlike the Quick
+// Access card which passes { trustId } explicitly. Without this fallback,
+// trustId resolves empty and the "no trustId" effect below immediately
+// redirects to the dashboard right after the page renders.
 function getTrustIdFromLocation(location) {
-  return String(location.state?.trustId || location.state?.trust?.id || "").trim();
+  return String(location.state?.trustId || location.state?.trust?.id || getSelectedTrustId() || "").trim();
 }
 
 function formatDate(value) {
@@ -510,18 +526,13 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
           <form className="noticeboard-inline-form" onSubmit={handleSubmit}>
             <section className="noticeboard-form-section">
               <h4>BASIC INFO</h4>
-              <div className="noticeboard-form-grid">
+              <div className="noticeboard-form-grid facilities-basic-info-grid">
                 <label className="noticeboard-name-field">
                   <span>Name *</span>
                   <input type="text" placeholder="Enter achievement name" value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} />
                 </label>
 
-                <div className="noticeboard-type-field">
-                  <span>Type</span>
-                  <input type="text" value="vip" readOnly />
-                </div>
-
-                <label>
+                <label className="noticeboard-status-field">
                   <span>Status</span>
                   <input type="text" value="active" readOnly />
                 </label>
@@ -687,7 +698,6 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                   <h3>{selectedAchievement.name}</h3>
                   <div className="noticeboard-hero-actions">
                     <span className={`noticeboard-status-pill ${getStatusTone(selectedAchievement.status)}`}>{selectedAchievement.status}</span>
-                    <button type="button" className="noticeboard-view-btn facilities-view-btn" onClick={() => setPreviewAchievement(selectedAchievement)}>View Details</button>
                     <div className="noticeboard-card-menu facilities-card-menu">
                       <button type="button" className="noticeboard-pencil-btn facilities-pencil-btn" onClick={() => setOpenActionMenuId((value) => (value === selectedAchievement.id ? "" : selectedAchievement.id))} disabled={!permissions.can_edit && !permissions.can_delete} aria-label="Open achievement actions">
                         <Pencil size={14} />
@@ -714,10 +724,6 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                 <div className="noticeboard-detail-box">
                   <span>Status</span>
                   <strong>{selectedAchievement.status}</strong>
-                </div>
-                <div className="noticeboard-detail-box">
-                  <span>Type</span>
-                  <strong>{selectedAchievement.type}</strong>
                 </div>
                 <div className="noticeboard-detail-box">
                   <span>Created Date</span>
@@ -860,7 +866,6 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                     <h3>{selectedAchievement.name}</h3>
                     <div className="noticeboard-hero-actions">
                       <span className={`noticeboard-status-pill ${getStatusTone(selectedAchievement.status)}`}>{selectedAchievement.status}</span>
-                      <button type="button" className="noticeboard-view-btn facilities-view-btn" onClick={() => setPreviewAchievement(selectedAchievement)}>View Details</button>
                     </div>
                   </div>
                   <div className="noticeboard-card-menu facilities-card-menu">
@@ -888,10 +893,6 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                   <div className="noticeboard-detail-box">
                     <span>Status</span>
                     <strong>{selectedAchievement.status}</strong>
-                  </div>
-                  <div className="noticeboard-detail-box">
-                    <span>Type</span>
-                    <strong>{selectedAchievement.type}</strong>
                   </div>
                   <div className="noticeboard-detail-box">
                     <span>Created Date</span>

@@ -49,10 +49,6 @@ function toUiType(value) {
   return String(value || "").toLowerCase() === "vip" ? "vip" : "general";
 }
 
-function formatTypeLabel(value) {
-  return String(value || "").toLowerCase() === "vip" ? "VIP" : "general";
-}
-
 const SORT_OPTIONS = [
   { value: "start_date", label: "Start Date" },
   { value: "end_date", label: "End Date" },
@@ -827,14 +823,10 @@ export default function EventsWorkspace() {
             <section className="ev-form-section">
               <h4 className="ev-section-title">Basic Info</h4>
               <div className="ev-form-grid">
-                <label className="ev-span-2">
+                <label className="ev-span-full">
                   <span>Title *</span>
                   <input value={form.title} onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))} />
                 </label>
-                <div className="ev-type-field">
-                  <span>Type</span>
-                  <div className="ev-static-value">VIP</div>
-                </div>
                 <div className="ev-static-field">
                   <span>Status</span>
                   <div className="ev-static-value">active</div>
@@ -1103,7 +1095,6 @@ export default function EventsWorkspace() {
                   <div className="ev-profile-detail-grid">
                     <div><span>Name</span><strong>{selectedEvent.title}</strong></div>
                     <div><span>Status</span><strong>{toUiStatus(selectedEvent.status)}</strong></div>
-                    <div><span>Type</span><strong>{selectedEvent.type}</strong></div>
                     <div><span>Start Date</span><strong>{formatDate(selectedEvent.startEventDate)}</strong></div>
                     <div><span>Start Time</span><strong>{formatTime(selectedEvent.startTime)}</strong></div>
                     <div><span>End Time</span><strong>{formatTime(selectedEvent.endTime)}</strong></div>
@@ -1279,7 +1270,6 @@ export default function EventsWorkspace() {
                   <div className="ev-profile-detail-grid">
                     <div><span>Name</span><strong>{selectedEvent.title || "-"}</strong></div>
                     <div><span>Status</span><strong>{toUiStatus(selectedEvent.status)}</strong></div>
-                    <div><span>Type</span><strong>{formatTypeLabel(selectedEvent.type)}</strong></div>
                     <div><span>Start Date</span><strong>{formatDate(selectedEvent.startEventDate)}</strong></div>
                     <div><span>Start Time</span><strong>{formatTime(selectedEvent.startTime)}</strong></div>
                     <div><span>End Time</span><strong>{formatTime(selectedEvent.endTime)}</strong></div>
