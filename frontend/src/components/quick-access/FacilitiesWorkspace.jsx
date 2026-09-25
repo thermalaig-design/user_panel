@@ -31,8 +31,24 @@ function getUserId() {
   return String(localStorage.getItem("userId") || "").trim();
 }
 
+function getSelectedTrustId() {
+  try {
+    const raw = localStorage.getItem("selectedTrust");
+    if (!raw) return "";
+    return String(JSON.parse(raw)?.id || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+// Falls back to the selected-trust in localStorage when the route was
+// entered without navigation state — e.g. the sidebar's Facilities link
+// navigates straight to "/facilities" with no state, unlike the Quick
+// Access card which passes { trustId } explicitly. Without this fallback,
+// trustId resolves empty and the "no trustId" effect below immediately
+// redirects to the dashboard right after the page renders.
 function getTrustIdFromLocation(location) {
-  return String(location.state?.trustId || location.state?.trust?.id || "").trim();
+  return String(location.state?.trustId || location.state?.trust?.id || getSelectedTrustId() || "").trim();
 }
 
 function formatDate(value) {
@@ -571,7 +587,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
           <form className="noticeboard-inline-form" onSubmit={handleSubmit}>
             <section className="noticeboard-form-section">
               <h4>BASIC INFO</h4>
-              <div className="noticeboard-form-grid">
+              <div className="noticeboard-form-grid facilities-basic-info-grid">
                 <label className="noticeboard-name-field">
                   <span>Name *</span>
                   <input
@@ -581,13 +597,6 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
                     onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
                   />
                 </label>
-
-                <div className="noticeboard-type-field">
-                  <span>Type</span>
-                  <div className="noticeboard-static-field">
-                    <span>VIP</span>
-                  </div>
-                </div>
 
                 <label className="noticeboard-status-field">
                   <span>Status</span>
@@ -785,7 +794,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
                     <div className="noticeboard-action-menu">
                       <button type="button" onClick={() => startEditFacility(selectedFacility)} disabled={!permissions.can_edit}>Edit Details</button>
                       <button type="button" onClick={handleToggleStatus} disabled={!permissions.can_edit}>
-                        {selectedFacility.status === "active" ? "Set Paused" : "Set Active"}
+                        {selectedFacility.status === "active" ? "Set Inactive" : "Set Active"}
                       </button>
                       <button type="button" className="danger" onClick={handleDeleteFacility} disabled={!permissions.can_delete}>Delete</button>
                     </div>
@@ -797,7 +806,6 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
                 <div className="noticeboard-detail-grid">
                   <div className="noticeboard-detail-box facilities-detail-box"><span>Name</span><strong>{selectedFacility.name}</strong></div>
                   <div className="noticeboard-detail-box facilities-detail-box"><span>Status</span><strong>{selectedFacility.status}</strong></div>
-                  <div className="noticeboard-detail-box facilities-detail-box"><span>Type</span><strong>{selectedFacility.type}</strong></div>
                   <div className="noticeboard-detail-box facilities-detail-box"><span>Created Date</span><strong>{formatDate(selectedFacility.created_at)}</strong></div>
                   <div className="noticeboard-detail-box noticeboard-wide-box facilities-detail-box"><span>Description</span><p>{selectedFacility.description || "No description added."}</p></div>
                   <div className="noticeboard-detail-box facilities-detail-box"><span>Total Attachments</span><strong>{attachmentMeta.count}</strong></div>
@@ -947,7 +955,7 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
                       <div className="noticeboard-action-menu">
                         <button type="button" onClick={() => startEditFacility(selectedFacility)} disabled={!permissions.can_edit}>Edit Details</button>
                         <button type="button" onClick={handleToggleStatus} disabled={!permissions.can_edit}>
-                          {selectedFacility.status === "active" ? "Set Paused" : "Set Active"}
+                          {selectedFacility.status === "active" ? "Set Inactive" : "Set Active"}
                         </button>
                         <button type="button" className="danger" onClick={handleDeleteFacility} disabled={!permissions.can_delete}>Delete</button>
                       </div>
@@ -959,7 +967,6 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
                   <div className="noticeboard-detail-grid">
                     <div className="noticeboard-detail-box facilities-detail-box"><span>Name</span><strong>{selectedFacility.name}</strong></div>
                     <div className="noticeboard-detail-box facilities-detail-box"><span>Status</span><strong>{selectedFacility.status}</strong></div>
-                    <div className="noticeboard-detail-box facilities-detail-box"><span>Type</span><strong>{selectedFacility.type}</strong></div>
                     <div className="noticeboard-detail-box facilities-detail-box"><span>Created Date</span><strong>{formatDate(selectedFacility.created_at)}</strong></div>
                     <div className="noticeboard-detail-box noticeboard-wide-box facilities-detail-box"><span>Description</span><p>{selectedFacility.description || "No description added."}</p></div>
                     <div className="noticeboard-detail-box facilities-detail-box"><span>Total Attachments</span><strong>{attachmentMeta.count}</strong></div>

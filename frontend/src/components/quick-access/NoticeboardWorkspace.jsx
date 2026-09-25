@@ -709,7 +709,7 @@ function NoticeboardWorkspace() {
           <form className="noticeboard-inline-form" onSubmit={handleCreate}>
             <section className="noticeboard-form-section">
               <h4>BASIC INFO</h4>
-              <div className="noticeboard-form-grid">
+              <div className="noticeboard-form-grid facilities-basic-info-grid">
                 <label className="noticeboard-name-field">
                   <span>Name *</span>
                   <input
@@ -719,11 +719,6 @@ function NoticeboardWorkspace() {
                     onChange={(event) => setFormState((prev) => ({ ...prev, name: event.target.value }))}
                   />
                 </label>
-
-                <div className="noticeboard-type-field">
-                  <span>Type</span>
-                  <div className="noticeboard-static-field">VIP</div>
-                </div>
 
                 <div className="noticeboard-status-field">
                   <span>Status</span>
@@ -906,10 +901,6 @@ function NoticeboardWorkspace() {
                 <div className="noticeboard-detail-box">
                   <span>Status</span>
                   <strong>{selectedNotice.status}</strong>
-                </div>
-                <div className="noticeboard-detail-box">
-                  <span>Type</span>
-                  <strong>{selectedNotice.type}</strong>
                 </div>
                 <div className="noticeboard-detail-box">
                   <span>Created Date</span>
@@ -1143,10 +1134,6 @@ function NoticeboardWorkspace() {
                       <strong>{selectedNotice.status}</strong>
                     </div>
                     <div className="noticeboard-detail-box">
-                      <span>Type</span>
-                      <strong>{selectedNotice.type}</strong>
-                    </div>
-                    <div className="noticeboard-detail-box">
                       <span>Created Date</span>
                       <strong>{formatDate(selectedNotice.created_at)}</strong>
                     </div>
@@ -1222,10 +1209,6 @@ function NoticeboardWorkspace() {
                   <div className="noticeboard-detail-box">
                     <span>Status</span>
                     <strong>{selectedNotice.status}</strong>
-                  </div>
-                  <div className="noticeboard-detail-box">
-                    <span>Type</span>
-                    <strong>{selectedNotice.type}</strong>
                   </div>
                   <div className="noticeboard-detail-box">
                     <span>Created Date</span>

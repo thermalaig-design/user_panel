@@ -1538,6 +1538,11 @@
   gap: 6px;
 }
 
+.facilities-basic-info-grid .noticeboard-name-field,
+.facilities-basic-info-grid .noticeboard-status-field {
+  grid-column: auto;
+}
+
 .noticeboard-start-date-field {
   grid-column: 1 / 2;
 }
