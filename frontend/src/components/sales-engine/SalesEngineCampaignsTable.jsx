@@ -19,7 +19,7 @@ function formatProductsCount(count) {
   return `${count} ${Number(count) === 1 ? "product" : "products"}`;
 }
 
-function SalesEngineCampaignsTable({ campaigns, page, pageSize }) {
+function SalesEngineCampaignsTable({ campaigns, page, pageSize, hasFilters, onClearFilters }) {
   return (
     <div className="sales-engine-table-wrap">
       <table className="sales-engine-table sales-engine-campaign-table">
@@ -68,7 +68,19 @@ function SalesEngineCampaignsTable({ campaigns, page, pageSize }) {
           ) : (
             <tr className="sales-engine-empty-row">
               <td colSpan="11" className="sales-engine-empty-cell">
-                No campaigns found.
+                <div className="sales-engine-empty-state">
+                  <p>{hasFilters ? "No campaigns match your filters." : "No campaigns found."}</p>
+                  {hasFilters ? (
+                    <span>Try adjusting or clearing your filters.</span>
+                  ) : (
+                    <span>Create your first campaign to see it here.</span>
+                  )}
+                  {hasFilters ? (
+                    <button type="button" className="sales-engine-empty-clear-btn" onClick={onClearFilters}>
+                      Clear Filters
+                    </button>
+                  ) : null}
+                </div>
               </td>
             </tr>
           )}
