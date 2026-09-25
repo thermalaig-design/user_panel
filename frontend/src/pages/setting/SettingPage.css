@@ -70,6 +70,11 @@
   box-shadow: 0 16px 32px rgba(23, 59, 158, 0.18);
 }
 
+.setting-module-card.terms {
+  background: linear-gradient(135deg, #5eead4 0%, #0ea5e9 52%, #4338ca 100%);
+  box-shadow: 0 16px 32px rgba(67, 56, 202, 0.2);
+}
+
 .setting-module-card::before {
   content: "";
   position: absolute;
