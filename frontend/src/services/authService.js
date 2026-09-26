@@ -93,6 +93,42 @@ export async function developerLogin(identifier, developerCode) {
   return payload.data;
 }
 
+export async function selectTrustForLogin(trustId, loginChallenge) {
+  const res = await fetch(`${API_BASE_URL}/auth/select-trust`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ trustId, loginChallenge })
+  });
+
+  const payload = await parseResponse(res, "Trust selection failed");
+  return payload.data;
+}
+
+let trustOptionsCache = { token: "", promise: null };
+
+// Cached per session token so every page mount doesn't refetch; pass
+// { fresh: true } when the loginChallenge inside will actually be used.
+export async function fetchTrustOptions({ fresh = false } = {}) {
+  const token = getSessionToken();
+  if (!token) return { trusts: [] };
+
+  if (!fresh && trustOptionsCache.token === token && trustOptionsCache.promise) {
+    return trustOptionsCache.promise;
+  }
+
+  const promise = fetch(`${API_BASE_URL}/auth/trust-options`, {
+    headers: { Authorization: `Bearer ${token}` }
+  })
+    .then((res) => parseResponse(res, "Failed to load trusts"))
+    .then((payload) => payload.data || { trusts: [] });
+
+  trustOptionsCache = { token, promise };
+  promise.catch(() => {
+    if (trustOptionsCache.promise === promise) trustOptionsCache = { token: "", promise: null };
+  });
+  return promise;
+}
+
 export async function logoutSession() {
   const token = getSessionToken();
   if (!token) return null;
