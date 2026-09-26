@@ -77,9 +77,17 @@
   gap: 18px;
 }
 
+.notification-toolbar-row {
+  display: contents;
+}
+
 .notification-toolbar strong {
   color: #202279;
   font-size: 1.05rem;
+}
+
+.notification-toolbar-create {
+  display: none;
 }
 
 .notification-toolbar input {
@@ -658,9 +666,8 @@
     grid-column: 3;
   }
 
-  .notification-create-btn {
-    grid-column: 1 / -1;
-    width: 100%;
+  .notification-header-create {
+    display: none;
   }
 
   .notification-page {
@@ -672,6 +679,25 @@
     padding: 9px 12px;
     font-size: 0.86rem;
     border-radius: 12px;
+  }
+
+  .notification-toolbar {
+    gap: 10px;
+  }
+
+  .notification-toolbar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .notification-toolbar-create {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    flex: 0 0 auto;
   }
 
   .notification-toolbar input {
