@@ -1,0 +1,125 @@
+.folder-name-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  background: rgba(17, 20, 32, 0.5);
+  padding: 20px;
+}
+
+.folder-name-card {
+  width: min(420px, 100%);
+  border: 1px solid #e7d9c8;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #ffffff 0%, #fbf8f1 100%);
+  box-shadow: 0 28px 72px rgba(32, 22, 15, 0.28);
+  padding: 24px 22px 20px;
+  display: grid;
+  gap: 14px;
+  position: relative;
+}
+
+.folder-name-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #e7d9c8;
+  border-radius: 999px;
+  background: #fff;
+  color: #6b5a48;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.folder-name-close:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.folder-name-card h3 {
+  margin: 0;
+  padding-right: 30px;
+  color: #20160f;
+  font-size: 1.15rem;
+}
+
+.folder-name-field {
+  display: grid;
+  gap: 8px;
+}
+
+.folder-name-field span {
+  color: #6c5b48;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+.folder-name-field input {
+  min-height: 50px;
+  border: 1px solid #d8c3a8;
+  background: #f9fbff;
+  border-radius: 16px;
+  padding: 0 16px;
+  color: #1f2b44;
+  font-size: 1rem;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.folder-name-field input:focus {
+  outline: none;
+  border-color: #a97642;
+}
+
+.folder-name-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.folder-name-btn {
+  border-radius: 14px;
+  padding: 10px 20px;
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.folder-name-btn.ghost {
+  border: 1px solid #d8dfef;
+  background: #f4f7ff;
+  color: #4050a8;
+}
+
+.folder-name-btn.primary {
+  border: 1px solid #8f6033;
+  background: #a97642;
+  color: #fffaf3;
+}
+
+.folder-name-btn.primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .folder-name-card {
+    border-radius: 18px;
+    padding: 20px 16px 16px;
+  }
+
+  .folder-name-actions {
+    flex-wrap: nowrap;
+  }
+
+  .folder-name-btn {
+    flex: 1;
+    text-align: center;
+    padding: 10px 12px;
+  }
+}
