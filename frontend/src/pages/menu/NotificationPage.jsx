@@ -398,7 +398,7 @@ function NotificationPage() {
           {isFormOpen ? null : (
             <button
             type="button"
-            className="notification-create-btn"
+            className="notification-create-btn notification-header-create"
             onClick={openCreateForm}
             disabled={saving || !trustId || !permissions.can_add}
             title={!permissions.can_add ? "You do not have add access for notifications" : ""}
@@ -411,15 +411,28 @@ function NotificationPage() {
       )}
     >
       <section className="notification-page">
-        <div className="notification-toolbar">
-          <strong>Total Notifications: {notifications.length}</strong>
-          <input
-            type="search"
-            placeholder="Search by title, message, audience, action..."
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
+        {!isFormOpen ? (
+          <div className="notification-toolbar">
+            <div className="notification-toolbar-row">
+              <strong>Total Notifications: {notifications.length}</strong>
+              <button
+                type="button"
+                className="notification-create-btn notification-toolbar-create"
+                onClick={openCreateForm}
+                disabled={saving || !trustId || !permissions.can_add}
+                title={!permissions.can_add ? "You do not have add access for notifications" : ""}
+              >
+                Create Notification
+              </button>
+            </div>
+            <input
+              type="search"
+              placeholder="Search by title, message, audience, action..."
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </div>
+        ) : null}
 
         {!isFormOpen ? (
           <>
@@ -658,7 +671,7 @@ function NotificationPage() {
                   Cancel
                 </button>
                 <button type="submit" className="notification-submit-btn" disabled={saving || (editingNotification ? !permissions.can_edit : !permissions.can_add)}>
-                  {saving ? "Saving..." : editingNotification ? "Update Notification" : "Create Notification"}
+                  {saving ? "Saving..." : "Save Notification"}
                 </button>
               </div>
             </form>

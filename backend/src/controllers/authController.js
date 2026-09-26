@@ -1,9 +1,8 @@
 import { changePasswordByEmail } from "../services/authService.js";
-import { getTrusts } from "../services/trustService.js";
+import { callLoginToUserpanel, LoginRpcBusinessError } from "../services/loginRpcService.js";
 import { supabase } from "../config/supabaseClient.js";
 import jwt from "jsonwebtoken";
 import nodemailer from "nodemailer";
-import crypto from "crypto";
 
 const TRUSTS_TABLE = process.env.TRUSTS_TABLE || "Trust";
 const TRUST_EMAIL_COLUMN = process.env.TRUST_EMAIL_COLUMN || process.env.TRUST_DEVELOPER_EMAIL_COLUMN || "support_email";
@@ -23,7 +22,7 @@ const LOGIN_OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 const LOGIN_OTP_MAX_ATTEMPTS = 5;
 const LOGIN_OTP_LOCK_DURATION_MS = 30 * 60 * 1000;
 const TRUST_TABLE_CANDIDATES = [...new Set([TRUSTS_TABLE, "Trust", "trusts", "trust", "mst_trusts"].filter(Boolean))];
-const USER_TABLE_CANDIDATES = [...new Set([USERS_TABLE, "users", "Users", "user"].filter(Boolean))];
+const USER_TABLE_CANDIDATES = [...new Set([USERS_TABLE, "users", "Users", "user", "Members", "members"].filter(Boolean))];
 const TRUST_EMAIL_COLUMN_CANDIDATES = [
   TRUST_EMAIL_COLUMN,
   process.env.TRUST_DEVELOPER_EMAIL_COLUMN,
@@ -32,9 +31,10 @@ const TRUST_EMAIL_COLUMN_CANDIDATES = [
   "email_id",
   "developer_email"
 ].filter(Boolean);
-const USER_EMAIL_COLUMN_CANDIDATES = [USERS_EMAIL_COLUMN, "email", "email_id", "support_email", "developer_email"].filter(Boolean);
-const USER_MOBILE_COLUMN_CANDIDATES = [USERS_MOBILE_COLUMN, "mobile_no", "mobile", "phone", "contact_no", "contactnumber1"].filter(Boolean);
-const TRUST_SECRET_COLUMN_CANDIDATES = [TRUST_SECRET_CODE_COLUMN, "secret_code", "developer_code", "secretcode", "code"].filter(Boolean);
+const USER_EMAIL_COLUMN_CANDIDATES = [USERS_EMAIL_COLUMN, "email", "Email", "email_id", "support_email", "developer_email"].filter(Boolean);
+const USER_MOBILE_COLUMN_CANDIDATES = [USERS_MOBILE_COLUMN, "mobile_no", "mobile", "Mobile", "phone", "contact_no", "contactnumber1"].filter(Boolean);
+const TRUST_MOBILE_COLUMN_CANDIDATES = [process.env.TRUST_MOBILE_COLUMN, "mobile", "developer_mobile", "contact_mobile"].filter(Boolean);
+const TRUST_SECRET_COLUMN_CANDIDATES = [TRUST_SECRET_CODE_COLUMN, "secret_code", "developer_secret_code", "developer_code", "secretcode", "code"].filter(Boolean);
 const USER_SECRET_COLUMN_CANDIDATES = [USERS_SECRET_CODE_COLUMN, "secret_code", "developer_code", "secretcode", "code"].filter(Boolean);
 const TRUST_NAME_COLUMN_CANDIDATES = ["name", "trust_name", "title"];
 
@@ -102,6 +102,11 @@ function isMissingTableError(error) {
   return message.includes("could not find the table") || (message.includes("relation") && message.includes("does not exist"));
 }
 
+function isMissingColumnError(error) {
+  const message = String(error?.message || "").toLowerCase();
+  return message.includes("column") && message.includes("does not exist");
+}
+
 function normalizeEmail(value) {
   return String(value || "").trim().toLowerCase();
 }
@@ -119,6 +124,8 @@ function normalizeIdentifier(value) {
   return raw.toLowerCase();
 }
 
+const TRUST_SELECTION_CHALLENGE_TTL = "5m";
+
 function signAuthToken(payload) {
   if (!JWT_SECRET) {
     throw new Error("JWT_SECRET is not configured");
@@ -126,11 +133,87 @@ function signAuthToken(payload) {
   return jwt.sign(payload, JWT_SECRET, { expiresIn: "7d" });
 }
 
-async function logUserSession({ sessionId, userId, userName, identifier, actionType, loginMethod, metadata }) {
+// Final authenticated session JWT, built from the login_to_userpanel RPC
+// response. The RPC is the authoritative source for these ids/session data;
+// this never generates its own sessionId.
+function signSessionTokenFromRpc(rpcData, { identifier, loginMethod }) {
+  return signAuthToken({
+    userId: rpcData.user_id,
+    userRegId: rpcData.user_reg_id,
+    trustId: rpcData.trust?.id || null,
+    sessionId: rpcData.session?.session_id,
+    identifier,
+    name: rpcData.name || null,
+    authSource: loginMethod === "secret_code" ? "developer" : "user"
+  });
+}
+
+// Short-lived proof that OTP/secret-code verification already succeeded for
+// this identifier, handed to the frontend only when requires_trust_selection
+// is true. It carries no userId/trustId/sessionId, so it can never be used
+// as a session token even if it leaked (authMiddleware also rejects any
+// token that carries a `purpose`).
+function signTrustSelectionChallenge({ identifier, loginMethod }) {
+  if (!JWT_SECRET) {
+    throw new Error("JWT_SECRET is not configured");
+  }
+  return jwt.sign(
+    { purpose: "trust_selection", identifier, loginMethod },
+    JWT_SECRET,
+    { expiresIn: TRUST_SELECTION_CHALLENGE_TTL }
+  );
+}
+
+function verifyTrustSelectionChallenge(token) {
+  if (!JWT_SECRET) {
+    throw new Error("JWT_SECRET is not configured");
+  }
+  let decoded;
+  try {
+    decoded = jwt.verify(String(token || "").trim(), JWT_SECRET);
+  } catch {
+    const error = new Error("Login session expired. Please login again.");
+    error.statusCode = 401;
+    throw error;
+  }
+
+  if (decoded?.purpose !== "trust_selection" || !decoded?.identifier || !decoded?.loginMethod) {
+    const error = new Error("Invalid login challenge.");
+    error.statusCode = 401;
+    throw error;
+  }
+
+  return decoded;
+}
+
+// Builds the final login response returned to the frontend once the RPC has
+// created (or already created) the user_session login row.
+function buildAuthenticatedResponse(rpcData, { identifier, loginMethod }) {
+  return {
+    identifier,
+    userId: rpcData.user_id,
+    userRegId: rpcData.user_reg_id,
+    trustId: rpcData.trust?.id || null,
+    trustName: rpcData.trust?.name || null,
+    trusts: rpcData.trust ? [{ id: rpcData.trust.id, name: rpcData.trust.name }] : [],
+    name: rpcData.name || null,
+    email: rpcData.email || null,
+    mobile: rpcData.mobile || null,
+    sessionId: rpcData.session?.session_id || null,
+    sessionExpiresAt: rpcData.session?.expires_at || null,
+    permissions: rpcData.permissions || [],
+    sessionToken: signSessionTokenFromRpc(rpcData, { identifier, loginMethod }),
+    tokenType: "Bearer",
+    requiresTrustSelection: false
+  };
+}
+
+async function logUserSession({ sessionId, userId, userRegId, userName, identifier, actionType, loginMethod, metadata }) {
   try {
     const { error } = await supabase.from("user_session").insert({
       session_id: sessionId,
       user_id: userId || null,
+      user_reg_id: userRegId || null,
       user_name: userName || null,
       login_identifier: identifier || null,
       action_type: actionType,
@@ -160,9 +243,50 @@ function pickFirstValue(row, columns = []) {
   return null;
 }
 
-function findMatchingColumn(row, identifier, columns = [], normalizer) {
-  const cleanValue = normalizer(identifier);
-  return columns.find((column) => normalizer(row?.[column]) === cleanValue) || null;
+// Queries a single table/column pair server-side instead of downloading rows
+// and filtering in JS - required for large tables (e.g. Members has 20k+
+// rows) where a client-side .limit(N) scan would miss most records.
+// table -> Set of column names, or null when the table doesn't exist.
+const tableColumnsCache = new Map();
+
+async function getTableColumns(table) {
+  if (tableColumnsCache.has(table)) return tableColumnsCache.get(table);
+
+  const { data, error } = await supabase.from(table).select("*").limit(1);
+  if (error) {
+    if (!isMissingTableError(error)) throw new Error(error.message);
+    tableColumnsCache.set(table, null);
+    return null;
+  }
+
+  // An empty table tells us nothing about its columns, so don't cache it.
+  if (!data?.length) return undefined;
+
+  const columns = new Set(Object.keys(data[0]));
+  tableColumnsCache.set(table, columns);
+  return columns;
+}
+
+async function getSearchableColumns(table, identifierColumns) {
+  const columns = await getTableColumns(table);
+  if (columns === null) return [];
+  const unique = [...new Set(identifierColumns)];
+  return columns ? unique.filter((column) => columns.has(column)) : unique;
+}
+
+async function queryRowsByColumn(table, column, cleanIdentifier, normalizer) {
+  const isNumericLookup = normalizer === normalizeMobile;
+  const query = supabase.from(table).select("*").limit(25);
+  const { data, error } = isNumericLookup
+    ? await query.eq(column, cleanIdentifier)
+    : await query.ilike(column, cleanIdentifier);
+
+  if (error) {
+    if (isMissingTableError(error) || isMissingColumnError(error)) return { skip: true, data: [] };
+    throw new Error(error.message);
+  }
+
+  return { skip: false, data: data || [] };
 }
 
 async function findRecordByIdentifier(
@@ -174,30 +298,29 @@ async function findRecordByIdentifier(
   extraColumns = []
 ) {
   const cleanIdentifier = normalizer(identifier);
+  if (!cleanIdentifier) return null;
 
   for (const table of tableCandidates) {
-    const { data, error } = await supabase.from(table).select("*").limit(200);
-    if (error) {
-      if (isMissingTableError(error)) continue;
-      throw new Error(error.message);
+    for (const column of await getSearchableColumns(table, identifierColumns)) {
+      const { skip, data } = await queryRowsByColumn(table, column, cleanIdentifier, normalizer);
+      if (skip) continue;
+
+      const row = data.find((item) => normalizer(item?.[column]) === cleanIdentifier);
+      if (!row) continue;
+
+      const secretCodeColumn = secretColumns.find((col) => row?.[col] !== undefined) || secretColumns[0] || null;
+      const mapped = {
+        tableName: table,
+        identifierColumn: column,
+        secretCodeColumn
+      };
+
+      for (const col of extraColumns) {
+        mapped[col] = row?.[col];
+      }
+
+      return { row, mapped };
     }
-
-    const row = (data || []).find((item) => findMatchingColumn(item, cleanIdentifier, identifierColumns, normalizer));
-    if (!row) continue;
-
-    const identifierColumn = findMatchingColumn(row, cleanIdentifier, identifierColumns, normalizer);
-    const secretCodeColumn = secretColumns.find((column) => row?.[column] !== undefined) || secretColumns[0] || null;
-    const mapped = {
-      tableName: table,
-      identifierColumn,
-      secretCodeColumn
-    };
-
-    for (const column of extraColumns) {
-      mapped[column] = row?.[column];
-    }
-
-    return { row, mapped };
   }
 
   return null;
@@ -212,31 +335,36 @@ async function findRecordsByIdentifier(
   extraColumns = []
 ) {
   const cleanIdentifier = normalizer(identifier);
+  if (!cleanIdentifier) return [];
+
   const records = [];
+  const seen = new Set();
 
   for (const table of tableCandidates) {
-    const { data, error } = await supabase.from(table).select("*").limit(200);
-    if (error) {
-      if (isMissingTableError(error)) continue;
-      throw new Error(error.message);
-    }
+    for (const column of await getSearchableColumns(table, identifierColumns)) {
+      const { skip, data } = await queryRowsByColumn(table, column, cleanIdentifier, normalizer);
+      if (skip) continue;
 
-    for (const row of data || []) {
-      const identifierColumn = findMatchingColumn(row, cleanIdentifier, identifierColumns, normalizer);
-      if (!identifierColumn) continue;
+      for (const row of data) {
+        if (normalizer(row?.[column]) !== cleanIdentifier) continue;
 
-      const secretCodeColumn = secretColumns.find((column) => row?.[column] !== undefined) || secretColumns[0] || null;
-      const mapped = {
-        tableName: table,
-        identifierColumn,
-        secretCodeColumn
-      };
+        const dedupeKey = `${table}:${row?.id ?? row?.members_id ?? JSON.stringify(row)}`;
+        if (seen.has(dedupeKey)) continue;
+        seen.add(dedupeKey);
 
-      for (const column of extraColumns) {
-        mapped[column] = row?.[column];
+        const secretCodeColumn = secretColumns.find((col) => row?.[col] !== undefined) || secretColumns[0] || null;
+        const mapped = {
+          tableName: table,
+          identifierColumn: column,
+          secretCodeColumn
+        };
+
+        for (const col of extraColumns) {
+          mapped[col] = row?.[col];
+        }
+
+        records.push({ row, mapped });
       }
-
-      records.push({ row, mapped });
     }
   }
 
@@ -407,17 +535,20 @@ async function sendLoginOtpSms(mobile, otp) {
 
 async function isDeveloperEmail(email) {
   const user = await findUserAuthByIdentifier(email);
-  const trust = await findTrustAuthByEmail(email);
+  const trust = await findTrustAuthByIdentifier(email);
   return Boolean(user || trust);
 }
 
-async function findTrustAuthByEmail(email) {
+// Trust admins can log in by email OR by mobile/developer_mobile - the
+// identifier decides which set of columns and which normalizer to use.
+async function findTrustAuthByIdentifier(identifier) {
+  const isMobile = isMobileIdentifier(identifier);
   const record = await findRecordByIdentifier(
     TRUST_TABLE_CANDIDATES,
-    TRUST_EMAIL_COLUMN_CANDIDATES,
+    isMobile ? TRUST_MOBILE_COLUMN_CANDIDATES : TRUST_EMAIL_COLUMN_CANDIDATES,
     TRUST_SECRET_COLUMN_CANDIDATES,
-    email,
-    normalizeEmail
+    identifier,
+    isMobile ? normalizeMobile : normalizeEmail
   );
 
   if (!record) return null;
@@ -427,7 +558,8 @@ async function findTrustAuthByEmail(email) {
     source: "trust",
     id: row.id,
     trustId: row.id,
-    email: row[mapped.identifierColumn],
+    email: pickFirstValue(row, TRUST_EMAIL_COLUMN_CANDIDATES) || "",
+    mobile: pickFirstValue(row, TRUST_MOBILE_COLUMN_CANDIDATES) || "",
     secretCode: mapped.secretCodeColumn ? row[mapped.secretCodeColumn] : null,
     trustName: pickFirstValue(row, TRUST_NAME_COLUMN_CANDIDATES) || "Assigned Trust",
     tableName: mapped.tableName,
@@ -451,11 +583,11 @@ async function findUserAuthByIdentifier(identifier) {
   const { row, mapped } = record;
   return {
     source: "user",
-    id: row.id,
+    id: row.id ?? row.members_id ?? null,
     trustId: row.trust_id ?? row.trustId ?? row.id ?? null,
-    name: row.name || "",
-    email: row[USERS_EMAIL_COLUMN] || row.email || "",
-    mobile: row[USERS_MOBILE_COLUMN] || row.mobile_no || "",
+    name: row.name || row.Name || "",
+    email: row[USERS_EMAIL_COLUMN] || row.email || row.Email || "",
+    mobile: row[USERS_MOBILE_COLUMN] || row.mobile_no || row.Mobile || "",
     secretCode: mapped.secretCodeColumn ? row[mapped.secretCodeColumn] : null,
     tableName: mapped.tableName,
     identifierColumn: mapped.identifierColumn,
@@ -475,11 +607,11 @@ async function findUserAuthIdentitiesByIdentifier(identifier) {
 
   return records.map(({ row, mapped }) => ({
     source: "user",
-    id: row.id,
+    id: row.id ?? row.members_id ?? null,
     trustId: row.trust_id ?? row.trustId ?? row.id ?? null,
-    name: row.name || "",
-    email: row[USERS_EMAIL_COLUMN] || row.email || "",
-    mobile: row[USERS_MOBILE_COLUMN] || row.mobile_no || "",
+    name: row.name || row.Name || "",
+    email: row[USERS_EMAIL_COLUMN] || row.email || row.Email || "",
+    mobile: row[USERS_MOBILE_COLUMN] || row.mobile_no || row.Mobile || "",
     secretCode: mapped.secretCodeColumn ? row[mapped.secretCodeColumn] : null,
     tableName: mapped.tableName,
     identifierColumn: mapped.identifierColumn,
@@ -488,12 +620,12 @@ async function findUserAuthIdentitiesByIdentifier(identifier) {
 }
 
 async function findAuthIdentity(identifier) {
-  return (await findUserAuthByIdentifier(identifier)) || (await findTrustAuthByEmail(identifier));
+  return (await findUserAuthByIdentifier(identifier)) || (await findTrustAuthByIdentifier(identifier));
 }
 
 async function findAuthIdentities(identifier) {
   const users = await findUserAuthIdentitiesByIdentifier(identifier);
-  const trust = await findTrustAuthByEmail(identifier);
+  const trust = await findTrustAuthByIdentifier(identifier);
   return trust ? [...users, trust] : users;
 }
 
@@ -693,60 +825,42 @@ export async function verifyOtp(req, res) {
     }
 
     loginOtpStore.delete(otpKey);
-    const identity = await findAuthIdentity(identifier);
-    console.info("[auth][verify-otp] identity resolved", {
-      found: Boolean(identity),
-      source: identity?.source || null,
-      id: identity?.id || null,
-      trustId: identity?.trustId || null,
-      email: identity?.email || null,
-      mobile: identity?.mobile || null
-    });
-    let trusts = [];
-    try {
-      trusts = await getTrusts("", identity?.trustId || "", identity?.id || "", identifier);
-    } catch (trustError) {
-      console.error("Trust lookup failed after OTP verification:", trustError?.message || trustError);
+
+    // OTP is now verified — only past this point is it safe to call the RPC.
+    const loginMethod = "otp";
+    const rpcMetadata = {
+      ip: req.ip || null,
+      userAgent: req.headers["user-agent"] || null,
+      loginChannel: isMobileIdentifier(identifier) ? "mobile" : "email"
+    };
+
+    const rpcData = await callLoginToUserpanel({ identifier, loginMethod, metadata: rpcMetadata });
+
+    if (rpcData.requires_trust_selection) {
+      const loginChallenge = signTrustSelectionChallenge({ identifier, loginMethod });
+      return res.status(200).json({
+        success: true,
+        message: "OTP verified successfully",
+        data: {
+          identifier,
+          userRegId: rpcData.user_reg_id,
+          name: rpcData.name || null,
+          requiresTrustSelection: true,
+          trusts: rpcData.trusts || [],
+          loginChallenge
+        }
+      });
     }
 
-    const sessionId = crypto.randomUUID();
-    const sessionToken = signAuthToken({
-      userId: identity?.id || null,
-      trustId: identity?.trustId || null,
-      identifier,
-      authSource: identity?.source || "user",
-      sessionId,
-      name: identity?.name || null
-    });
-
-    await logUserSession({
-      sessionId,
-      userId: identity?.id || null,
-      userName: identity?.name || null,
-      identifier,
-      actionType: "login",
-      loginMethod: "otp",
-      metadata: {
-        ip: req.ip || null,
-        userAgent: req.headers["user-agent"] || null,
-        authSource: identity?.source || null,
-        loginChannel: isMobileIdentifier(identifier) ? "mobile" : "email"
-      }
-    });
     return res.status(200).json({
       success: true,
       message: "OTP verified successfully",
-      data: {
-        identifier,
-        userId: identity?.id || null,
-        trustId: identity?.trustId || null,
-        trusts,
-        canEnterSecretCode: true,
-        sessionToken,
-        tokenType: "Bearer"
-      }
+      data: buildAuthenticatedResponse(rpcData, { identifier, loginMethod })
     });
   } catch (error) {
+    if (error instanceof LoginRpcBusinessError) {
+      return res.status(error.statusCode).json({ success: false, message: error.message, errorCode: error.errorCode });
+    }
     console.error("[auth][verify-otp] error", error?.message || error);
     return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
   }
@@ -783,55 +897,127 @@ export async function developerLogin(req, res) {
       });
     }
 
-    const trusts = await getTrusts("", "", "", identifier);
-    const primaryTrust = trusts[0] || null;
-    console.info("[auth][developer-login] trusts resolved", {
-      count: Array.isArray(trusts) ? trusts.length : 0,
-      primaryTrustId: primaryTrust?.id || null,
-      primaryTrustName: primaryTrust?.name || null
-    });
-    const sessionId = crypto.randomUUID();
-    const sessionToken = signAuthToken({
-      userId: validUser.id,
-      trustId: primaryTrust?.id || validUser.trustId || null,
-      identifier,
-      authSource: validUser.source || "developer",
-      sessionId,
-      name: validUser.name || validUser.trustName || null
-    });
+    // Secret/developer code is now verified — only past this point is it
+    // safe to call the RPC.
+    const loginMethod = "secret_code";
+    const rpcMetadata = {
+      ip: req.ip || null,
+      userAgent: req.headers["user-agent"] || null,
+      authSource: validUser.source || null,
+      loginChannel: isMobileIdentifier(identifier) ? "mobile" : "email"
+    };
 
-    await logUserSession({
-      sessionId,
-      userId: validUser.id,
-      userName: validUser.name || validUser.trustName || null,
-      identifier,
-      actionType: "login",
-      loginMethod: "secret_code",
-      metadata: {
-        ip: req.ip || null,
-        userAgent: req.headers["user-agent"] || null,
-        authSource: validUser.source || null,
-        loginChannel: isMobileIdentifier(identifier) ? "mobile" : "email"
-      }
-    });
+    const rpcData = await callLoginToUserpanel({ identifier, loginMethod, metadata: rpcMetadata });
+
+    if (rpcData.requires_trust_selection) {
+      const loginChallenge = signTrustSelectionChallenge({ identifier, loginMethod });
+      return res.status(200).json({
+        success: true,
+        message: "Login successful",
+        data: {
+          identifier,
+          userRegId: rpcData.user_reg_id,
+          name: rpcData.name || null,
+          requiresTrustSelection: true,
+          trusts: rpcData.trusts || [],
+          loginChallenge,
+          isDeveloperLogin: true
+        }
+      });
+    }
 
     return res.status(200).json({
       success: true,
       message: "Login successful",
       data: {
-        email: validUser.email || (isMobileIdentifier(identifier) ? "" : normalizeEmail(identifier)),
-        identifier,
-        userId: validUser.id,
-        trustId: primaryTrust?.id || validUser.trustId || null,
-        trusts,
-        sessionToken,
-        tokenType: "Bearer",
-        isDeveloperLogin: true,
-        authSource: validUser.source
+        ...buildAuthenticatedResponse(rpcData, { identifier, loginMethod }),
+        isDeveloperLogin: true
       }
     });
   } catch (error) {
+    if (error instanceof LoginRpcBusinessError) {
+      return res.status(error.statusCode).json({ success: false, message: error.message, errorCode: error.errorCode });
+    }
     console.error("[auth][developer-login] error", error?.message || error);
+    return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
+  }
+}
+
+export async function selectTrust(req, res) {
+  try {
+    const trustId = String(req.body?.trustId || "").trim();
+    const loginChallenge = String(req.body?.loginChallenge || "").trim();
+
+    if (!trustId || !loginChallenge) {
+      return res.status(400).json({ success: false, message: "trustId and loginChallenge are required" });
+    }
+
+    // The identifier/loginMethod never come from the frontend directly —
+    // they're extracted from the server-signed challenge issued right after
+    // OTP/secret-code verification, so a caller can't complete login with
+    // only an identifier + trustId.
+    const { identifier, loginMethod } = verifyTrustSelectionChallenge(loginChallenge);
+
+    const rpcMetadata = {
+      ip: req.ip || null,
+      userAgent: req.headers["user-agent"] || null,
+      loginChannel: isMobileIdentifier(identifier) ? "mobile" : "email"
+    };
+
+    const rpcData = await callLoginToUserpanel({ identifier, trustId, loginMethod, metadata: rpcMetadata });
+
+    if (rpcData.requires_trust_selection) {
+      // Should not happen once a concrete trustId is passed, but guard anyway.
+      return res.status(409).json({ success: false, message: "Trust selection could not be completed." });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Login successful",
+      data: buildAuthenticatedResponse(rpcData, { identifier, loginMethod })
+    });
+  } catch (error) {
+    if (error instanceof LoginRpcBusinessError) {
+      return res.status(error.statusCode).json({ success: false, message: error.message, errorCode: error.errorCode });
+    }
+    const status = getHttpStatusFromError(error);
+    console.error("[auth][select-trust] error", error?.message || error);
+    return res.status(status).json({ success: false, message: getPublicErrorMessage(error) });
+  }
+}
+
+// Lists every trust the logged-in person belongs to (one `users` row per
+// trust, grouped by user_reg_id) and issues a fresh trust-selection challenge
+// so the regular /select-trust flow can mint a session for another trust.
+export async function getTrustOptions(req, res) {
+  try {
+    const userRegId = String(req.auth?.userRegId || "").trim();
+    const identifier = String(req.auth?.identifier || "").trim();
+    if (!userRegId || !identifier) {
+      return res.status(200).json({ success: true, data: { trusts: [] } });
+    }
+
+    const { data: userRows, error } = await supabase.from(USERS_TABLE).select("trust_id").eq("user_reg_id", userRegId);
+    if (error) throw new Error(error.message);
+
+    const trustIds = [...new Set((userRows || []).map((row) => row.trust_id).filter(Boolean))];
+    const trusts = (await getTrustsByIds(trustIds))
+      .map((trust) => ({ trust_id: trust.id, trust_name: trust.name }))
+      .sort((a, b) => a.trust_name.localeCompare(b.trust_name));
+
+    const loginMethod = req.auth?.authSource === "developer" ? "secret_code" : "otp";
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        identifier,
+        currentTrustId: req.auth?.trustId || null,
+        trusts,
+        loginChallenge: trusts.length > 1 ? signTrustSelectionChallenge({ identifier, loginMethod }) : null
+      }
+    });
+  } catch (error) {
+    console.error("[auth][trust-options] error", error?.message || error);
     return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
   }
 }
@@ -841,6 +1027,7 @@ export async function logoutSession(req, res) {
     await logUserSession({
       sessionId: req.auth?.sessionId || null,
       userId: req.auth?.userId || null,
+      userRegId: req.auth?.userRegId || null,
       userName: req.auth?.name || null,
       identifier: req.auth?.identifier || null,
       actionType: "logout",

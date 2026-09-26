@@ -15,8 +15,8 @@ import {
   Settings2
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { fetchTrustPanelDetails, fetchTrusts, updateTrustAppVisibility } from "../../services/trustService";
-import { logoutSession } from "../../services/authService";
+import { fetchTrustPanelDetails, updateTrustAppVisibility } from "../../services/trustService";
+import { fetchTrustOptions, logoutSession } from "../../services/authService";
 import { hasVisibleQuickActionsModules } from "../../services/quickActionsService";
 import { canViewModule, usePermissions } from "../../context/PermissionsContext";
 import { isModuleEnabled, useModuleFlags } from "../../context/ModuleFlagsContext";
@@ -186,16 +186,8 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
     let cancelled = false;
 
     async function loadAvailableTrusts() {
-      const userId = String(localStorage.getItem("userId") || "").trim();
-      const loginIdentifier = String(localStorage.getItem("loginIdentifier") || "").trim();
-
-      if (!userId && !loginIdentifier) {
-        setCanSwitchTrust(false);
-        return;
-      }
-
       try {
-        const trusts = await fetchTrusts("", "", userId, loginIdentifier);
+        const { trusts } = await fetchTrustOptions();
         if (!cancelled) {
           setCanSwitchTrust(Array.isArray(trusts) && trusts.length > 1);
         }
@@ -420,12 +412,17 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
                 setIsMobileSidebarOpen(false);
                 setSwitchingTrust(true);
                 try {
-                  const userId = String(localStorage.getItem("userId") || "").trim();
-                  const loginIdentifier = String(localStorage.getItem("loginIdentifier") || "").trim();
-                  await fetchTrusts("", "", userId, loginIdentifier);
-                  navigate("/auth/select-trust");
-                } catch {
-                  navigate("/auth/select-trust");
+                  // Fetched on click so the 5-minute selection challenge is fresh.
+                  const options = await fetchTrustOptions({ fresh: true });
+                  navigate("/auth/select-trust", {
+                    state: {
+                      identifier: options.identifier,
+                      trusts: options.trusts,
+                      loginChallenge: options.loginChallenge
+                    }
+                  });
+                } catch (error) {
+                  console.error("[trust] failed to load trusts for switching:", error?.message || error);
                 } finally {
                   setSwitchingTrust(false);
                 }
