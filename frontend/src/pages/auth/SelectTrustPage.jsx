@@ -1,57 +1,34 @@
 import { ArrowRight, Search } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { fetchTrusts, getTrustsCacheKey } from "../../services/trustService";
-import { peekCachedQuery } from "../../utils/responseCache";
-import { selectTrustAndNavigate } from "./postLoginTrustRouting";
+import { useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { selectTrustForLogin } from "../../services/authService";
+import { completeLoginAndNavigate } from "./postLoginTrustRouting";
 import "./SelectTrustPage.css";
+
+// Normalizes the login_to_userpanel RPC's Trust-list shape
+// ({ trust_id, trust_name, user_id }) into the { id, name } shape the
+// existing trust-card markup below expects.
+function normalizeTrust(trust) {
+  return {
+    id: trust?.trust_id || trust?.id || "",
+    name: trust?.trust_name || trust?.name || "Unnamed Trust",
+    note: trust?.note || ""
+  };
+}
 
 function SelectTrustPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [search, setSearch] = useState("");
-  const userId = localStorage.getItem("userId") || "";
-  const loginIdentifier = localStorage.getItem("loginIdentifier") || "";
-  const cacheKey = getTrustsCacheKey("", "", userId, loginIdentifier);
-  const cachedPayload = peekCachedQuery(cacheKey);
-  const cachedTrusts = useMemo(
-    () => (Array.isArray(cachedPayload?.data) ? cachedPayload.data : []),
-    [cachedPayload]
-  );
-  const hasCachedTrusts = cachedTrusts.length > 0;
-  const [trusts, setTrusts] = useState(cachedTrusts);
-  const [loading, setLoading] = useState(() => !hasCachedTrusts);
+  const [selectingId, setSelectingId] = useState("");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (hasCachedTrusts) {
-      setTrusts(cachedTrusts);
-      setLoading(false);
-    }
-  }, [cachedTrusts, hasCachedTrusts]);
-
-  useEffect(() => {
-    let mounted = true;
-
-    const load = async () => {
-      setError("");
-      if (!hasCachedTrusts) {
-        setLoading(true);
-      }
-      try {
-        const data = await fetchTrusts("", "", userId, loginIdentifier);
-        if (mounted) setTrusts(data);
-      } catch (err) {
-        if (mounted) setError(err.message || "Unable to load trusts");
-      } finally {
-        if (mounted && !hasCachedTrusts) setLoading(false);
-      }
-    };
-
-    load();
-    return () => {
-      mounted = false;
-    };
-  }, [hasCachedTrusts, userId, loginIdentifier]);
+  const identifier = String(location.state?.identifier || "").trim();
+  const loginChallenge = String(location.state?.loginChallenge || "").trim();
+  const trusts = useMemo(
+    () => (Array.isArray(location.state?.trusts) ? location.state.trusts.map(normalizeTrust) : []),
+    [location.state]
+  );
 
   const filteredTrusts = useMemo(() => {
     const term = String(search || "").trim().toLowerCase();
@@ -63,20 +40,42 @@ function SelectTrustPage() {
     });
   }, [search, trusts]);
 
-  const hasTrusts = useMemo(() => filteredTrusts.length > 0, [filteredTrusts]);
+  const hasTrusts = filteredTrusts.length > 0;
 
   const handleTrustSelect = async (trust) => {
-    // Each trust can have its own users.id for the same logged-in person, so the
-    // trust-specific id returned by fetchTrusts() must win over the id captured
-    // at login — otherwise permission checks after switching trusts run against
-    // the wrong trust's user_roles rows.
-    await selectTrustAndNavigate({
-      trust,
-      navigate,
-      fallbackUserId: userId,
-      loginIdentifier
-    });
+    if (!loginChallenge) {
+      setError("Login session expired. Please login again.");
+      return;
+    }
+    if (selectingId) return;
+
+    setError("");
+    setSelectingId(trust.id);
+
+    try {
+      const data = await selectTrustForLogin(trust.id, loginChallenge);
+      await completeLoginAndNavigate({ data, navigate });
+    } catch (err) {
+      setError(err?.message || "Unable to select this trust. Please try again.");
+    } finally {
+      setSelectingId("");
+    }
   };
+
+  if (!identifier || !loginChallenge) {
+    return (
+      <div className="auth-flow-screen dark-theme">
+        <section className="auth-right-panel">
+          <div className="auth-box trust-box">
+            <p className="state-text error">Login session expired. Please login again.</p>
+            <button type="button" className="primary-btn" onClick={() => navigate("/auth/login")}>
+              Back to login
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="auth-flow-screen dark-theme">
@@ -101,19 +100,19 @@ function SelectTrustPage() {
             />
           </div>
 
-          {loading && <p className="state-text">Loading trusts...</p>}
           {error && <p className="state-text error">{error}</p>}
-          {!loading && !error && !hasTrusts && (
+          {!hasTrusts && !error && (
             <p className="state-text">No trusts found.</p>
           )}
 
-          {!loading && !error && hasTrusts && (
+          {hasTrusts && (
             <div className="trust-list">
               {filteredTrusts.map((trust) => (
                 <button
                   key={trust.id}
                   type="button"
                   className="trust-item"
+                  disabled={Boolean(selectingId)}
                   onClick={() => handleTrustSelect(trust)}
                 >
                   <div>

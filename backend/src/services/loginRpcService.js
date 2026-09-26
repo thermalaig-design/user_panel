@@ -1,0 +1,66 @@
+import { supabase } from "../config/supabaseClient.js";
+
+// Business error codes the login_to_userpanel RPC can return inside a
+// success:false payload (not a Supabase/Postgres error) -> HTTP status + a
+// safe message to hand back to the frontend.
+const RPC_ERROR_STATUS = {
+  IDENTIFIER_REQUIRED: 400,
+  INVALID_MOBILE: 400,
+  USER_NOT_REGISTERED: 404,
+  DUPLICATE_IDENTITY: 409,
+  NO_ACTIVE_TRUST: 403,
+  INVALID_TRUST_MEMBERSHIP: 403,
+  DUPLICATE_TRUST_MEMBERSHIP: 409,
+  INVALID_LOGIN_METHOD: 400
+};
+
+const RPC_ERROR_MESSAGE = {
+  IDENTIFIER_REQUIRED: "Email or mobile number is required.",
+  INVALID_MOBILE: "The mobile number is not valid.",
+  USER_NOT_REGISTERED: "User not found. Please contact your trust administrator.",
+  DUPLICATE_IDENTITY: "This email/mobile is linked to more than one account. Please contact support.",
+  NO_ACTIVE_TRUST: "No active trust is linked to this account.",
+  INVALID_TRUST_MEMBERSHIP: "You do not have access to the selected trust.",
+  DUPLICATE_TRUST_MEMBERSHIP: "Duplicate trust membership found. Please contact support.",
+  INVALID_LOGIN_METHOD: "Invalid login method."
+};
+
+export class LoginRpcBusinessError extends Error {
+  constructor(errorCode, rawMessage) {
+    const status = RPC_ERROR_STATUS[errorCode] || 400;
+    const message = RPC_ERROR_MESSAGE[errorCode] || rawMessage || "Login failed. Please try again.";
+    super(message);
+    this.name = "LoginRpcBusinessError";
+    this.errorCode = errorCode || "LOGIN_FAILED";
+    this.statusCode = status;
+  }
+}
+
+// Thin, reusable wrapper around the login_to_userpanel RPC. It resolves the
+// registered user, the Trust membership, permissions, and (when a single
+// Trust can be auto-selected) creates the user_session login row.
+//
+// Callers MUST only invoke this after OTP/secret-code verification has
+// already succeeded — the RPC itself is not proof of authentication.
+export async function callLoginToUserpanel({ identifier, trustId = null, loginMethod, metadata = {} }) {
+  const cleanIdentifier = String(identifier || "").trim();
+
+  const { data, error } = await supabase.rpc("login_to_userpanel", {
+    p_identifier: cleanIdentifier,
+    p_trust_id: trustId || null,
+    p_login_method: loginMethod,
+    p_metadata: metadata || {}
+  });
+
+  if (error) {
+    console.error("[auth][login_to_userpanel] rpc error:", error.message);
+    throw new Error(error.message || "Login could not be completed. Please try again.");
+  }
+
+  if (!data || data.success !== true) {
+    const errorCode = data?.error_code || null;
+    throw new LoginRpcBusinessError(errorCode, data?.error);
+  }
+
+  return data;
+}
