@@ -316,8 +316,16 @@
   align-items: center;
 }
 
+.member-details-status-row {
+  display: none;
+}
+
+.member-details-status-select-row {
+  display: grid;
+}
+
 .member-details-status-chips {
-  display: flex;
+  display: none;
   flex-wrap: wrap;
   gap: 8px;
 }
@@ -1512,6 +1520,7 @@
   }
 
   .member-details-filter-group .member-details-role-row {
+    display: grid;
     grid-template-columns: 1fr;
     gap: 7px;
     margin-bottom: 0;
@@ -1519,6 +1528,18 @@
     border: 1px solid #e1e7f4;
     border-radius: 18px;
     background: rgba(255, 255, 255, 0.72);
+  }
+
+  .member-details-filter-group .member-details-status-select-row {
+    display: none;
+  }
+
+  .member-details-filter-group .member-details-status-row {
+    display: grid;
+  }
+
+  .member-details-filter-group .member-details-status-chips {
+    display: flex;
   }
 
   .member-details-filter-group .member-details-role-count {

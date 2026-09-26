@@ -1384,7 +1384,27 @@ function MemberDetailsPage() {
               </label>
             </div>
 
-            <div className="member-details-role-row">
+            <div className="member-details-role-row member-details-status-select-row">
+              <label className="member-details-role-count">
+                <span>Status</span>
+                <strong>{statusCounts[statusFilter] ?? statusCounts.all}</strong>
+              </label>
+              <label className="member-details-role-select">
+                <select
+                  value={statusFilter}
+                  onChange={(event) => {
+                    setStatusFilter(event.target.value);
+                    setCurrentPage(1);
+                  }}
+                >
+                  <option value="all">All Status ({statusCounts.all})</option>
+                  <option value="active">Active ({statusCounts.active})</option>
+                  <option value="inactive">Inactive ({statusCounts.inactive})</option>
+                </select>
+              </label>
+            </div>
+
+            <div className="member-details-role-row member-details-status-row">
               <label className="member-details-role-count">
                 <span>Status</span>
                 <strong>{statusCounts[statusFilter] ?? statusCounts.all}</strong>
