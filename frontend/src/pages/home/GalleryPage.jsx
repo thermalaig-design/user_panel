@@ -2,6 +2,7 @@ import { ArrowLeft, Menu, Pencil } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
+import FolderNameModal from "../../components/common/FolderNameModal";
 import { createFolder, deleteFolder, fetchFolders, updateFolder } from "../../services/galleryService";
 import { readModuleCache, writeModuleCache } from "../../utils/moduleCache";
 import "./GalleryPage.css";
@@ -40,6 +41,8 @@ function GalleryPage() {
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState("name_asc");
   const [openMenuId, setOpenMenuId] = useState("");
+  const [folderModal, setFolderModal] = useState(null);
+  const [folderModalBusy, setFolderModalBusy] = useState(false);
   const cacheKey = useMemo(() => `gallery:folders:${trustId}:${userId}`, [trustId, userId]);
 
   const loadFolders = async (silent = false) => {
@@ -95,35 +98,57 @@ function GalleryPage() {
     return list;
   }, [folders, search, sortBy]);
 
-  const createFolderFromPrompt = async () => {
-    const folderName = prompt("Enter new folder name");
-    if (!folderName || !folderName.trim()) return;
-    const created = await createFolder({
-      trust_id: trustId,
-      userId,
-      name: folderName.trim(),
-      description: null,
-      size: null
-    });
-    const createdId = created?.id;
-    if (createdId) {
-      navigate(`/home/gallery/${createdId}`, { state: { folder: created } });
-      return;
-    }
-    await loadFolders();
+  const createFolderFromPrompt = () => {
+    setFolderModal({ mode: "create" });
   };
 
-  const renameFolder = async (folder) => {
-    const nextName = prompt("Enter new folder name", folder.name);
-    if (!nextName || nextName.trim() === folder.name) return;
-    await updateFolder(folder.id, {
-      userId,
-      name: nextName.trim(),
-      description: folder.description || null,
-      size: folder.size || null
-    });
-    setOpenMenuId("");
-    await loadFolders();
+  const renameFolder = (folder) => {
+    setFolderModal({ mode: "rename", folder });
+  };
+
+  const closeFolderModal = () => {
+    if (folderModalBusy) return;
+    setFolderModal(null);
+  };
+
+  const handleFolderModalConfirm = async (name) => {
+    if (!folderModal) return;
+    setFolderModalBusy(true);
+    try {
+      if (folderModal.mode === "create") {
+        const created = await createFolder({
+          trust_id: trustId,
+          userId,
+          name,
+          description: null,
+          size: null
+        });
+        setFolderModal(null);
+        const createdId = created?.id;
+        if (createdId) {
+          navigate(`/home/gallery/${createdId}`, { state: { folder: created } });
+          return;
+        }
+        await loadFolders();
+      } else {
+        const folder = folderModal.folder;
+        if (name !== folder.name) {
+          await updateFolder(folder.id, {
+            userId,
+            name,
+            description: folder.description || null,
+            size: folder.size || null
+          });
+          await loadFolders();
+        }
+        setOpenMenuId("");
+        setFolderModal(null);
+      }
+    } catch (err) {
+      setError(err.message || "Failed to save folder");
+    } finally {
+      setFolderModalBusy(false);
+    }
   };
 
   const removeFolder = async (folderId) => {
@@ -180,32 +205,39 @@ function GalleryPage() {
         </div>
 
         <div className="panel">
-          <div className="albums-head">
-            <div>
+          <div className="albums-toolbar">
+            <div className="albums-toolbar-title">
               <h4>Album cards</h4>
               <p>Only folders for the selected trust are shown here.</p>
             </div>
-            <button type="button" className="new-btn" onClick={createFolderFromPrompt} disabled={!permissions.can_add}>
-              + New
-            </button>
-          </div>
-
-          {!error && permissionsLoaded && !permissions.can_view && !loading ? (
-            <p className="error-line">You do not have view access for gallery.</p>
-          ) : null}
-
-          <div className="search-sort">
             <input
+              className="albums-toolbar-search"
               placeholder="Search folder..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+            <button
+              type="button"
+              className="new-btn albums-toolbar-new"
+              onClick={createFolderFromPrompt}
+              disabled={!permissions.can_add}
+            >
+              + New
+            </button>
+            <select
+              className="albums-toolbar-sort"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+            >
               <option value="name_asc">Folder Name A-Z</option>
               <option value="name_desc">Folder Name Z-A</option>
               <option value="newest">Newest</option>
             </select>
           </div>
+
+          {!error && permissionsLoaded && !permissions.can_view && !loading ? (
+            <p className="error-line">You do not have view access for gallery.</p>
+          ) : null}
 
           {error ? <p className="error-line">{error}</p> : null}
 
@@ -248,6 +280,16 @@ function GalleryPage() {
           </div>
         </div>
       </section>
+
+      <FolderNameModal
+        open={Boolean(folderModal)}
+        title={folderModal?.mode === "rename" ? "Rename folder" : "New folder"}
+        initialValue={folderModal?.mode === "rename" ? folderModal.folder.name : ""}
+        confirmLabel={folderModal?.mode === "rename" ? "Rename" : "Create"}
+        busy={folderModalBusy}
+        onCancel={closeFolderModal}
+        onConfirm={handleFolderModalConfirm}
+      />
     </PageShell>
   );
 }

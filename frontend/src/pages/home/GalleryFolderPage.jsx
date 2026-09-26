@@ -1,7 +1,8 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Menu } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
+import FolderNameModal from "../../components/common/FolderNameModal";
 import {
   createPhoto,
   deleteFolder,
@@ -53,6 +54,8 @@ function GalleryFolderPage() {
   const [editMode, setEditMode] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadNote, setUploadNote] = useState("");
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameBusy, setRenameBusy] = useState(false);
 
   const MAX_BYTES = 100 * 1024;
   const MAX_FILES = 5;
@@ -84,17 +87,29 @@ function GalleryFolderPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [folderId, photosCacheKey, userId]);
 
-  const doRename = async () => {
+  const doRename = () => {
     if (!folder) return;
-    const next = prompt("Enter new folder name", folder.name);
-    if (!next || !next.trim()) return;
-    await updateFolder(folder.id, {
-      userId,
-      name: next.trim(),
-      description: folder.description || null,
-      size: folder.size || null
-    });
-    await load();
+    setRenameOpen(true);
+  };
+
+  const confirmRename = async (name) => {
+    if (!folder || name === folder.name) {
+      setRenameOpen(false);
+      return;
+    }
+    setRenameBusy(true);
+    try {
+      await updateFolder(folder.id, {
+        userId,
+        name,
+        description: folder.description || null,
+        size: folder.size || null
+      });
+      await load();
+      setRenameOpen(false);
+    } finally {
+      setRenameBusy(false);
+    }
   };
 
   const doDeleteFolder = async () => {
@@ -266,7 +281,7 @@ function GalleryFolderPage() {
   return (
     <PageShell
       title="Gallery"
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="gallery-topbar module-page-header">
           <button
             type="button"
@@ -280,8 +295,11 @@ function GalleryFolderPage() {
             <h2>Gallery</h2>
             <p>Upload and manage photo albums</p>
           </div>
+          <button type="button" className="gallery-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <Menu size={18} />
+          </button>
         </div>
-      }
+      )}
     >
       <section className="gallery-page">
         <div className="panel">
@@ -418,6 +436,16 @@ function GalleryFolderPage() {
           </div>
         </div>
       </section>
+
+      <FolderNameModal
+        open={renameOpen}
+        title="Rename folder"
+        initialValue={folder?.name || ""}
+        confirmLabel="Rename"
+        busy={renameBusy}
+        onCancel={() => !renameBusy && setRenameOpen(false)}
+        onConfirm={confirmRename}
+      />
     </PageShell>
   );
 }
