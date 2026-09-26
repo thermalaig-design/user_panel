@@ -6,27 +6,6 @@ import { getUserTrustIds } from "../services/trustService.js";
 // the single trustId baked into their JWT at login), so switching trusts via
 // SelectTrustPage keeps working. Sends the 400/403 response itself when it
 // returns false, so callers can just `if (!(await ensureTrustAccess(...))) return;`
-async function hasTrustAccess(auth, trustId) {
-  // The session's own trust was already authorized by login_to_userpanel.
-  if (String(auth?.trustId || "").trim() === trustId) return true;
-
-  const userRegId = String(auth?.userRegId || "").trim();
-  if (userRegId) {
-    const { data, error } = await supabaseAdmin
-      .from(process.env.USERS_TABLE || "users")
-      .select("id")
-      .eq("user_reg_id", userRegId)
-      .eq("trust_id", trustId)
-      .limit(1);
-    if (error) throw new Error(error.message);
-    return Boolean(data?.length);
-  }
-
-  // Sessions issued before the RPC login carry no userRegId.
-  const allowed = await getUserTrustIds(auth?.userId, auth?.trustId, auth?.identifier);
-  return allowed.includes(trustId);
-}
-
 export async function ensureTrustAccess(req, res, trustId) {
   const cleanTrustId = String(trustId || "").trim();
   if (!cleanTrustId) {
@@ -34,7 +13,8 @@ export async function ensureTrustAccess(req, res, trustId) {
     return false;
   }
 
-  if (!(await hasTrustAccess(req.auth, cleanTrustId))) {
+  const allowed = await getUserTrustIds(req.auth?.userId, req.auth?.trustId, req.auth?.identifier);
+  if (!allowed.includes(cleanTrustId)) {
     res.status(403).json({ ok: false, message: "You do not have access to this trust." });
     return false;
   }

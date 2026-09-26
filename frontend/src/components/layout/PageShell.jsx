@@ -1,0 +1,485 @@
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import {
+  ArrowLeftRight,
+  ChevronDown,
+  Menu as MenuIcon,
+  X,
+  House,
+  LayoutGrid,
+  LogOut,
+  Menu,
+  Package,
+  Receipt,
+  Users,
+  Zap,
+  Settings2
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { fetchTrustPanelDetails, updateTrustAppVisibility } from "../../services/trustService";
+import { fetchTrustOptions, logoutSession } from "../../services/authService";
+import { hasVisibleQuickActionsModules } from "../../services/quickActionsService";
+import { canViewModule, usePermissions } from "../../context/PermissionsContext";
+import { isModuleEnabled, useModuleFlags } from "../../context/ModuleFlagsContext";
+import "./PageShell.css";
+
+const navItems = [
+  { to: "/dashboard", label: "Dashboard", icon: "grid" },
+  { to: "/member-details", label: "Add Members", icon: "users" },
+  {
+    to: "/home",
+    label: "Home",
+    icon: "home",
+    children: [
+      { to: "/home/sponsor", label: "Sponsor", moduleId: "sponsor" },
+      { to: "/home/gallery", label: "Gallery", moduleId: "gallery" },
+      { to: "/notification", label: "Notifications", moduleId: "notifications" }
+    ]
+  },
+  {
+    to: "/quick-access",
+    label: "Quick Actions",
+    icon: "bolt",
+    children: [
+      { to: "/quick-access/noticeboard", label: "Noticeboard", moduleId: "noticeboard" },
+      { to: "/quick-access/events", label: "Events", moduleId: "events" },
+      { to: "/facilities", label: "Facilities", moduleId: "facilities" },
+      { to: "/achievements", label: "Achievements", moduleId: "achievements" },
+      { to: "/donations", label: "Donations", moduleId: "donations" },
+      { to: "/executive-body", label: "Executive Bodies", moduleId: "executive-bodies" },
+      { to: "/directory-display", label: "Directory Display", moduleId: "directory-display" }
+    ]
+  },
+  {
+    to: "/setting",
+    label: "Setting",
+    icon: "setting",
+    children: [
+      { to: "/setting/theme", label: "Theme" },
+      { to: "/setting/features-control", label: "Features control" },
+      { to: "/setting/manage-trust", label: "Manage App" },
+      { to: "/setting/terms-and-policies", label: "Terms and Policies" },
+      { to: "/home/marquee", label: "Marquee", moduleId: "marquee" },
+      { to: "/contact-us", label: "Contact Us", moduleId: "contact-us" }
+    ]
+  }
+];
+
+const productNavItems = [
+  { to: "/products", label: "Products", icon: "product" },
+  { to: "/sales-engine", label: "Sales Engine", icon: "receipt" }
+];
+
+const homeSectionModuleIds = ["sponsor", "gallery", "notifications"];
+
+function Icon({ type }) {
+  if (type === "grid") return <LayoutGrid className="nav-icon-svg" />;
+  if (type === "menu") return <Menu className="nav-icon-svg" />;
+  if (type === "home") return <House className="nav-icon-svg" />;
+  if (type === "bolt") return <Zap className="nav-icon-svg" />;
+  if (type === "setting") return <Settings2 className="nav-icon-svg" />;
+  if (type === "product") return <Package className="nav-icon-svg" />;
+  if (type === "receipt") return <Receipt className="nav-icon-svg" />;
+  return <Users className="nav-icon-svg" />;
+}
+
+function getSelectedTrustDetails() {
+  try {
+    const raw = localStorage.getItem("selectedTrust");
+    if (!raw) return { name: "Main Menu", iconUrl: "" };
+    const trust = JSON.parse(raw);
+    return {
+      name: trust?.name || "Main Menu",
+      iconUrl: trust?.icon_url || trust?.iconUrl || ""
+    };
+  } catch {
+    return { name: "Main Menu", iconUrl: "" };
+  }
+}
+
+function getSelectedTrustId() {
+  try {
+    const raw = localStorage.getItem("selectedTrust");
+    if (!raw) return "";
+    const trust = JSON.parse(raw);
+    return String(trust?.id || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+// Seeds the Private/Public toggle from the last-known value cached in
+// localStorage (updateStoredSelectedTrust in trustService.js keeps this in
+// sync after every fetch/update) so the toggle paints correctly on first
+// render instead of always flashing "Public" until the network call resolves.
+function getCachedAppIsPublic() {
+  try {
+    const raw = localStorage.getItem("selectedTrust");
+    if (!raw) return true;
+    const trust = JSON.parse(raw);
+    return String(trust?.app_visibility || "public").toLowerCase() !== "private";
+  } catch {
+    return true;
+  }
+}
+
+function clearAuthSession() {
+  const keys = [
+    "sessionToken",
+    "selectedTrust",
+    "trustId",
+    "userId",
+    "userEmail",
+    "loginIdentifier",
+    "userTrusts",
+    "isDeveloperLogin"
+  ];
+
+  for (const key of keys) {
+    localStorage.removeItem(key);
+  }
+}
+
+function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const selectedTrust = getSelectedTrustDetails();
+  const { permissions, loading: permissionsLoading } = usePermissions();
+  const { flags, loading: flagsLoading } = useModuleFlags();
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [switchingTrust, setSwitchingTrust] = useState(false);
+  const [quickActionsTabVisible, setQuickActionsTabVisible] = useState(true);
+  const [canSwitchTrust, setCanSwitchTrust] = useState(false);
+  const [isAppPublic, setIsAppPublic] = useState(getCachedAppIsPublic);
+  const [appPrivacyLoaded, setAppPrivacyLoaded] = useState(false);
+  const [appPrivacySaving, setAppPrivacySaving] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() => typeof window !== "undefined" && window.innerWidth <= 900);
+  const [expandedNavSections, setExpandedNavSections] = useState({});
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth > 900) setIsMobileSidebarOpen(false);
+      setIsMobileViewport(window.innerWidth <= 900);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const trustId = getSelectedTrustId();
+    if (!trustId) {
+      setQuickActionsTabVisible(true);
+      return undefined;
+    }
+
+    hasVisibleQuickActionsModules(trustId).then((quickActionsVisible) => {
+      if (cancelled) return;
+      setQuickActionsTabVisible(quickActionsVisible);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadAvailableTrusts() {
+      try {
+        const { trusts } = await fetchTrustOptions();
+        if (!cancelled) {
+          setCanSwitchTrust(Array.isArray(trusts) && trusts.length > 1);
+        }
+      } catch {
+        if (!cancelled) setCanSwitchTrust(false);
+      }
+    }
+
+    loadAvailableTrusts();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const trustId = getSelectedTrustId();
+    setAppPrivacyLoaded(false);
+    if (!trustId) return undefined;
+
+    fetchTrustPanelDetails(trustId)
+      .then((trust) => {
+        if (cancelled) return;
+        setIsAppPublic(String(trust?.app_visibility || "public").toLowerCase() !== "private");
+        setAppPrivacyLoaded(true);
+      })
+      .catch(() => {
+        if (!cancelled) setAppPrivacyLoaded(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedTrust.name, selectedTrust.iconUrl]);
+
+  const handleTogglePrivacy = async () => {
+    const trustId = getSelectedTrustId();
+    if (!trustId || appPrivacySaving || !appPrivacyLoaded) return;
+
+    const nextIsPublic = !isAppPublic;
+    setIsAppPublic(nextIsPublic);
+    setAppPrivacySaving(true);
+
+    try {
+      await updateTrustAppVisibility(trustId, nextIsPublic ? "public" : "private");
+    } catch (error) {
+      setIsAppPublic(!nextIsPublic);
+      console.error("[trust] failed to update app privacy:", error?.message || error);
+    } finally {
+      setAppPrivacySaving(false);
+    }
+  };
+
+  const homeTabVisible = homeSectionModuleIds.some((moduleId) => (
+    (flagsLoading || isModuleEnabled(flags, moduleId)) &&
+    (permissionsLoading || canViewModule(permissions, moduleId))
+  ));
+
+  const isChildVisible = (child) => {
+    if (!child.moduleId) return true;
+    return (
+      (flagsLoading || isModuleEnabled(flags, child.moduleId)) &&
+      (permissionsLoading || canViewModule(permissions, child.moduleId))
+    );
+  };
+
+  const visibleNavItems = navItems
+    .filter((item) => {
+      if (item.to === "/home") return homeTabVisible;
+      if (item.to === "/quick-access") return quickActionsTabVisible;
+      return true;
+    })
+    .map((item) => (
+      item.children ? { ...item, children: item.children.filter(isChildVisible) } : item
+    ));
+
+  const productCatalogVisible =
+    (flagsLoading || isModuleEnabled(flags, "products")) &&
+    (permissionsLoading || canViewModule(permissions, "products"));
+  const orderHistoryVisible =
+    (flagsLoading || isModuleEnabled(flags, "order-history")) &&
+    (permissionsLoading || canViewModule(permissions, "order-history"));
+  const productsVisible = productCatalogVisible || orderHistoryVisible;
+  const salesEngineVisible =
+    (flagsLoading || isModuleEnabled(flags, "sales-engine")) &&
+    (permissionsLoading || canViewModule(permissions, "sales-engine"));
+  const visibleProductsSectionItems = productNavItems.filter((item) => {
+    if (item.to === "/products") return productsVisible;
+    if (item.to === "/sales-engine") return salesEngineVisible;
+    return true;
+  });
+  const renderedHeaderContent =
+    typeof headerContent === "function"
+      ? headerContent({
+          isMobileSidebarOpen,
+          openMobileSidebar: () => setIsMobileSidebarOpen(true),
+          closeMobileSidebar: () => setIsMobileSidebarOpen(false),
+          toggleMobileSidebar: () => setIsMobileSidebarOpen((s) => !s)
+        })
+      : headerContent;
+
+  return (
+    <div className="page-shell">
+      <aside className={isMobileSidebarOpen ? "sidebar mobile-open" : "sidebar"}>
+        <div className="brand-block">
+          <div className={selectedTrust.iconUrl ? "brand-icon has-image" : "brand-icon"}>
+            {selectedTrust.iconUrl ? <img src={selectedTrust.iconUrl} alt="" /> : <span>{selectedTrust.name.charAt(0).toUpperCase()}</span>}
+          </div>
+          <div className="brand-text">
+            <h2>{selectedTrust.name}</h2>
+            <p>User Panel</p>
+          </div>
+        </div>
+
+        <div className="brand-privacy-row">
+          <div className="brand-privacy-toggle-group">
+            <span className={isAppPublic ? "brand-privacy-word" : "brand-privacy-word active"}>Private</span>
+            <button
+              type="button"
+              className={`brand-privacy-toggle ${isAppPublic ? "on" : ""}`}
+              aria-label={isAppPublic ? "Switch app to private" : "Switch app to public"}
+              aria-pressed={isAppPublic}
+              disabled={!appPrivacyLoaded || appPrivacySaving}
+              onClick={handleTogglePrivacy}
+            >
+              <span className="brand-privacy-toggle-knob" />
+            </button>
+            <span className={isAppPublic ? "brand-privacy-word active" : "brand-privacy-word"}>Public</span>
+          </div>
+        </div>
+
+        <div className="sidebar-scroll">
+        <p className="menu-label">Main Menu</p>
+
+        <nav className="sidebar-nav">
+          {visibleNavItems.map((item) => {
+            const hasChildren = isMobileViewport && item.children && item.children.length > 0;
+            const isExpanded = Boolean(expandedNavSections[item.to]);
+
+            return (
+              <div key={item.to} className="sidebar-nav-item">
+                <div className={hasChildren ? "sidebar-link-row has-children" : "sidebar-link-row"}>
+                  <NavLink
+                    to={item.to}
+                    onClick={() => setIsMobileSidebarOpen(false)}
+                    className={({ isActive }) =>
+                      isActive ? "sidebar-link active" : "sidebar-link"
+                    }
+                  >
+                    <span className="nav-icon">
+                      <Icon type={item.icon} />
+                    </span>
+                    <span>{item.label}</span>
+                  </NavLink>
+                  {hasChildren ? (
+                    <button
+                      type="button"
+                      className={isExpanded ? "sidebar-expand-btn open" : "sidebar-expand-btn"}
+                      aria-label={isExpanded ? `Collapse ${item.label}` : `Expand ${item.label}`}
+                      aria-expanded={isExpanded}
+                      onClick={() =>
+                        setExpandedNavSections((prev) => ({ ...prev, [item.to]: !prev[item.to] }))
+                      }
+                    >
+                      <ChevronDown size={16} />
+                    </button>
+                  ) : null}
+                </div>
+
+                {hasChildren && isExpanded ? (
+                  <div className="sidebar-submenu">
+                    {item.children.map((child) => (
+                      <NavLink
+                        key={child.to}
+                        to={child.to}
+                        onClick={() => setIsMobileSidebarOpen(false)}
+                        className={({ isActive }) =>
+                          isActive ? "sidebar-sublink active" : "sidebar-sublink"
+                        }
+                      >
+                        {child.label}
+                      </NavLink>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </nav>
+
+        {visibleProductsSectionItems.length > 0 ? (
+          <>
+            <p className="menu-label sidebar-section-label">Products</p>
+
+            <nav className="sidebar-nav">
+              {visibleProductsSectionItems.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  onClick={() => setIsMobileSidebarOpen(false)}
+                  className={({ isActive }) =>
+                    isActive ? "sidebar-link active" : "sidebar-link"
+                  }
+                >
+                  <span className="nav-icon">
+                    <Icon type={item.icon} />
+                  </span>
+                  <span>{item.label}</span>
+                </NavLink>
+              ))}
+            </nav>
+          </>
+        ) : null}
+
+        <div className="sidebar-actions">
+          {canSwitchTrust ? (
+            <button
+              type="button"
+              className="action-btn switch-trust-btn"
+              disabled={switchingTrust}
+              onClick={async () => {
+                setIsMobileSidebarOpen(false);
+                setSwitchingTrust(true);
+                try {
+                  // Fetched on click so the 5-minute selection challenge is fresh.
+                  const options = await fetchTrustOptions({ fresh: true });
+                  navigate("/auth/select-trust", {
+                    state: {
+                      identifier: options.identifier,
+                      trusts: options.trusts,
+                      loginChallenge: options.loginChallenge
+                    }
+                  });
+                } catch (error) {
+                  console.error("[trust] failed to load trusts for switching:", error?.message || error);
+                } finally {
+                  setSwitchingTrust(false);
+                }
+              }}
+            >
+              <ArrowLeftRight className="action-icon-svg" />
+              <span>{switchingTrust ? "Loading..." : "Switch Trust"}</span>
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            className="action-btn logout-btn"
+            onClick={async () => {
+              setIsMobileSidebarOpen(false);
+              try {
+                await logoutSession();
+              } catch (error) {
+                console.error("[auth] logout logging failed:", error?.message || error);
+              } finally {
+                clearAuthSession();
+                navigate("/auth/login");
+              }
+            }}
+          >
+            <LogOut className="action-icon-svg" />
+            <span>Logout</span>
+          </button>
+        </div>
+        </div>
+      </aside>
+
+      <section className="content-area">
+        <header className="page-shell-header">
+          {!hideMobileMenu ? (
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              onClick={() => setIsMobileSidebarOpen((s) => !s)}
+            >
+              {isMobileSidebarOpen ? <X size={18} /> : <MenuIcon size={18} />}
+            </button>
+          ) : null}
+          {renderedHeaderContent ? renderedHeaderContent : <h1>{title}</h1>}
+        </header>
+        <main className="page-shell-main">{children}</main>
+      </section>
+      {isMobileSidebarOpen ? (
+        <button
+          type="button"
+          className="sidebar-overlay"
+          aria-label="Close sidebar"
+          onClick={() => setIsMobileSidebarOpen(false)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+export default PageShell;

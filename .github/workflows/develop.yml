@@ -1,0 +1,42 @@
+name: User Panel Develop Deploy
+
+on:
+  push:
+    branches:
+      - develop
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy Develop Branch
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: 22
+          script: |
+            set -e
+
+            cd /var/www/user-panel/staging
+
+            git remote set-url origin github-user-panel:thermalaig-design/user_panel.git
+            git fetch origin
+
+            git switch develop || git switch -c develop origin/develop
+            git reset --hard origin/develop
+
+            cd frontend
+            npm install
+            rm -rf dist
+            npm run build
+
+            cd ../backend
+            npm install
+            node --check src/controllers/authController.js
+            node --check src/server.js
+
+            pm2 restart userpanel-staging --update-env || pm2 start src/server.js --name userpanel-staging
+            pm2 save
