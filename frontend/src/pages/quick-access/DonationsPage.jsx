@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Menu } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import DonationsWorkspace from "../../components/quick-access/DonationsWorkspace";
@@ -12,7 +12,7 @@ function DonationsPage() {
   return (
     <PageShell
       title="Donations"
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="sponsor-topbar module-page-header">
           <button type="button" className="sponsor-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/quick-access")}>
             <ArrowLeft size={18} />
@@ -21,8 +21,11 @@ function DonationsPage() {
             <h2>Donations</h2>
             <p>Manage donation records from your trust database.</p>
           </div>
+          <button type="button" className="quick-access-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <Menu size={18} />
+          </button>
         </div>
-      }
+      )}
     >
       <DonationsWorkspace trustId={trustId} />
     </PageShell>
