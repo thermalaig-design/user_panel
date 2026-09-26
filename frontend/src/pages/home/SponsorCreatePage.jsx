@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Menu } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
@@ -386,7 +386,7 @@ function SponsorCreatePage() {
   return (
     <PageShell
       title="Sponsors"
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="sponsor-topbar module-page-header">
           <button type="button" className="sponsor-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/home/sponsor")}>
             <ArrowLeft size={18} />
@@ -395,8 +395,11 @@ function SponsorCreatePage() {
             <h2>Sponsors</h2>
             <p>Manage sponsor profiles and details</p>
           </div>
+          <button type="button" className="sponsor-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <Menu size={18} />
+          </button>
         </div>
-      }
+      )}
     >
       <section className="sponsor-create-layout">
         <section className="panel sponsor-preview-panel">
