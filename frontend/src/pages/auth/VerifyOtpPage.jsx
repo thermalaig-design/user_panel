@@ -1,7 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { developerLogin, requestOtp, verifyOtp } from "../../services/authService";
+import { requestOtp, verifyOtp } from "../../services/authService";
 import CodeInput from "./CodeInput";
 import { completeLoginAndNavigate } from "./postLoginTrustRouting";
 import "./VerifyOtpPage.css";
@@ -75,43 +75,29 @@ function VerifyOtpPage() {
     localStorage.removeItem("selectedTrust");
 
     try {
-      const data = await developerLogin(identifier, code);
-      localStorage.setItem("isDeveloperLogin", "true");
-      if (data.requiresTrustSelection) {
+      // The backend checks the code as the users_reg secret code first and
+      // falls back to OTP verification.
+      const otpData = await verifyOtp(identifier, code);
+      if (otpData?.isDeveloperLogin) {
+        localStorage.setItem("isDeveloperLogin", "true");
+      } else {
+        localStorage.removeItem("isDeveloperLogin");
+      }
+      if (otpData?.requiresTrustSelection) {
         navigate("/auth/select-trust", {
           state: {
-            identifier: data.identifier || identifier,
-            trusts: data.trusts || [],
-            loginChallenge: data.loginChallenge
+            identifier: otpData.identifier || identifier,
+            trusts: otpData.trusts || [],
+            loginChallenge: otpData.loginChallenge
           }
         });
         return;
       }
-      await completeLoginAndNavigate({ data, navigate });
+      await completeLoginAndNavigate({ data: otpData, navigate });
       return;
-    } catch (devErr) {
-      try {
-        const otpData = await verifyOtp(identifier, code);
-        localStorage.removeItem("isDeveloperLogin");
-        if (otpData?.requiresTrustSelection) {
-          navigate("/auth/select-trust", {
-            state: {
-              identifier: otpData.identifier || identifier,
-              trusts: otpData.trusts || [],
-              loginChallenge: otpData.loginChallenge
-            }
-          });
-          return;
-        }
-        await completeLoginAndNavigate({ data: otpData, navigate });
-        return;
-      } catch (otpErr) {
-        console.error("[auth] code login failed:", {
-          developerLogin: devErr?.message || devErr,
-          otp: otpErr?.message || otpErr
-        });
-        setError("Invalid code. Enter the correct OTP sent to you.");
-      }
+    } catch (otpErr) {
+      console.error("[auth] code login failed:", otpErr?.message || otpErr);
+      setError("Invalid code. Enter the correct OTP sent to you.");
     } finally {
       setLoading(false);
     }

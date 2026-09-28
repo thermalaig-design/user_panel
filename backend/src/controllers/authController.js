@@ -16,6 +16,9 @@ const RECOVERY_OTP_TTL_MS = OTP_EXPIRY_MINUTES * 60 * 1000;
 const RECOVERY_VERIFIED_TTL_MS = 15 * 60 * 1000;
 const LOGIN_OTP_TTL_MS = OTP_EXPIRY_MINUTES * 60 * 1000;
 const DEV_SECRET_CODE = String(process.env.DEV_SECRET_CODE || "").trim();
+const USERS_REG_TABLE = "users_reg";
+const USERS_REG_MOBILE_COLUMN = "mobile";
+const USERS_REG_SECRET_CODE_COLUMN = "secret_code";
 const JWT_SECRET = String(process.env.JWT_SECRET || "").trim();
 const RECOVERY_OTP_DEBUG = String(process.env.RECOVERY_OTP_DEBUG || "").toLowerCase() === "true";
 const LOGIN_OTP_RESEND_COOLDOWN_MS = 60 * 1000;
@@ -640,6 +643,26 @@ function doesSecretCodeMatch(storedCode, inputCode) {
   return Number(cleanStoredCode) === inputNumeric;
 }
 
+// users_reg is the authoritative secret-code source for User Panel login.
+// Lookup failures are logged and treated as "no match" so the OTP path still
+// works; the stored code is never logged or returned.
+async function doesUsersRegSecretCodeMatch(identifier, code) {
+  if (!isMobileIdentifier(identifier)) return false;
+
+  const { data, error } = await supabase
+    .from(USERS_REG_TABLE)
+    .select(`id, ${USERS_REG_SECRET_CODE_COLUMN}`)
+    .eq(USERS_REG_MOBILE_COLUMN, normalizeMobile(identifier))
+    .limit(5);
+
+  if (error) {
+    console.error("[auth][verify-otp] users_reg secret code lookup failed:", error.message);
+    return false;
+  }
+
+  return (data || []).some((row) => doesSecretCodeMatch(row?.[USERS_REG_SECRET_CODE_COLUMN], code));
+}
+
 async function isValidDeveloperLogin(identifier, developerCode) {
   const identities = await findAuthIdentities(identifier);
   if (identities.length === 0) return null;
@@ -801,7 +824,12 @@ export async function verifyOtp(req, res) {
       return res.status(400).json({ success: false, message: "OTP expired. Please request a new OTP." });
     }
 
-    if (otpEntry.otp !== otp) {
+    // The same 6-digit input may be the users_reg secret code for this
+    // mobile; if it isn't, fall through to the normal OTP check (so wrong
+    // guesses still count towards the OTP lockout).
+    const isSecretCodeLogin = await doesUsersRegSecretCodeMatch(identifier, otp);
+
+    if (!isSecretCodeLogin && otpEntry.otp !== otp) {
       const attempts = (otpEntry.attempts || 0) + 1;
 
       if (attempts >= LOGIN_OTP_MAX_ATTEMPTS) {
@@ -826,8 +854,9 @@ export async function verifyOtp(req, res) {
 
     loginOtpStore.delete(otpKey);
 
-    // OTP is now verified — only past this point is it safe to call the RPC.
-    const loginMethod = "otp";
+    // OTP or secret code is now verified — only past this point is it safe to
+    // call the RPC.
+    const loginMethod = isSecretCodeLogin ? "secret_code" : "otp";
     const rpcMetadata = {
       ip: req.ip || null,
       userAgent: req.headers["user-agent"] || null,
@@ -847,7 +876,8 @@ export async function verifyOtp(req, res) {
           name: rpcData.name || null,
           requiresTrustSelection: true,
           trusts: rpcData.trusts || [],
-          loginChallenge
+          loginChallenge,
+          isDeveloperLogin: isSecretCodeLogin
         }
       });
     }
@@ -855,7 +885,10 @@ export async function verifyOtp(req, res) {
     return res.status(200).json({
       success: true,
       message: "OTP verified successfully",
-      data: buildAuthenticatedResponse(rpcData, { identifier, loginMethod })
+      data: {
+        ...buildAuthenticatedResponse(rpcData, { identifier, loginMethod }),
+        isDeveloperLogin: isSecretCodeLogin
+      }
     });
   } catch (error) {
     if (error instanceof LoginRpcBusinessError) {
