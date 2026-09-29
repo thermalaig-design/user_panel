@@ -1,4 +1,5 @@
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { createPortal } from "react-dom";
 import {
   ArrowLeftRight,
   ChevronDown,
@@ -14,7 +15,7 @@ import {
   Zap,
   Settings2
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { fetchTrustPanelDetails, updateTrustAppVisibility } from "../../services/trustService";
 import { fetchTrustOptions, logoutSession } from "../../services/authService";
 import { hasVisibleQuickActionsModules } from "../../services/quickActionsService";
@@ -131,7 +132,8 @@ function clearAuthSession() {
     "userEmail",
     "loginIdentifier",
     "userTrusts",
-    "isDeveloperLogin"
+    "isDeveloperLogin",
+    "postLoginLandingPath"
   ];
 
   for (const key of keys) {
@@ -139,9 +141,14 @@ function clearAuthSession() {
   }
 }
 
-function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
+// Shared between PageShellLayout (which owns the sidebar/header chrome and is
+// mounted once as a layout route) and PageShell (which pages still render
+// per-route) so the chrome doesn't unmount/remount on every navigation - that
+// used to make the active nav item flash on each page change.
+const PageShellControlsContext = createContext(null);
+
+function PageShellLayout() {
   const navigate = useNavigate();
-  const location = useLocation();
   const selectedTrust = getSelectedTrustDetails();
   const { permissions, loading: permissionsLoading } = usePermissions();
   const { flags, loading: flagsLoading } = useModuleFlags();
@@ -154,6 +161,9 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
   const [appPrivacySaving, setAppPrivacySaving] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(() => typeof window !== "undefined" && window.innerWidth <= 900);
   const [expandedNavSections, setExpandedNavSections] = useState({});
+  // Set via ref callback once the header DOM node mounts (this layout only
+  // mounts once), so PageShell can portal each page's header into it.
+  const [headerNode, setHeaderNode] = useState(null);
 
   useEffect(() => {
     const onResize = () => {
@@ -162,7 +172,7 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
-  }, [location.pathname]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -279,15 +289,14 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
     if (item.to === "/sales-engine") return salesEngineVisible;
     return true;
   });
-  const renderedHeaderContent =
-    typeof headerContent === "function"
-      ? headerContent({
-          isMobileSidebarOpen,
-          openMobileSidebar: () => setIsMobileSidebarOpen(true),
-          closeMobileSidebar: () => setIsMobileSidebarOpen(false),
-          toggleMobileSidebar: () => setIsMobileSidebarOpen((s) => !s)
-        })
-      : headerContent;
+
+  const controls = {
+    isMobileSidebarOpen,
+    openMobileSidebar: () => setIsMobileSidebarOpen(true),
+    closeMobileSidebar: () => setIsMobileSidebarOpen(false),
+    toggleMobileSidebar: () => setIsMobileSidebarOpen((s) => !s),
+    headerNode
+  };
 
   return (
     <div className="page-shell">
@@ -444,7 +453,7 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
                 console.error("[auth] logout logging failed:", error?.message || error);
               } finally {
                 clearAuthSession();
-                navigate("/auth/login");
+                navigate("/auth/login", { replace: true });
               }
             }}
           >
@@ -456,19 +465,12 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
       </aside>
 
       <section className="content-area">
-        <header className="page-shell-header">
-          {!hideMobileMenu ? (
-            <button
-              type="button"
-              className="mobile-menu-btn"
-              onClick={() => setIsMobileSidebarOpen((s) => !s)}
-            >
-              {isMobileSidebarOpen ? <X size={18} /> : <MenuIcon size={18} />}
-            </button>
-          ) : null}
-          {renderedHeaderContent ? renderedHeaderContent : <h1>{title}</h1>}
-        </header>
-        <main className="page-shell-main">{children}</main>
+        <header className="page-shell-header" ref={setHeaderNode} />
+        <main className="page-shell-main">
+          <PageShellControlsContext.Provider value={controls}>
+            <Outlet />
+          </PageShellControlsContext.Provider>
+        </main>
       </section>
       {isMobileSidebarOpen ? (
         <button
@@ -482,4 +484,45 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
   );
 }
 
+function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
+  const controls = useContext(PageShellControlsContext);
+
+  if (!controls) {
+    // Not rendered under PageShellLayout (shouldn't normally happen) - render
+    // the content plainly rather than crash.
+    return children;
+  }
+
+  const { headerNode, isMobileSidebarOpen, openMobileSidebar, closeMobileSidebar, toggleMobileSidebar } = controls;
+
+  const renderedHeaderContent =
+    typeof headerContent === "function"
+      ? headerContent({ isMobileSidebarOpen, openMobileSidebar, closeMobileSidebar, toggleMobileSidebar })
+      : headerContent;
+
+  return (
+    <>
+      {headerNode
+        ? createPortal(
+            <>
+              {!hideMobileMenu ? (
+                <button
+                  type="button"
+                  className="mobile-menu-btn"
+                  onClick={toggleMobileSidebar}
+                >
+                  {isMobileSidebarOpen ? <X size={18} /> : <MenuIcon size={18} />}
+                </button>
+              ) : null}
+              {renderedHeaderContent ? renderedHeaderContent : <h1>{title}</h1>}
+            </>,
+            headerNode
+          )
+        : null}
+      {children}
+    </>
+  );
+}
+
 export default PageShell;
+export { PageShellLayout };

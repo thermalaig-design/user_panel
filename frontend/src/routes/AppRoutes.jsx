@@ -1,10 +1,11 @@
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { lazyPage } from "../utils/lazyPage";
 import { MODULE_FLAGS } from "../config/moduleFlags";
 import PermissionDeniedModal from "../components/common/PermissionDeniedModal";
 import { canViewModule, usePermissions } from "../context/PermissionsContext";
 import { isModuleEnabled, useModuleFlags } from "../context/ModuleFlagsContext";
+import { PageShellLayout } from "../components/layout/PageShell";
 
 const LoginPage = lazyPage(() => import("../pages/auth/LoginPage"));
 const SelectTrustPage = lazyPage(() => import("../pages/auth/SelectTrustPage"));
@@ -126,6 +127,21 @@ function ProtectedRoute({ children, moduleId, moduleIds }) {
   return children;
 }
 
+// Keeps a logged-in user out of the login/OTP screens (e.g. via Back or a
+// typed URL) by sending them to the page they landed on after login.
+// Not used on /auth/select-trust: "Switch Trust" opens it while logged in.
+const GUEST_LANDING_PATHS = ["/dashboard", "/products/list"];
+
+function GuestRoute({ children }) {
+  // Read once on mount: the login flow saves the session a moment before it
+  // navigates away, and re-checking mid-flow would redirect too early.
+  const [hadSessionOnMount] = useState(hasAuthSession);
+  if (!hadSessionOnMount) return children;
+  const landingPath = window.localStorage.getItem("postLoginLandingPath");
+  const target = GUEST_LANDING_PATHS.includes(landingPath) ? landingPath : "/dashboard";
+  return <Navigate to={target} replace />;
+}
+
 function ProfileModuleRoute({ children }) {
   return MODULE_FLAGS.memberProfile ? children : <Navigate to="/members" replace />;
 }
@@ -136,11 +152,12 @@ function AppRoutes() {
       <Route path="/" element={<Navigate to="/auth/login" replace />} />
 
       <Route path="/auth" element={<Navigate to="/auth/login" replace />} />
-      <Route path="/auth/login" element={withSuspense(LoginPage)} />
-      <Route path="/auth/verify-otp" element={withSuspense(VerifyOtpPage)} />
-      <Route path="/auth/secret-code" element={withSuspense(SecretCodePage)} />
+      <Route path="/auth/login" element={<GuestRoute>{withSuspense(LoginPage)}</GuestRoute>} />
+      <Route path="/auth/verify-otp" element={<GuestRoute>{withSuspense(VerifyOtpPage)}</GuestRoute>} />
+      <Route path="/auth/secret-code" element={<GuestRoute>{withSuspense(SecretCodePage)}</GuestRoute>} />
       <Route path="/auth/select-trust" element={withSuspense(SelectTrustPage)} />
 
+      <Route element={<PageShellLayout />}>
       <Route path="/home" element={<ProtectedRoute>{withSuspense(HomePage)}</ProtectedRoute>} />
       <Route path="/dashboard" element={<ProtectedRoute>{withSuspense(DashboardPage)}</ProtectedRoute>} />
       <Route path="/quick-access" element={<ProtectedRoute>{withSuspense(QuickAccessPage)}</ProtectedRoute>} />
@@ -199,6 +216,7 @@ function AppRoutes() {
       <Route path="/home/sponsor" element={<ProtectedRoute moduleId="sponsor">{withSuspense(SponsorPage)}</ProtectedRoute>} />
       <Route path="/home/sponsor/create_sponsor" element={<ProtectedRoute moduleId="sponsor">{withSuspense(SponsorCreatePage)}</ProtectedRoute>} />
       <Route path="/home/sponsor/edit_details" element={<ProtectedRoute moduleId="sponsor">{withSuspense(SponsorCreatePage)}</ProtectedRoute>} />
+      </Route>
     </Routes>
   );
 }
