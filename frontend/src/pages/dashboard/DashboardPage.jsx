@@ -1,6 +1,6 @@
 import { CalendarClock, FolderHeart, Lock, Megaphone, Share2, ShieldCheck, Users, UserSquare2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { isModuleEnabled, useModuleFlags } from "../../context/ModuleFlagsContext";
 import {
@@ -114,9 +114,24 @@ function displayValue(value, loading) {
   return loading ? "—" : value;
 }
 
-function InsightCard({ icon: Icon, tone, label, value, helper }) {
+function InsightCard({ icon: Icon, tone, label, value, helper, onClick }) {
   return (
-    <article className={`dashboard-insight-card ${tone}`}>
+    <article
+      className={`dashboard-insight-card ${tone}${onClick ? " clickable" : ""}`}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={
+        onClick
+          ? (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onClick(event);
+              }
+            }
+          : undefined
+      }
+    >
       <div className="dashboard-insight-head">
         <div>
           <span>{label}</span>
@@ -169,14 +184,34 @@ function DownloadsCard({ stats, onDownload, loading, animate, premium, subscript
   );
 }
 
-function ProductsOverviewCard({ data, loading }) {
+function SectionHeading({ children, onClick }) {
+  if (!onClick) return <h3>{children}</h3>;
+  return (
+    <h3
+      className="dashboard-section-heading-link"
+      role="button"
+      tabIndex={0}
+      onClick={onClick}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onClick(event);
+        }
+      }}
+    >
+      {children}
+    </h3>
+  );
+}
+
+function ProductsOverviewCard({ data, loading, onHeadingClick }) {
   const mostSold = data?.most_sold_product;
 
   return (
     <article className="dashboard-panel dashboard-products-overview">
       <div className="dashboard-section-head">
         <div>
-          <h3>Products Overview</h3>
+          <SectionHeading onClick={onHeadingClick}>Products Overview</SectionHeading>
           <p>This month&apos;s product activity</p>
         </div>
       </div>
@@ -235,6 +270,7 @@ function PremiumFeatureModal({ open, onClose }) {
 
 function DashboardPage() {
   const location = useLocation();
+  const navigate = useNavigate();
   const { flags, loading: moduleFlagsLoading } = useModuleFlags();
   const trust = useMemo(() => getSelectedTrust(), []);
   const userId = useMemo(() => getUserId(), []);
@@ -290,6 +326,8 @@ function DashboardPage() {
   const countAnimationPlayedRef = useRef(false);
   const productsOverviewEnabled = isModuleEnabled(flags, "products");
   const showProductsOverview = !moduleFlagsLoading && productsOverviewEnabled;
+  const executiveBodyEnabled = isModuleEnabled(flags, "executive-bodies");
+  const showExecutiveBodyInsights = !moduleFlagsLoading && executiveBodyEnabled;
   const isPremiumSubscription = String(subscriptionType || "").trim().toLowerCase() === "premium";
 
   useEffect(() => {
@@ -592,13 +630,17 @@ function DashboardPage() {
 
             <section className={`dashboard-main-grid${showProductsOverview ? " with-products" : ""}`}>
               {showProductsOverview ? (
-                <ProductsOverviewCard data={productsOverview} loading={productsOverviewLoading || moduleFlagsLoading} />
+                <ProductsOverviewCard
+                  data={productsOverview}
+                  loading={productsOverviewLoading || moduleFlagsLoading}
+                  onHeadingClick={() => navigate("/products")}
+                />
               ) : null}
 
               <article className="dashboard-panel">
                 <div className="dashboard-section-head">
                   <div>
-                    <h3>Recent Notices</h3>
+                    <SectionHeading onClick={() => navigate("/quick-access/noticeboard")}>Recent Notices</SectionHeading>
                   </div>
                 </div>
                 <div className="dashboard-list">
@@ -626,7 +668,7 @@ function DashboardPage() {
               <article className="dashboard-panel">
                 <div className="dashboard-section-head">
                   <div>
-                    <h3>Upcoming Events</h3>
+                    <SectionHeading onClick={() => navigate("/quick-access/events")}>Upcoming Events</SectionHeading>
                   </div>
                 </div>
                 <div className="dashboard-list">
@@ -651,7 +693,7 @@ function DashboardPage() {
 
               <article className="dashboard-panel dashboard-mini-grid">
                 <div className="dashboard-mini-title">
-                  <h3>Community Highlights</h3>
+                  <SectionHeading onClick={() => navigate("/quick-access")}>Community Highlights</SectionHeading>
                   <p>Live counts from gallery, noticeboard and executive members</p>
                 </div>
                 <div className="dashboard-insight-grid">
@@ -661,6 +703,7 @@ function DashboardPage() {
                     label="Gallery Uploads"
                     value={displayValue(dashboard?.gallery_uploads || 0, showLoadingState)}
                     helper="Total gallery photos count."
+                    onClick={() => navigate("/home/gallery")}
                   />
                   <InsightCard
                     icon={Megaphone}
@@ -668,21 +711,26 @@ function DashboardPage() {
                     label="Announcements"
                     value={displayValue(dashboard?.announcements_sent || 0, showLoadingState)}
                     helper="Total noticeboard count."
+                    onClick={() => navigate("/quick-access/noticeboard")}
                   />
-                  <InsightCard
-                    icon={ShieldCheck}
-                    tone="rose"
-                    label="Elected Members"
-                    value={displayValue(electedMembers, showLoadingState)}
-                    helper="Executive body elected members count."
-                  />
-                  <InsightCard
-                    icon={UserSquare2}
-                    tone="blue"
-                    label="Committee Members"
-                    value={displayValue(committeeMembers, showLoadingState)}
-                    helper="Executive body committee members count."
-                  />
+                  {showExecutiveBodyInsights && (
+                    <InsightCard
+                      icon={ShieldCheck}
+                      tone="rose"
+                      label="Elected Members"
+                      value={displayValue(electedMembers, showLoadingState)}
+                      helper="Executive body elected members count."
+                    />
+                  )}
+                  {showExecutiveBodyInsights && (
+                    <InsightCard
+                      icon={UserSquare2}
+                      tone="blue"
+                      label="Committee Members"
+                      value={displayValue(committeeMembers, showLoadingState)}
+                      helper="Executive body committee members count."
+                    />
+                  )}
                 </div>
               </article>
             </section>
