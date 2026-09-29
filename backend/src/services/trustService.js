@@ -297,6 +297,7 @@ function mapTrustPanelFeatureRow(feature = {}) {
     display_option: feature.display_option ?? feature.displayOption ?? null,
     default_display: feature.default_display ?? feature.defaultDisplay ?? null,
     display_in_app: feature.display_in_app ?? feature.displayInApp ?? null,
+    display_feature: feature.display_feature ?? feature.displayFeature ?? null,
     is_enabled: feature.is_enabled ?? feature.isEnabled ?? null
   };
 }

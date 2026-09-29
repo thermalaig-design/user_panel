@@ -127,6 +127,27 @@ function normalizeIdentifier(value) {
   return raw.toLowerCase();
 }
 
+async function checkUserPanelUser(identifier) {
+  const { data, error } = await supabase.rpc("check_userpanel_user", {
+    p_identifier: identifier
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  if (!data?.success || !data?.exists) {
+    return null;
+  }
+
+  return {
+    id: data.user_reg_id,
+    name: data.name || "",
+    email: data.email || "",
+    mobile: data.mobile || ""
+  };
+}
+
 const TRUST_SELECTION_CHALLENGE_TTL = "5m";
 
 function signAuthToken(payload) {
@@ -721,7 +742,7 @@ export async function requestOtp(req, res) {
       return res.status(400).json({ success: false, message: "email or mobile number is required" });
     }
 
-    const identity = await findAuthIdentity(identifier);
+    const identity = await checkUserPanelUser(identifier);
     console.info("[auth][request-otp] identity lookup", {
       found: Boolean(identity),
       source: identity?.source || null,

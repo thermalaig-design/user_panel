@@ -4,6 +4,8 @@ import { fetchMyPermissions } from "../../services/permissionsService";
 import { fetchTrustPanelDetails } from "../../services/trustService";
 import { safeSetItem } from "../../utils/safeStorage";
 
+export const POST_LOGIN_LANDING_KEY = "postLoginLandingPath";
+
 async function canLandOnProductList(trustId) {
   try {
     const [flags, permissions] = await Promise.all([
@@ -49,10 +51,16 @@ export async function completeLoginAndNavigate({ data, navigate }) {
     // Keep routing fast; Dashboard can still fetch trust panel details later.
   });
 
+  // replace: true drops the login/OTP/select-trust steps from history so Back
+  // from the landing page can't reopen them. The landing path is remembered
+  // so GuestRoute can send a logged-in user back to the same page.
   if (await canLandOnProductList(trust.id)) {
-    navigate("/products/list", { state: { trust } });
+    safeSetItem(POST_LOGIN_LANDING_KEY, "/products/list");
+    navigate("/products/list", { replace: true, state: { trust } });
     return;
   }
+
+  safeSetItem(POST_LOGIN_LANDING_KEY, "/dashboard");
 
   try {
     const [dashboardPayload, appDownloadsPayload] = await Promise.all([
@@ -61,6 +69,7 @@ export async function completeLoginAndNavigate({ data, navigate }) {
     ]);
 
     navigate("/dashboard", {
+      replace: true,
       state: {
         trust,
         dashboard: dashboardPayload?.data || null,
@@ -68,6 +77,6 @@ export async function completeLoginAndNavigate({ data, navigate }) {
       }
     });
   } catch {
-    navigate("/dashboard", { state: { trust } });
+    navigate("/dashboard", { replace: true, state: { trust } });
   }
 }
