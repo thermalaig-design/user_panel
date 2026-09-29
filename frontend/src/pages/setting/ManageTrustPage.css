@@ -796,7 +796,10 @@
 .manage-trust-crop-preview img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  /* Matches createSquareLogoDataUrl's cover-style crop (fills the square,
+     crops the overflow) - "contain" would letterbox the whole image instead
+     and mislead the preview into showing something Apply doesn't produce. */
+  object-fit: cover;
   transform: translate(var(--logo-crop-x, 0%), var(--logo-crop-y, 0%)) scale(var(--logo-crop-zoom, 1));
   transform-origin: center;
 }

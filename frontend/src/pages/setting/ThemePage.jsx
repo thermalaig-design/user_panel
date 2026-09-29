@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Eye, Loader2, Palette, Pencil, Plus, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Eye, Loader2, Palette, Pencil, Plus } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
-import { fetchTrustDetails } from "../../services/trustService";
+import { fetchTrustDetails, fetchTrustPanelDetails } from "../../services/trustService";
 import {
   assignTemplateToTrust,
   createCustomTheme,
@@ -10,22 +10,51 @@ import {
   fetchCustomThemes,
   updateCustomTheme
 } from "../../services/themeService";
+import ThemeLivePreview from "./ThemeLivePreview";
 import "./ThemePage.css";
 
 const STORAGE_THEME_KEY = "selectedThemeTemplateId";
 const SETU_TRUST_ID = "7dfd3e03-7ff9-4543-9485-e169a4586738";
 
 const HOME_LAYOUT_OPTIONS = [
-  { key: "trustList", label: "Trust List" },
   { key: "marquee", label: "Marquee" },
   { key: "sponsors", label: "Sponsors" },
   { key: "gallery", label: "Gallery" },
-  { key: "quickActions", label: "Quick Actions" },
   { key: "App Gallery", label: "App Gallery" },
-  { key: "Product", label: "Product" },
-  { key: "Launch App", label: "Launch App" }
+  { key: "Product", label: "Product" }
 ];
-const LAYOUT_MODE_SECTIONS = ["gallery", "sponsors", "App Gallery", "Product", "Launch App"];
+// Home features the RPC returns that aren't arrangeable home sections, so the
+// theme editor never offers them (matched on lowercased feature name).
+const EXCLUDED_LAYOUT_FEATURES = ["member banner"];
+// Feature names whose saved home_layout key predates the feature-driven list;
+// keeping these keys means already-saved themes still line up.
+const FEATURE_LAYOUT_KEYS = {
+  gallery: "gallery",
+  sponsors: "sponsors",
+  marquee: "marquee",
+  "app gallery": "App Gallery",
+  products: "Product"
+};
+// Layout keys rendered as full-width home sections; any other feature is a
+// quick-action style tile.
+const SECTION_LAYOUT_KEYS = ["gallery", "sponsors", "marquee", "App Gallery", "Product", "Directory", "Member banner"];
+const LAYOUT_MODE_SECTIONS = ["gallery", "sponsors", "App Gallery", "Product", "Directory", "Member banner"];
+// Sections that still auto-include like a tile (always on unless removed),
+// but keep their own box-vs-content choice - defaults to box on first add so
+// existing behavior (a plain tile) doesn't change until an admin opts in.
+const AUTO_INCLUDE_BOX_DEFAULT_SECTIONS = ["Product", "Directory"];
+// Quick Action isn't backed by a real feature toggle - it's a hardcoded,
+// always-on tile so admins can position it among the other home sections.
+const QUICK_ACTION_LAYOUT_KEY = "Quick Action";
+const QUICK_ACTION_LAYOUT_OPTION = {
+  key: QUICK_ACTION_LAYOUT_KEY,
+  label: "Quick Action",
+  sublabel: "Quick Action",
+  builtIn: true,
+  autoInclude: true,
+  modes: [],
+  kind: "tile"
+};
 const LAYOUT_MODE_OPTIONS = [
   { value: "content", label: "Content" },
   { value: "box", label: "Box" }
@@ -118,41 +147,43 @@ function getPreviewPalette(theme) {
   };
 }
 
-function ThemeCard({ theme, active, trustName, onView, onApply, onEdit }) {
+function ThemeCard({ theme, active, trustName, layoutOptions, onView, onApply, onEdit }) {
   const palette = getPreviewPalette(theme);
   const cardTitle = theme.name || "Unnamed Theme";
   const orgName = trustName || "Org Name";
   const canEdit = theme.is_custom && theme.is_my;
+  const optionKeys = new Set((layoutOptions || []).map((opt) => opt.key));
+  const cardHomeLayout = [...new Set(theme.home_layout || [])].filter((key) => optionKeys.has(key));
 
   return (
     <article className={active ? "theme-card active" : "theme-card"}>
-      <button type="button" className="theme-card-preview" onClick={onView} aria-label={`View ${cardTitle}`}>
-        <div
-          className="theme-card-preview-shell"
-          style={{
-            background: `linear-gradient(135deg, ${palette.sidebar} 0%, ${palette.navbar} 100%)`
-          }}
-        >
-          <div className="theme-card-preview-app" style={{ background: palette.pageBg }}>
-            <div className="theme-card-preview-minihead">
-              <span style={{ color: palette.heading }}>{orgName}</span>
-              <span style={{ color: palette.heading }}>Menu</span>
-            </div>
-            <div className="theme-card-preview-minirow dark" style={{ background: palette.quickActions, color: palette.quickActionText }}>
-              Sample quick action
-            </div>
-            <div className="theme-card-preview-minirow gold" style={{ background: palette.button, color: palette.buttonText }}>
-              Donate Now
-            </div>
-            <div className="theme-card-preview-minirow dark gradient" style={{ background: `linear-gradient(90deg, ${palette.footer} 0%, ${palette.buttonAlt} 100%)`, color: palette.buttonAltText }}>
-              Emergency update running...
-            </div>
-            <div className="theme-card-preview-minifooter" style={{ background: palette.footer, color: palette.homeFooterText }}>
-              Home | Profile
-            </div>
+      <div
+        className="theme-card-preview"
+        role="button"
+        tabIndex={0}
+        onClick={onView}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onView();
+          }
+        }}
+        aria-label={`View ${cardTitle}`}
+      >
+        <div className="theme-card-preview-shell">
+          <div className="theme-card-preview-live">
+            <ThemeLivePreview
+              themeConfig={theme.theme_config}
+              homeLayout={cardHomeLayout}
+              layoutOptions={layoutOptions}
+              homeLayoutModes={theme.home_layout_modes || {}}
+              animations={theme.animations || {}}
+              trustName={orgName}
+              compact
+            />
           </div>
         </div>
-      </button>
+      </div>
 
       <div className="theme-card-body">
         <div className="theme-card-top">
@@ -341,7 +372,126 @@ function mergeThemeConfig(existing) {
   return merged;
 }
 
-const DEFAULT_HOME_LAYOUT = ["gallery", "sponsors", "marquee", "trustList", "quickActions"];
+const DEFAULT_HOME_LAYOUT = ["gallery", "sponsors", "marquee"];
+
+function normalizeDisplay(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+// display_option "home" = the feature can only live on home, so it goes
+// straight into the layout.
+function isFixedHomeFeature(feature) {
+  return normalizeDisplay(feature?.display_option) === "home";
+}
+
+// Enabled features that belong on home: fixed-home ones, plus "both" ones the
+// admin pointed at home in Features control (display_in_app, with the same
+// default_display fallback that page uses).
+function isHomeFeature(feature) {
+  if (feature?.is_enabled !== true) return false;
+  if (isFixedHomeFeature(feature)) return true;
+  const chosen = normalizeDisplay(feature?.display_in_app || feature?.default_display);
+  return normalizeDisplay(feature?.display_option) === "both" && chosen === "home";
+}
+
+// display_feature is a comma-separated list from the RPC ("box" or
+// "box, content"); only known modes are kept.
+function parseDisplayModes(value) {
+  const known = LAYOUT_MODE_OPTIONS.map((opt) => opt.value);
+  return String(value || "")
+    .split(",")
+    .map((part) => part.trim().toLowerCase())
+    .filter((part, index, list) => known.includes(part) && list.indexOf(part) === index);
+}
+
+// Built-in sections (and the offline fallback list) have no display_feature,
+// so they keep the old hardcoded rule.
+function staticModesFor(key) {
+  return LAYOUT_MODE_SECTIONS.includes(key) ? LAYOUT_MODE_OPTIONS.map((opt) => opt.value) : [];
+}
+
+// The mode a section actually uses: the saved choice if it's allowed, else
+// the only allowed mode, else "content" (the historical default). With no
+// mode info at all, the saved choice is left alone.
+function effectiveLayoutMode(option, savedMode) {
+  const modes = option?.modes || [];
+  if (modes.length === 0) return savedMode || "content";
+  if (modes.includes(savedMode)) return savedMode;
+  if (modes.length === 1) return modes[0];
+  return modes.includes("content") ? "content" : modes[0];
+}
+
+function hasModeChoice(option) {
+  return (option?.modes || []).length > 1;
+}
+
+function featureLayoutKey(feature) {
+  const name = String(feature?.name || "").trim();
+  return FEATURE_LAYOUT_KEYS[name.toLowerCase()] || name;
+}
+
+// Home layout options for the editor: the trust's enabled home features (from
+// the manage_user_panel_by_trust_details view response) plus the built-in
+// sections. `features === null` means they couldn't be loaded, so fall back to
+// the static list rather than blocking theme editing.
+function buildLayoutOptions(features) {
+  if (!Array.isArray(features)) {
+    return [
+      ...HOME_LAYOUT_OPTIONS.map((opt) => ({
+        ...opt,
+        sublabel: opt.key,
+        builtIn: false,
+        modes: staticModesFor(opt.key),
+        kind: SECTION_LAYOUT_KEYS.includes(opt.key) ? "section" : "tile"
+      })),
+      QUICK_ACTION_LAYOUT_OPTION
+    ];
+  }
+
+  const options = [QUICK_ACTION_LAYOUT_OPTION];
+  const seen = new Set();
+  for (const feature of features.filter(isHomeFeature)) {
+    if (EXCLUDED_LAYOUT_FEATURES.includes(String(feature.name || "").trim().toLowerCase())) continue;
+    const key = featureLayoutKey(feature);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const kind = SECTION_LAYOUT_KEYS.includes(key) ? "section" : "tile";
+    options.push({
+      key,
+      label: String(feature.display_name || "").trim() || feature.name,
+      sublabel: feature.name,
+      builtIn: false,
+      // Tile-kind features (Achievements, Donation, Events...) only ever
+      // render as a quick-action tile, so there's no reason to gate them
+      // behind Add - they're always on, like a fixed-home feature. Product
+      // and Directory keep their box/content toggle but also always show
+      // (defaulting to box - see the layout-sync effect below).
+      autoInclude: isFixedHomeFeature(feature) || kind === "tile" || AUTO_INCLUDE_BOX_DEFAULT_SECTIONS.includes(key),
+      modes: parseDisplayModes(feature.display_feature),
+      kind
+    });
+  }
+  return options;
+}
+
+// Starting layout for a new theme: the usual default order first, then the
+// remaining fixed-home features. "both" features stay opt-in via Add.
+function defaultLayoutFor(options) {
+  const starters = new Set(options.filter((opt) => opt.autoInclude).map((opt) => opt.key));
+  const base = DEFAULT_HOME_LAYOUT.filter((key) => starters.has(key));
+  const extras = options.filter((opt) => opt.autoInclude && !base.includes(opt.key)).map((opt) => opt.key);
+  return [...base, ...extras];
+}
+
+// Seeds "box" as the mode for any of AUTO_INCLUDE_BOX_DEFAULT_SECTIONS that
+// just got added to the layout and doesn't already have a saved mode choice.
+function withBoxDefaults(addedKeys, modes) {
+  const toSeed = AUTO_INCLUDE_BOX_DEFAULT_SECTIONS.filter((key) => addedKeys.includes(key) && !modes[key]);
+  if (toSeed.length === 0) return modes;
+  const seeded = { ...modes };
+  for (const key of toSeed) seeded[key] = "box";
+  return seeded;
+}
 
 const EMPTY_THEME_FORM = {
   name: "",
@@ -356,12 +506,16 @@ const EMPTY_THEME_FORM = {
 
 function themeToFormValues(theme) {
   if (!theme) return EMPTY_THEME_FORM;
+  const savedLayout = Array.isArray(theme.home_layout) && theme.home_layout.length > 0 ? theme.home_layout : DEFAULT_HOME_LAYOUT;
   return {
     name: theme.name || "",
     description: theme.description || "",
     templateKey: theme.template_key || TEMPLATE_KEY_OPTIONS[0] || "",
     themeConfig: mergeThemeConfig(theme.theme_config),
-    homeLayout: Array.isArray(theme.home_layout) && theme.home_layout.length > 0 ? theme.home_layout : DEFAULT_HOME_LAYOUT,
+    // Older saves (or a feature getting re-matched under a different alias)
+    // could leave the same section key in here twice, which doubles its tile
+    // in the editor/preview - dedupe on load so re-saving cleans it up.
+    homeLayout: [...new Set(savedLayout)],
     homeLayoutModes: theme.home_layout_modes || {},
     animations: theme.animations || {},
     customCss: theme.custom_css || ""
@@ -384,7 +538,7 @@ function AddSectionModal({ options, onAdd, onClose }) {
             <div className="theme-add-modal-row" key={opt.key}>
               <div>
                 <strong>{opt.label}</strong>
-                <span>{opt.key}</span>
+                <span>{opt.sublabel}</span>
               </div>
               <button type="button" className="theme-add-modal-btn" onClick={() => onAdd(opt.key)}>
                 Add
@@ -399,16 +553,81 @@ function AddSectionModal({ options, onAdd, onClose }) {
   );
 }
 
-function ThemeEditorModal({ mode, initialTheme, saving, error, onClose, onSubmit }) {
+function ThemeEditorModal({ mode, initialTheme, trustName, homeFeatures, featuresStatus, saving, error, onClose, onSubmit }) {
   const [form, setForm] = useState(() => themeToFormValues(initialTheme));
-  const [showAdvanced, setShowAdvanced] = useState(false);
   const [advancedJson, setAdvancedJson] = useState("");
   const [advancedJsonError, setAdvancedJsonError] = useState("");
   const [showAddSection, setShowAddSection] = useState(false);
+  const [showMobilePreview, setShowMobilePreview] = useState(false);
+  const [homeLayoutExpanded, setHomeLayoutExpanded] = useState(true);
+  const layoutTouchedRef = useRef(false);
+  const layoutSyncedRef = useRef(false);
 
-  const availableSections = HOME_LAYOUT_OPTIONS.filter((opt) => !form.homeLayout.includes(opt.key));
+  const featuresLoading = featuresStatus === "loading";
+  const layoutOptions = useMemo(
+    () => buildLayoutOptions(featuresStatus === "error" ? null : homeFeatures || []),
+    [homeFeatures, featuresStatus]
+  );
+  // "Member banner" is excluded from layoutOptions (it isn't arrangeable),
+  // but its is_enabled still controls whether the preview shows it at all.
+  // Fails open (loading/error/missing) to match the rest of the app's
+  // is_enabled conventions.
+  const memberBannerEnabled = useMemo(() => {
+    if (featuresLoading || featuresStatus === "error" || !Array.isArray(homeFeatures)) return true;
+    const feature = homeFeatures.find((f) => String(f?.name || "").trim().toLowerCase() === "member banner");
+    return !feature || feature.is_enabled !== false;
+  }, [homeFeatures, featuresStatus, featuresLoading]);
+  const optionByKey = useMemo(() => new Map(layoutOptions.map((opt) => [opt.key, opt])), [layoutOptions]);
 
-  const previewTheme = { theme_config: form.themeConfig };
+  // Once features arrive: a new theme starts from the default layout; a saved
+  // theme gets any fixed-home feature it's missing appended, since those always
+  // show directly. Runs once, so removing one afterwards sends it to Add.
+  useEffect(() => {
+    if (featuresStatus !== "ready" || layoutSyncedRef.current || layoutTouchedRef.current) return;
+    layoutSyncedRef.current = true;
+    if (mode === "create") {
+      const layout = defaultLayoutFor(layoutOptions);
+      setForm((prev) => ({
+        ...prev,
+        homeLayout: layout,
+        homeLayoutModes: withBoxDefaults(layout, prev.homeLayoutModes)
+      }));
+      return;
+    }
+    setForm((prev) => {
+      const missing = layoutOptions
+        .filter((opt) => opt.autoInclude && !prev.homeLayout.includes(opt.key))
+        .map((opt) => opt.key);
+      if (missing.length === 0) return prev;
+      return {
+        ...prev,
+        homeLayout: [...prev.homeLayout, ...missing],
+        homeLayoutModes: withBoxDefaults(missing, prev.homeLayoutModes)
+      };
+    });
+  }, [mode, featuresStatus, layoutOptions]);
+
+  // Saved sections whose feature is now off (or moved to the sidebar) stay in
+  // form.homeLayout so they come back in place if re-enabled, but are hidden
+  // here. If features failed to load, nothing is hidden.
+  const visibleLayout = featuresStatus === "error"
+    ? form.homeLayout
+    : form.homeLayout.filter((key) => optionByKey.has(key));
+
+  const availableSections = layoutOptions.filter((opt) => !form.homeLayout.includes(opt.key));
+
+  // Modes resolved against each feature's display_feature, so a box-only
+  // feature is always saved and previewed as box. Hidden sections keep
+  // whatever was saved for them.
+  const effectiveModes = useMemo(() => {
+    const next = { ...form.homeLayoutModes };
+    for (const key of form.homeLayout) {
+      const option = optionByKey.get(key);
+      if (!option) continue;
+      next[key] = effectiveLayoutMode(option, form.homeLayoutModes[key]);
+    }
+    return next;
+  }, [form.homeLayout, form.homeLayoutModes, optionByKey]);
 
   const setFlatColor = (field, value) => {
     setForm((prev) => ({ ...prev, themeConfig: { ...prev.themeConfig, [field]: value } }));
@@ -422,23 +641,23 @@ function ThemeEditorModal({ mode, initialTheme, saving, error, onClose, onSubmit
   };
 
   const addSection = (key) => {
+    layoutTouchedRef.current = true;
     setForm((prev) => ({ ...prev, homeLayout: [...prev.homeLayout, key] }));
   };
 
-  const removeSection = (key) => {
-    setForm((prev) => ({
-      ...prev,
-      homeLayout: prev.homeLayout.filter((item) => item !== key),
-      homeLayoutModes: Object.fromEntries(Object.entries(prev.homeLayoutModes).filter(([k]) => k !== key))
-    }));
-  };
-
+  // `index` is a position in the visible list; swap the two visible keys in
+  // the full saved layout so hidden sections keep their positions.
   const moveSection = (index, direction) => {
+    const key = visibleLayout[index];
+    const otherKey = visibleLayout[index + direction];
+    if (!key || !otherKey) return;
+    layoutTouchedRef.current = true;
     setForm((prev) => {
       const next = [...prev.homeLayout];
-      const targetIndex = index + direction;
-      if (targetIndex < 0 || targetIndex >= next.length) return prev;
-      [next[index], next[targetIndex]] = [next[targetIndex], next[index]];
+      const from = next.indexOf(key);
+      const to = next.indexOf(otherKey);
+      if (from < 0 || to < 0) return prev;
+      [next[from], next[to]] = [next[to], next[from]];
       return { ...prev, homeLayout: next };
     });
   };
@@ -477,23 +696,31 @@ function ThemeEditorModal({ mode, initialTheme, saving, error, onClose, onSubmit
       templateKey: form.templateKey.trim(),
       themeConfig,
       homeLayout: form.homeLayout,
-      homeLayoutModes: form.homeLayoutModes,
+      homeLayoutModes: effectiveModes,
       animations: form.animations,
       customCss: form.customCss
     });
   };
 
   return (
+    <>
     <div className="theme-modal-overlay" role="presentation" onClick={onClose}>
-      <div className="theme-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-        <div className="theme-modal-head">
+      <div className="theme-modal theme-editor-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
+        <div className="theme-modal-head theme-editor-modal-head">
           <div>
             <h3>{mode === "edit" ? "Edit Theme" : "Create Theme"}</h3>
             <p>Design colors, home sections and animations for this app.</p>
           </div>
-          <button type="button" className="theme-modal-close" onClick={onClose} aria-label="Close">x</button>
+          <div className="theme-modal-head-actions">
+            <button type="button" className="theme-mobile-preview-btn" onClick={() => setShowMobilePreview(true)}>
+              <Eye size={14} />
+              Live preview
+            </button>
+            <button type="button" className="theme-modal-close" onClick={onClose} aria-label="Close">x</button>
+          </div>
         </div>
 
+        <div className="theme-editor-modal-body">
         <form className="theme-editor-form" onSubmit={handleSubmit}>
           {error ? <div className="theme-error">{error}</div> : null}
           {advancedJsonError ? <div className="theme-error">{advancedJsonError}</div> : null}
@@ -509,28 +736,6 @@ function ThemeEditorModal({ mode, initialTheme, saving, error, onClose, onSubmit
                   placeholder="e.g. Festive Blue"
                   required
                 />
-              </label>
-
-              <label className="theme-editor-field">
-                <span>Description</span>
-                <input
-                  type="text"
-                  value={form.description}
-                  onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
-                  placeholder="Optional short description"
-                />
-              </label>
-
-              <label className="theme-editor-field">
-                <span>Template key</span>
-                <select
-                  value={form.templateKey}
-                  onChange={(e) => setForm((prev) => ({ ...prev, templateKey: e.target.value }))}
-                >
-                  {TEMPLATE_KEY_OPTIONS.map((key) => (
-                    <option key={key} value={key}>{key}</option>
-                  ))}
-                </select>
               </label>
 
               <div className="theme-editor-color-row">
@@ -560,12 +765,20 @@ function ThemeEditorModal({ mode, initialTheme, saving, error, onClose, onSubmit
                 </label>
               </div>
 
-              <div className="theme-editor-field">
-                <span>Colors by section</span>
+              <details className="theme-editor-field theme-editor-color-section">
+                <summary>
+                  Colors by section
+                  <span className="theme-editor-color-section-icon">
+                    <ChevronDown size={18} />
+                  </span>
+                </summary>
                 <div className="theme-editor-color-groups">
                   {COLOR_GROUPS.map((groupDef) => (
                     <details className="theme-editor-color-group" key={groupDef.group}>
-                      <summary>{groupDef.title}</summary>
+                      <summary>
+                        {groupDef.title}
+                        <ChevronDown size={16} className="theme-editor-color-group-icon" />
+                      </summary>
                       <div className="theme-editor-color-grid">
                         {groupDef.fields.map(([field, label]) => (
                           <label className="theme-editor-field" key={field}>
@@ -581,58 +794,82 @@ function ThemeEditorModal({ mode, initialTheme, saving, error, onClose, onSubmit
                     </details>
                   ))}
                 </div>
-              </div>
+              </details>
 
               <div className="theme-editor-field">
                 <div className="theme-editor-layout-head">
-                  <span>Home layout</span>
-                  <button type="button" className="theme-editor-add-btn" onClick={() => setShowAddSection(true)}>
+                  <button
+                    type="button"
+                    className="theme-editor-layout-collapse"
+                    onClick={() => setHomeLayoutExpanded((prev) => !prev)}
+                    aria-expanded={homeLayoutExpanded}
+                  >
+                    <ChevronDown size={16} className={homeLayoutExpanded ? "theme-select-chevron open" : "theme-select-chevron"} />
+                    <span>Home layout</span>
+                  </button>
+                  <button type="button" className="theme-editor-add-btn" onClick={() => setShowAddSection(true)} disabled={featuresLoading}>
                     <Plus size={13} />
                     Add
                   </button>
                 </div>
-                <div className="theme-editor-layout-list">
-                  {form.homeLayout.map((key, index) => {
-                    const option = HOME_LAYOUT_OPTIONS.find((opt) => opt.key === key);
-                    const mode = form.homeLayoutModes[key] || "content";
-                    return (
-                      <div className="theme-editor-layout-card" key={key}>
-                        <div className="theme-editor-layout-card-info">
-                          <strong>{option?.label || key}</strong>
-                          <span>{key}</span>
-                        </div>
-
-                        {LAYOUT_MODE_SECTIONS.includes(key) ? (
-                          <div className="theme-editor-mode-toggle">
-                            {LAYOUT_MODE_OPTIONS.map((opt) => (
-                              <button
-                                type="button"
-                                key={opt.value}
-                                className={mode === opt.value ? "active" : ""}
-                                onClick={() => setSectionMode(key, opt.value)}
-                              >
-                                {opt.label}
-                              </button>
-                            ))}
-                          </div>
-                        ) : null}
-
-                        <div className="theme-editor-layout-card-actions">
-                          <button type="button" onClick={() => moveSection(index, -1)} disabled={index === 0} aria-label={`Move ${key} up`}>
-                            <ArrowUp size={13} />
-                          </button>
-                          <button type="button" onClick={() => moveSection(index, 1)} disabled={index === form.homeLayout.length - 1} aria-label={`Move ${key} down`}>
-                            <ArrowDown size={13} />
-                          </button>
-                          <span className="theme-editor-order-badge">{index + 1}</span>
-                          <button type="button" className="theme-editor-remove" onClick={() => removeSection(key)} aria-label={`Remove ${key}`}>
-                            <X size={13} />
-                          </button>
-                        </div>
+                {homeLayoutExpanded ? (
+                  <>
+                    {featuresStatus === "error" ? (
+                      <div className="theme-editor-layout-note">Couldn't load features, so showing the default sections.</div>
+                    ) : null}
+                    {featuresStatus === "ready" && !layoutOptions.some((opt) => !opt.builtIn) ? (
+                      <div className="theme-editor-layout-note">No features are enabled for the home page. Turn some on in Features control.</div>
+                    ) : null}
+                    {featuresLoading ? (
+                      <div className="theme-editor-layout-note">
+                        <Loader2 className="theme-editor-spin" size={14} />
+                        Loading features...
                       </div>
-                    );
-                  })}
-                </div>
+                    ) : (
+                    <div className="theme-editor-layout-list">
+                      {visibleLayout.map((key, index) => {
+                        const option = optionByKey.get(key);
+                        const mode = effectiveModes[key] || "content";
+                        return (
+                          <div className="theme-editor-layout-card" key={key}>
+                            <div className="theme-editor-layout-card-info">
+                              <strong>{option?.label || key}</strong>
+                              <span>
+                                {option?.sublabel || key}
+                              </span>
+                            </div>
+
+                            {hasModeChoice(option) ? (
+                              <div className="theme-editor-mode-toggle">
+                                {LAYOUT_MODE_OPTIONS.map((opt) => (
+                                  <button
+                                    type="button"
+                                    key={opt.value}
+                                    className={mode === opt.value ? "active" : ""}
+                                    onClick={() => setSectionMode(key, opt.value)}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                ))}
+                              </div>
+                            ) : null}
+
+                            <div className="theme-editor-layout-card-actions">
+                              <button type="button" onClick={() => moveSection(index, -1)} disabled={index === 0} aria-label={`Move ${key} up`}>
+                                <ArrowUp size={13} />
+                              </button>
+                              <button type="button" onClick={() => moveSection(index, 1)} disabled={index === visibleLayout.length - 1} aria-label={`Move ${key} down`}>
+                                <ArrowDown size={13} />
+                              </button>
+                              <span className="theme-editor-order-badge">{index + 1}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    )}
+                  </>
+                ) : null}
               </div>
 
               {showAddSection ? (
@@ -643,8 +880,13 @@ function ThemeEditorModal({ mode, initialTheme, saving, error, onClose, onSubmit
                 />
               ) : null}
 
-              <div className="theme-editor-field">
-                <span>Animations</span>
+              <details className="theme-editor-field theme-editor-color-section">
+                <summary>
+                  Animations
+                  <span className="theme-editor-color-section-icon">
+                    <ChevronDown size={18} />
+                  </span>
+                </summary>
                 <div className="theme-editor-animations">
                   {ANIMATION_TARGETS.map((target) => (
                     <label className="theme-editor-field" key={target.key}>
@@ -660,58 +902,20 @@ function ThemeEditorModal({ mode, initialTheme, saving, error, onClose, onSubmit
                     </label>
                   ))}
                 </div>
-              </div>
-
-              <button type="button" className="theme-editor-advanced-toggle" onClick={() => setShowAdvanced((prev) => !prev)}>
-                <ChevronDown size={16} className={showAdvanced ? "theme-select-chevron open" : "theme-select-chevron"} />
-                Advanced
-              </button>
-              {showAdvanced ? (
-                <>
-                  <label className="theme-editor-field">
-                    <span>Custom CSS</span>
-                    <textarea
-                      rows={6}
-                      value={form.customCss}
-                      onChange={(e) => setForm((prev) => ({ ...prev, customCss: e.target.value }))}
-                      placeholder="Optional custom CSS overrides"
-                    />
-                  </label>
-                  <label className="theme-editor-field">
-                    <span>Full theme config (JSON) — overrides the color pickers above if filled in</span>
-                    <textarea
-                      rows={10}
-                      value={advancedJson}
-                      onChange={(e) => setAdvancedJson(e.target.value)}
-                      placeholder={JSON.stringify(form.themeConfig, null, 2)}
-                    />
-                  </label>
-                </>
-              ) : null}
+              </details>
             </div>
 
             <div className="theme-editor-preview">
               <span className="theme-editor-preview-label">Live preview</span>
-              <div className="theme-card-preview-shell" style={{ background: `linear-gradient(135deg, ${getPreviewPalette(previewTheme).sidebar} 0%, ${getPreviewPalette(previewTheme).navbar} 100%)` }}>
-                <div className="theme-card-preview-app" style={{ background: getPreviewPalette(previewTheme).pageBg }}>
-                  <div className="theme-card-preview-minihead">
-                    <span style={{ color: getPreviewPalette(previewTheme).heading }}>{form.name || "Theme"}</span>
-                    <span style={{ color: getPreviewPalette(previewTheme).heading }}>Menu</span>
-                  </div>
-                  <div className="theme-card-preview-minirow dark" style={{ background: getPreviewPalette(previewTheme).quickActions, color: getPreviewPalette(previewTheme).quickActionText }}>
-                    Sample quick action
-                  </div>
-                  <div className="theme-card-preview-minirow gold" style={{ background: getPreviewPalette(previewTheme).button, color: getPreviewPalette(previewTheme).buttonText }}>
-                    Donate Now
-                  </div>
-                  <div className="theme-card-preview-minirow dark gradient" style={{ background: `linear-gradient(90deg, ${getPreviewPalette(previewTheme).footer} 0%, ${getPreviewPalette(previewTheme).buttonAlt} 100%)`, color: getPreviewPalette(previewTheme).buttonAltText }}>
-                    Emergency update running...
-                  </div>
-                  <div className="theme-card-preview-minifooter" style={{ background: getPreviewPalette(previewTheme).footer, color: getPreviewPalette(previewTheme).homeFooterText }}>
-                    Home | Profile
-                  </div>
-                </div>
-              </div>
+              <ThemeLivePreview
+                themeConfig={form.themeConfig}
+                homeLayout={featuresLoading ? [] : visibleLayout}
+                layoutOptions={layoutOptions}
+                homeLayoutModes={effectiveModes}
+                animations={form.animations}
+                trustName={trustName}
+                memberBannerEnabled={memberBannerEnabled}
+              />
             </div>
           </div>
 
@@ -725,8 +929,32 @@ function ThemeEditorModal({ mode, initialTheme, saving, error, onClose, onSubmit
             </button>
           </div>
         </form>
+        </div>
       </div>
     </div>
+
+    {showMobilePreview ? (
+      <div className="theme-modal-overlay theme-mobile-preview-overlay" role="presentation" onClick={() => setShowMobilePreview(false)}>
+        <div className="theme-mobile-preview-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
+          <div className="theme-modal-head">
+            <div>
+              <h3>Live preview</h3>
+            </div>
+            <button type="button" className="theme-modal-close" onClick={() => setShowMobilePreview(false)} aria-label="Close">x</button>
+          </div>
+          <ThemeLivePreview
+            themeConfig={form.themeConfig}
+            homeLayout={featuresLoading ? [] : visibleLayout}
+            layoutOptions={layoutOptions}
+            homeLayoutModes={effectiveModes}
+            animations={form.animations}
+            trustName={trustName}
+            memberBannerEnabled={memberBannerEnabled}
+          />
+        </div>
+      </div>
+    ) : null}
+    </>
   );
 }
 
@@ -742,11 +970,16 @@ export default function ThemePage() {
   const [selectedTemplateId, setSelectedTemplateId] = useState(() => localStorage.getItem(STORAGE_THEME_KEY) || "");
   const [showSelectModal, setShowSelectModal] = useState(false);
   const [detailTheme, setDetailTheme] = useState(null);
+  // True when the detail modal was opened from the Select Theme modal, so
+  // closing it returns there instead of to the page grid.
+  const [detailFromSelectModal, setDetailFromSelectModal] = useState(false);
   const [applyingId, setApplyingId] = useState("");
   const [themeFilter, setThemeFilter] = useState("all");
   const [editorState, setEditorState] = useState(null); // { mode: "create" | "edit", theme }
   const [editorSaving, setEditorSaving] = useState(false);
   const [editorError, setEditorError] = useState("");
+  const [homeFeatures, setHomeFeatures] = useState([]);
+  const [featuresStatus, setFeaturesStatus] = useState("loading"); // loading | ready | error
 
   useEffect(() => {
     if (!locationTrustId) {
@@ -798,7 +1031,33 @@ export default function ThemePage() {
     };
   }, [locationTrustId]);
 
+  // Features (manage_user_panel_by_trust_details view) drive which sections the
+  // theme editor's Home layout offers. Loaded separately so a failure here
+  // never blocks the theme list.
+  useEffect(() => {
+    if (!locationTrustId) return undefined;
+    let active = true;
+    setFeaturesStatus("loading");
+    fetchTrustPanelDetails(locationTrustId)
+      .then((panel) => {
+        if (!active) return;
+        setHomeFeatures(Array.isArray(panel?.features) ? panel.features : []);
+        setFeaturesStatus("ready");
+      })
+      .catch(() => {
+        if (active) setFeaturesStatus("error");
+      });
+    return () => {
+      active = false;
+    };
+  }, [locationTrustId]);
+
   const activeTemplateId = trust?.template_id || selectedTemplateId || "";
+
+  const cardLayoutOptions = useMemo(
+    () => buildLayoutOptions(featuresStatus === "error" ? null : homeFeatures || []),
+    [homeFeatures, featuresStatus]
+  );
 
   const allThemeItems = customThemes;
 
@@ -828,7 +1087,13 @@ export default function ThemePage() {
     return sortAppliedFirst(myThemes);
   }, [myThemes, otherThemes, themeFilter, activeTemplateId]);
 
+  const closeDetailTheme = () => {
+    setDetailTheme(null);
+    if (detailFromSelectModal) setShowSelectModal(true);
+  };
+
   const handleViewTheme = (theme) => {
+    setDetailFromSelectModal(false);
     setDetailTheme(theme);
   };
 
@@ -979,6 +1244,7 @@ export default function ThemePage() {
                     key={theme.id}
                     theme={theme}
                     trustName={resolveTrustName(trust)}
+                    layoutOptions={cardLayoutOptions}
                     active={String(activeTemplateId || "") === String(theme.id || "") || Boolean(theme.is_applied)}
                     onView={() => handleViewTheme(theme)}
                     onApply={() => handleAssign(theme)}
@@ -1008,6 +1274,7 @@ export default function ThemePage() {
           onClose={() => setShowSelectModal(false)}
           onView={(theme) => {
             setShowSelectModal(false);
+            setDetailFromSelectModal(true);
             setDetailTheme(theme);
           }}
           onApply={handleAssign}
@@ -1022,51 +1289,42 @@ export default function ThemePage() {
         <div
           className="theme-modal-overlay"
           role="presentation"
-          onClick={() => {
-            setDetailTheme(null);
-            setShowSelectModal(true);
-          }}
+          onClick={closeDetailTheme}
         >
           <div className="theme-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
             <div className="theme-modal-head">
               <div>
                 <h3>{detailTheme.name}</h3>
-                <p>{detailTheme.description || "Manage and customize your app theme"}</p>
               </div>
               <button
                 type="button"
                 className="theme-modal-close"
-                onClick={() => {
-                  setDetailTheme(null);
-                  setShowSelectModal(true);
-                }}
+                onClick={closeDetailTheme}
                 aria-label="Close"
               >
                 x
               </button>
             </div>
 
-            <div className="theme-preview-frame">
-              <div className="theme-preview-sidebar" style={{ background: getPreviewPalette(detailTheme).sidebar }}>
-                <div className="theme-preview-brand">UP</div>
-                <div className="theme-preview-navs">
-                  <span>Dashboard</span>
-                  <span>Menu</span>
-                  <span>Home</span>
-                  <span>Settings</span>
+            {(() => {
+              const detailLayoutOptions = buildLayoutOptions(featuresStatus === "error" ? null : homeFeatures || []);
+              const detailOptionKeys = new Set(detailLayoutOptions.map((opt) => opt.key));
+              const detailHomeLayout = featuresStatus === "error"
+                ? detailTheme.home_layout || []
+                : (detailTheme.home_layout || []).filter((key) => detailOptionKeys.has(key));
+              return (
+                <div className="theme-detail-preview">
+                  <ThemeLivePreview
+                    themeConfig={detailTheme.theme_config}
+                    homeLayout={detailHomeLayout}
+                    layoutOptions={detailLayoutOptions}
+                    homeLayoutModes={detailTheme.home_layout_modes || {}}
+                    animations={detailTheme.animations || {}}
+                    trustName={resolveTrustName(trust)}
+                  />
                 </div>
-              </div>
-
-              <div className="theme-preview-phone" style={{ background: getPreviewPalette(detailTheme).pageBg }}>
-                <div className="theme-preview-phone-top" style={{ background: getPreviewPalette(detailTheme).navbar }} />
-                <div className="theme-preview-phone-body">
-                  <div className="theme-preview-chip" style={{ background: getPreviewPalette(detailTheme).quickActions }} />
-                  <div className="theme-preview-chip short" style={{ background: getPreviewPalette(detailTheme).button }} />
-                  <div className="theme-preview-chip narrow" style={{ background: getPreviewPalette(detailTheme).footer }} />
-                </div>
-                <div className="theme-preview-phone-footer" style={{ background: getPreviewPalette(detailTheme).footer }} />
-              </div>
-            </div>
+              );
+            })()}
 
             <div className="theme-detail-actions">
               <button type="button" className={String(activeTemplateId || "") === String(detailTheme.id || "") ? "theme-action applied" : "theme-action apply"} onClick={() => handleAssign(detailTheme)}>
@@ -1082,6 +1340,9 @@ export default function ThemePage() {
         <ThemeEditorModal
           mode={editorState.mode}
           initialTheme={editorState.theme}
+          trustName={resolveTrustName(trust)}
+          homeFeatures={homeFeatures}
+          featuresStatus={featuresStatus}
           saving={editorSaving}
           error={editorError}
           onClose={closeEditor}
