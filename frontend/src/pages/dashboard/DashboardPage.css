@@ -247,6 +247,22 @@
   font-size: 1.05rem;
 }
 
+.dashboard-section-heading-link {
+  cursor: pointer;
+  width: fit-content;
+  padding: 2px 8px;
+  margin: -2px -8px;
+  border-radius: 8px;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.dashboard-section-heading-link:hover,
+.dashboard-section-heading-link:focus-visible {
+  background-color: rgba(193, 122, 46, 0.1);
+  color: #c17a2e;
+  outline: none;
+}
+
 .dashboard-section-head p {
   margin: 6px 0 0;
   color: #8b6f55;
@@ -361,6 +377,19 @@
   border-radius: 18px;
   border: 1px solid #e7d5c1;
   background: linear-gradient(180deg, #fffdf9, #f8efe3);
+}
+
+.dashboard-insight-card.clickable {
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+
+.dashboard-insight-card.clickable:hover,
+.dashboard-insight-card.clickable:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(60, 40, 20, 0.1);
+  filter: brightness(0.98);
+  outline: none;
 }
 
 .dashboard-insight-head {
