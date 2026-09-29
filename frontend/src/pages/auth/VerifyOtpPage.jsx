@@ -85,6 +85,7 @@ function VerifyOtpPage() {
       }
       if (otpData?.requiresTrustSelection) {
         navigate("/auth/select-trust", {
+          replace: true,
           state: {
             identifier: otpData.identifier || identifier,
             trusts: otpData.trusts || [],
