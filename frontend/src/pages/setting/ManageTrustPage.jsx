@@ -54,7 +54,7 @@ async function createSquareLogoDataUrl({ dataUrl, x, y, zoom }) {
   const context = canvas.getContext("2d");
   const imageWidth = image.naturalWidth || image.width;
   const imageHeight = image.naturalHeight || image.height;
-  const baseScale = Math.min(size / imageWidth, size / imageHeight);
+  const baseScale = Math.max(size / imageWidth, size / imageHeight);
   const scale = baseScale * Number(zoom || 1);
   const drawWidth = imageWidth * scale;
   const drawHeight = imageHeight * scale;
@@ -241,16 +241,8 @@ function RemoveLogoConfirmModal({ open, saving, onCancel, onConfirm }) {
   );
 }
 
-function AppSidePreview({ appName, logoUrl, socials, palette, onLogoError }) {
+function AppSidePreview({ socials, palette }) {
   const [previewPrivacyEnabled, setPreviewPrivacyEnabled] = useState(false);
-  const displayName = appName || "App name";
-  const initials = displayName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("")
-    .toUpperCase() || "AP";
   const socialItems = [
     { key: "instagram", active: socials.instagramLink, Icon: FaInstagram },
     { key: "facebook", active: socials.facebookLink, Icon: FaFacebookF },
@@ -276,15 +268,11 @@ function AppSidePreview({ appName, logoUrl, socials, palette, onLogoError }) {
 
         <div className="manage-trust-phone-profile">
           <div className="manage-trust-phone-avatar">
-            {logoUrl ? (
-              <img src={logoUrl} alt="" onError={onLogoError} />
-            ) : (
-              <span>{initials}</span>
-            )}
+            <span>M</span>
             <i />
           </div>
           <div className="manage-trust-phone-copy">
-            <h3>{displayName}</h3>
+            <h3>Member Name</h3>
             <div className="manage-trust-phone-chips">
               <span>BACKUP</span>
               <span>tg+</span>
@@ -379,6 +367,10 @@ export default function ManageTrustPage() {
     number: "",
     message: DEFAULT_WHATSAPP_MESSAGE
   });
+  // Message defaults to non-empty text, so the partial-details check below
+  // must only fire once the user has actually edited one of these fields -
+  // not just because that default is always present.
+  const [whatsappTouched, setWhatsappTouched] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [preparingLogo, setPreparingLogo] = useState(false);
@@ -465,10 +457,13 @@ export default function ManageTrustPage() {
   };
 
   const handleWhatsappChange = (field) => (event) => {
-    const value = event.target.value;
+    // Digits only for the number field - WhatsApp numbers can't contain
+    // letters, and E.164 numbers top out at 15 digits.
+    const value = field === "number" ? event.target.value.replace(/\D/g, "").slice(0, 15) : event.target.value;
     const next = { ...whatsappDetails, [field]: value };
     const generatedLink = buildWhatsAppLink(next.number, next.message);
     setWhatsappDetails(next);
+    setWhatsappTouched(true);
     setForm((currentForm) => ({ ...currentForm, whatsappLink: generatedLink }));
     setError("");
     setNotice("");
@@ -563,7 +558,7 @@ export default function ManageTrustPage() {
       setError("WhatsApp link must start with http:// or https://.");
       return;
     }
-    const hasPartialWhatsappDetails = Boolean(whatsappDetails.number.trim() || whatsappDetails.message.trim()) && !form.whatsappLink.trim();
+    const hasPartialWhatsappDetails = whatsappTouched && Boolean(whatsappDetails.number.trim() || whatsappDetails.message.trim()) && !form.whatsappLink.trim();
     if (hasPartialWhatsappDetails) {
       setError("Enter both WhatsApp number and WhatsApp message.");
       return;
@@ -739,11 +734,8 @@ export default function ManageTrustPage() {
             </div>
           </form>
           <AppSidePreview
-            appName={trimmedName}
-            logoUrl={previewLogoUrl && !imageFailed ? previewLogoUrl : ""}
             socials={form}
             palette={getAppPreviewPalette(activeTheme)}
-            onLogoError={() => setImageFailed(true)}
           />
         </div>
         )}
