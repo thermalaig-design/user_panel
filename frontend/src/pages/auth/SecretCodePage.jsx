@@ -27,6 +27,7 @@ function SecretCodePage() {
 
       if (data.requiresTrustSelection) {
         navigate("/auth/select-trust", {
+          replace: true,
           state: {
             identifier: data.identifier || identifier,
             trusts: data.trusts || [],
