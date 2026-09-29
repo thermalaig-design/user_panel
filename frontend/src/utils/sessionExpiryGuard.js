@@ -16,7 +16,8 @@ const SESSION_KEYS = [
   "userEmail",
   "loginIdentifier",
   "userTrusts",
-  "isDeveloperLogin"
+  "isDeveloperLogin",
+  "postLoginLandingPath"
 ];
 
 function clearSession() {
