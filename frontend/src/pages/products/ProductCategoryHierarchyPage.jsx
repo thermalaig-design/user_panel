@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowLeft, ChevronDown, ChevronRight, FolderTree, Menu, Plus, Pencil, Trash2, Image as ImageIcon, SquarePen, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, Boxes, ChevronDown, ChevronRight, FolderTree, Menu, Package, Plus, Pencil, ShoppingBag, Tag, Trash2, Image as ImageIcon, SquarePen, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -736,7 +736,7 @@ function ProductCategoryHierarchyPage() {
             <span>Back</span>
           </button>
           <div className="module-page-copy">
-            <h2>Manage Products</h2>
+            <h2>Manage Categories</h2>
             <p>Explore the full parent-child category structure</p>
           </div>
           <button type="button" className="products-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
@@ -776,7 +776,17 @@ function ProductCategoryHierarchyPage() {
           </button>
         </div>
 
-        {loading ? <div className="products-empty">Loading hierarchy...</div> : null}
+        {loading ? (
+          <div className="products-loading-card">
+            <div className="products-icon-loader">
+              <Package className="products-icon-loader-item" style={{ animationDelay: "0s" }} />
+              <ShoppingBag className="products-icon-loader-item" style={{ animationDelay: "1s" }} />
+              <Tag className="products-icon-loader-item" style={{ animationDelay: "2s" }} />
+              <Boxes className="products-icon-loader-item" style={{ animationDelay: "3s" }} />
+            </div>
+            <span>Loading hierarchy...</span>
+          </div>
+        ) : null}
         {!loading && error ? <div className="products-error">{error}</div> : null}
         {!loading && !error && roots.length === 0 ? <div className="products-empty">No categories yet.</div> : null}
 

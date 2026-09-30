@@ -9,7 +9,7 @@ import "../../pages/home/HomePage.css";
 const productModuleCards = [
   {
     id: "category-hierarchy",
-    title: "Manage Products",
+    title: "Manage Categories",
     description: "View and manage products and their categories",
     accentClass: "teal",
     icon: Boxes,
