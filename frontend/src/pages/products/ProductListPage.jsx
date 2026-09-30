@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Edit2, Menu, Info, List, Plus, Power, RotateCcw, Ruler, Receipt, RefreshCw, SlidersHorizontal, Tag, X } from "lucide-react";
+import { ArrowLeft, Boxes, ChevronLeft, ChevronRight, Edit2, Menu, Info, List, Package, Plus, Power, RotateCcw, Ruler, Receipt, RefreshCw, ShoppingBag, SlidersHorizontal, Tag, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
@@ -131,8 +131,8 @@ function ProductListPage() {
   const [heroIndex, setHeroIndex] = useState(0);
   const [zoomIndex, setZoomIndex] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("active");
-  const [typeFilter, setTypeFilter] = useState("product");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [sortBy, setSortBy] = useState("newest");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -446,10 +446,6 @@ function ProductListPage() {
         <div className="products-list-layout">
           <div className="products-list-main">
             <div className="products-view-toolbar products-view-toolbar-list">
-              <div className="products-stat">
-                <strong>{snapshot.products?.length || 0}</strong>
-                <span>Total Products</span>
-              </div>
               <div className="products-search-panel">
                 <div className="products-search-field">
                   <label htmlFor="product-search">Search products</label>
@@ -526,30 +522,6 @@ function ProductListPage() {
                     <RotateCcw size={16} />
                   </button>
                 </div>
-              </div>
-              <div className="products-toolbar-actions">
-                <button
-                  type="button"
-                  className="products-action-btn"
-                  onClick={() => navigate("/products/create", { state: { returnTo: "/products/list" } })}
-                  disabled={!permissions.can_add}
-                  title={!permissions.can_add ? "You do not have add access for products" : ""}
-                >
-                  <Plus size={16} />
-                  <span className="products-action-label-full">Create Product</span>
-                  <span className="products-action-label-short">Product</span>
-                </button>
-                <button
-                  type="button"
-                  className="products-action-btn products-action-btn-secondary"
-                  onClick={() => navigate("/products/category-create", { state: { returnTo: "/products/list" } })}
-                  disabled={!permissions.can_add}
-                  title={!permissions.can_add ? "You do not have add access for products" : ""}
-                >
-                  <Plus size={16} />
-                  <span className="products-action-label-full">Create Category</span>
-                  <span className="products-action-label-short">Category</span>
-                </button>
               </div>
             </div>
 
@@ -630,7 +602,17 @@ function ProductListPage() {
               </div>
             ) : null}
 
-            {loading ? <div className="products-empty">Loading products...</div> : null}
+            {loading ? (
+              <div className="products-loading-card">
+                <div className="products-icon-loader">
+                  <Package className="products-icon-loader-item" style={{ animationDelay: "0s" }} />
+                  <ShoppingBag className="products-icon-loader-item" style={{ animationDelay: "1s" }} />
+                  <Tag className="products-icon-loader-item" style={{ animationDelay: "2s" }} />
+                  <Boxes className="products-icon-loader-item" style={{ animationDelay: "3s" }} />
+                </div>
+                <span>Loading products...</span>
+              </div>
+            ) : null}
             {!loading && error ? <div className="products-error">{error}</div> : null}
             {!loading && !error && (snapshot.products || []).length === 0 ? (
               <div className="products-empty">No products yet.</div>
@@ -648,6 +630,20 @@ function ProductListPage() {
                 ) : (
                   <>
                     <div className="products-list-grid">
+                      {currentPage === 1 ? (
+                        <button
+                          type="button"
+                          className="products-list-card products-list-card-add"
+                          onClick={() => navigate("/products/create", { state: { returnTo: "/products/list" } })}
+                          disabled={!permissions.can_add}
+                          title={!permissions.can_add ? "You do not have add access for products" : "Create Product"}
+                        >
+                          <span className="products-list-add-icon">
+                            <Plus size={28} />
+                          </span>
+                          <span className="products-list-add-label">Create Product</span>
+                        </button>
+                      ) : null}
                       {visibleProducts.map((product) => (
                         <article key={product.id} className="products-list-card">
                           <button
