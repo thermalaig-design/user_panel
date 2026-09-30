@@ -66,7 +66,17 @@ const navItems = [
 ];
 
 const productNavItems = [
-  { to: "/products", label: "Products", icon: "product" },
+  {
+    to: "/products",
+    label: "Products",
+    icon: "product",
+    children: [
+      { to: "/products/category-hierarchy", label: "Manage Categories", moduleId: "products" },
+      { to: "/products/list", label: "Product List", moduleId: "products" },
+      { to: "/products/app-display", label: "App Display", moduleId: "products" },
+      { to: "/products/purchase-details", label: "Purchase Details", moduleId: "order-history" }
+    ]
+  },
   { to: "/sales-engine", label: "Sales Engine", icon: "receipt" }
 ];
 
@@ -284,11 +294,15 @@ function PageShellLayout() {
   const salesEngineVisible =
     (flagsLoading || isModuleEnabled(flags, "sales-engine")) &&
     (permissionsLoading || canViewModule(permissions, "sales-engine"));
-  const visibleProductsSectionItems = productNavItems.filter((item) => {
-    if (item.to === "/products") return productsVisible;
-    if (item.to === "/sales-engine") return salesEngineVisible;
-    return true;
-  });
+  const visibleProductsSectionItems = productNavItems
+    .filter((item) => {
+      if (item.to === "/products") return productsVisible;
+      if (item.to === "/sales-engine") return salesEngineVisible;
+      return true;
+    })
+    .map((item) => (
+      item.children ? { ...item, children: item.children.filter(isChildVisible) } : item
+    ));
 
   const controls = {
     isMobileSidebarOpen,
@@ -392,21 +406,59 @@ function PageShellLayout() {
             <p className="menu-label sidebar-section-label">Products</p>
 
             <nav className="sidebar-nav">
-              {visibleProductsSectionItems.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  onClick={() => setIsMobileSidebarOpen(false)}
-                  className={({ isActive }) =>
-                    isActive ? "sidebar-link active" : "sidebar-link"
-                  }
-                >
-                  <span className="nav-icon">
-                    <Icon type={item.icon} />
-                  </span>
-                  <span>{item.label}</span>
-                </NavLink>
-              ))}
+              {visibleProductsSectionItems.map((item) => {
+                const hasChildren = isMobileViewport && item.children && item.children.length > 0;
+                const isExpanded = Boolean(expandedNavSections[item.to]);
+
+                return (
+                  <div key={item.to} className="sidebar-nav-item">
+                    <div className={hasChildren ? "sidebar-link-row has-children" : "sidebar-link-row"}>
+                      <NavLink
+                        to={item.to}
+                        onClick={() => setIsMobileSidebarOpen(false)}
+                        className={({ isActive }) =>
+                          isActive ? "sidebar-link active" : "sidebar-link"
+                        }
+                      >
+                        <span className="nav-icon">
+                          <Icon type={item.icon} />
+                        </span>
+                        <span>{item.label}</span>
+                      </NavLink>
+                      {hasChildren ? (
+                        <button
+                          type="button"
+                          className={isExpanded ? "sidebar-expand-btn open" : "sidebar-expand-btn"}
+                          aria-label={isExpanded ? `Collapse ${item.label}` : `Expand ${item.label}`}
+                          aria-expanded={isExpanded}
+                          onClick={() =>
+                            setExpandedNavSections((prev) => ({ ...prev, [item.to]: !prev[item.to] }))
+                          }
+                        >
+                          <ChevronDown size={16} />
+                        </button>
+                      ) : null}
+                    </div>
+
+                    {hasChildren && isExpanded ? (
+                      <div className="sidebar-submenu">
+                        {item.children.map((child) => (
+                          <NavLink
+                            key={child.to}
+                            to={child.to}
+                            onClick={() => setIsMobileSidebarOpen(false)}
+                            className={({ isActive }) =>
+                              isActive ? "sidebar-sublink active" : "sidebar-sublink"
+                            }
+                          >
+                            {child.label}
+                          </NavLink>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
             </nav>
           </>
         ) : null}
