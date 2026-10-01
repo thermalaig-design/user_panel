@@ -1,0 +1,504 @@
+import {
+  ArrowUpDown,
+  Bell,
+  Building2,
+  CalendarDays,
+  ChevronRight,
+  ClipboardList,
+  Crown,
+  FolderOpen,
+  House,
+  Image,
+  LayoutGrid,
+  Lock,
+  LogOut,
+  Mail,
+  Menu,
+  Package,
+  Plus,
+  Rocket,
+  Search,
+  Share2,
+  Phone,
+  Star,
+  Trophy,
+  User,
+  Users
+} from "lucide-react";
+
+const SPONSOR_ROLES = ["General Secretary", "Treasurer", "President"];
+const GALLERY_ALBUMS = ["Album 1", "Album 2"];
+const PRODUCT_CATEGORIES = ["Women", "Men", "Accessories"];
+const PRODUCT_GROUPS = [
+  { title: "Formal-wear", items: ["Shirt", "Trousers"] },
+  { title: "Casual-wear", items: ["T-Shirt", "Jeans"] }
+];
+const DIRECTORY_FILTERS = ["All", "Business", "Doctor", "Member"];
+const DIRECTORY_MEMBERS = [
+  { name: "Member Name", badge: "A+", company: "Company name", email: "member@email.com" },
+  { name: "Member Name", badge: "A-27", company: "", email: "member@email.com" }
+];
+import { useState } from "react";
+import "./ThemeLivePreview.css";
+
+// Builds a CSS background from a theme color group (bg_color_1/bg_color_2 +
+// gradient_type), falling back to a flat color when only one is set.
+function groupBackground(group, fallback, angle = 135) {
+  const c1 = group?.bg_color_1 || fallback;
+  const c2 = group?.bg_color_2 || c1;
+  if (c1 === c2) return c1;
+  if (group?.gradient_type === "radial") return `radial-gradient(circle at top left, ${c1}, ${c2})`;
+  return `linear-gradient(${angle}deg, ${c1}, ${c2})`;
+}
+
+function animClass(animations, target) {
+  const name = animations?.[target];
+  return name ? `tlp-anim-${name}` : "";
+}
+
+const APP_TILES = [
+  { label: "Members", Icon: Users },
+  { label: "Events", Icon: CalendarDays },
+  { label: "Gallery", Icon: Image },
+  { label: "More", Icon: LayoutGrid }
+];
+
+const TILE_ICONS = {
+  achievements: Trophy,
+  directory: FolderOpen,
+  events: CalendarDays,
+  facilities: Building2,
+  "notice board": ClipboardList,
+  "executive body": Users,
+  "contact us": Phone,
+  product: Package,
+  products: Package
+};
+
+function tileIcon(key) {
+  return TILE_ICONS[String(key || "").toLowerCase()] || LayoutGrid;
+}
+
+// Sections that have their own box-mode design normally, but should join the
+// shared quick-action tile grid (like Achievements/Directory/Events...)
+// instead of getting their own single-item row when set to box.
+const BOX_MODE_QUICK_ACTION_SECTIONS = ["App Gallery", "Product", "Directory"];
+
+// Splits the layout into render blocks, merging consecutive tile-type
+// features (Achievements, Events...) into one 2-column grid like the app.
+// Deduped defensively: a saved layout with the same key twice would
+// otherwise render that section's tile twice.
+function groupLayout(homeLayout, optionByKey, homeLayoutModes) {
+  const blocks = [];
+  for (const key of new Set(homeLayout || [])) {
+    const isTile =
+      optionByKey.get(key)?.kind === "tile" ||
+      (BOX_MODE_QUICK_ACTION_SECTIONS.includes(key) && homeLayoutModes?.[key] === "box");
+    const last = blocks[blocks.length - 1];
+    if (isTile && last?.type === "tiles") last.keys.push(key);
+    else blocks.push(isTile ? { type: "tiles", keys: [key] } : { type: "section", key });
+  }
+  return blocks;
+}
+
+export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOptions, homeLayoutModes, animations, trustName, memberBannerEnabled = true, compact = false }) {
+  const optionByKey = new Map((layoutOptions || []).map((opt) => [opt.key, opt]));
+  const config = themeConfig || {};
+  const navbar = config.navbar || {};
+  const sidebar = config.sidebar || {};
+  const footer = config.footer || {};
+  const marquee = config.marquee || {};
+  const pageBg = config.page_bg || {};
+  const appButtons = config.app_buttons || {};
+  const quickActions = config.quick_actions || {};
+  const primary = config.primary_color || "#2563eb";
+  const secondary = config.secondary_color || "#06b6d4";
+  const accent = config.accent_color || primary;
+  const accentBg = config.accent_bg || "#dbeafe";
+  const name = trustName || "Org Name";
+  const [view, setView] = useState("home");
+  const sidebarText = sidebar.text_color || "#ffffff";
+  const sidebarButton = sidebar.button_color || primary;
+  const sidebarButtonText = sidebar.button_text_color || "#ffffff";
+
+  const boxClass = (key) => (homeLayoutModes?.[key] === "box" ? "tlp-section tlp-box" : "tlp-section");
+
+  const renderSection = (key) => {
+    switch (key) {
+      case "sponsors": {
+        if (homeLayoutModes?.[key] === "box") {
+          return (
+            <div className={boxClass(key)} key={key}>
+              <div className={`tlp-hero ${animClass(animations, "cards")}`} key={`hero-${animations?.cards || ""}`} style={{ background: accentBg }}>
+                <div className="tlp-hero-photo" style={{ borderColor: primary }}>
+                  <User size={22} />
+                  <span>Upload Photo</span>
+                </div>
+                <div className="tlp-hero-info">
+                  <span className="tlp-hero-pill" style={{ color: primary }}>
+                    <i style={{ background: accent }} />
+                    General Secretary
+                  </span>
+                  <strong style={{ color: primary }}>General Secretary</strong>
+                  <em style={{ color: secondary }}>Enter the name</em>
+                  <p>Supporting our community with care and commitment.</p>
+                </div>
+              </div>
+              <div className="tlp-dots">
+                <span style={{ background: accent }} />
+                <span />
+                <span />
+              </div>
+            </div>
+          );
+        }
+        return (
+          <div className={`tlp-section tlp-sponsor-list ${animClass(animations, "cards")}`} key={`sponsor-list-${animations?.cards || ""}`}>
+            {SPONSOR_ROLES.map((role) => (
+              <div className="tlp-sponsor-card" key={role}>
+                <div className="tlp-sponsor-photo">
+                  <User size={18} />
+                  <span>Upload Photo</span>
+                </div>
+                <div className="tlp-sponsor-info">
+                  <strong>{role}</strong>
+                  <span>
+                    <Building2 size={11} />
+                    Enter the name
+                  </span>
+                </div>
+                <span className="tlp-sponsor-chevron" style={{ background: `linear-gradient(135deg, ${primary}, ${secondary})` }}>
+                  <ChevronRight size={14} />
+                </span>
+              </div>
+            ))}
+          </div>
+        );
+      }
+      case "marquee":
+        return (
+          <div className="tlp-marquee" key={key} style={{ background: groupBackground(marquee, primary, 90), color: marquee.text_color || "#ffffff" }}>
+            <div className="tlp-marquee-track">
+              {[0, 1, 2, 3].map((i) => (
+                <span key={i}>
+                  <Star size={10} fill="currentColor" /> Welcome to {name}
+                </span>
+              ))}
+            </div>
+          </div>
+        );
+      case "gallery": {
+        if (homeLayoutModes?.[key] === "box") {
+          return (
+            <div className={boxClass(key)} key={key}>
+              <div className={`tlp-gallery ${animClass(animations, "gallery")}`} key={`gallery-${animations?.gallery || ""}`}>
+                <span className="tlp-tag" style={{ background: groupBackground(appButtons, primary), color: appButtons.text_color || "#fff" }}>Gallery</span>
+                <div className="tlp-gallery-icon" style={{ background: groupBackground(appButtons, primary), color: appButtons.icon_color || "#fff" }}>
+                  <Image size={20} />
+                </div>
+                <strong style={{ color: primary }}>{name} Gallery</strong>
+                <span>Tap to open gallery</span>
+              </div>
+            </div>
+          );
+        }
+        return (
+          <div className="tlp-section" key={key}>
+            <div className="tlp-album-head">
+              <strong style={{ color: primary }}>Albums</strong>
+              <span>{GALLERY_ALBUMS.length} albums</span>
+            </div>
+            <div className={`tlp-album-grid ${animClass(animations, "gallery")}`} key={`gallery-grid-${animations?.gallery || ""}`}>
+              {GALLERY_ALBUMS.map((label) => (
+                <div className="tlp-album-card" key={label}>
+                  <div className="tlp-album-thumb" style={{ background: groupBackground(appButtons, primary, 145) }}>
+                    <Image size={20} color={appButtons.icon_color || "#fff"} />
+                    <span className="tlp-album-count" style={{ background: accent }}>1 photo</span>
+                  </div>
+                  <strong>{label}</strong>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      }
+      case "trustList":
+        return (
+          <div className={`tlp-section tlp-list ${animClass(animations, "cards")}`} key={`${key}-${animations?.cards || ""}`}>
+            <span className="tlp-list-title" style={{ color: primary }}>My Trusts</span>
+            {[name, "Community Trust"].map((label) => (
+              <div className="tlp-list-row" key={label}>
+                <span className="tlp-list-avatar" style={{ background: accentBg, color: primary }}>{label.charAt(0)}</span>
+                <span>{label}</span>
+                <ChevronRight size={12} />
+              </div>
+            ))}
+          </div>
+        );
+      case "App Gallery":
+        return (
+          <div className="tlp-section tlp-apps" key={key}>
+            {APP_TILES.map(({ label, Icon }) => (
+              <div className="tlp-app" key={label}>
+                <span style={{ background: groupBackground(appButtons, primary), color: appButtons.icon_color || "#fff" }}>
+                  <Icon size={14} />
+                </span>
+                <em>{label}</em>
+              </div>
+            ))}
+          </div>
+        );
+      case "Product":
+        return (
+          <div className="tlp-section" key={key}>
+            <div className={`tlp-product-cats ${animClass(animations, "cards")}`} key={`product-cats-${animations?.cards || ""}`}>
+              {PRODUCT_CATEGORIES.map((label) => (
+                <div className="tlp-product-cat" key={label}>
+                  <span className="tlp-product-cat-avatar" style={{ background: accentBg, color: primary }}>
+                    <User size={18} />
+                  </span>
+                  <em style={{ color: primary }}>{label}</em>
+                </div>
+              ))}
+            </div>
+            {PRODUCT_GROUPS.map((group) => (
+              <div className="tlp-product-group" key={group.title}>
+                <strong style={{ color: primary }}>{group.title}</strong>
+                <div className="tlp-products">
+                  {group.items.map((label) => (
+                    <div className={`tlp-product ${animClass(animations, "cards")}`} key={`${label}-${animations?.cards || ""}`}>
+                      <div className="tlp-product-img" style={{ background: accentBg, color: primary }}>
+                        <Package size={26} />
+                      </div>
+                      <span style={{ color: primary }}>{label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      case "Directory":
+        return (
+          <div className="tlp-section" key={key}>
+            <div className="tlp-directory-search" style={{ borderColor: primary }}>
+              <Search size={12} />
+              <span className="tlp-directory-search-text">Search by name, company...</span>
+              <span className="tlp-directory-sort" style={{ background: primary }}>
+                <ArrowUpDown size={11} />
+              </span>
+            </div>
+            <div className="tlp-directory-filters">
+              {DIRECTORY_FILTERS.map((label, index) => (
+                <span
+                  key={label}
+                  className="tlp-directory-chip"
+                  style={
+                    index === 0
+                      ? { background: primary, borderColor: primary, color: "#ffffff" }
+                      : { borderColor: primary, color: primary }
+                  }
+                >
+                  {label}
+                </span>
+              ))}
+            </div>
+            <div className={`tlp-directory-list ${animClass(animations, "cards")}`} key={`directory-list-${animations?.cards || ""}`}>
+              {DIRECTORY_MEMBERS.map((member) => (
+                <div className="tlp-directory-card" key={member.name} style={{ borderColor: primary }}>
+                  <span className="tlp-directory-avatar" style={{ background: accentBg, color: primary }}>
+                    <User size={16} />
+                  </span>
+                  <div className="tlp-directory-info">
+                    <strong style={{ color: primary }}>{member.name}</strong>
+                    <span className="tlp-directory-badge" style={{ borderColor: primary, color: primary }}>{member.badge}</span>
+                    {member.company ? (
+                      <span className="tlp-directory-line">
+                        <Building2 size={10} />
+                        {member.company}
+                      </span>
+                    ) : null}
+                    <span className="tlp-directory-line">
+                      <Mail size={10} />
+                      {member.email}
+                    </span>
+                  </div>
+                  <span className="tlp-directory-private" style={{ borderColor: primary, color: primary }}>Private</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      case "Launch App":
+        return (
+          <div className={boxClass(key)} key={key}>
+            <div className="tlp-launch" style={{ background: groupBackground(appButtons, primary, 90), color: appButtons.text_color || "#fff" }}>
+              <Rocket size={14} />
+              Launch App
+            </div>
+          </div>
+        );
+      default:
+        // A feature section with no dedicated preview design (e.g. Member banner).
+        return (
+          <div className={boxClass(key)} key={key}>
+            <div className={`tlp-placeholder ${animClass(animations, "cards")}`} key={`ph-${animations?.cards || ""}`} style={{ borderColor: primary, color: primary }}>
+              <LayoutGrid size={16} />
+              <strong>{optionByKey.get(key)?.label || key}</strong>
+            </div>
+          </div>
+        );
+    }
+  };
+
+  const renderTiles = (keys) => (
+    <div className="tlp-section tlp-qa-grid" key={`tiles-${keys.join("|")}`}>
+      {keys.map((key) => {
+        const Icon = tileIcon(key);
+        return (
+          <div
+            className={`tlp-qa-card ${animClass(animations, "cards")}`}
+            key={`${key}-${animations?.cards || ""}`}
+            style={{ background: groupBackground(quickActions, "#ffffff", 180), color: quickActions.text_color || "#1e3a8a", borderTopColor: quickActions.text_color || "#1e3a8a" }}
+          >
+            <span className="tlp-qa-icon" style={{ background: quickActions.icon_bg_color || primary }}>
+              <Icon size={13} />
+            </span>
+            <div className="tlp-qa-label">
+              <span>{optionByKey.get(key)?.label || key}</span>
+              <ChevronRight size={12} />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <div className={compact ? "tlp-wrap tlp-compact" : "tlp-wrap"}>
+      {!compact ? (
+        <div className="tlp-view-toggle">
+          {["home", "sidebar"].map((v) => (
+            <button type="button" key={v} className={view === v ? "active" : ""} onClick={() => setView(v)}>
+              {v === "home" ? "Home" : "Sidebar"}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    <div className="tlp-phone">
+      <div className="tlp-screen" style={{ background: groupBackground(pageBg, "#f8fafc", 180) }}>
+        <header
+          className={`tlp-header ${animClass(animations, "navbar")}`}
+          key={`nav-${animations?.navbar || ""}`}
+          style={{ background: groupBackground(navbar, config.navbar_bg || "#0f172a"), color: navbar.text_color || "#ffffff" }}
+        >
+          <div className="tlp-header-row">
+            <button
+              type="button"
+              className="tlp-icon-btn"
+              onClick={compact ? undefined : () => setView("sidebar")}
+              aria-hidden={compact || undefined}
+              tabIndex={compact ? -1 : 0}
+              aria-label="Open sidebar preview"
+            >
+              <Menu size={16} />
+            </button>
+            <strong>{name}</strong>
+            <div className="tlp-header-actions">
+              <Plus size={16} />
+              <Bell size={15} />
+            </div>
+          </div>
+          {memberBannerEnabled ? (
+            <div className="tlp-member">
+              <span className="tlp-member-avatar">
+                <User size={14} />
+              </span>
+              <div className="tlp-member-info">
+                <strong>Member Name</strong>
+                <span>OWNER</span>
+              </div>
+              <span className="tlp-member-badge">
+                <Crown size={10} /> A++
+              </span>
+            </div>
+          ) : null}
+        </header>
+
+        <div className="tlp-body">
+          {groupLayout(homeLayout, optionByKey, homeLayoutModes).map((block) => (
+            block.type === "tiles" ? renderTiles(block.keys) : renderSection(block.key)
+          ))}
+        </div>
+
+        <footer className="tlp-footer" style={{ background: groupBackground(footer, "#0f172a", 90), color: footer.text_color || "#ffffff" }}>
+          <span><House size={14} />Home</span>
+          <span><LayoutGrid size={14} />Apps</span>
+          <span><User size={14} />Profile</span>
+        </footer>
+
+        {!compact && view === "sidebar" ? (
+          <div className="tlp-drawer-overlay" onClick={() => setView("home")}>
+            <aside
+              className="tlp-drawer"
+              style={{ background: groupBackground(sidebar, "#0f172a", 180), color: sidebarText }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="tlp-drawer-profile">
+                <span className="tlp-drawer-avatar" style={{ borderColor: sidebarButton }}>
+                  <User size={20} />
+                </span>
+                <div className="tlp-drawer-profile-info">
+                  <strong>Member Name</strong>
+                  <div className="tlp-drawer-chips">
+                    <span style={{ background: sidebarButton, color: sidebarButtonText }}>Owner</span>
+                    <span style={{ background: sidebarButton, color: sidebarButtonText }}>A++</span>
+                  </div>
+                  <em style={{ color: sidebarButton }}>View &amp; Edit Profile</em>
+                </div>
+                <ChevronRight size={14} />
+              </div>
+
+              <div className="tlp-drawer-progress">
+                <div>
+                  <span>Profile Completion</span>
+                  <strong style={{ color: sidebarButton }}>57%</strong>
+                </div>
+                <div className="tlp-drawer-bar">
+                  <i style={{ background: sidebarButton }} />
+                </div>
+              </div>
+
+              <div className="tlp-drawer-menu">
+                <div className="tlp-drawer-item">
+                  <Lock size={15} />
+                  <span>Privacy Mode</span>
+                  <span className="tlp-drawer-switch" style={{ background: sidebarButton }}>
+                    <i />
+                  </span>
+                </div>
+                <div className="tlp-drawer-item">
+                  <Share2 size={15} />
+                  <span>Share App</span>
+                </div>
+              </div>
+
+              <div className="tlp-drawer-foot">
+                <div className="tlp-drawer-version">
+                  <span>VERSION 1.2</span>
+                  <span>{name}</span>
+                </div>
+                <div className="tlp-drawer-item">
+                  <LogOut size={15} />
+                  <span>Logout</span>
+                  <ChevronRight size={13} />
+                </div>
+              </div>
+            </aside>
+          </div>
+        ) : null}
+      </div>
+    </div>
+    </div>
+  );
+}
