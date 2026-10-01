@@ -6,7 +6,10 @@ import PageShell from "../../components/layout/PageShell";
 import { fetchTemplates } from "../../services/themeService";
 import { fetchTrustPanelDetails, updateTrustPanelDetails } from "../../services/trustService";
 import { prepareImageFileForUpload } from "../../utils/imageUpload";
+import { getCachedPageData, setCachedPageData, invalidateCachedPageData } from "../../lib/trustPageDataCache";
 import "./ManageTrustPage.css";
+
+const MANAGE_TRUST_CACHE_NS = "manage-trust-page";
 
 function getStoredTrust() {
   try {
@@ -390,46 +393,58 @@ export default function ManageTrustPage() {
     setTrustId(locationTrustId);
   }, [locationTrustId, navigate]);
 
+  const applyTrustData = (data, templateData) => {
+    const storedTrust = getStoredTrust();
+    const mergedTrust = String(storedTrust?.id || "") === String(locationTrustId || "")
+      ? { ...storedTrust, ...data }
+      : data;
+    const activeTemplateId = mergedTrust?.template_id || localStorage.getItem(STORAGE_THEME_KEY) || "";
+    const matchedTheme = (templateData || []).find((item) => String(item?.id || "") === String(activeTemplateId || ""));
+    const loadedWhatsappLink = data?.whatsapp_link || "";
+    const parsedWhatsapp = parseWhatsAppLink(loadedWhatsappLink);
+    setTrust(mergedTrust);
+    setActiveTheme(matchedTheme || null);
+    setForm({
+      name: data?.name || "",
+      iconUrl: data?.icon_url || "",
+      webAppUrl: data?.web_app_url || "",
+      instagramLink: data?.instagram_link || "",
+      facebookLink: data?.facebook_link || "",
+      whatsappLink: loadedWhatsappLink,
+      linkedinLink: data?.linkedin_link || "",
+      youtubeUrl: data?.youtube_url || ""
+    });
+    setWhatsappDetails({
+      number: parsedWhatsapp.number,
+      message: parsedWhatsapp.message || DEFAULT_WHATSAPP_MESSAGE
+    });
+    setImageFailed(false);
+  };
+
   useEffect(() => {
     let active = true;
 
     const loadTrust = async () => {
       if (!locationTrustId) return;
-      setLoading(true);
       setError("");
       setNotice("");
 
+      const cached = getCachedPageData(MANAGE_TRUST_CACHE_NS, locationTrustId);
+      if (cached) {
+        applyTrustData(cached.data, cached.templateData);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
       try {
         const [data, templateData] = await Promise.all([
           fetchTrustPanelDetails(locationTrustId),
           fetchTemplates().catch(() => [])
         ]);
         if (!active) return;
-        const storedTrust = getStoredTrust();
-        const mergedTrust = String(storedTrust?.id || "") === String(locationTrustId || "")
-          ? { ...storedTrust, ...data }
-          : data;
-        const activeTemplateId = mergedTrust?.template_id || localStorage.getItem(STORAGE_THEME_KEY) || "";
-        const matchedTheme = (templateData || []).find((item) => String(item?.id || "") === String(activeTemplateId || ""));
-        const loadedWhatsappLink = data?.whatsapp_link || "";
-        const parsedWhatsapp = parseWhatsAppLink(loadedWhatsappLink);
-        setTrust(mergedTrust);
-        setActiveTheme(matchedTheme || null);
-        setForm({
-          name: data?.name || "",
-          iconUrl: data?.icon_url || "",
-          webAppUrl: data?.web_app_url || "",
-          instagramLink: data?.instagram_link || "",
-          facebookLink: data?.facebook_link || "",
-          whatsappLink: loadedWhatsappLink,
-          linkedinLink: data?.linkedin_link || "",
-          youtubeUrl: data?.youtube_url || ""
-        });
-        setWhatsappDetails({
-          number: parsedWhatsapp.number,
-          message: parsedWhatsapp.message || DEFAULT_WHATSAPP_MESSAGE
-        });
-        setImageFailed(false);
+        applyTrustData(data, templateData);
+        setCachedPageData(MANAGE_TRUST_CACHE_NS, locationTrustId, { data, templateData });
       } catch (err) {
         if (active) setError(err.message || "Unable to load trust details.");
       } finally {
@@ -581,6 +596,7 @@ export default function ManageTrustPage() {
         youtubeUrl: form.youtubeUrl
       });
       setTrust(updatedTrust);
+      invalidateCachedPageData(MANAGE_TRUST_CACHE_NS, trustId);
       const savedWhatsappLink = updatedTrust?.whatsapp_link || form.whatsappLink;
       setForm({
         name: updatedTrust?.name || trimmedName,
