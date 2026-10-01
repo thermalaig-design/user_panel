@@ -5,6 +5,7 @@ import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import PageShell from "../../components/layout/PageShell";
 import { api } from "../../lib/apiClient";
+import { getCachedSnapshot, setCachedSnapshot } from "../../lib/catalogSnapshotCache";
 import { usePermissions } from "../../context/PermissionsContext";
 import "./ProductsPage.css";
 
@@ -163,6 +164,7 @@ function ProductCategoryHierarchyPage() {
       attributes: data?.attributes || [],
       products: data?.products || [],
     });
+    setCachedSnapshot(trustId, data);
   };
 
   useEffect(() => {
@@ -177,9 +179,22 @@ function ProductCategoryHierarchyPage() {
         return;
       }
 
-      setLoading(true);
+      const cachedSnapshot = getCachedSnapshot(trustId);
+      if (cachedSnapshot) {
+        setSnapshot({
+          categories: cachedSnapshot?.categories || [],
+          attributes: cachedSnapshot?.attributes || [],
+          products: cachedSnapshot?.products || [],
+        });
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
       try {
-        const [catalog, displayRows] = await Promise.all([api.getCatalogSnapshot(trustId), api.getAppDisplayOrder(trustId)]);
+        const [catalog, displayRows] = await Promise.all([
+          cachedSnapshot ? Promise.resolve(cachedSnapshot) : api.getCatalogSnapshot(trustId),
+          api.getAppDisplayOrder(trustId),
+        ]);
         if (!active) return;
         setSnapshot({
           categories: catalog?.categories || [],
@@ -187,6 +202,7 @@ function ProductCategoryHierarchyPage() {
           products: catalog?.products || [],
         });
         setDisplayOrders(displayRows || []);
+        if (!cachedSnapshot) setCachedSnapshot(trustId, catalog);
         setError("");
       } catch (e) {
         if (!active) return;

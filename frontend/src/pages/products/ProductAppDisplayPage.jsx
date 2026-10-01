@@ -4,8 +4,12 @@ import { useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
 import { api } from "../../lib/apiClient";
+import { getCachedSnapshot, setCachedSnapshot, invalidateSnapshotCache } from "../../lib/catalogSnapshotCache";
+import { getCachedPageData, setCachedPageData } from "../../lib/trustPageDataCache";
 import { usePermissions } from "../../context/PermissionsContext";
 import "./ProductsPage.css";
+
+const APP_DISPLAY_ITEMS_CACHE_NS = "app-display-items";
 
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 
@@ -63,7 +67,7 @@ function ProductAppDisplayPage() {
   const [categorySearchText, setCategorySearchText] = useState("");
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("active");
 
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
 
@@ -86,13 +90,30 @@ function ProductAppDisplayPage() {
         return;
       }
 
+      const cachedSnapshot = getCachedSnapshot(trustId);
+      const cachedItems = getCachedPageData(APP_DISPLAY_ITEMS_CACHE_NS, trustId);
+
+      if (cachedSnapshot && cachedItems) {
+        setItems(cachedItems);
+        setCategories(cachedSnapshot?.categories || []);
+        setProducts(cachedSnapshot?.products || []);
+        setLoadError("");
+        setLoading(false);
+        return;
+      }
+
       setLoading(true);
       try {
-        const [displayRows, snapshot] = await Promise.all([api.getAppDisplayOrder(trustId), api.getCatalogSnapshot(trustId)]);
+        const [displayRows, snapshot] = await Promise.all([
+          cachedItems ? Promise.resolve(cachedItems) : api.getAppDisplayOrder(trustId),
+          cachedSnapshot ? Promise.resolve(cachedSnapshot) : api.getCatalogSnapshot(trustId),
+        ]);
         if (!active) return;
         setItems(displayRows || []);
         setCategories(snapshot?.categories || []);
         setProducts(snapshot?.products || []);
+        if (!cachedSnapshot) setCachedSnapshot(trustId, snapshot);
+        if (!cachedItems) setCachedPageData(APP_DISPLAY_ITEMS_CACHE_NS, trustId, displayRows || []);
         setLoadError("");
       } catch (e) {
         if (!active) return;
@@ -107,6 +128,15 @@ function ProductAppDisplayPage() {
       active = false;
     };
   }, [trustId]);
+
+  // Keeps the shared cache in sync with every local items mutation (add/update/
+  // delete) so a later remount of this page (or ProductCategoryHierarchyPage,
+  // which reads the same order) hydrates from the latest state instead of a
+  // stale network response.
+  useEffect(() => {
+    if (!trustId || loading) return;
+    setCachedPageData(APP_DISPLAY_ITEMS_CACHE_NS, trustId, items);
+  }, [trustId, items, loading]);
 
   const categoryById = useMemo(() => new Map((categories || []).map((cat) => [String(cat.id), cat])), [categories]);
 
@@ -162,7 +192,6 @@ function ProductAppDisplayPage() {
   const cardItems = useMemo(() => getTypeItems("cards"), [items]);
 
   const filterByStatus = (typeItems) => {
-    if (statusFilter === "all") return typeItems;
     return typeItems.filter((item) => {
       const category = categoryById.get(String(item.category_id));
       const status = String(category?.status || "active").toLowerCase() === "inactive" ? "inactive" : "active";
@@ -174,15 +203,15 @@ function ProductAppDisplayPage() {
   const filteredCardItems = useMemo(() => filterByStatus(cardItems), [cardItems, categoryById, statusFilter]);
 
   const statusCounts = useMemo(() => {
-    const all = [...sliderItems, ...cardItems];
-    return all.reduce(
+    const combined = [...sliderItems, ...cardItems];
+    return combined.reduce(
       (counts, item) => {
         const category = categoryById.get(String(item.category_id));
         const status = String(category?.status || "active").toLowerCase() === "inactive" ? "inactive" : "active";
         counts[status] += 1;
         return counts;
       },
-      { all: all.length, active: 0, inactive: 0 },
+      { active: 0, inactive: 0 },
     );
   }, [categoryById, sliderItems, cardItems]);
 
@@ -317,6 +346,7 @@ function ProductAppDisplayPage() {
             : category,
         ),
       );
+      invalidateSnapshotCache(trustId);
       toast.success(status === "active" ? "Category activated successfully." : "Category inactivated successfully.", {
         autoClose: 3000,
       });
@@ -625,19 +655,22 @@ function ProductAppDisplayPage() {
         ) : null}
         <div className="products-display-section products-display-section--compact">
           <div className="products-display-tabs-row">
-            <h3 className="app-display-section-title">App Display</h3>
-            <label className="products-display-status-filter" htmlFor="app-display-status-filter">
-              <span>Status</span>
-              <select
-                id="app-display-status-filter"
-                value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value)}
+            <div className="app-display-status-toggle" role="group" aria-label="Filter by status">
+              <button
+                type="button"
+                className={statusFilter === "active" ? "app-display-status-btn active" : "app-display-status-btn"}
+                onClick={() => setStatusFilter("active")}
               >
-                <option value="all">All Status ({statusCounts.all})</option>
-                <option value="active">Active ({statusCounts.active})</option>
-                <option value="inactive">Inactive ({statusCounts.inactive})</option>
-              </select>
-            </label>
+                Active Categories ({statusCounts.active})
+              </button>
+              <button
+                type="button"
+                className={statusFilter === "inactive" ? "app-display-status-btn active" : "app-display-status-btn"}
+                onClick={() => setStatusFilter("inactive")}
+              >
+                Inactive Categories ({statusCounts.inactive})
+              </button>
+            </div>
           </div>
 
           {loading ? (

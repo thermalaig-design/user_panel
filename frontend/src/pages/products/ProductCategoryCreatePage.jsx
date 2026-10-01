@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Box, CloudUpload, Image as ImageIcon, LayoutPanelTop, Sparkles, TreePine } from "lucide-react";
+import { ArrowLeft, Box, CloudUpload, Image as ImageIcon, Sparkles, TreePine } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
 import { api } from "../../lib/apiClient";
+import { invalidateSnapshotCache } from "../../lib/catalogSnapshotCache";
 import { usePermissions } from "../../context/PermissionsContext";
 import "react-toastify/dist/ReactToastify.css";
 
@@ -41,20 +42,18 @@ const CROP_MAX_ZOOM = 2.5;
 const SLIDER_RATIO = 1 / 1;
 const CARDS_RATIO = 0.95 / 1.18;
 
-function getCropRatioForDisplayType(displayType) {
-  if (displayType === "slider") return SLIDER_RATIO;
-  if (displayType === "cards" || displayType === "both") return CARDS_RATIO;
-  return SLIDER_RATIO;
+function getCropRatioForViewMode(viewMode) {
+  return viewMode === "slider" ? SLIDER_RATIO : CARDS_RATIO;
 }
 
 function getCropRatioLabel(ratio) {
   return ratio === SLIDER_RATIO ? "1:1 square" : "0.95:1.18";
 }
 
-function getSecondaryCropInfo(ratio) {
-  return ratio === SLIDER_RATIO
-    ? { ratio: CARDS_RATIO, label: "Cards preview" }
-    : { ratio: SLIDER_RATIO, label: "Slider preview" };
+function getCropViewModeCopy(viewMode) {
+  return viewMode === "slider"
+    ? "Set the circle crop shown in the Slider."
+    : "Set the card crop shown in Cards.";
 }
 
 function getCropOutputSize(ratio) {
@@ -138,13 +137,11 @@ function ProductCategoryCreatePage() {
   const [parentId, setParentId] = useState(location.state?.parentId ?? "");
   const [imageFile, setImageFile] = useState(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState("");
-  const [displayType, setDisplayType] = useState("");
-  const [displayOrder, setDisplayOrder] = useState("");
-  const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const redirectTimerRef = useRef(null);
   const [cropDraft, setCropDraft] = useState(null);
+  const [cropViewMode, setCropViewMode] = useState("cards");
   const [cropSaving, setCropSaving] = useState(false);
   const [isDraggingCrop, setIsDraggingCrop] = useState(false);
   const cropGestureRef = useRef({
@@ -176,22 +173,42 @@ function ProductCategoryCreatePage() {
     }
   };
 
+  const computeMinZoomForRatio = async (previewUrl, ratio) => {
+    const { width: outputWidth, height: outputHeight } = getCropOutputSize(ratio);
+    const img = await loadImageElement(previewUrl);
+    const naturalWidth = img.naturalWidth || img.width;
+    const naturalHeight = img.naturalHeight || img.height;
+    const coverBase = Math.max(outputWidth / naturalWidth, outputHeight / naturalHeight);
+    const containBase = Math.min(outputWidth / naturalWidth, outputHeight / naturalHeight);
+    return containBase / coverBase;
+  };
+
   const activateCropDraft = (item) => {
     if (!item) {
       setCropDraft(null);
       return;
     }
-    const ratio = getCropRatioForDisplayType(displayType);
-    const { width: outputWidth, height: outputHeight } = getCropOutputSize(ratio);
+    setCropViewMode("cards");
+    const ratio = getCropRatioForViewMode("cards");
     setCropDraft({ ...item, ratio, minZoom: item.minZoom ?? 1 });
-    loadImageElement(item.previewUrl)
-      .then((img) => {
-        const naturalWidth = img.naturalWidth || img.width;
-        const naturalHeight = img.naturalHeight || img.height;
-        const coverBase = Math.max(outputWidth / naturalWidth, outputHeight / naturalHeight);
-        const containBase = Math.min(outputWidth / naturalWidth, outputHeight / naturalHeight);
-        const minZoom = containBase / coverBase;
+    computeMinZoomForRatio(item.previewUrl, ratio)
+      .then((minZoom) => {
         setCropDraft((prev) => (prev && prev.previewUrl === item.previewUrl ? { ...prev, minZoom } : prev));
+      })
+      .catch(() => {});
+  };
+
+  const switchCropViewMode = (nextMode) => {
+    if (!cropDraft || cropSaving || cropViewMode === nextMode) return;
+    const ratio = getCropRatioForViewMode(nextMode);
+    setCropViewMode(nextMode);
+    setCropDraft((prev) => (prev ? { ...prev, ratio } : prev));
+    computeMinZoomForRatio(cropDraft.previewUrl, ratio)
+      .then((minZoom) => {
+        setCropDraft((prev) => {
+          if (!prev || prev.previewUrl !== cropDraft.previewUrl) return prev;
+          return { ...prev, minZoom, zoom: clamp(prev.zoom ?? 1, minZoom, CROP_MAX_ZOOM) };
+        });
       })
       .catch(() => {});
   };
@@ -421,27 +438,8 @@ function ProductCategoryCreatePage() {
     }
 
     const isRootCategory = !parentId;
-    const resolvedDisplayType = displayType || (isRootCategory ? "both" : "");
-    const targetDisplayTypes =
-      resolvedDisplayType === "both"
-        ? ["slider", "cards"]
-        : resolvedDisplayType
-          ? [resolvedDisplayType]
-          : [];
-
-    const orderToUse = isRootCategory && !displayType ? "1" : displayOrder;
-
-    if (targetDisplayTypes.length > 0 && orderToUse === "") {
-      notifyError("Display order is required when a display type is selected.");
-      return;
-    }
-    if (targetDisplayTypes.length > 0) {
-      const orderNumber = Number(orderToUse);
-      if (!Number.isFinite(orderNumber) || orderNumber < 0) {
-        notifyError("Display order must be a valid number greater than or equal to 0.");
-        return;
-      }
-    }
+    const targetDisplayTypes = isRootCategory ? ["slider", "cards"] : [];
+    const orderToUse = "1";
 
     setBusy(true);
     setError("");
@@ -454,6 +452,7 @@ function ProductCategoryCreatePage() {
         imageFile,
       });
       if (!result?.ok) throw new Error(result?.message || "Failed to create category.");
+      invalidateSnapshotCache(trustId);
 
       let displayWarning = "";
       if (targetDisplayTypes.length > 0) {
@@ -463,7 +462,7 @@ function ProductCategoryCreatePage() {
               category_id: result.id,
               display_type: type,
               order: Number(orderToUse),
-              display_name: displayName.trim() || name.trim(),
+              display_name: name.trim(),
             });
             if (!displayResult?.ok && !displayResult?.item) {
               throw new Error(displayResult?.message || "Display setting failed to save.");
@@ -479,9 +478,6 @@ function ProductCategoryCreatePage() {
       setParentId("");
       setImageFile(null);
       setImagePreviewUrl("");
-      setDisplayType("");
-      setDisplayOrder("");
-      setDisplayName("");
       const notify = displayWarning ? toast.warn : toast.success;
       notify(displayWarning || "Category created successfully.", {
         position: "top-center",
@@ -587,47 +583,6 @@ function ProductCategoryCreatePage() {
               ) : null}
             </select>
           </label>
-
-          <div className="category-create-display-block">
-            <label className="category-create-field">
-              <span>
-                <LayoutPanelTop size={16} /> App Display
-              </span>
-              <select className="setu-input" value={displayType} onChange={(e) => setDisplayType(e.target.value)}>
-                <option value="">None</option>
-                <option value="slider">Slider</option>
-                <option value="cards">Cards</option>
-                <option value="both">Both</option>
-              </select>
-            </label>
-
-            <div className="category-create-display-grid">
-              <label className="category-create-field">
-                <span>Display Order</span>
-                <input
-                  className="setu-input"
-                  type="number"
-                  min="0"
-                  placeholder={displayType ? "Required" : "Optional"}
-                  value={displayOrder}
-                  onChange={(e) => setDisplayOrder(e.target.value)}
-                  disabled={!displayType}
-                />
-              </label>
-
-              <label className="category-create-field">
-                <span>Display Name</span>
-                <input
-                  className="setu-input"
-                  type="text"
-                  placeholder="Optional"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  disabled={!displayType}
-                />
-              </label>
-            </div>
-          </div>
 
           <label className="category-create-field">
             <span>
@@ -749,17 +704,36 @@ function ProductCategoryCreatePage() {
             <div className="category-modal-header">
               <div>
                 <h3>Adjust Category Photo</h3>
-                <p>Set the square crop before upload.</p>
+                <p>{getCropViewModeCopy(cropViewMode)}</p>
               </div>
               <button className="category-modal-close" type="button" onClick={cancelCrop}>
                 ✕
               </button>
             </div>
 
-            <div className="crop-modal-body">
+            <div className="crop-view-toggle" role="group" aria-label="Preview as">
+              <button
+                type="button"
+                className={cropViewMode === "cards" ? "crop-view-toggle-btn active" : "crop-view-toggle-btn"}
+                onClick={() => switchCropViewMode("cards")}
+                disabled={cropSaving}
+              >
+                Cards
+              </button>
+              <button
+                type="button"
+                className={cropViewMode === "slider" ? "crop-view-toggle-btn active" : "crop-view-toggle-btn"}
+                onClick={() => switchCropViewMode("slider")}
+                disabled={cropSaving}
+              >
+                Slider
+              </button>
+            </div>
+
+            <div className="crop-modal-body crop-modal-body-single">
               <div className="crop-editor">
                 <div
-                  className={`crop-frame crop-frame-square ${isDraggingCrop ? "is-dragging" : ""}`}
+                  className={`crop-frame crop-frame-square ${cropViewMode === "slider" ? "is-circle" : ""} ${isDraggingCrop ? "is-dragging" : ""}`}
                   style={{ aspectRatio: cropDraft.ratio }}
                   onPointerDown={handleCropPointerDown}
                   onPointerMove={handleCropPointerMove}
@@ -792,30 +766,6 @@ function ProductCategoryCreatePage() {
               </div>
 
               <div className="crop-guidance-panel">
-                <div
-                  className="crop-frame crop-frame-detail"
-                  style={{ aspectRatio: getSecondaryCropInfo(cropDraft.ratio).ratio }}
-                >
-                  {cropDraft.zoom < 1 && (
-                    <img
-                      className="crop-frame-bg"
-                      src={cropDraft.previewUrl}
-                      alt=""
-                      aria-hidden="true"
-                      style={{ objectPosition: `${cropDraft.focusX}% ${cropDraft.focusY}%` }}
-                    />
-                  )}
-                  <img
-                    src={cropDraft.previewUrl}
-                    alt="Other display preview"
-                    style={{
-                      objectPosition: `${cropDraft.focusX}% ${cropDraft.focusY}%`,
-                      transformOrigin: `${cropDraft.focusX}% ${cropDraft.focusY}%`,
-                      transform: `scale(${cropDraft.zoom / (cropDraft.minZoom ?? 1)})`,
-                    }}
-                  />
-                  <span className="crop-ratio-label">{getSecondaryCropInfo(cropDraft.ratio).label}</span>
-                </div>
                 <div className="crop-guidance">
                   <strong>Upload standard</strong>
                   <span>
