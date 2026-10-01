@@ -23,6 +23,20 @@
   justify-content: flex-end;
 }
 
+.theme-page-home-menu {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  border: 1px solid rgba(205, 168, 128, 0.32);
+  border-radius: 12px;
+  background: rgba(255, 250, 243, 0.92);
+  color: #9b6126;
+  cursor: pointer;
+}
+
 .theme-total-chip {
   display: inline-flex;
   align-items: center;
@@ -42,15 +56,20 @@
   border: none;
   border-radius: 16px;
   padding: 14px 18px;
-  color: #fff;
+  color: #fff7ef;
   font-weight: 800;
   font-size: 0.98rem;
-  background: linear-gradient(135deg, #ff7a1a 0%, #ff5f6d 50%, #8b5cf6 100%);
-  box-shadow: 0 14px 28px rgba(255, 112, 68, 0.22);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #b87a33, #d49a51);
+  box-shadow: 0 14px 28px rgba(184, 122, 51, 0.26);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 .theme-select-btn:hover {
   transform: translateY(-1px);
+  box-shadow: 0 16px 30px rgba(184, 122, 51, 0.32);
 }
 
 .theme-root-panel {
@@ -815,11 +834,6 @@
   margin-top: auto;
 }
 
-.theme-create-btn {
-  background: linear-gradient(135deg, #4338ca 0%, #6366f1 52%, #0ea5e9 100%);
-  box-shadow: 0 14px 28px rgba(67, 56, 202, 0.22);
-}
-
 .theme-editor-form {
   display: grid;
   gap: 16px;
@@ -1323,10 +1337,10 @@
   }
 
   .page-shell-header .theme-page-header.module-page-header {
-    grid-template-columns: 40px minmax(0, 1fr);
+    grid-template-columns: 40px minmax(0, 1fr) 40px;
     grid-template-areas:
-      "back copy"
-      "actions actions";
+      "back copy menu"
+      "actions actions actions";
     row-gap: 12px;
     align-items: start;
   }
@@ -1340,6 +1354,11 @@
     min-width: 0;
   }
 
+  .theme-page-home-menu {
+    grid-area: menu;
+    display: inline-flex;
+  }
+
   .theme-page-header .module-page-copy h2 {
     font-size: 1.15rem;
   }
@@ -1351,7 +1370,7 @@
   .theme-page-header-actions {
     grid-area: actions;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
     width: 100%;
     gap: 8px;
   }

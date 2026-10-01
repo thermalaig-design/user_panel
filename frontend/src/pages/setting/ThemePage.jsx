@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Eye, Loader2, Palette, Pencil, Plus } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Eye, Loader2, Menu, Palette, Pencil, Plus } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { fetchTrustDetails, fetchTrustPanelDetails } from "../../services/trustService";
@@ -11,7 +11,10 @@ import {
   updateCustomTheme
 } from "../../services/themeService";
 import ThemeLivePreview from "./ThemeLivePreview";
+import { getCachedPageData, setCachedPageData } from "../../lib/trustPageDataCache";
 import "./ThemePage.css";
+
+const THEME_PAGE_CACHE_NS = "theme-page";
 
 const STORAGE_THEME_KEY = "selectedThemeTemplateId";
 const SETU_TRUST_ID = "7dfd3e03-7ff9-4543-9485-e169a4586738";
@@ -213,117 +216,6 @@ function ThemeCard({ theme, active, trustName, layoutOptions, onView, onApply, o
         </div>
       </div>
     </article>
-  );
-}
-
-function ThemePickRow({ theme, active, showBadge, onView, onApply, onEdit }) {
-  const palette = getPreviewPalette(theme);
-  const canEdit = theme.is_custom && theme.is_my;
-  return (
-    <div className={active ? "theme-pick-row active" : "theme-pick-row"}>
-      <div className="theme-pick-mini" style={{ background: `linear-gradient(135deg, ${palette.sidebar} 0%, ${palette.navbar} 100%)` }}>
-        <span />
-      </div>
-      <div className="theme-pick-info">
-        <div className="theme-pick-title">
-          <strong style={{ color: palette.heading }}>{theme.name || "Unnamed Theme"}</strong>
-          {showBadge ? (
-            <span className={theme.is_my ? "theme-badge my" : "theme-badge setu"}>{theme.is_my ? "MY" : "SETU"}</span>
-          ) : null}
-        </div>
-      </div>
-      <div className="theme-pick-actions">
-        <button type="button" className="theme-action ghost" onClick={() => onView(theme)}>
-          <Eye size={16} />
-          View
-        </button>
-        {canEdit ? (
-          <button type="button" className="theme-action ghost" onClick={() => onEdit(theme)}>
-            <Pencil size={16} />
-            Edit
-          </button>
-        ) : null}
-        <button type="button" className={active ? "theme-action applied" : "theme-action apply"} onClick={() => onApply(theme)}>
-          {active ? <Check size={16} /> : null}
-          {active ? "Applied" : "Apply"}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function ThemeSelectSection({ title, tone, themes, emptyLabel, activeTemplateId, onView, onApply, onEdit, showBadge }) {
-  const [expanded, setExpanded] = useState(true);
-  return (
-    <section className="theme-select-section">
-      <button
-        type="button"
-        className="theme-select-section-head"
-        onClick={() => setExpanded((prev) => !prev)}
-        aria-expanded={expanded}
-      >
-        <h4 className={tone ? `theme-select-heading ${tone}` : "theme-select-heading"}>{title}</h4>
-        <ChevronDown size={18} className={expanded ? "theme-select-chevron open" : "theme-select-chevron"} />
-      </button>
-      {expanded ? (
-        <div className="theme-select-list">
-          {themes.length > 0 ? themes.map((theme) => (
-            <ThemePickRow
-              key={theme.id}
-              theme={theme}
-              active={String(activeTemplateId || "") === String(theme.id || "")}
-              showBadge={showBadge}
-              onView={onView}
-              onApply={onApply}
-              onEdit={onEdit}
-            />
-          )) : <div className="theme-empty-inline">{emptyLabel}</div>}
-        </div>
-      ) : null}
-    </section>
-  );
-}
-
-function ThemeSelectModal({ myThemes, otherThemes, activeTemplateId, onClose, onView, onApply, onEdit }) {
-  return (
-    <div className="theme-modal-overlay" role="presentation" onClick={onClose}>
-      <div className="theme-modal theme-modal-select" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-        <div className="theme-modal-head">
-          <div>
-            <h3>Select Theme</h3>
-            <p>Choose a theme from My Themes or Setu Themes.</p>
-          </div>
-          <button type="button" className="theme-modal-close" onClick={onClose} aria-label="Close">x</button>
-        </div>
-
-        <div className="theme-select-groups">
-          <ThemeSelectSection
-            title="My Themes"
-            tone="mine"
-            themes={myThemes}
-            emptyLabel="No themes are available for your trust yet."
-            activeTemplateId={activeTemplateId}
-            onView={onView}
-            onApply={onApply}
-            onEdit={onEdit}
-            showBadge={false}
-          />
-          <ThemeSelectSection
-            title="Setu Themes"
-            tone="setu"
-            themes={otherThemes}
-            emptyLabel="No Setu themes are available yet."
-            activeTemplateId={activeTemplateId}
-            onView={onView}
-            onApply={onApply}
-            onEdit={onEdit}
-            showBadge={false}
-          />
-        </div>
-
-        <div className="theme-detail-actions" />
-      </div>
-    </div>
   );
 }
 
@@ -968,11 +860,7 @@ export default function ThemePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState(() => localStorage.getItem(STORAGE_THEME_KEY) || "");
-  const [showSelectModal, setShowSelectModal] = useState(false);
   const [detailTheme, setDetailTheme] = useState(null);
-  // True when the detail modal was opened from the Select Theme modal, so
-  // closing it returns there instead of to the page grid.
-  const [detailFromSelectModal, setDetailFromSelectModal] = useState(false);
   const [applyingId, setApplyingId] = useState("");
   const [themeFilter, setThemeFilter] = useState("all");
   const [editorState, setEditorState] = useState(null); // { mode: "create" | "edit", theme }
@@ -993,7 +881,9 @@ export default function ThemePage() {
     if (!locationTrustId) return;
     try {
       const themes = await fetchCustomThemes(locationTrustId);
-      setCustomThemes(normalizeCustomThemeList(themes));
+      const normalizedThemes = normalizeCustomThemeList(themes);
+      setCustomThemes(normalizedThemes);
+      setCachedPageData(THEME_PAGE_CACHE_NS, locationTrustId, { trust, customThemes: normalizedThemes });
     } catch {
       // Custom themes are additive; a failure here shouldn't block preset themes from showing.
     }
@@ -1004,9 +894,18 @@ export default function ThemePage() {
 
     const load = async () => {
       if (!locationTrustId) return;
-      setLoading(true);
       setError("");
 
+      const cached = getCachedPageData(THEME_PAGE_CACHE_NS, locationTrustId);
+      if (cached) {
+        setCustomThemes(cached.customThemes);
+        setTrust(cached.trust);
+        setSelectedTemplateId(cached.trust?.template_id || localStorage.getItem(STORAGE_THEME_KEY) || "");
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
       try {
         const [trustData, customThemeData] = await Promise.all([
           fetchTrustDetails(locationTrustId),
@@ -1015,9 +914,11 @@ export default function ThemePage() {
 
         if (!active) return;
 
-        setCustomThemes(normalizeCustomThemeList(customThemeData));
+        const normalizedThemes = normalizeCustomThemeList(customThemeData);
+        setCustomThemes(normalizedThemes);
         setTrust(trustData);
         setSelectedTemplateId(trustData?.template_id || localStorage.getItem(STORAGE_THEME_KEY) || "");
+        setCachedPageData(THEME_PAGE_CACHE_NS, locationTrustId, { trust: trustData, customThemes: normalizedThemes });
       } catch (err) {
         if (active) setError(err.message || "Unable to load themes.");
       } finally {
@@ -1089,11 +990,9 @@ export default function ThemePage() {
 
   const closeDetailTheme = () => {
     setDetailTheme(null);
-    if (detailFromSelectModal) setShowSelectModal(true);
   };
 
   const handleViewTheme = (theme) => {
-    setDetailFromSelectModal(false);
     setDetailTheme(theme);
   };
 
@@ -1110,13 +1009,13 @@ export default function ThemePage() {
       setTrust(updatedTrust);
       setSelectedTemplateId(theme.id);
       localStorage.setItem(STORAGE_THEME_KEY, theme.id);
-      setCustomThemes((current) =>
-        current.map((item) => ({
-          ...item,
-          is_applied: item.id === theme.id
-        }))
-      );
+      const updatedThemes = customThemes.map((item) => ({
+        ...item,
+        is_applied: item.id === theme.id
+      }));
+      setCustomThemes(updatedThemes);
       setDetailTheme((current) => (current?.id === theme.id ? { ...current } : current));
+      setCachedPageData(THEME_PAGE_CACHE_NS, trustId, { trust: updatedTrust, customThemes: updatedThemes });
     } catch (err) {
       setError(err.message || "Unable to apply theme.");
     } finally {
@@ -1168,7 +1067,7 @@ export default function ThemePage() {
     <PageShell
       title="Theme"
       hideMobileMenu
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="theme-page-header module-page-header">
           <button type="button" className="theme-back-btn module-page-back" onClick={() => navigate("/setting")} aria-label="Back to settings">
             <ArrowLeft size={18} />
@@ -1182,18 +1081,12 @@ export default function ThemePage() {
               <Plus size={16} />
               Create Theme
             </button>
-            <button
-              type="button"
-              className="theme-select-btn"
-              onClick={() => {
-                setShowSelectModal(true);
-              }}
-            >
-              Select Theme
-            </button>
           </div>
+          <button type="button" className="theme-page-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <Menu size={18} />
+          </button>
         </div>
-      }
+      )}
     >
       <section className="theme-root-panel">
         {error ? <div className="theme-error">{error}</div> : null}
@@ -1265,25 +1158,6 @@ export default function ThemePage() {
         </div>
 
       </section>
-
-      {showSelectModal ? (
-        <ThemeSelectModal
-          myThemes={sortAppliedFirst(myThemes)}
-          otherThemes={sortAppliedFirst(otherThemes)}
-          activeTemplateId={activeTemplateId}
-          onClose={() => setShowSelectModal(false)}
-          onView={(theme) => {
-            setShowSelectModal(false);
-            setDetailFromSelectModal(true);
-            setDetailTheme(theme);
-          }}
-          onApply={handleAssign}
-          onEdit={(theme) => {
-            setShowSelectModal(false);
-            openEditEditor(theme);
-          }}
-        />
-      ) : null}
 
       {detailTheme ? (
         <div
