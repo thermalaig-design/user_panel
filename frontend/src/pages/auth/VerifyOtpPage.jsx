@@ -149,7 +149,7 @@ function VerifyOtpPage() {
                 : "Resend OTP"}
             </button>
             <button type="button" className="link-btn" onClick={() => navigate("/auth/login")}>
-              Change email or mobile
+              Change mobile number
             </button>
           </div>
         </div>
