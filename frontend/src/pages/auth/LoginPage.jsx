@@ -110,27 +110,30 @@ function LoginPage() {
       <section className="auth-right-panel">
         <div className="auth-box">
           <h3>Welcome back</h3>
-          <p>Enter your email or mobile number to continue</p>
+          <p>Enter your mobile number to continue</p>
 
           <form onSubmit={onSubmit} className="auth-form-stack">
-            <label htmlFor="email">EMAIL ADDRESS</label>
-            <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => {
-                const nextEmail = e.target.value;
-                setEmail(nextEmail);
-                if (nextEmail.trim()) setMobile("");
-                if (error) setError("");
-                if (showAppDownloadModal) setShowAppDownloadModal(false);
-              }}
-              placeholder="you@example.com"
-              disabled={hasMobile}
-            />
+            {/* Hidden for now (not removed) — email login is temporarily disabled. */}
+            <div style={{ display: "none" }}>
+              <label htmlFor="email">EMAIL ADDRESS</label>
+              <input
+                id="email"
+                type="email"
+                value={email}
+                onChange={(e) => {
+                  const nextEmail = e.target.value;
+                  setEmail(nextEmail);
+                  if (nextEmail.trim()) setMobile("");
+                  if (error) setError("");
+                  if (showAppDownloadModal) setShowAppDownloadModal(false);
+                }}
+                placeholder="you@example.com"
+                disabled={hasMobile}
+              />
 
-            <div className="auth-or-divider" aria-hidden="true">
-              <span>OR</span>
+              <div className="auth-or-divider" aria-hidden="true">
+                <span>OR</span>
+              </div>
             </div>
 
             <label htmlFor="mobile">MOBILE NUMBER</label>
