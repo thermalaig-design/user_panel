@@ -7,7 +7,10 @@ import {
   updateTrustPrivacyPolicy,
   updateTrustTermsAndConditions
 } from "../../services/trustService";
+import { getCachedPageData, setCachedPageData } from "../../lib/trustPageDataCache";
 import "./TermsAndPoliciesPage.css";
+
+const TERMS_PAGE_CACHE_NS = "terms-and-policies-page";
 
 function getSelectedTrustId() {
   try {
@@ -110,14 +113,24 @@ function TermsAndPoliciesPage() {
   useEffect(() => {
     if (!trustId) {
       setLoading(false);
-      return;
+      return undefined;
     }
+
+    const cached = getCachedPageData(TERMS_PAGE_CACHE_NS, trustId);
+    if (cached) {
+      setTerms(cached.terms_and_conditions || "");
+      setPrivacyPolicy(cached.privacy_policy || "");
+      setLoading(false);
+      return undefined;
+    }
+
     let cancelled = false;
     fetchTrustPanelDetails(trustId)
       .then((trust) => {
         if (cancelled) return;
         setTerms(trust.terms_and_conditions || "");
         setPrivacyPolicy(trust.privacy_policy || "");
+        setCachedPageData(TERMS_PAGE_CACHE_NS, trustId, trust);
       })
       .catch((err) => {
         if (!cancelled) setLoadError(err.message || "Unable to load terms and policies.");
@@ -133,11 +146,13 @@ function TermsAndPoliciesPage() {
   const handleSaveTerms = async (nextValue) => {
     const trust = await updateTrustTermsAndConditions(trustId, nextValue);
     setTerms(trust.terms_and_conditions || "");
+    setCachedPageData(TERMS_PAGE_CACHE_NS, trustId, { terms_and_conditions: trust.terms_and_conditions, privacy_policy: privacyPolicy });
   };
 
   const handleSavePrivacyPolicy = async (nextValue) => {
     const trust = await updateTrustPrivacyPolicy(trustId, nextValue);
     setPrivacyPolicy(trust.privacy_policy || "");
+    setCachedPageData(TERMS_PAGE_CACHE_NS, trustId, { terms_and_conditions: terms, privacy_policy: trust.privacy_policy });
   };
 
   return (

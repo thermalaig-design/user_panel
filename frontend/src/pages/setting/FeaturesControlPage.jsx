@@ -3,7 +3,10 @@ import { ArrowLeft, Menu, Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { fetchTrustPanelDetails, updateTrustFeatures } from "../../services/trustService";
+import { getCachedPageData, setCachedPageData } from "../../lib/trustPageDataCache";
 import "./FeaturesControlPage.css";
+
+const FEATURES_PAGE_CACHE_NS = "features-control-page";
 
 const DISPLAY_LABELS = { home: "Home", sidebar: "Sidebar", both: "Both" };
 const DISPLAY_OPTIONS = [
@@ -60,6 +63,17 @@ export default function FeaturesControlPage() {
       setLoading(false);
       return;
     }
+
+    const cached = getCachedPageData(FEATURES_PAGE_CACHE_NS, trustId);
+    if (cached) {
+      setFeatures(cached);
+      displayNameBaselineRef.current = Object.fromEntries(
+        cached.map((feature) => [feature.features_id, feature.display_name || ""])
+      );
+      setLoading(false);
+      return undefined;
+    }
+
     let cancelled = false;
     fetchTrustPanelDetails(trustId)
       .then((trust) => {
@@ -69,6 +83,7 @@ export default function FeaturesControlPage() {
           displayNameBaselineRef.current = Object.fromEntries(
             loaded.map((feature) => [feature.features_id, feature.display_name || ""])
           );
+          setCachedPageData(FEATURES_PAGE_CACHE_NS, trustId, loaded);
         }
       })
       .catch((err) => {
@@ -97,6 +112,7 @@ export default function FeaturesControlPage() {
         displayNameBaselineRef.current = Object.fromEntries(
           updatedTrust.features.map((feature) => [feature.features_id, feature.display_name || ""])
         );
+        setCachedPageData(FEATURES_PAGE_CACHE_NS, trustId, updatedTrust.features);
       }
       onSuccess?.();
     } catch (err) {

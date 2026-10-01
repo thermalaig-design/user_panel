@@ -1,6 +1,6 @@
 import { getAuthHeaders } from "../services/authHeaders.js";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+export const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
 function encodePathSegment(value) {
   return encodeURIComponent(String(value ?? ""));
@@ -34,6 +34,15 @@ async function request(path, options = {}) {
 
 export const api = {
   getTrusts: () => request("/trusts"),
+
+  // Single endpoint mirroring the backend's page_tracking_rpc 1:1 ("1 RPC, 6
+  // actions" — route_view/add/edit/delete + activity_add/view).
+  trackPage: (action, payload) =>
+    request("/page-tracking", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, payload }),
+    }),
 
   getProducts: (trustId) => request(`/products?trustId=${encodeURIComponent(trustId)}`),
 
