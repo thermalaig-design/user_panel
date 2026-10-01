@@ -837,6 +837,41 @@
   padding: 18px 24px;
 }
 
+.crop-modal-body-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.crop-modal-body-single .crop-guidance-panel {
+  width: min(100%, 360px);
+  margin: 0 auto;
+}
+
+.crop-view-toggle {
+  display: inline-flex;
+  gap: 6px;
+  margin: 0 24px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(181, 122, 56, 0.1);
+  width: fit-content;
+}
+
+.crop-view-toggle-btn {
+  border: none;
+  background: none;
+  padding: 7px 18px;
+  border-radius: 9px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--setu-text-2);
+  cursor: pointer;
+}
+
+.crop-view-toggle-btn.active {
+  background: var(--setu-gold-deep);
+  color: #fffaf2;
+}
+
 .crop-editor {
   display: grid;
   gap: 14px;
@@ -902,12 +937,21 @@
   cursor: grabbing;
 }
 
+.crop-frame-square.is-circle {
+  border-radius: 50%;
+}
+
 .crop-shade {
   position: absolute;
   inset: 8%;
   border: 1px dashed rgba(255, 255, 255, 0.85);
   box-shadow: 0 0 0 999px rgba(38, 23, 13, 0.18);
   pointer-events: none;
+}
+
+.crop-frame-square.is-circle .crop-shade {
+  inset: 0;
+  border-radius: 50%;
 }
 
 .crop-ratio-label {

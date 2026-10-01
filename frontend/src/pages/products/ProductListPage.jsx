@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
 import { api } from "../../lib/apiClient";
+import { getCachedSnapshot, setCachedSnapshot, invalidateSnapshotCache } from "../../lib/catalogSnapshotCache";
 import { usePermissions } from "../../context/PermissionsContext";
 import "react-toastify/dist/ReactToastify.css";
 import "./ProductsPage.css";
@@ -142,7 +143,7 @@ function ProductListPage() {
 
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
 
-  const loadSnapshot = async (signal) => {
+  const loadSnapshot = async (signal, { force = false } = {}) => {
     if (!trustId) {
       if (!signal?.aborted) {
         setLoading(false);
@@ -151,11 +152,23 @@ function ProductListPage() {
       return;
     }
 
+    if (!force) {
+      const cached = getCachedSnapshot(trustId);
+      if (cached) {
+        setSnapshot(cached);
+        setError("");
+        setLoading(false);
+        return;
+      }
+    }
+
     setLoading(true);
     try {
       const data = await api.getCatalogSnapshot(trustId);
       if (signal?.aborted) return;
-      setSnapshot(data || { categories: [], attributes: [], products: [] });
+      const resolved = data || { categories: [], attributes: [], products: [] };
+      setSnapshot(resolved);
+      setCachedSnapshot(trustId, resolved);
       setError("");
     } catch (e) {
       if (signal?.aborted) return;
@@ -177,29 +190,6 @@ function ProductListPage() {
     loadSnapshot(controller.signal);
     return () => {
       controller.abort();
-    };
-  }, [trustId]);
-
-  useEffect(() => {
-    const refresh = () => {
-      const controller = new AbortController();
-      loadSnapshot(controller.signal);
-      return () => controller.abort();
-    };
-
-    const onFocus = () => refresh();
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") {
-        refresh();
-      }
-    };
-
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVisibility);
-
-    return () => {
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [trustId]);
 
@@ -395,6 +385,7 @@ function ProductListPage() {
       setPreviewDetails((prev) =>
         prev && String(prev.id) === String(product.id) ? { ...prev, status: updatedStatus } : prev,
       );
+      invalidateSnapshotCache(trustId);
       toast.success(updatedIsActive ? "Product activated successfully." : "Product deactivated successfully.", STATUS_TOAST_OPTIONS);
     } catch (e) {
       const message = e.message || "Failed to update product status.";
@@ -414,7 +405,7 @@ function ProductListPage() {
 
   const refreshProducts = () => {
     const controller = new AbortController();
-    loadSnapshot(controller.signal);
+    loadSnapshot(controller.signal, { force: true });
   };
 
   return (
@@ -448,11 +439,11 @@ function ProductListPage() {
             <div className="products-view-toolbar products-view-toolbar-list">
               <div className="products-search-panel">
                 <div className="products-search-field">
-                  <label htmlFor="product-search">Search products</label>
                   <input
                     id="product-search"
                     className="products-search-input"
                     type="search"
+                    aria-label="Search products"
                     placeholder="Search by product name, category, or code"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}

@@ -5,6 +5,7 @@ import { ToastContainer } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
 import ProductCreateWizard from "../../components/products/ProductCreateWizard";
 import { api } from "../../lib/apiClient";
+import { invalidateSnapshotCache } from "../../lib/catalogSnapshotCache";
 import "react-toastify/dist/ReactToastify.css";
 import "./ProductsPage.css";
 
@@ -125,19 +126,27 @@ function ProductCreatePage() {
     onSaveSpecs: (id, specs, removedSpecIds) => api.saveProductSpecs(id, specs, removedSpecIds),
     onUploadImages: (id, imageFiles, removedImageIds) => api.uploadProductImages(id, imageFiles, removedImageIds),
     onSavePricing: (id, pricing) => api.saveProductPricing(id, pricing),
-    onProductCreated: (draftId) => {
+    onProductCreated: async (draftId) => {
       if (!draftId) {
-        return Promise.resolve({ ok: false, message: "Product draft was not created." });
+        return { ok: false, message: "Product draft was not created." };
       }
-      return api.finalizeProduct(draftId);
+      const result = await api.finalizeProduct(draftId);
+      if (result?.ok) invalidateSnapshotCache(trustId);
+      return result;
     },
-    onProductUpdated: (draftId) => {
+    onProductUpdated: async (draftId) => {
       if (!draftId) {
-        return Promise.resolve({ ok: false, message: "Product draft was not created." });
+        return { ok: false, message: "Product draft was not created." };
       }
-      return api.finalizeProduct(draftId);
+      const result = await api.finalizeProduct(draftId);
+      if (result?.ok) invalidateSnapshotCache(trustId);
+      return result;
     },
-    onAddCategory: ({ name, parentId, imageFile }) => api.createCategory({ name, parentId, trustId, imageFile }),
+    onAddCategory: async ({ name, parentId, imageFile }) => {
+      const result = await api.createCategory({ name, parentId, trustId, imageFile });
+      if (result?.ok) invalidateSnapshotCache(trustId);
+      return result;
+    },
   };
 
   return (
