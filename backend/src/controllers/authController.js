@@ -231,7 +231,32 @@ function verifyTrustSelectionChallenge(token) {
 
 // Builds the final login response returned to the frontend once the RPC has
 // created (or already created) the user_session login row.
-function buildAuthenticatedResponse(rpcData, { identifier, loginMethod }) {
+// Secret-code (developer) logins can't switch trust without re-sending the
+// secret to the RPC, so it is held server-side per session (never in the JWT)
+// and reused by getTrustOptions. Kept in memory: lost on server restart, in
+// which case the developer simply logs in again.
+const DEVELOPER_SESSION_SECRET_TTL_MS = 12 * 60 * 60 * 1000;
+const developerSessionSecretStore = new Map();
+
+function rememberDeveloperSessionSecret(sessionId, secretCode) {
+  if (!sessionId || !secretCode) return;
+  const now = Date.now();
+  for (const [key, entry] of developerSessionSecretStore) {
+    if (entry.expiresAt <= now) developerSessionSecretStore.delete(key);
+  }
+  developerSessionSecretStore.set(sessionId, { secretCode, expiresAt: now + DEVELOPER_SESSION_SECRET_TTL_MS });
+}
+
+function getDeveloperSessionSecret(sessionId) {
+  const entry = sessionId ? developerSessionSecretStore.get(sessionId) : null;
+  if (!entry || entry.expiresAt <= Date.now()) return null;
+  return entry.secretCode;
+}
+
+function buildAuthenticatedResponse(rpcData, { identifier, loginMethod, secretCode = null }) {
+  if (loginMethod === "secret_code") {
+    rememberDeveloperSessionSecret(rpcData.session?.session_id, secretCode);
+  }
   return {
     identifier,
     userId: rpcData.user_id,
@@ -929,7 +954,7 @@ export async function verifyOtp(req, res) {
       success: true,
       message: "OTP verified successfully",
       data: {
-        ...buildAuthenticatedResponse(rpcData, { identifier, loginMethod }),
+        ...buildAuthenticatedResponse(rpcData, { identifier, loginMethod, secretCode }),
         isDeveloperLogin: isSecretCodeLogin
       }
     });
@@ -1011,7 +1036,7 @@ export async function developerLogin(req, res) {
       success: true,
       message: "Login successful",
       data: {
-        ...buildAuthenticatedResponse(rpcData, { identifier, loginMethod }),
+        ...buildAuthenticatedResponse(rpcData, { identifier, loginMethod, secretCode: developerCode }),
         isDeveloperLogin: true
       }
     });
@@ -1040,6 +1065,14 @@ export async function selectTrust(req, res) {
     const { identifier, loginMethod, cid } = verifyTrustSelectionChallenge(loginChallenge);
     // Only secret_code challenges have one; OTP challenges send no secret.
     const secretCode = loginMethod === "secret_code" ? getTrustSelectionSecret(cid) : null;
+    if (loginMethod === "secret_code" && !secretCode) {
+      // Held in memory only; gone after a server restart or the 5 min TTL.
+      return res.status(401).json({
+        success: false,
+        message: "Your secret-code session expired. Please log in again with your secret code.",
+        errorCode: "SECRET_CODE_SESSION_EXPIRED"
+      });
+    }
 
     const rpcMetadata = {
       ip: req.ip || null,
@@ -1058,15 +1091,96 @@ export async function selectTrust(req, res) {
     return res.status(200).json({
       success: true,
       message: "Login successful",
-      data: buildAuthenticatedResponse(rpcData, { identifier, loginMethod })
+      data: buildAuthenticatedResponse(rpcData, { identifier, loginMethod, secretCode })
     });
   } catch (error) {
     if (error instanceof LoginRpcBusinessError) {
+      console.warn("[auth][select-trust] rpc business error", {
+        errorCode: error.errorCode,
+        loginMethod: req.body?.loginChallenge ? (() => { try { return jwt.decode(String(req.body.loginChallenge))?.loginMethod; } catch { return null; } })() : null,
+        hadSecret: req.body?.loginChallenge ? Boolean(getTrustSelectionSecret(jwt.decode(String(req.body.loginChallenge))?.cid)) : false
+      });
       return res.status(error.statusCode).json({ success: false, message: error.message, errorCode: error.errorCode });
     }
     const status = getHttpStatusFromError(error);
     console.error("[auth][select-trust] error", error?.message || error);
     return res.status(status).json({ success: false, message: getPublicErrorMessage(error) });
+  }
+}
+
+// One `users` row per trust, grouped by user_reg_id. Shared by getTrustOptions
+// (listing) and activateTrust (ownership check) so both use the same source.
+async function getUserTrustMemberships(userRegId) {
+  const { data: userRows, error } = await supabase.from(USERS_TABLE).select("id, trust_id").eq("user_reg_id", userRegId);
+  if (error) throw new Error(error.message);
+
+  const userIdByTrustId = new Map();
+  for (const row of userRows || []) {
+    if (row.trust_id && !userIdByTrustId.has(String(row.trust_id))) userIdByTrustId.set(String(row.trust_id), row.id);
+  }
+
+  const trustIds = [...new Set((userRows || []).map((row) => row.trust_id).filter(Boolean))];
+  const trusts = (await getTrustsByIds(trustIds))
+    .map((trust) => ({ trust_id: trust.id, trust_name: trust.name }))
+    .sort((a, b) => a.trust_name.localeCompare(b.trust_name));
+
+  return { trusts, userIdByTrustId };
+}
+
+// Logged-in trust switch. Identity comes only from the verified session JWT
+// (req.auth); the client sends just { trustId }. No OTP / secret code /
+// loginChallenge is involved, and the login RPC is not re-run, so the existing
+// user_session row (sessionId) is kept and only the active trust changes.
+export async function activateTrust(req, res) {
+  try {
+    const trustId = String(req.body?.trustId || "").trim();
+    if (!trustId) {
+      return res.status(400).json({ success: false, message: "trustId is required" });
+    }
+
+    const userRegId = String(req.auth?.userRegId || "").trim();
+    if (!userRegId) {
+      return res.status(401).json({ success: false, message: "Session expired. Please login again." });
+    }
+
+    const { trusts, userIdByTrustId } = await getUserTrustMemberships(userRegId);
+    const trust = trusts.find((item) => String(item.trust_id) === trustId);
+    const newUserId = userIdByTrustId.get(trustId);
+    if (!trust || !newUserId) {
+      return res.status(403).json({ success: false, message: "You do not have access to this trust." });
+    }
+
+    // user_roles/permissions are keyed to the trust-specific users.id, exactly
+    // as login_to_userpanel returns it per trust, so userId follows the trust.
+    const sessionToken = signAuthToken({
+      userId: newUserId,
+      userRegId,
+      trustId: trust.trust_id,
+      sessionId: req.auth.sessionId,
+      identifier: req.auth.identifier,
+      name: req.auth.name || null,
+      authSource: req.auth.authSource
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Trust switched",
+      data: {
+        identifier: req.auth.identifier,
+        userId: newUserId,
+        userRegId,
+        trustId: trust.trust_id,
+        trustName: trust.trust_name,
+        name: req.auth.name || null,
+        sessionId: req.auth.sessionId || null,
+        sessionToken,
+        tokenType: "Bearer",
+        requiresTrustSelection: false
+      }
+    });
+  } catch (error) {
+    console.error("[auth][activate-trust] error", error?.message || error);
+    return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
   }
 }
 
@@ -1081,13 +1195,7 @@ export async function getTrustOptions(req, res) {
       return res.status(200).json({ success: true, data: { trusts: [] } });
     }
 
-    const { data: userRows, error } = await supabase.from(USERS_TABLE).select("trust_id").eq("user_reg_id", userRegId);
-    if (error) throw new Error(error.message);
-
-    const trustIds = [...new Set((userRows || []).map((row) => row.trust_id).filter(Boolean))];
-    const trusts = (await getTrustsByIds(trustIds))
-      .map((trust) => ({ trust_id: trust.id, trust_name: trust.name }))
-      .sort((a, b) => a.trust_name.localeCompare(b.trust_name));
+    const { trusts } = await getUserTrustMemberships(userRegId);
 
     const loginMethod = req.auth?.authSource === "developer" ? "secret_code" : "otp";
 
@@ -1097,7 +1205,13 @@ export async function getTrustOptions(req, res) {
         identifier,
         currentTrustId: req.auth?.trustId || null,
         trusts,
-        loginChallenge: trusts.length > 1 ? signTrustSelectionChallenge({ identifier, loginMethod }) : null
+        loginChallenge: trusts.length > 1
+          ? signTrustSelectionChallenge({
+              identifier,
+              loginMethod,
+              secretCode: loginMethod === "secret_code" ? getDeveloperSessionSecret(req.auth?.sessionId) : null
+            })
+          : null
       }
     });
   } catch (error) {

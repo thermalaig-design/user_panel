@@ -1,8 +1,8 @@
 import { ArrowRight, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { selectTrustForLogin } from "../../services/authService";
-import { completeLoginAndNavigate } from "./postLoginTrustRouting";
+import { activateTrust, selectTrustForLogin } from "../../services/authService";
+import { completeLoginAndNavigate, completeTrustSwitchAndNavigate } from "./postLoginTrustRouting";
 import "./SelectTrustPage.css";
 
 // Normalizes the login_to_userpanel RPC's Trust-list shape
@@ -23,6 +23,8 @@ function SelectTrustPage() {
   const [selectingId, setSelectingId] = useState("");
   const [error, setError] = useState("");
 
+  const isSwitchMode = location.state?.mode === "switch";
+  const currentTrustId = String(location.state?.currentTrustId || "").trim();
   const identifier = String(location.state?.identifier || "").trim();
   const loginChallenge = String(location.state?.loginChallenge || "").trim();
   const trusts = useMemo(
@@ -43,11 +45,33 @@ function SelectTrustPage() {
   const hasTrusts = filteredTrusts.length > 0;
 
   const handleTrustSelect = async (trust) => {
+    if (selectingId) return;
+
+    if (isSwitchMode) {
+      // Authenticated switch: uses the saved session token, never the login challenge.
+      if (trust.id === currentTrustId) {
+        navigate(-1);
+        return;
+      }
+      setError("");
+      setSelectingId(trust.id);
+      try {
+        const data = await activateTrust(trust.id);
+        await completeTrustSwitchAndNavigate({ data, navigate });
+      } catch (err) {
+        // A 401 is already handled globally by sessionExpiryGuard (re-login).
+        setError("Unable to switch trust. Please try again.");
+        console.error("[trust][switch] failed:", err?.message || err);
+      } finally {
+        setSelectingId("");
+      }
+      return;
+    }
+
     if (!loginChallenge) {
       setError("Login session expired. Please login again.");
       return;
     }
-    if (selectingId) return;
 
     setError("");
     setSelectingId(trust.id);
@@ -62,7 +86,7 @@ function SelectTrustPage() {
     }
   };
 
-  if (!identifier || !loginChallenge) {
+  if (!isSwitchMode && (!identifier || !loginChallenge)) {
     return (
       <div className="auth-flow-screen dark-theme">
         <section className="auth-right-panel">
