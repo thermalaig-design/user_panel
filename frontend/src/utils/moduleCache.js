@@ -57,3 +57,14 @@ export function removeModuleCache(key) {
     return;
   }
 }
+
+export function clearAllModuleCache() {
+  memoryCache.clear();
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith(CACHE_PREFIX)) sessionStorage.removeItem(key);
+    }
+  } catch {
+    return;
+  }
+}

@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import PageShell from "../../components/layout/PageShell";
+import CategoryPhotoCropModal from "../../components/products/CategoryPhotoCropModal";
 import { api } from "../../lib/apiClient";
 import { getCachedSnapshot, setCachedSnapshot } from "../../lib/catalogSnapshotCache";
 import { usePermissions } from "../../context/PermissionsContext";
@@ -11,9 +12,6 @@ import "./ProductsPage.css";
 
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 const MAX_CATEGORY_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024;
-const CATEGORY_IMAGE_WIDTH = 900;
-const CATEGORY_IMAGE_HEIGHT = 1200;
-const CATEGORY_IMAGE_MAX_OUTPUT_BYTES = 500 * 1024;
 
 const ATTRIBUTE_TYPE_OPTIONS = [
   { value: "display", label: "Display" },
@@ -36,52 +34,6 @@ function formatSizeKb(kb) {
   if (!Number.isFinite(size) || size <= 0) return "0 KB";
   if (size >= 1024) return `${(size / 1024).toFixed(2)} MB`;
   return `${size.toFixed(size >= 100 ? 0 : 1)} KB`;
-}
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
-
-function loadImageElement(src) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Image could not be loaded."));
-    img.src = src;
-  });
-}
-
-function canvasToBlob(canvas, type, quality) {
-  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
-}
-
-async function createCroppedCategoryImage({ file, previewUrl, focusX, focusY, zoom }) {
-  const sourceImage = await loadImageElement(previewUrl);
-  const sourceWidth = sourceImage.naturalWidth || sourceImage.width;
-  const sourceHeight = sourceImage.naturalHeight || sourceImage.height;
-  const coverScale = Math.max(CATEGORY_IMAGE_WIDTH / sourceWidth, CATEGORY_IMAGE_HEIGHT / sourceHeight) * zoom;
-  const cropWidth = CATEGORY_IMAGE_WIDTH / coverScale;
-  const cropHeight = CATEGORY_IMAGE_HEIGHT / coverScale;
-  const centerX = (focusX / 100) * sourceWidth;
-  const centerY = (focusY / 100) * sourceHeight;
-  const sourceX = clamp(centerX - cropWidth / 2, 0, Math.max(0, sourceWidth - cropWidth));
-  const sourceY = clamp(centerY - cropHeight / 2, 0, Math.max(0, sourceHeight - cropHeight));
-
-  const canvas = document.createElement("canvas");
-  canvas.width = CATEGORY_IMAGE_WIDTH;
-  canvas.height = CATEGORY_IMAGE_HEIGHT;
-  const ctx = canvas.getContext("2d");
-  ctx.drawImage(sourceImage, sourceX, sourceY, cropWidth, cropHeight, 0, 0, CATEGORY_IMAGE_WIDTH, CATEGORY_IMAGE_HEIGHT);
-
-  let blob = null;
-  for (const quality of [0.9, 0.82, 0.74, 0.66]) {
-    blob = await canvasToBlob(canvas, "image/jpeg", quality);
-    if (blob && blob.size <= CATEGORY_IMAGE_MAX_OUTPUT_BYTES) break;
-  }
-  if (!blob) throw new Error("Cropped image could not be created.");
-
-  const baseName = file.name.replace(/\.[^.]+$/, "") || "category-image";
-  return new File([blob], `${baseName}-900x1200.jpg`, { type: "image/jpeg" });
 }
 
 function getTrustId(trust) {
@@ -126,8 +78,7 @@ function ProductCategoryHierarchyPage() {
   const [editStatus, setEditStatus] = useState("active");
   const [uploadFile, setUploadFile] = useState(null);
   const [uploadPreviewUrl, setUploadPreviewUrl] = useState("");
-  const [cropDraft, setCropDraft] = useState(null);
-  const [cropSaving, setCropSaving] = useState(false);
+  const [cropFile, setCropFile] = useState(null);
   const [newAttributeName, setNewAttributeName] = useState("");
   const [newAttributeType, setNewAttributeType] = useState("display");
   const [busy, setBusy] = useState(false);
@@ -674,36 +625,12 @@ function ProductCategoryHierarchyPage() {
       return;
     }
     setActionError("");
-    setCropDraft({
-      file,
-      previewUrl: URL.createObjectURL(file),
-      focusX: 50,
-      focusY: 50,
-      zoom: 1,
-    });
+    setCropFile(file);
   };
 
-  const cancelCategoryCrop = () => {
-    if (cropDraft?.previewUrl) URL.revokeObjectURL(cropDraft.previewUrl);
-    setCropDraft(null);
-    setCropSaving(false);
-  };
-
-  const confirmCategoryCrop = async () => {
-    if (!cropDraft || cropSaving) return;
-    setCropSaving(true);
-    try {
-      const croppedFile = await createCroppedCategoryImage(cropDraft);
-      URL.revokeObjectURL(cropDraft.previewUrl);
-      setCropDraft(null);
-      setCropSaving(false);
-      await uploadCategoryImageFile(croppedFile);
-    } catch (error) {
-      const message = error.message || "Could not crop image. Please try another photo.";
-      setActionError(message);
-      toast.error(message, { autoClose: 3000, toastId: "category-image-crop-error" });
-      setCropSaving(false);
-    }
+  const confirmCategoryCrop = async (croppedFile) => {
+    setCropFile(null);
+    await uploadCategoryImageFile(croppedFile);
   };
 
   useEffect(() => {
@@ -1311,85 +1238,16 @@ function ProductCategoryHierarchyPage() {
         </div>
       ) : null}
 
-      {cropDraft ? (
-        <div className="products-modal-overlay">
-          <div className="products-modal category-crop-modal">
-            <div className="products-modal-head">
-              <div>
-                <h3>Crop Category Image</h3>
-                <p className="category-crop-subtitle">Set the 3:4 category image before upload.</p>
-              </div>
-              <button className="products-modal-close" type="button" onClick={cancelCategoryCrop} disabled={cropSaving}>
-                <X size={18} />
-              </button>
-            </div>
-            <div className="category-crop-modal-body">
-              <div className="category-crop-editor">
-                <div className="category-crop-frame">
-                  <img
-                    src={cropDraft.previewUrl}
-                    alt="Selected category crop"
-                    style={{
-                      objectPosition: `${cropDraft.focusX}% ${cropDraft.focusY}%`,
-                      transform: `scale(${cropDraft.zoom})`,
-                    }}
-                  />
-                  <div className="category-crop-shade" />
-                  <span className="category-crop-ratio-label">3:4 category</span>
-                </div>
-                <div className="category-crop-controls">
-                  <label>
-                    Horizontal focus
-                    <input
-                      type="range"
-                      min="0"
-                      max="100"
-                      value={cropDraft.focusX}
-                      onChange={(e) => setCropDraft((prev) => ({ ...prev, focusX: Number(e.target.value) }))}
-                    />
-                  </label>
-                  <label>
-                    Vertical focus
-                    <input
-                      type="range"
-                      min="0"
-                      max="100"
-                      value={cropDraft.focusY}
-                      onChange={(e) => setCropDraft((prev) => ({ ...prev, focusY: Number(e.target.value) }))}
-                    />
-                  </label>
-                  <label>
-                    Zoom
-                    <input
-                      type="range"
-                      min="1"
-                      max="2.2"
-                      step="0.05"
-                      value={cropDraft.zoom}
-                      onChange={(e) => setCropDraft((prev) => ({ ...prev, zoom: Number(e.target.value) }))}
-                    />
-                  </label>
-                </div>
-              </div>
-              <div className="category-crop-guidance">
-                <strong>Category image standard</strong>
-                <span>Aspect ratio: 3:4</span>
-                <span>Recommended: 900 x 1200 px</span>
-                <span>Minimum safe size: 600 x 800 px</span>
-                <span>File type: WebP/JPG</span>
-                <span>Target size: under 300-500 KB</span>
-              </div>
-            </div>
-            <div className="products-modal-actions">
-              <button type="button" className="products-mini-btn" onClick={cancelCategoryCrop} disabled={cropSaving}>
-                Cancel
-              </button>
-              <button type="button" className="products-action-btn small" onClick={confirmCategoryCrop} disabled={cropSaving}>
-                {cropSaving ? "Preparing..." : "Use This Crop"}
-              </button>
-            </div>
-          </div>
-        </div>
+      {cropFile ? (
+        <CategoryPhotoCropModal
+          file={cropFile}
+          onConfirm={confirmCategoryCrop}
+          onCancel={() => setCropFile(null)}
+          onError={(message) => {
+            setActionError(message);
+            toast.error(message, { autoClose: 3000, toastId: "category-image-crop-error" });
+          }}
+        />
       ) : null}
 
       {showRemoveImageConfirm ? (

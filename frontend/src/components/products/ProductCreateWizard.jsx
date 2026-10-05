@@ -905,18 +905,27 @@ export default function ProductCreateWizard({
     setIsDraggingCrop(false);
   };
 
-  const handleCropWheel = (event) => {
-    if (!cropDraft || cropSaving) return;
-    event.preventDefault();
-    const zoomDelta = event.deltaY > 0 ? -0.08 : 0.08;
-    setCropDraft((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        zoom: clamp(Number(prev.zoom || 1) + zoomDelta, prev.minZoom ?? 1, 2.5),
-      };
-    });
-  };
+  // Native, non-passive wheel listener: React's onWheel is passive, so
+  // preventDefault there is ignored and a trackpad pinch (ctrl+wheel) would
+  // zoom the whole browser page instead of the crop.
+  const cropFrameRef = useRef(null);
+  const cropWheelActive = Boolean(cropDraft) && !cropSaving;
+  useEffect(() => {
+    const frame = cropFrameRef.current;
+    if (!frame || !cropWheelActive) return undefined;
+    const onWheel = (event) => {
+      event.preventDefault();
+      const zoomDelta = event.ctrlKey
+        ? clamp(-event.deltaY * 0.01, -0.2, 0.2)
+        : event.deltaY > 0 ? -0.08 : 0.08;
+      setCropDraft((prev) => {
+        if (!prev) return prev;
+        return { ...prev, zoom: clamp(Number(prev.zoom || 1) + zoomDelta, prev.minZoom ?? 1, 2.5) };
+      });
+    };
+    frame.addEventListener("wheel", onWheel, { passive: false });
+    return () => frame.removeEventListener("wheel", onWheel);
+  }, [cropWheelActive]);
 
   const confirmProductCrop = async () => {
     if (!cropDraft || cropSaving) return;
@@ -2218,7 +2227,7 @@ export default function ProductCreateWizard({
                   onPointerMove={handleCropPointerMove}
                   onPointerUp={handleCropPointerEnd}
                   onPointerCancel={handleCropPointerEnd}
-                  onWheel={handleCropWheel}
+                  ref={cropFrameRef}
                   role="presentation"
                 >
                   {cropDraft.zoom < 1 && (
