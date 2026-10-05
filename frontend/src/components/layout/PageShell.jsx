@@ -477,9 +477,9 @@ function PageShellLayout() {
                   const options = await fetchTrustOptions({ fresh: true });
                   navigate("/auth/select-trust", {
                     state: {
-                      identifier: options.identifier,
+                      mode: "switch",
                       trusts: options.trusts,
-                      loginChallenge: options.loginChallenge
+                      currentTrustId: options.currentTrustId
                     }
                   });
                 } catch (error) {
