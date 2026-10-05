@@ -118,3 +118,17 @@ export function invalidateCache(keyPrefix) {
   }
   persistCacheToStorage();
 }
+
+// Drops every cached response (memory, in-flight and sessionStorage copy),
+// e.g. when the active trust changes.
+export function clearAllCachedQueries() {
+  responseCache.clear();
+  inflightCache.clear();
+  storageLoaded = true;
+  if (!canUseStorage()) return;
+  try {
+    window.sessionStorage.removeItem(STORAGE_KEY);
+  } catch {
+    return;
+  }
+}
