@@ -2,6 +2,8 @@ import { fetchAppDownloadsSummary, fetchDashboard } from "../../services/dashboa
 import { fetchModuleFlags } from "../../services/moduleFlagsService";
 import { fetchMyPermissions } from "../../services/permissionsService";
 import { fetchTrustPanelDetails } from "../../services/trustService";
+import { clearAllModuleCache } from "../../utils/moduleCache";
+import { clearAllCachedQueries } from "../../utils/responseCache";
 import { safeSetItem } from "../../utils/safeStorage";
 
 export const POST_LOGIN_LANDING_KEY = "postLoginLandingPath";
@@ -37,6 +39,16 @@ function persistAuthenticatedSession(data) {
   if (data.sessionExpiresAt) safeSetItem("sessionExpiresAt", data.sessionExpiresAt);
   if (data.email) safeSetItem("userEmail", data.email);
   safeSetItem("selectedTrust", JSON.stringify({ id: data.trustId || "", name: data.trustName || "" }));
+}
+
+// Logged-in Switch Trust: persists the fresh session from /auth/activate-trust,
+// drops every generic cache so nothing from the previous trust survives, then
+// lands like a normal login (replace semantics, no stale select-trust entry).
+export async function completeTrustSwitchAndNavigate({ data, navigate }) {
+  clearAllCachedQueries();
+  clearAllModuleCache();
+  persistAuthenticatedSession(data);
+  await completeLoginAndNavigate({ data, navigate });
 }
 
 // Routes to the right landing page once a Trust is finally authenticated

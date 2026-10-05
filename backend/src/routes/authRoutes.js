@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  activateTrust,
   changePassword,
   developerLogin,
   getTrustOptions,
@@ -18,6 +19,7 @@ router.post("/developer-login", developerLogin);
 router.post("/select-trust", selectTrust);
 router.post("/change-password", changePassword);
 router.post("/logout", requireAuth, logoutSession);
+router.post("/activate-trust", requireAuth, activateTrust);
 router.get("/trust-options", requireAuth, getTrustOptions);
 
 export default router;
