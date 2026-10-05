@@ -158,14 +158,155 @@ function getAppPreviewPalette(theme) {
   };
 }
 
+const LOGO_MIN_ZOOM = 1;
+const LOGO_MAX_ZOOM = 3;
+
+function clampValue(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+// How far (as a fraction of the square frame) the image can shift each way at
+// the given zoom - the same maxShift createSquareLogoDataUrl uses, so a drag in
+// the preview maps 1:1 to what Apply produces.
+function getLogoMaxShiftFractions(naturalSize, zoom) {
+  if (!naturalSize?.width || !naturalSize?.height) return null;
+  const baseScale = Math.max(1 / naturalSize.width, 1 / naturalSize.height);
+  const scale = baseScale * Number(zoom || 1);
+  return {
+    x: Math.max(0, (naturalSize.width * scale - 1) / 2),
+    y: Math.max(0, (naturalSize.height * scale - 1) / 2)
+  };
+}
+
 function LogoAdjustModal({ crop, saving, onChange, onCancel, onApply }) {
+  const frameRef = useRef(null);
+  const cropRef = useRef(crop);
+  cropRef.current = crop;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const savingRef = useRef(saving);
+  savingRef.current = saving;
+  const naturalSizeRef = useRef(null);
+  const [naturalSize, setNaturalSize] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const gestureRef = useRef({ pointers: new Map(), startX: 0, startY: 0, startZoom: 1, startCenter: { x: 0, y: 0 }, startDistance: 0, size: 1 });
+  const hasImage = Boolean(crop?.dataUrl);
+
+  useEffect(() => {
+    if (!crop?.dataUrl) return undefined;
+    let active = true;
+    loadImage(crop.dataUrl)
+      .then((image) => {
+        if (!active) return;
+        const size = { width: image.naturalWidth || image.width, height: image.naturalHeight || image.height };
+        naturalSizeRef.current = size;
+        setNaturalSize(size);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [crop?.dataUrl]);
+
+  // Native non-passive wheel listener: React's onWheel is passive, so a trackpad
+  // pinch (ctrl+wheel) would zoom the whole page instead of the logo.
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame || !hasImage) return undefined;
+    const onWheel = (event) => {
+      event.preventDefault();
+      if (savingRef.current) return;
+      const delta = event.ctrlKey ? clampValue(-event.deltaY * 0.01, -0.2, 0.2) : event.deltaY > 0 ? -0.08 : 0.08;
+      onChangeRef.current({ zoom: clampValue(Number(cropRef.current.zoom || 1) + delta, LOGO_MIN_ZOOM, LOGO_MAX_ZOOM) });
+    };
+    frame.addEventListener("wheel", onWheel, { passive: false });
+    return () => frame.removeEventListener("wheel", onWheel);
+  }, [hasImage]);
+
   if (!crop?.dataUrl) return null;
 
-  const previewStyle = {
-    "--logo-crop-x": `${Number(crop.x || 0) * 0.35}%`,
-    "--logo-crop-y": `${Number(crop.y || 0) * 0.35}%`,
-    "--logo-crop-zoom": crop.zoom
+  const getPoints = () => Array.from(gestureRef.current.pointers.values());
+  const getCenter = (points) => ({
+    x: points.reduce((sum, point) => sum + point.x, 0) / (points.length || 1),
+    y: points.reduce((sum, point) => sum + point.y, 0) / (points.length || 1)
+  });
+  const getDistance = (points) => (points.length < 2 ? 0 : Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y));
+
+  const resetBaseline = (frame) => {
+    const gesture = gestureRef.current;
+    const points = getPoints();
+    gesture.startX = Number(cropRef.current.x || 0);
+    gesture.startY = Number(cropRef.current.y || 0);
+    gesture.startZoom = Number(cropRef.current.zoom || 1);
+    gesture.startCenter = getCenter(points);
+    gesture.startDistance = getDistance(points);
+    gesture.size = frame?.clientWidth || 1;
   };
+
+  const handlePointerDown = (event) => {
+    if (saving) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    gestureRef.current.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    resetBaseline(event.currentTarget);
+    setIsDragging(true);
+  };
+
+  const handlePointerMove = (event) => {
+    const gesture = gestureRef.current;
+    if (saving || !gesture.pointers.has(event.pointerId)) return;
+    event.preventDefault();
+    gesture.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    const points = getPoints();
+    const center = getCenter(points);
+    const zoom = points.length >= 2 && gesture.startDistance > 0
+      ? clampValue(gesture.startZoom * (getDistance(points) / gesture.startDistance), LOGO_MIN_ZOOM, LOGO_MAX_ZOOM)
+      : gesture.startZoom;
+
+    // The image follows the finger: convert the pixel drag into the -100..100
+    // alignment units using the real max shift at the current zoom.
+    const maxShift = getLogoMaxShiftFractions(naturalSizeRef.current, zoom);
+    const dxFraction = (center.x - gesture.startCenter.x) / gesture.size;
+    const dyFraction = (center.y - gesture.startCenter.y) / gesture.size;
+    onChangeRef.current({
+      zoom,
+      x: maxShift?.x ? clampValue(gesture.startX + (dxFraction / maxShift.x) * 100, -100, 100) : gesture.startX,
+      y: maxShift?.y ? clampValue(gesture.startY + (dyFraction / maxShift.y) * 100, -100, 100) : gesture.startY
+    });
+  };
+
+  const handlePointerEnd = (event) => {
+    const gesture = gestureRef.current;
+    if (!gesture.pointers.has(event.pointerId)) return;
+    gesture.pointers.delete(event.pointerId);
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    if (gesture.pointers.size > 0) {
+      // One finger lifted mid-pinch: re-baseline so the image doesn't jump.
+      queueMicrotask(() => resetBaseline(event.currentTarget));
+      return;
+    }
+    setIsDragging(false);
+  };
+
+  // Lay the image out exactly like createSquareLogoDataUrl does (cover scale *
+  // zoom, centered, shifted by x/y of the max shift), as fractions of the frame,
+  // so the preview shows - and dragging reveals - the same pixels Apply saves.
+  let previewImageStyle = { visibility: "hidden" };
+  if (naturalSize?.width && naturalSize?.height) {
+    const baseScale = Math.max(1 / naturalSize.width, 1 / naturalSize.height);
+    const scale = baseScale * Number(crop.zoom || 1);
+    const drawW = naturalSize.width * scale;
+    const drawH = naturalSize.height * scale;
+    const maxShiftX = Math.abs(1 - drawW) / 2;
+    const maxShiftY = Math.abs(1 - drawH) / 2;
+    previewImageStyle = {
+      width: `${drawW * 100}%`,
+      height: `${drawH * 100}%`,
+      left: `${((1 - drawW) / 2 + (Number(crop.x || 0) / 100) * maxShiftX) * 100}%`,
+      top: `${((1 - drawH) / 2 + (Number(crop.y || 0) / 100) * maxShiftY) * 100}%`
+    };
+  }
 
   return (
     <div className="manage-trust-modal-overlay" role="presentation" onClick={onCancel}>
@@ -181,8 +322,16 @@ function LogoAdjustModal({ crop, saving, onChange, onCancel, onApply }) {
         </div>
 
         <div className="manage-trust-crop-layout">
-          <div className="manage-trust-crop-preview" style={previewStyle}>
-            <img src={crop.dataUrl} alt="" />
+          <div
+            ref={frameRef}
+            className={`manage-trust-crop-preview is-draggable${isDragging ? " is-dragging" : ""}`}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerEnd}
+            onPointerCancel={handlePointerEnd}
+            role="presentation"
+          >
+            <img src={crop.dataUrl} alt="" draggable={false} style={previewImageStyle} />
           </div>
 
           <div className="manage-trust-crop-controls">
