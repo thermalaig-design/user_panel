@@ -1,6 +1,7 @@
 import { changePasswordByEmail } from "../services/authService.js";
 import { callLoginToUserpanel, LoginRpcBusinessError } from "../services/loginRpcService.js";
 import { supabase } from "../config/supabaseClient.js";
+import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
 import nodemailer from "nodemailer";
 
@@ -177,15 +178,33 @@ function signSessionTokenFromRpc(rpcData, { identifier, loginMethod }) {
 // is true. It carries no userId/trustId/sessionId, so it can never be used
 // as a session token even if it leaked (authMiddleware also rejects any
 // token that carries a `purpose`).
-function signTrustSelectionChallenge({ identifier, loginMethod }) {
+//
+// For secret_code logins the RPC needs the secret again on /select-trust. A JWT
+// is only signed (readable), so the secret is never put in it; it is held
+// server-side, keyed by the challenge id (cid), and expires with the challenge.
+const TRUST_SELECTION_SECRET_TTL_MS = 5 * 60 * 1000;
+const trustSelectionSecretStore = new Map();
+
+function signTrustSelectionChallenge({ identifier, loginMethod, secretCode = null }) {
   if (!JWT_SECRET) {
     throw new Error("JWT_SECRET is not configured");
   }
-  return jwt.sign(
-    { purpose: "trust_selection", identifier, loginMethod },
-    JWT_SECRET,
-    { expiresIn: TRUST_SELECTION_CHALLENGE_TTL }
-  );
+  const payload = { purpose: "trust_selection", identifier, loginMethod };
+  if (loginMethod === "secret_code" && secretCode) {
+    const now = Date.now();
+    for (const [key, entry] of trustSelectionSecretStore) {
+      if (entry.expiresAt <= now) trustSelectionSecretStore.delete(key);
+    }
+    payload.cid = crypto.randomUUID();
+    trustSelectionSecretStore.set(payload.cid, { secretCode, expiresAt: now + TRUST_SELECTION_SECRET_TTL_MS });
+  }
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: TRUST_SELECTION_CHALLENGE_TTL });
+}
+
+function getTrustSelectionSecret(cid) {
+  const entry = cid ? trustSelectionSecretStore.get(cid) : null;
+  if (!entry || entry.expiresAt <= Date.now()) return null;
+  return entry.secretCode;
 }
 
 function verifyTrustSelectionChallenge(token) {
@@ -884,10 +903,13 @@ export async function verifyOtp(req, res) {
       loginChannel: isMobileIdentifier(identifier) ? "mobile" : "email"
     };
 
-    const rpcData = await callLoginToUserpanel({ identifier, loginMethod, metadata: rpcMetadata });
+    // OTP login is already verified above and sends no secret code. Only the
+    // secret-code path (the typed code matched users_reg) forwards it.
+    const secretCode = isSecretCodeLogin ? otp : null;
+    const rpcData = await callLoginToUserpanel({ identifier, secretCode, loginMethod, metadata: rpcMetadata });
 
     if (rpcData.requires_trust_selection) {
-      const loginChallenge = signTrustSelectionChallenge({ identifier, loginMethod });
+      const loginChallenge = signTrustSelectionChallenge({ identifier, loginMethod, secretCode });
       return res.status(200).json({
         success: true,
         message: "OTP verified successfully",
@@ -961,10 +983,15 @@ export async function developerLogin(req, res) {
       loginChannel: isMobileIdentifier(identifier) ? "mobile" : "email"
     };
 
-    const rpcData = await callLoginToUserpanel({ identifier, loginMethod, metadata: rpcMetadata });
+    const rpcData = await callLoginToUserpanel({
+      identifier,
+      secretCode: developerCode,
+      loginMethod,
+      metadata: rpcMetadata
+    });
 
     if (rpcData.requires_trust_selection) {
-      const loginChallenge = signTrustSelectionChallenge({ identifier, loginMethod });
+      const loginChallenge = signTrustSelectionChallenge({ identifier, loginMethod, secretCode: developerCode });
       return res.status(200).json({
         success: true,
         message: "Login successful",
@@ -1010,7 +1037,9 @@ export async function selectTrust(req, res) {
     // they're extracted from the server-signed challenge issued right after
     // OTP/secret-code verification, so a caller can't complete login with
     // only an identifier + trustId.
-    const { identifier, loginMethod } = verifyTrustSelectionChallenge(loginChallenge);
+    const { identifier, loginMethod, cid } = verifyTrustSelectionChallenge(loginChallenge);
+    // Only secret_code challenges have one; OTP challenges send no secret.
+    const secretCode = loginMethod === "secret_code" ? getTrustSelectionSecret(cid) : null;
 
     const rpcMetadata = {
       ip: req.ip || null,
@@ -1018,7 +1047,8 @@ export async function selectTrust(req, res) {
       loginChannel: isMobileIdentifier(identifier) ? "mobile" : "email"
     };
 
-    const rpcData = await callLoginToUserpanel({ identifier, trustId, loginMethod, metadata: rpcMetadata });
+    const rpcData = await callLoginToUserpanel({ identifier, secretCode, trustId, loginMethod, metadata: rpcMetadata });
+    if (cid) trustSelectionSecretStore.delete(cid);
 
     if (rpcData.requires_trust_selection) {
       // Should not happen once a concrete trustId is passed, but guard anyway.
