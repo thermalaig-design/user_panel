@@ -227,6 +227,7 @@ const DEFAULT_THEME_CONFIG = {
   secondary_color: "#06b6d4",
   accent_color: "#2563eb",
   accent_bg: "#dbeafe",
+  text_color: "#1e3a8a",
   navbar_bg: "#0f172a",
   navbar: { bg_color_1: "#0f172a", bg_color_2: "#1d4ed8", text_color: "#f8fafc", gradient_type: "linear" },
   sidebar: { bg_color_1: "#0f172a", bg_color_2: "#1e293b", text_color: "#f8fafc", button_color: "#2563eb", button_text_color: "#ffffff", gradient_type: "linear" },
@@ -264,7 +265,121 @@ function mergeThemeConfig(existing) {
   return merged;
 }
 
-const DEFAULT_HOME_LAYOUT = ["gallery", "sponsors", "marquee"];
+function hexToRgb(hex) {
+  let value = String(hex || "").replace("#", "").trim();
+  if (value.length === 3) value = value.split("").map((ch) => ch + ch).join("");
+  if (!/^[0-9a-f]{6}$/i.test(value)) return [0, 0, 0];
+  return [0, 2, 4].map((i) => parseInt(value.slice(i, i + 2), 16));
+}
+
+function rgbToHex(rgb) {
+  return `#${rgb.map((n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0")).join("")}`;
+}
+
+// t = 0 returns `a`, t = 1 returns `b`.
+function mixColors(a, b, t) {
+  const from = hexToRgb(a);
+  const to = hexToRgb(b);
+  return rgbToHex(from.map((channel, i) => channel * (1 - t) + to[i] * t));
+}
+
+// Picks white or dark text, whichever reads better on `bg`.
+function readableOn(bg) {
+  const [r, g, b] = hexToRgb(bg).map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#0f172a" : "#ffffff";
+}
+
+// Builds every color the guided editor knows about from just the three base
+// colors, so the user doesn't have to pick each element by hand.
+function deriveThemeColors(primary, secondary, text) {
+  const dark1 = mixColors(primary, "#000000", 0.62);
+  const dark2 = mixColors(primary, "#000000", 0.38);
+  return {
+    flat: {
+      accent_color: primary,
+      accent_bg: mixColors(primary, "#ffffff", 0.86),
+      navbar_bg: primary
+    },
+    groups: {
+      navbar: { bg_color_1: primary, bg_color_2: secondary, text_color: readableOn(primary) },
+      sidebar: {
+        bg_color_1: dark1,
+        bg_color_2: dark2,
+        text_color: readableOn(dark1),
+        button_color: secondary,
+        button_text_color: readableOn(secondary)
+      },
+      footer: { bg_color_1: dark1, bg_color_2: dark2, text_color: readableOn(dark1) },
+      marquee: { bg_color_1: primary, bg_color_2: secondary, text_color: readableOn(primary) },
+      page_bg: { bg_color_1: mixColors(primary, "#ffffff", 0.96), bg_color_2: mixColors(secondary, "#ffffff", 0.9) },
+      app_buttons: { bg_color_1: primary, bg_color_2: secondary, icon_color: readableOn(primary), text_color: readableOn(primary) },
+      quick_actions: { bg_color_1: "#ffffff", bg_color_2: mixColors(primary, "#ffffff", 0.88), text_color: text, icon_bg_color: primary }
+    }
+  };
+}
+
+// Every field the base colors drive, as "accent_color" / "group.field" keys.
+function allDerivedFieldKeys() {
+  const derived = deriveThemeColors("#000000", "#000000", "#000000");
+  return [
+    ...Object.keys(derived.flat),
+    ...Object.entries(derived.groups).flatMap(([group, fields]) => Object.keys(fields).map((field) => `${group}.${field}`))
+  ];
+}
+
+// Re-derives colors from the base colors, leaving fields in `manual` alone.
+function applyDerivedColors(config, manual) {
+  const derived = deriveThemeColors(config.primary_color, config.secondary_color, config.text_color);
+  const next = { ...config };
+  for (const [key, value] of Object.entries(derived.flat)) {
+    if (!manual.includes(key)) next[key] = value;
+  }
+  for (const [group, fields] of Object.entries(derived.groups)) {
+    next[group] = { ...(next[group] || {}) };
+    for (const [field, value] of Object.entries(fields)) {
+      if (!manual.includes(`${group}.${field}`)) next[group][field] = value;
+    }
+  }
+  return next;
+}
+
+function draftStorageKey(key) {
+  return `theme-editor-draft:${key}`;
+}
+
+function loadThemeDraft(key) {
+  if (!key) return null;
+  try {
+    const raw = localStorage.getItem(draftStorageKey(key));
+    const draft = raw ? JSON.parse(raw) : null;
+    return draft && typeof draft === "object" && draft.form ? draft : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveThemeDraft(key, draft) {
+  if (!key) return;
+  try {
+    localStorage.setItem(draftStorageKey(key), JSON.stringify(draft));
+  } catch {
+    // storage unavailable/full - the draft just isn't kept
+  }
+}
+
+function clearThemeDraft(key) {
+  if (!key) return;
+  try {
+    localStorage.removeItem(draftStorageKey(key));
+  } catch {
+    // ignore
+  }
+}
+
+const DEFAULT_HOME_LAYOUT =["gallery", "sponsors", "marquee"];
 
 function normalizeDisplay(value) {
   return String(value || "").trim().toLowerCase();
@@ -445,15 +560,61 @@ function AddSectionModal({ options, onAdd, onClose }) {
   );
 }
 
-function ThemeEditorModal({ mode, initialTheme, trustName, homeFeatures, featuresStatus, saving, error, onClose, onSubmit }) {
-  const [form, setForm] = useState(() => themeToFormValues(initialTheme));
+// The parts of the form that count as "the user has started designing" - the
+// auto-synced home layout is left out so an untouched editor isn't a draft.
+function draftSignature(form) {
+  return JSON.stringify([form.name, form.description, form.templateKey, form.themeConfig, form.animations, form.customCss]);
+}
+
+function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeatures, featuresStatus, saving, error, onClose, onSubmit }) {
+  const initialDraftRef = useRef(undefined);
+  if (initialDraftRef.current === undefined) initialDraftRef.current = loadThemeDraft(draftKey);
+  const restoredDraft = initialDraftRef.current;
+  const baselineRef = useRef(null);
+  const [form, setForm] = useState(() => {
+    const base = themeToFormValues(initialTheme);
+    baselineRef.current = draftSignature(base);
+    return restoredDraft ? { ...base, ...restoredDraft.form, themeConfig: mergeThemeConfig(restoredDraft.form.themeConfig) } : base;
+  });
+  // Fields the user picked by hand; everything else follows the base colors.
+  // A saved theme starts with all of them manual so opening it never recolors it.
+  const [manualFields, setManualFields] = useState(() =>
+    restoredDraft && Array.isArray(restoredDraft.manualFields) ? restoredDraft.manualFields : mode === "edit" ? allDerivedFieldKeys() : []
+  );
+  const [draftRestored, setDraftRestored] = useState(Boolean(restoredDraft));
   const [advancedJson, setAdvancedJson] = useState("");
   const [advancedJsonError, setAdvancedJsonError] = useState("");
   const [showAddSection, setShowAddSection] = useState(false);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
   const [homeLayoutExpanded, setHomeLayoutExpanded] = useState(true);
-  const layoutTouchedRef = useRef(false);
+  const layoutTouchedRef = useRef(Boolean(restoredDraft));
   const layoutSyncedRef = useRef(false);
+
+  const isDirty = draftSignature(form) !== baselineRef.current;
+
+  // Keep the work-in-progress in localStorage so closing the modal by accident
+  // doesn't lose it.
+  useEffect(() => {
+    if (!isDirty) {
+      clearThemeDraft(draftKey);
+      return undefined;
+    }
+    const timer = setTimeout(() => saveThemeDraft(draftKey, { form, manualFields }), 300);
+    return () => clearTimeout(timer);
+  }, [form, manualFields, isDirty, draftKey]);
+
+  const discardDraft = () => {
+    clearThemeDraft(draftKey);
+    const base = themeToFormValues(initialTheme);
+    if (mode === "create" && featuresStatus === "ready") {
+      const layout = defaultLayoutFor(layoutOptions);
+      base.homeLayout = layout;
+      base.homeLayoutModes = withBoxDefaults(layout, base.homeLayoutModes);
+    }
+    setForm(base);
+    setManualFields(mode === "edit" ? allDerivedFieldKeys() : []);
+    setDraftRestored(false);
+  };
 
   const featuresLoading = featuresStatus === "loading";
   const layoutOptions = useMemo(
@@ -521,15 +682,35 @@ function ThemeEditorModal({ mode, initialTheme, trustName, homeFeatures, feature
     return next;
   }, [form.homeLayout, form.homeLayoutModes, optionByKey]);
 
+  const markManual = (key) => {
+    setManualFields((prev) => (prev.includes(key) ? prev : [...prev, key]));
+  };
+
+  // Primary / secondary / text drive every other color that hasn't been
+  // picked by hand.
+  const setBaseColor = (field, value) => {
+    setForm((prev) => ({
+      ...prev,
+      themeConfig: applyDerivedColors({ ...prev.themeConfig, [field]: value }, manualFields)
+    }));
+  };
+
   const setFlatColor = (field, value) => {
+    markManual(field);
     setForm((prev) => ({ ...prev, themeConfig: { ...prev.themeConfig, [field]: value } }));
   };
 
   const setGroupColor = (group, field, value) => {
+    markManual(`${group}.${field}`);
     setForm((prev) => ({
       ...prev,
       themeConfig: { ...prev.themeConfig, [group]: { ...(prev.themeConfig[group] || {}), [field]: value } }
     }));
+  };
+
+  const resetToAutoColors = () => {
+    setManualFields([]);
+    setForm((prev) => ({ ...prev, themeConfig: applyDerivedColors(prev.themeConfig, []) }));
   };
 
   const addSection = (key) => {
@@ -596,7 +777,7 @@ function ThemeEditorModal({ mode, initialTheme, trustName, homeFeatures, feature
 
   return (
     <>
-    <div className="theme-modal-overlay" role="presentation" onClick={onClose}>
+    <div className="theme-modal-overlay" role="presentation" onClick={isDirty ? undefined : onClose}>
       <div className="theme-modal theme-editor-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
         <div className="theme-modal-head theme-editor-modal-head">
           <div>
@@ -615,6 +796,14 @@ function ThemeEditorModal({ mode, initialTheme, trustName, homeFeatures, feature
         <div className="theme-editor-modal-body">
         <form className="theme-editor-form" onSubmit={handleSubmit}>
           {error ? <div className="theme-error">{error}</div> : null}
+          {draftRestored ? (
+            <div className="theme-editor-layout-note">
+              Restored your unsaved draft.
+              <button type="button" className="theme-editor-add-btn" onClick={discardDraft}>
+                Discard draft
+              </button>
+            </div>
+          ) : null}
           {advancedJsonError ? <div className="theme-error">{advancedJsonError}</div> : null}
 
           <div className="theme-editor-grid">
@@ -636,7 +825,7 @@ function ThemeEditorModal({ mode, initialTheme, trustName, homeFeatures, feature
                   <input
                     type="color"
                     value={form.themeConfig.primary_color || "#2563eb"}
-                    onChange={(e) => setFlatColor("primary_color", e.target.value)}
+                    onChange={(e) => setBaseColor("primary_color", e.target.value)}
                   />
                 </label>
                 <label className="theme-editor-field">
@@ -644,7 +833,15 @@ function ThemeEditorModal({ mode, initialTheme, trustName, homeFeatures, feature
                   <input
                     type="color"
                     value={form.themeConfig.secondary_color || "#06b6d4"}
-                    onChange={(e) => setFlatColor("secondary_color", e.target.value)}
+                    onChange={(e) => setBaseColor("secondary_color", e.target.value)}
+                  />
+                </label>
+                <label className="theme-editor-field">
+                  <span>Text color</span>
+                  <input
+                    type="color"
+                    value={form.themeConfig.text_color || "#1e3a8a"}
+                    onChange={(e) => setBaseColor("text_color", e.target.value)}
                   />
                 </label>
                 <label className="theme-editor-field">
@@ -655,6 +852,16 @@ function ThemeEditorModal({ mode, initialTheme, trustName, homeFeatures, feature
                     onChange={(e) => setFlatColor("accent_color", e.target.value)}
                   />
                 </label>
+              </div>
+
+              <div className="theme-editor-layout-note">
+                Navbar, sidebar, footer, buttons and the other sections pick their colors from these three automatically.
+                Change any of them under "Colors by section" to override it.
+                {manualFields.length > 0 ? (
+                  <button type="button" className="theme-editor-add-btn" onClick={resetToAutoColors}>
+                    Auto-fill all colors
+                  </button>
+                ) : null}
               </div>
 
               <details className="theme-editor-field theme-editor-color-section">
@@ -1054,6 +1261,7 @@ export default function ThemePage() {
       } else {
         await createCustomTheme(trustId, formValues);
       }
+      clearThemeDraft(`${trustId}:${editorState?.mode === "edit" ? editorState.theme?.id : "new"}`);
       await loadCustomThemes();
       setEditorState(null);
     } catch (err) {
@@ -1214,6 +1422,7 @@ export default function ThemePage() {
         <ThemeEditorModal
           mode={editorState.mode}
           initialTheme={editorState.theme}
+          draftKey={`${trustId}:${editorState.mode === "edit" ? editorState.theme?.id : "new"}`}
           trustName={resolveTrustName(trust)}
           homeFeatures={homeFeatures}
           featuresStatus={featuresStatus}
