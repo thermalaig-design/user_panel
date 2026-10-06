@@ -1,29 +1,10 @@
 import { fetchAppDownloadsSummary, fetchDashboard } from "../../services/dashboardService";
-import { fetchModuleFlags } from "../../services/moduleFlagsService";
-import { fetchMyPermissions } from "../../services/permissionsService";
 import { fetchTrustPanelDetails } from "../../services/trustService";
 import { clearAllModuleCache } from "../../utils/moduleCache";
 import { clearAllCachedQueries } from "../../utils/responseCache";
 import { safeSetItem } from "../../utils/safeStorage";
 
 export const POST_LOGIN_LANDING_KEY = "postLoginLandingPath";
-
-async function canLandOnProductList(trustId) {
-  try {
-    const [flags, permissions] = await Promise.all([
-      fetchModuleFlags(trustId),
-      fetchMyPermissions()
-    ]);
-
-    return flags?.products === true && permissions?.products?.can_view === true;
-  } catch (error) {
-    console.warn("[trust][select] product landing check failed", {
-      trustId,
-      message: error?.message || error
-    });
-    return false;
-  }
-}
 
 // Persists the final, RPC-authenticated session (single-Trust login, or the
 // response from /select-trust) into the storage keys the rest of the app
@@ -66,12 +47,6 @@ export async function completeLoginAndNavigate({ data, navigate }) {
   // replace: true drops the login/OTP/select-trust steps from history so Back
   // from the landing page can't reopen them. The landing path is remembered
   // so GuestRoute can send a logged-in user back to the same page.
-  if (await canLandOnProductList(trust.id)) {
-    safeSetItem(POST_LOGIN_LANDING_KEY, "/products/list");
-    navigate("/products/list", { replace: true, state: { trust } });
-    return;
-  }
-
   safeSetItem(POST_LOGIN_LANDING_KEY, "/dashboard");
 
   try {
