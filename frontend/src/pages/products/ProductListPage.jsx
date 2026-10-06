@@ -606,7 +606,20 @@ function ProductListPage() {
             ) : null}
             {!loading && error ? <div className="products-error">{error}</div> : null}
             {!loading && !error && (snapshot.products || []).length === 0 ? (
-              <div className="products-empty">No products yet.</div>
+              <div className="products-list-grid">
+                <button
+                  type="button"
+                  className="products-list-card products-list-card-add"
+                  onClick={() => navigate("/products/create", { state: { returnTo: "/products/list" } })}
+                  disabled={!permissions.can_add}
+                  title={!permissions.can_add ? "You do not have add access for products" : "Create Product"}
+                >
+                  <span className="products-list-add-icon">
+                    <Plus size={28} />
+                  </span>
+                  <span className="products-list-add-label">Create Product</span>
+                </button>
+              </div>
             ) : null}
 
             {!loading && !error && snapshot.products?.length > 0 ? (
