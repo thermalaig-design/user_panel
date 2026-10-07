@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import {
   ArrowLeftRight,
@@ -25,7 +25,7 @@ import "./PageShell.css";
 
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: "grid" },
-  { to: "/member-details", label: "Add Members", icon: "users" },
+  { to: "/members", label: "Add Members", icon: "users" },
   {
     to: "/home",
     label: "Home",
@@ -68,6 +68,8 @@ const navItems = [
 const productNavItems = [
   {
     to: "/products",
+    // Clicking the tab itself opens App Display; the submenu has the rest.
+    href: "/products/app-display",
     label: "Products",
     icon: "product",
     children: [
@@ -159,6 +161,7 @@ const PageShellControlsContext = createContext(null);
 
 function PageShellLayout() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const selectedTrust = getSelectedTrustDetails();
   const { permissions, loading: permissionsLoading } = usePermissions();
   const { flags, loading: flagsLoading } = useModuleFlags();
@@ -414,10 +417,10 @@ function PageShellLayout() {
                   <div key={item.to} className="sidebar-nav-item">
                     <div className={hasChildren ? "sidebar-link-row has-children" : "sidebar-link-row"}>
                       <NavLink
-                        to={item.to}
+                        to={item.href || item.to}
                         onClick={() => setIsMobileSidebarOpen(false)}
                         className={({ isActive }) =>
-                          isActive ? "sidebar-link active" : "sidebar-link"
+                          isActive || (item.href && pathname.startsWith(`${item.to}/`)) ? "sidebar-link active" : "sidebar-link"
                         }
                       >
                         <span className="nav-icon">
