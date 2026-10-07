@@ -672,8 +672,8 @@ function ProductCategoryHierarchyPage() {
           <button
             type="button"
             className="module-page-back products-back-btn"
-            aria-label="Back to products"
-            onClick={() => navigate("/products")}
+            aria-label="Back to app display"
+            onClick={() => navigate("/products/app-display")}
           >
             <ArrowLeft size={16} />
             <span>Back</span>

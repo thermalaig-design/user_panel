@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { CROP_MAX_ZOOM, CROP_MIN_ZOOM, clampCropDraft, drawCroppedCanvas, getCropPreviewStyle } from "./cropMath";
 import "./ProductCreateWizard.css";
 
 const CATEGORY_IMAGE_BASE = 800;
 const CATEGORY_IMAGE_MAX_OUTPUT_BYTES = 500 * 1024;
-const CROP_MAX_ZOOM = 2.5;
-const CROP_DRAG_AXIS_LOCK_THRESHOLD = 6;
 const SLIDER_RATIO = 1 / 1;
 const CARDS_RATIO = 0.95 / 1.18;
 
@@ -20,6 +19,18 @@ function getCropViewModeCopy(viewMode) {
   return viewMode === "slider"
     ? "Set the circle crop shown in the Slider."
     : "Set the card crop shown in Cards.";
+}
+
+// Applies a crop change and keeps the image inside its allowed range.
+function updateCropDraft(draft, patch) {
+  const next = { ...draft, ...patch };
+  const { outputWidth, outputHeight } = getCropOutputDims(next.ratio);
+  return clampCropDraft(next, outputWidth, outputHeight);
+}
+
+function getCropOutputDims(ratio) {
+  const { width, height } = getCropOutputSize(ratio);
+  return { outputWidth: width, outputHeight: height };
 }
 
 function getCropOutputSize(ratio) {
@@ -41,58 +52,10 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
-function getCategoryCropAxis({ sourceSize, canvasSize, scale, focusPct }) {
-  const renderSize = sourceSize * scale;
-  if (renderSize <= canvasSize) {
-    return { sOffset: 0, sSize: sourceSize, dOffset: (canvasSize - renderSize) / 2, dSize: renderSize };
-  }
-  const sSize = canvasSize / scale;
-  const center = (focusPct / 100) * sourceSize;
-  const sOffset = clamp(center - sSize / 2, 0, Math.max(0, sourceSize - sSize));
-  return { sOffset, sSize, dOffset: 0, dSize: canvasSize };
-}
-
-async function computeMinZoomForRatio(previewUrl, ratio) {
-  const { width: outputWidth, height: outputHeight } = getCropOutputSize(ratio);
-  const img = await loadImageElement(previewUrl);
-  const naturalWidth = img.naturalWidth || img.width;
-  const naturalHeight = img.naturalHeight || img.height;
-  const coverBase = Math.max(outputWidth / naturalWidth, outputHeight / naturalHeight);
-  const containBase = Math.min(outputWidth / naturalWidth, outputHeight / naturalHeight);
-  return containBase / coverBase;
-}
-
-async function createCroppedCategoryImage({ file, previewUrl, focusX, focusY, zoom, ratio }) {
+async function createCroppedCategoryImage({ file, previewUrl, offsetX, offsetY, zoom, ratio }) {
   const { width: outputWidth, height: outputHeight } = getCropOutputSize(ratio);
   const sourceImage = await loadImageElement(previewUrl);
-  const sourceWidth = sourceImage.naturalWidth || sourceImage.width;
-  const sourceHeight = sourceImage.naturalHeight || sourceImage.height;
-  const coverBaseScale = Math.max(outputWidth / sourceWidth, outputHeight / sourceHeight);
-  const scale = coverBaseScale * zoom;
-
-  const x = getCategoryCropAxis({ sourceSize: sourceWidth, canvasSize: outputWidth, scale, focusPct: focusX });
-  const y = getCategoryCropAxis({ sourceSize: sourceHeight, canvasSize: outputHeight, scale, focusPct: focusY });
-
-  const canvas = document.createElement("canvas");
-  canvas.width = outputWidth;
-  canvas.height = outputHeight;
-  const ctx = canvas.getContext("2d");
-
-  if (x.dSize < outputWidth || y.dSize < outputHeight) {
-    const bg = getCategoryCropAxis({ sourceSize: sourceWidth, canvasSize: outputWidth, scale: coverBaseScale, focusPct: focusX });
-    const bgY = getCategoryCropAxis({ sourceSize: sourceHeight, canvasSize: outputHeight, scale: coverBaseScale, focusPct: focusY });
-    ctx.save();
-    ctx.filter = "blur(18px) brightness(0.82)";
-    const pad = 16;
-    ctx.drawImage(
-      sourceImage,
-      bg.sOffset, bgY.sOffset, bg.sSize, bgY.sSize,
-      -pad, -pad, outputWidth + pad * 2, outputHeight + pad * 2,
-    );
-    ctx.restore();
-  }
-
-  ctx.drawImage(sourceImage, x.sOffset, y.sOffset, x.sSize, y.sSize, x.dOffset, y.dOffset, x.dSize, y.dSize);
+  const canvas = drawCroppedCanvas({ sourceImage, outputWidth, outputHeight, zoom, offsetX, offsetY, blurPx: 18, pad: 16 });
 
   // Step quality down until the file fits the target size.
   let blob = null;
@@ -116,24 +79,25 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
   const [isDraggingCrop, setIsDraggingCrop] = useState(false);
   const cropGestureRef = useRef({
     pointers: new Map(),
-    startFocusX: 50,
-    startFocusY: 50,
+    startOffsetX: 0,
+    startOffsetY: 0,
     startZoom: 1,
     startCenterX: 0,
     startCenterY: 0,
     startDistance: 0,
-    lockedAxis: null,
   });
 
   useEffect(() => {
     const previewUrl = URL.createObjectURL(file);
     const ratio = CARDS_RATIO;
     setCropViewMode("cards");
-    setCropDraft({ file, previewUrl, focusX: 50, focusY: 50, zoom: 1, minZoom: 1, ratio });
+    setCropDraft({ file, previewUrl, offsetX: 0, offsetY: 0, zoom: 1, ratio });
     let active = true;
-    computeMinZoomForRatio(previewUrl, ratio)
-      .then((minZoom) => {
-        if (active) setCropDraft((prev) => (prev && prev.previewUrl === previewUrl ? { ...prev, minZoom } : prev));
+    loadImageElement(previewUrl)
+      .then((img) => {
+        const naturalWidth = img.naturalWidth || img.width;
+        const naturalHeight = img.naturalHeight || img.height;
+        if (active) setCropDraft((prev) => (prev && prev.previewUrl === previewUrl ? { ...prev, naturalWidth, naturalHeight } : prev));
       })
       .catch(() => {});
     return () => {
@@ -157,7 +121,7 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
         : event.deltaY > 0 ? -0.08 : 0.08;
       setCropDraft((prev) => {
         if (!prev) return prev;
-        return { ...prev, zoom: clamp(Number(prev.zoom || 1) + zoomDelta, prev.minZoom ?? 1, CROP_MAX_ZOOM) };
+        return updateCropDraft(prev, { zoom: clamp(Number(prev.zoom || 1) + zoomDelta, CROP_MIN_ZOOM, CROP_MAX_ZOOM) });
       });
     };
     frame.addEventListener("wheel", onWheel, { passive: false });
@@ -169,17 +133,8 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
   const switchCropViewMode = (nextMode) => {
     if (cropSaving || cropViewMode === nextMode) return;
     const ratio = getCropRatioForViewMode(nextMode);
-    const { previewUrl } = cropDraft;
     setCropViewMode(nextMode);
-    setCropDraft((prev) => (prev ? { ...prev, ratio } : prev));
-    computeMinZoomForRatio(previewUrl, ratio)
-      .then((minZoom) => {
-        setCropDraft((prev) => {
-          if (!prev || prev.previewUrl !== previewUrl) return prev;
-          return { ...prev, minZoom, zoom: clamp(prev.zoom ?? 1, minZoom, CROP_MAX_ZOOM) };
-        });
-      })
-      .catch(() => {});
+    setCropDraft((prev) => (prev ? updateCropDraft(prev, { ratio }) : prev));
   };
 
   const getCropGesturePoints = () => Array.from(cropGestureRef.current.pointers.values());
@@ -199,8 +154,8 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
     const points = getCropGesturePoints();
     const center = getCropGestureCenter(points);
     const gesture = cropGestureRef.current;
-    gesture.startFocusX = Number(draft?.focusX ?? 50);
-    gesture.startFocusY = Number(draft?.focusY ?? 50);
+    gesture.startOffsetX = Number(draft?.offsetX ?? 0);
+    gesture.startOffsetY = Number(draft?.offsetY ?? 0);
     gesture.startZoom = Number(draft?.zoom ?? 1);
     gesture.startCenterX = center.x;
     gesture.startCenterY = center.y;
@@ -214,7 +169,6 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     cropGestureRef.current.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    cropGestureRef.current.lockedAxis = null;
     resetCropGestureBaseline(event.currentTarget);
     setIsDraggingCrop(true);
   };
@@ -227,31 +181,21 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
 
     const points = getCropGesturePoints();
     const center = getCropGestureCenter(points);
-    let deltaX = center.x - gesture.startCenterX;
-    let deltaY = center.y - gesture.startCenterY;
+    const deltaX = center.x - gesture.startCenterX;
+    const deltaY = center.y - gesture.startCenterY;
     const frameWidth = gesture.frameWidth || event.currentTarget.clientWidth || 1;
     const frameHeight = gesture.frameHeight || event.currentTarget.clientHeight || 1;
     const nextZoom = points.length >= 2 && gesture.startDistance > 0
-      ? clamp(gesture.startZoom * (getCropGestureDistance(points) / gesture.startDistance), cropDraft.minZoom ?? 1, CROP_MAX_ZOOM)
+      ? clamp(gesture.startZoom * (getCropGestureDistance(points) / gesture.startDistance), CROP_MIN_ZOOM, CROP_MAX_ZOOM)
       : gesture.startZoom;
-    const dragScale = Math.max(nextZoom, 1);
-
-    if (points.length < 2) {
-      if (!gesture.lockedAxis && Math.hypot(deltaX, deltaY) >= CROP_DRAG_AXIS_LOCK_THRESHOLD) {
-        gesture.lockedAxis = Math.abs(deltaX) >= Math.abs(deltaY) ? "x" : "y";
-      }
-      if (gesture.lockedAxis === "x") deltaY = 0;
-      else if (gesture.lockedAxis === "y") deltaX = 0;
-    }
 
     setCropDraft((prev) => {
       if (!prev) return prev;
-      return {
-        ...prev,
-        focusX: clamp(gesture.startFocusX + (deltaX / frameWidth) * (100 / dragScale), 0, 100),
-        focusY: clamp(gesture.startFocusY + (deltaY / frameHeight) * (100 / dragScale), 0, 100),
+      return updateCropDraft(prev, {
+        offsetX: gesture.startOffsetX + deltaX / frameWidth,
+        offsetY: gesture.startOffsetY + deltaY / frameHeight,
         zoom: nextZoom,
-      };
+      });
     });
   };
 
@@ -261,7 +205,6 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
     gesture.pointers.delete(event.pointerId);
     event.currentTarget.releasePointerCapture?.(event.pointerId);
     if (gesture.pointers.size > 0) {
-      gesture.lockedAxis = null;
       setCropDraft((current) => {
         resetCropGestureBaseline(event.currentTarget, current);
         return current;
@@ -335,25 +278,16 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
               ref={cropFrameRef}
               role="presentation"
             >
-              {cropDraft.zoom < 1 && (
-                <img
-                  className="crop-frame-bg"
-                  src={cropDraft.previewUrl}
-                  alt=""
-                  aria-hidden="true"
-                  style={{ objectPosition: `${cropDraft.focusX}% ${cropDraft.focusY}%` }}
-                />
-              )}
+              <img className="crop-frame-bg" src={cropDraft.previewUrl} alt="" aria-hidden="true" />
               <img
                 src={cropDraft.previewUrl}
                 alt="Selected category crop"
-                style={{
-                  objectPosition: `${cropDraft.focusX}% ${cropDraft.focusY}%`,
-                  transformOrigin: `${cropDraft.focusX}% ${cropDraft.focusY}%`,
-                  transform: `scale(${cropDraft.zoom / (cropDraft.minZoom ?? 1)})`,
-                }}
+                draggable={false}
+                style={getCropPreviewStyle({
+                  ...cropDraft,
+                  ...getCropOutputDims(cropDraft.ratio),
+                })}
               />
-              <div className="crop-shade" />
               <span className="crop-ratio-label">{getCropRatioLabel(cropDraft.ratio)}</span>
             </div>
           </div>
