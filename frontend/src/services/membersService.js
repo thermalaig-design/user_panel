@@ -382,6 +382,7 @@ export async function fetchMembersFullDetailsByTrustId(trustId = "") {
     membership_no: row.membership_number || row.membership_no || row.membership_number || "",
     member_role: row.member_role || row.role || "",
     joined_date: row.joined_date || null,
+    created_at: row.created_at || null,
     is_active: row.is_active !== false,
     gender: row.gender || "",
     blood_group: row.blood_group || "",
