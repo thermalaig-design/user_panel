@@ -417,8 +417,8 @@ function ProductListPage() {
           <button
             type="button"
             className="module-page-back products-back-btn"
-            aria-label="Back to products"
-            onClick={() => navigate("/products")}
+            aria-label="Back to app display"
+            onClick={() => navigate("/products/app-display")}
           >
             <ArrowLeft size={16} />
             <span>Back</span>
@@ -612,12 +612,12 @@ function ProductListPage() {
                   className="products-list-card products-list-card-add"
                   onClick={() => navigate("/products/create", { state: { returnTo: "/products/list" } })}
                   disabled={!permissions.can_add}
-                  title={!permissions.can_add ? "You do not have add access for products" : "Create Product"}
+                  title={!permissions.can_add ? "You do not have add access for products" : "Add Product"}
                 >
                   <span className="products-list-add-icon">
                     <Plus size={28} />
                   </span>
-                  <span className="products-list-add-label">Create Product</span>
+                  <span className="products-list-add-label">Add Product</span>
                 </button>
               </div>
             ) : null}
@@ -640,12 +640,12 @@ function ProductListPage() {
                           className="products-list-card products-list-card-add"
                           onClick={() => navigate("/products/create", { state: { returnTo: "/products/list" } })}
                           disabled={!permissions.can_add}
-                          title={!permissions.can_add ? "You do not have add access for products" : "Create Product"}
+                          title={!permissions.can_add ? "You do not have add access for products" : "Add Product"}
                         >
                           <span className="products-list-add-icon">
                             <Plus size={28} />
                           </span>
-                          <span className="products-list-add-label">Create Product</span>
+                          <span className="products-list-add-label">Add Product</span>
                         </button>
                       ) : null}
                       {visibleProducts.map((product) => (

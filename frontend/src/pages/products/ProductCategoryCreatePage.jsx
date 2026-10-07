@@ -13,7 +13,7 @@ const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can
 import "../../components/products/ProductCreateWizard.css";
 import "./ProductsPage.css";
 
-const MAX_IMAGE_BYTES = 1024 * 1024;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 function readSelectedTrust() {
   try {
@@ -44,6 +44,9 @@ function ProductCategoryCreatePage() {
   const permissions = allPermissions?.products || DEFAULT_PERMISSIONS;
   const location = useLocation();
   const returnTo = location.state?.returnTo ?? "/products/category-hierarchy";
+  // Set by App Display's "Add Category": skip the auto display items (the user
+  // assigns them in its Add modal) and hand the new category back on return.
+  const returnAddModal = location.state?.reopenAddModal ?? null;
   const [selectedTrust, setSelectedTrust] = useState(() => readSelectedTrust());
   const [categories, setCategories] = useState([]);
   const [name, setName] = useState("");
@@ -167,7 +170,7 @@ function ProductCategoryCreatePage() {
     }
 
     const isRootCategory = !parentId;
-    const targetDisplayTypes = isRootCategory ? ["slider", "cards"] : [];
+    const targetDisplayTypes = isRootCategory && !returnAddModal ? ["slider", "cards"] : [];
     const orderToUse = "1";
 
     setBusy(true);
@@ -222,9 +225,12 @@ function ProductCategoryCreatePage() {
         clearTimeout(redirectTimerRef.current);
       }
 
-      redirectTimerRef.current = window.setTimeout(() => {
-        navigate(returnTo);
-      }, 3000);
+      redirectTimerRef.current = window.setTimeout(
+        () => {
+          navigate(returnTo, returnAddModal ? { state: { reopenAddModal: returnAddModal, createdCategoryId: result.id } } : undefined);
+        },
+        returnAddModal ? 1200 : 3000,
+      );
     } catch (e) {
       notifyError(e.message || "Failed to create category.");
     } finally {
@@ -333,7 +339,7 @@ function ProductCategoryCreatePage() {
                 <>
                   <CloudUpload size={30} />
                   <strong>Click to upload image</strong>
-                  <span>PNG, JPG — max 1MB</span>
+                  <span>PNG, JPG — max 5MB</span>
                 </>
               )}
               <input
@@ -348,7 +354,7 @@ function ProductCategoryCreatePage() {
                     return;
                   }
                   if (file && file.size > MAX_IMAGE_BYTES) {
-                    notifyError("Image size must be under 1MB.");
+                    notifyError("Image size must be under 5MB.");
                     e.target.value = "";
                     setImageFile(null);
                     return;

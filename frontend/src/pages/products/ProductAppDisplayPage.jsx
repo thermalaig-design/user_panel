@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, ArrowLeft, Boxes, ListTree, Menu, Package, Plus, ScreenShare, ShoppingBag, Tag, Trash2, X } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { AlertCircle, ArrowLeft, Boxes, ChevronDown, ListTree, Menu, Package, Pencil, Plus, ScreenShare, ShoppingBag, Tag, Trash2, X } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
 import { api } from "../../lib/apiClient";
@@ -51,6 +51,7 @@ function buildCategoryPathLabel(category, categoryById) {
 
 function ProductAppDisplayPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { permissions: allPermissions } = usePermissions();
   const permissions = allPermissions?.products || DEFAULT_PERMISSIONS;
   const [selectedTrust, setSelectedTrust] = useState(() => readSelectedTrust());
@@ -63,11 +64,11 @@ function ProductAppDisplayPage() {
   const [busyId, setBusyId] = useState("");
   const [modal, setModal] = useState({ type: "closed" });
   const [showCategoryPath, setShowCategoryPath] = useState(false);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  const [nameSaving, setNameSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [categorySearchText, setCategorySearchText] = useState("");
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
-  const [highlightedIndex, setHighlightedIndex] = useState(0);
-  const [statusFilter, setStatusFilter] = useState("active");
 
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
 
@@ -191,29 +192,9 @@ function ProductAppDisplayPage() {
   const sliderItems = useMemo(() => getTypeItems("slider"), [items]);
   const cardItems = useMemo(() => getTypeItems("cards"), [items]);
 
-  const filterByStatus = (typeItems) => {
-    return typeItems.filter((item) => {
-      const category = categoryById.get(String(item.category_id));
-      const status = String(category?.status || "active").toLowerCase() === "inactive" ? "inactive" : "active";
-      return status === statusFilter;
-    });
-  };
-
-  const filteredSliderItems = useMemo(() => filterByStatus(sliderItems), [sliderItems, categoryById, statusFilter]);
-  const filteredCardItems = useMemo(() => filterByStatus(cardItems), [cardItems, categoryById, statusFilter]);
-
-  const statusCounts = useMemo(() => {
-    const combined = [...sliderItems, ...cardItems];
-    return combined.reduce(
-      (counts, item) => {
-        const category = categoryById.get(String(item.category_id));
-        const status = String(category?.status || "active").toLowerCase() === "inactive" ? "inactive" : "active";
-        counts[status] += 1;
-        return counts;
-      },
-      { active: 0, inactive: 0 },
-    );
-  }, [categoryById, sliderItems, cardItems]);
+  // Active and inactive categories are both shown.
+  const filteredSliderItems = sliderItems;
+  const filteredCardItems = cardItems;
 
   const availableCategoryOptions = useMemo(() => {
     if (modal.type !== "add") return [];
@@ -221,49 +202,140 @@ function ProductAppDisplayPage() {
     return categoryOptions.filter((cat) => !usedIds.has(String(cat.id)));
   }, [categoryOptions, items, modal]);
 
-  const categorySuggestions = useMemo(() => {
-    const query = categorySearchText.trim().toLowerCase();
-    if (!query) return availableCategoryOptions;
-    return availableCategoryOptions.filter((cat) => cat.label.toLowerCase().includes(query));
-  }, [availableCategoryOptions, categorySearchText]);
-
   const selectedModalCategory = useMemo(() => {
     if (modal.type === "add") return modal.categoryId ? categoryById.get(String(modal.categoryId)) || null : null;
     if (modal.type === "edit") return categoryById.get(String(modal.item.category_id)) || null;
     return null;
   }, [categoryById, modal]);
 
+  // Coming back from Create Category (via the dropdown's "Add Category"):
+  // reopen the Add modal with the new category selected.
+  useEffect(() => {
+    const displayType = location.state?.reopenAddModal;
+    if (!displayType || loading) return;
+    const createdId = location.state?.createdCategoryId;
+    setModal({
+      type: "add",
+      displayType,
+      categoryId: createdId != null && categoryById.has(String(createdId)) ? createdId : "",
+      order: "1",
+      displayName: "",
+    });
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, loading, categoryById]);
+
   function showAlert(message) {
     setAlertMessage(message);
   }
 
   const openAddModal = (displayType) => {
-    setModal({ type: "add", displayType, categoryId: "", order: "", displayName: "" });
-    setCategorySearchText("");
+    setModal({ type: "add", displayType, categoryId: "", order: "1", displayName: "" });
     setIsCategoryDropdownOpen(false);
-    setHighlightedIndex(0);
+  };
+
+  // "Add Category" in the dropdown: create the category on its own page, which
+  // sends the user back here with the Add modal reopened on the new category.
+  const goToCreateCategory = () => {
+    if (modal.type !== "add") return;
+    navigate("/products/category-create", {
+      state: { returnTo: "/products/app-display", reopenAddModal: modal.displayType },
+    });
   };
 
   const openEditModal = (item) => {
     setModal({ type: "edit", item, order: String(item.order ?? ""), displayName: item.display_name || "" });
     setShowCategoryPath(false);
+    setIsEditingName(false);
   };
 
   const closeModal = () => {
     setModal({ type: "closed" });
-    setCategorySearchText("");
     setIsCategoryDropdownOpen(false);
-    setHighlightedIndex(0);
     setShowCategoryPath(false);
+    setIsEditingName(false);
+  };
+
+  // Quick actions from the Edit modal: both pages send the user back here.
+  const goToAddSubCategory = () => {
+    if (modal.type !== "edit") return;
+    navigate("/products/category-create", {
+      state: { parentId: modal.item.category_id, returnTo: "/products/app-display" },
+    });
+  };
+
+  const goToAddProduct = () => {
+    if (modal.type !== "edit") return;
+    navigate("/products/create", {
+      state: { initialCategoryId: modal.item.category_id, returnTo: "/products/app-display", productMode: "product" },
+    });
+  };
+
+  const startEditingName = (category) => {
+    setNameDraft(category?.name || "");
+    setIsEditingName(true);
+  };
+
+  // Renames the category itself (not just this item's display name). The
+  // current parent is sent along because the API treats a missing parent as
+  // "move to root".
+  const handleRenameCategory = async (category) => {
+    if (!category || nameSaving) return false;
+    const nextName = nameDraft.trim();
+    if (!nextName) {
+      showAlert("Category name is required.");
+      return false;
+    }
+    if (nextName === String(category.name || "").trim()) return true;
+    const parentId = getCategoryParentId(category);
+    const duplicate = (categories || []).some(
+      (cat) =>
+        String(cat.id) !== String(category.id) &&
+        String(getCategoryParentId(cat) ?? "") === String(parentId ?? "") &&
+        String(cat.name || "").trim().toLowerCase() === nextName.toLowerCase(),
+    );
+    if (duplicate) {
+      showAlert("This category already exists under the same parent.");
+      return false;
+    }
+
+    setNameSaving(true);
+    try {
+      const result = await api.updateCategory(category.id, { name: nextName, parentId: parentId ?? "" });
+      if (!result?.ok) throw new Error(result?.message || "Failed to rename category.");
+      setCategories((prev) => prev.map((cat) => (String(cat.id) === String(category.id) ? { ...cat, name: nextName } : cat)));
+      invalidateSnapshotCache(trustId);
+      toast.success("Category renamed successfully.", { autoClose: 3000 });
+      return true;
+    } catch (e) {
+      showAlert(e.message || "Failed to rename category.");
+      return false;
+    } finally {
+      setNameSaving(false);
+    }
+  };
+
+  // Edit mode (pencil): the name and the display fields are saved together.
+  const handleSaveEdit = async () => {
+    if (modal.type !== "edit") return;
+    if (isEditingName) {
+      const renamed = await handleRenameCategory(categoryById.get(String(modal.item.category_id)));
+      if (!renamed) return;
+    }
+    await handleUpdate();
+  };
+
+  // Leaves edit mode and drops any unsaved changes.
+  const cancelEditMode = () => {
+    setIsEditingName(false);
+    setModal((prev) =>
+      prev.type === "edit"
+        ? { ...prev, order: String(prev.item.order ?? ""), displayName: prev.item.display_name || "" }
+        : prev,
+    );
   };
 
   const handleAdd = async () => {
     if (modal.type !== "add") return;
-    const typedCategory = categorySearchText.trim();
-    if (typedCategory && !modal.categoryId) {
-      showAlert(`"${typedCategory}" category does not exist. Create this category first.`);
-      return;
-    }
     if (!modal.categoryId) {
       showAlert("Category is required.");
       return;
@@ -350,6 +422,8 @@ function ProductAppDisplayPage() {
       toast.success(status === "active" ? "Category activated successfully." : "Category inactivated successfully.", {
         autoClose: 3000,
       });
+      // Inactivating a category from the Edit modal closes it ("status-<id>" is the edit modal's busy key).
+      if (status === "inactive" && String(busyKey).startsWith("status-")) closeModal();
     } catch (e) {
       showAlert(e.message || "Failed to update category status.");
     } finally {
@@ -463,76 +537,141 @@ function ProductAppDisplayPage() {
           <div className="products-modal-overlay" onClick={closeModal}>
             <div className="products-modal app-display-modal" onClick={(e) => e.stopPropagation()}>
               <div className="products-modal-head">
-                <h3>
-                  {modal.type === "add"
-                    ? `Add to ${modal.displayType === "slider" ? "Slider" : "Cards"}`
-                    : `Edit ${String(modal.item.display_type).toLowerCase() === "slider" ? "Slider" : "Cards"} item`}
-                </h3>
+                {modal.type === "add" ? (
+                  <h3>{`Add to ${modal.displayType === "slider" ? "Slider" : "Cards"}`}</h3>
+                ) : (
+                  (() => {
+                    const editedCategory = categoryById.get(String(modal.item.category_id));
+                    return (
+                      <div className="app-display-head-title">
+                        {isEditingName ? (
+                          <div className="app-display-name-edit">
+                            <input
+                              className="setu-input"
+                              type="text"
+                              autoFocus
+                              value={nameDraft}
+                              disabled={nameSaving}
+                              onChange={(e) => setNameDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  handleSaveEdit();
+                                } else if (e.key === "Escape") {
+                                  e.stopPropagation();
+                                  cancelEditMode();
+                                }
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="app-display-name-btn"
+                              aria-label="Stop editing"
+                              title="Stop editing"
+                              disabled={nameSaving}
+                              onClick={cancelEditMode}
+                            >
+                              <X size={16} />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="app-display-name-row">
+                            <h3>{editedCategory?.name || "Untitled category"}</h3>
+                            <button
+                              type="button"
+                              className="app-display-name-btn"
+                              aria-label="Edit category"
+                              title={!permissions.can_edit ? "You do not have edit access for products" : "Edit category"}
+                              disabled={!permissions.can_edit}
+                              onClick={() => startEditingName(editedCategory)}
+                            >
+                              <Pencil size={14} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()
+                )}
+                {selectedModalCategory
+                  ? (() => {
+                      const isActive = String(selectedModalCategory.status || "active").toLowerCase() === "active";
+                      const statusBusyKey = modal.type === "add" ? "new-status" : `status-${modal.item.id}`;
+                      const statusDisabled = busyId === statusBusyKey || !permissions.can_edit;
+                      return (
+                        <div className="app-display-status-switch-row app-display-head-status">
+                          <span className={isActive ? "app-display-switch-label is-on" : "app-display-switch-label"}>
+                            {isActive ? "Active" : "Inactive"}
+                          </span>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isActive}
+                            aria-label="Category status"
+                            title={!permissions.can_edit ? "You do not have edit access for products" : isActive ? "Click to inactivate" : "Click to activate"}
+                            className={isActive ? "app-display-switch is-on" : "app-display-switch"}
+                            disabled={statusDisabled}
+                            onClick={() =>
+                              handleCategoryStatusChange(selectedModalCategory.id, isActive ? "inactive" : "active", statusBusyKey)
+                            }
+                          >
+                            <span className="app-display-switch-thumb" />
+                          </button>
+                        </div>
+                      );
+                    })()
+                  : null}
                 <button type="button" className="products-modal-close" onClick={closeModal}>
                   <X size={16} />
                 </button>
               </div>
               <div className="products-modal-body">
                 {modal.type === "add" ? (
-                  <label className="products-field">
+                  <div className="products-field">
                     <span>Category</span>
                     <div className="products-combobox">
-                      <input
-                        className="setu-input"
-                        type="text"
-                        autoComplete="off"
-                        placeholder="-- Select category --"
-                        value={categorySearchText}
-                        onFocus={() => setIsCategoryDropdownOpen(true)}
+                      <button
+                        type="button"
+                        className="setu-input app-display-select-trigger"
+                        aria-haspopup="listbox"
+                        aria-expanded={isCategoryDropdownOpen}
+                        onClick={() => setIsCategoryDropdownOpen((open) => !open)}
                         onBlur={() => setIsCategoryDropdownOpen(false)}
-                        onChange={(e) => {
-                          const text = e.target.value;
-                          setCategorySearchText(text);
-                          setIsCategoryDropdownOpen(true);
-                          setHighlightedIndex(0);
-                          const matched = availableCategoryOptions.find((cat) => cat.label === text);
-                          setModal((prev) => (prev.type === "add" ? { ...prev, categoryId: matched ? matched.id : "" } : prev));
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "ArrowDown") {
-                            e.preventDefault();
-                            setIsCategoryDropdownOpen(true);
-                            setHighlightedIndex((prev) => Math.min(prev + 1, categorySuggestions.length - 1));
-                          } else if (e.key === "ArrowUp") {
-                            e.preventDefault();
-                            setIsCategoryDropdownOpen(true);
-                            setHighlightedIndex((prev) => Math.max(prev - 1, 0));
-                          } else if (e.key === "Enter") {
-                            const picked = categorySuggestions[highlightedIndex];
-                            if (isCategoryDropdownOpen && picked) {
-                              e.preventDefault();
-                              setModal((prev) => (prev.type === "add" ? { ...prev, categoryId: picked.id } : prev));
-                              setCategorySearchText(picked.label);
-                              setIsCategoryDropdownOpen(false);
-                            }
-                          } else if (e.key === "Escape") {
-                            setIsCategoryDropdownOpen(false);
-                          }
-                        }}
-                      />
+                      >
+                        <span className={selectedModalCategory ? "" : "app-display-select-placeholder"}>
+                          {selectedModalCategory
+                            ? buildCategoryPathLabel(selectedModalCategory, categoryById)
+                            : "-- Select category --"}
+                        </span>
+                        <ChevronDown size={16} />
+                      </button>
                       {isCategoryDropdownOpen ? (
                         <ul className="products-combobox-list" role="listbox">
-                          {categorySuggestions.length === 0 ? (
-                            <li className="products-combobox-empty">
-                              {availableCategoryOptions.length === 0 ? "All categories already added" : "No matches found"}
-                            </li>
+                          <li
+                            role="option"
+                            aria-selected="false"
+                            className="products-combobox-option app-display-add-category-option"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={goToCreateCategory}
+                          >
+                            <Plus size={14} /> Add Category
+                          </li>
+                          {availableCategoryOptions.length === 0 ? (
+                            <li className="products-combobox-empty">All categories already added</li>
                           ) : (
-                            categorySuggestions.map((cat, idx) => (
+                            availableCategoryOptions.map((cat) => (
                               <li
                                 key={cat.id}
                                 role="option"
-                                aria-selected={idx === highlightedIndex}
-                                className={idx === highlightedIndex ? "products-combobox-option active" : "products-combobox-option"}
+                                aria-selected={String(cat.id) === String(modal.categoryId)}
+                                className={
+                                  String(cat.id) === String(modal.categoryId)
+                                    ? "products-combobox-option active"
+                                    : "products-combobox-option"
+                                }
                                 onMouseDown={(e) => e.preventDefault()}
-                                onMouseEnter={() => setHighlightedIndex(idx)}
                                 onClick={() => {
                                   setModal((prev) => (prev.type === "add" ? { ...prev, categoryId: cat.id } : prev));
-                                  setCategorySearchText(cat.label);
                                   setIsCategoryDropdownOpen(false);
                                 }}
                               >
@@ -543,11 +682,15 @@ function ProductAppDisplayPage() {
                         </ul>
                       ) : null}
                     </div>
-                  </label>
-                ) : (
+                  </div>
+                ) : isEditingName ? null : (
                   <div className="products-field">
                     <div className="app-display-category-row">
-                      <span>Category</span>
+                      {showCategoryPath ? (
+                        <span className="app-display-path-text">
+                          {buildCategoryPathLabel(categoryById.get(String(modal.item.category_id)), categoryById)}
+                        </span>
+                      ) : null}
                       <button
                         type="button"
                         className="app-display-hierarchy-btn"
@@ -559,64 +702,59 @@ function ProductAppDisplayPage() {
                         {showCategoryPath ? "Hide path" : "View path"}
                       </button>
                     </div>
-                    <p className="products-modal-subtext">
-                      {showCategoryPath
-                        ? buildCategoryPathLabel(categoryById.get(String(modal.item.category_id)), categoryById)
-                        : categoryById.get(String(modal.item.category_id))?.name || "Untitled category"}
-                    </p>
                   </div>
                 )}
 
-                {selectedModalCategory ? (
-                  <div className="products-field">
-                    <span>Category status</span>
-                    <label
-                      className={`products-mini-btn status-chip ${
-                        String(selectedModalCategory.status || "active").toLowerCase() === "active" ? "success" : "danger"
-                      }`}
-                      title={!permissions.can_edit ? "You do not have edit access for products" : "Selected category status"}
-                    >
-                      <select
-                        value={String(selectedModalCategory.status || "active").toLowerCase()}
-                        disabled={
-                          busyId === (modal.type === "add" ? "new-status" : `status-${modal.item.id}`) || !permissions.can_edit
-                        }
-                        onChange={(e) =>
-                          handleCategoryStatusChange(
-                            selectedModalCategory.id,
-                            e.target.value,
-                            modal.type === "add" ? "new-status" : `status-${modal.item.id}`,
-                          )
-                        }
-                      >
-                        <option value="active">Active</option>
-                        <option value="inactive">Inactive</option>
-                      </select>
-                    </label>
-                  </div>
+                {modal.type === "add" || isEditingName ? (
+                <div className="app-display-field-row">
+                  <label className="products-field">
+                    <span>Display order</span>
+                    <input
+                      className="setu-input"
+                      type="number"
+                      min="0"
+                      value={modal.order ?? ""}
+                      onChange={(e) => setModal((prev) => ({ ...prev, order: e.target.value }))}
+                    />
+                  </label>
+
+                  <label className="products-field">
+                    <span>Display name (optional)</span>
+                    <input
+                      className="setu-input"
+                      type="text"
+                      placeholder="Display name (optional)"
+                      value={modal.displayName ?? ""}
+                      onChange={(e) => setModal((prev) => ({ ...prev, displayName: e.target.value }))}
+                    />
+                  </label>
+                </div>
                 ) : null}
 
-                <label className="products-field">
-                  <span>Display order</span>
-                  <input
-                    className="setu-input"
-                    type="number"
-                    min="0"
-                    value={modal.order ?? ""}
-                    onChange={(e) => setModal((prev) => ({ ...prev, order: e.target.value }))}
-                  />
-                </label>
-
-                <label className="products-field">
-                  <span>Display name (optional)</span>
-                  <input
-                    className="setu-input"
-                    type="text"
-                    placeholder="Display name (optional)"
-                    value={modal.displayName ?? ""}
-                    onChange={(e) => setModal((prev) => ({ ...prev, displayName: e.target.value }))}
-                  />
-                </label>
+                {modal.type === "edit" ? (
+                  <div className="app-display-quick-actions">
+                    <button
+                      type="button"
+                      className="app-display-quick-btn"
+                      onClick={goToAddSubCategory}
+                      disabled={!permissions.can_add}
+                      title={!permissions.can_add ? "You do not have add access for products" : ""}
+                    >
+                      <Plus size={15} />
+                      Add Sub Category
+                    </button>
+                    <button
+                      type="button"
+                      className="app-display-quick-btn"
+                      onClick={goToAddProduct}
+                      disabled={!permissions.can_add}
+                      title={!permissions.can_add ? "You do not have add access for products" : ""}
+                    >
+                      <Package size={15} />
+                      Add Product
+                    </button>
+                  </div>
+                ) : null}
               </div>
               <div className="products-modal-actions">
                 {modal.type === "edit" ? (
@@ -632,43 +770,42 @@ function ProductAppDisplayPage() {
                     Remove
                   </button>
                 ) : null}
-                <button type="button" className="products-mini-btn app-display-modal-cancel" onClick={closeModal}>
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="products-action-btn small"
-                  onClick={modal.type === "add" ? handleAdd : handleUpdate}
-                  disabled={
-                    (modal.type === "add" && (busyId === "new" || !permissions.can_add)) ||
-                    (modal.type === "edit" && (busyId === String(modal.item.id) || !permissions.can_edit))
-                  }
-                >
-                  {(modal.type === "add" && busyId === "new") ||
-                  (modal.type === "edit" && busyId === String(modal.item.id))
-                    ? "Saving..."
-                    : "Save"}
-                </button>
+                {modal.type === "add" || isEditingName ? (
+                  <button
+                    type="button"
+                    className="products-action-btn small"
+                    onClick={modal.type === "add" ? handleAdd : handleSaveEdit}
+                    disabled={
+                      (modal.type === "add" && (busyId === "new" || !permissions.can_add)) ||
+                      (modal.type === "edit" && (busyId === String(modal.item.id) || !permissions.can_edit || nameSaving))
+                    }
+                  >
+                    {(modal.type === "add" && busyId === "new") ||
+                    (modal.type === "edit" && (busyId === String(modal.item.id) || nameSaving))
+                      ? "Saving..."
+                      : "Save"}
+                  </button>
+                ) : null}
               </div>
             </div>
           </div>
         ) : null}
         <div className="products-display-section products-display-section--compact">
           <div className="products-display-tabs-row">
-            <div className="app-display-status-toggle" role="group" aria-label="Filter by status">
+            <div className="app-display-status-toggle" role="group" aria-label="Go to">
               <button
                 type="button"
-                className={statusFilter === "active" ? "app-display-status-btn active" : "app-display-status-btn"}
-                onClick={() => setStatusFilter("active")}
+                className="app-display-status-btn"
+                onClick={() => navigate("/products/category-hierarchy")}
               >
-                Active Categories ({statusCounts.active})
+                Categories
               </button>
               <button
                 type="button"
-                className={statusFilter === "inactive" ? "app-display-status-btn active" : "app-display-status-btn"}
-                onClick={() => setStatusFilter("inactive")}
+                className="app-display-status-btn"
+                onClick={() => navigate("/products/list")}
               >
-                Inactive Categories ({statusCounts.inactive})
+                Products
               </button>
             </div>
           </div>
@@ -759,13 +896,13 @@ function ProductAppDisplayPage() {
                     ? leafProducts.map((product) => ({ id: product.id, name: product.name, image_url: product.imageUrl }))
                     : descendants;
                   return (
-                    <div className="app-display-cardgroup" key={item.id}>
-                      <button
-                        type="button"
-                        className="app-display-cardgroup-head"
-                        onClick={() => openEditModal(item)}
-                        title="Edit this Cards assignment"
-                      >
+                    <div
+                      className="app-display-cardgroup"
+                      key={item.id}
+                      onClick={() => openEditModal(item)}
+                      title="Edit this Cards assignment"
+                    >
+                      <button type="button" className="app-display-cardgroup-head">
                         <span className="app-display-cardgroup-title">{item.display_name || category?.name || label}</span>
                         {isInactive ? <span className="app-display-status-dot app-display-status-dot-inline" title="Inactive" /> : null}
                       </button>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ToastContainer } from "react-toastify";
+import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
 import ProductCreateWizard from "../../components/products/ProductCreateWizard";
 import { api } from "../../lib/apiClient";
@@ -145,6 +145,30 @@ function ProductCreatePage() {
     onAddCategory: async ({ name, parentId, imageFile }) => {
       const result = await api.createCategory({ name, parentId, trustId, imageFile });
       if (result?.ok) invalidateSnapshotCache(trustId);
+
+      // A root category gets its slider + cards display entries, same as the
+      // Create Category page.
+      if (result?.ok && !parentId) {
+        try {
+          for (const type of ["slider", "cards"]) {
+            const displayResult = await api.createAppDisplayItem({
+              category_id: result.id,
+              display_type: type,
+              order: 1,
+              display_name: name,
+            });
+            if (!displayResult?.ok && !displayResult?.item) {
+              throw new Error(displayResult?.message || "Display setting failed to save.");
+            }
+          }
+        } catch (displayError) {
+          toast.warn(displayError.message || "Category created, but display setting failed to save.", {
+            position: "top-center",
+            autoClose: 3000,
+            theme: "light",
+          });
+        }
+      }
       return result;
     },
   };
