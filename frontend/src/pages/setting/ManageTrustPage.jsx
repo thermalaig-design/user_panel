@@ -61,8 +61,8 @@ async function createSquareLogoDataUrl({ dataUrl, x, y, zoom }) {
   const scale = baseScale * Number(zoom || 1);
   const drawWidth = imageWidth * scale;
   const drawHeight = imageHeight * scale;
-  const maxShiftX = Math.max(0, Math.abs(size - drawWidth) / 2);
-  const maxShiftY = Math.max(0, Math.abs(size - drawHeight) / 2);
+  const maxShiftX = Math.abs(size - drawWidth) / 2;
+  const maxShiftY = Math.abs(size - drawHeight) / 2;
   const offsetX = (size - drawWidth) / 2 + (Number(x || 0) / 100) * maxShiftX;
   const offsetY = (size - drawHeight) / 2 + (Number(y || 0) / 100) * maxShiftY;
 
@@ -158,8 +158,8 @@ function getAppPreviewPalette(theme) {
   };
 }
 
-const LOGO_MIN_ZOOM = 1;
-const LOGO_MAX_ZOOM = 3;
+const LOGO_MIN_ZOOM = 0.1;
+const LOGO_MAX_ZOOM = 6;
 
 function clampValue(value, min, max) {
   return Math.min(max, Math.max(min, value));
@@ -172,9 +172,10 @@ function getLogoMaxShiftFractions(naturalSize, zoom) {
   if (!naturalSize?.width || !naturalSize?.height) return null;
   const baseScale = Math.max(1 / naturalSize.width, 1 / naturalSize.height);
   const scale = baseScale * Number(zoom || 1);
+  // Smaller than the frame: can move only inside it. Larger: always covers it.
   return {
-    x: Math.max(0, (naturalSize.width * scale - 1) / 2),
-    y: Math.max(0, (naturalSize.height * scale - 1) / 2)
+    x: Math.abs(naturalSize.width * scale - 1) / 2,
+    y: Math.abs(naturalSize.height * scale - 1) / 2
   };
 }
 
@@ -347,7 +348,7 @@ function LogoAdjustModal({ crop, saving, onChange, onCancel, onApply }) {
 
             <label>
               <span>Zoom</span>
-              <input type="range" min="1" max="3" step="0.01" value={crop.zoom} onChange={(event) => onChange({ zoom: Number(event.target.value) })} />
+              <input type="range" min="0.1" max="6" step="0.01" value={crop.zoom} onChange={(event) => onChange({ zoom: Number(event.target.value) })} />
             </label>
           </div>
         </div>
