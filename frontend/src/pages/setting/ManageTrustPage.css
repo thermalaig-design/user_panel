@@ -975,3 +975,10 @@
     justify-content: space-between;
   }
 }
+
+/* Phones: the logo is adjusted by dragging / pinching the preview instead. */
+@media (max-width: 640px), (pointer: coarse) {
+  .manage-trust-crop-controls {
+    display: none;
+  }
+}
