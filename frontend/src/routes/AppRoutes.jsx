@@ -43,6 +43,7 @@ const SalesEnginePage = lazyPage(() => import("../pages/sales-engine/SalesEngine
 const SalesEngineCreateCampaignPage = lazyPage(() => import("../pages/sales-engine/SalesEngineCreateCampaignPage"));
 const MembersPage = lazyPage(() => import("../pages/members/MembersPage"));
 const MemberDetailsPage = lazyPage(() => import("../pages/members/MemberDetailsPage"));
+const MemberAnalyticsPage = lazyPage(() => import("../pages/members/MemberAnalyticsPage"));
 const MemberProfilePage = lazyPage(() => import("../pages/MemberProfilePage"));
 const ExecutiveBodyPage = lazyPage(() => import("../pages/members/ExecutiveBodyPage"));
 const DirectoryDisplayPage = lazyPage(() => import("../pages/quick-access/DirectoryDisplayPage"));
@@ -204,6 +205,7 @@ function AppRoutes() {
       <Route path="/sales-engine/create" element={<ProtectedRoute moduleId="sales-engine">{withSuspense(SalesEngineCreateCampaignPage)}</ProtectedRoute>} />
       <Route path="/members" element={<ProtectedRoute>{withSuspense(MembersPage)}</ProtectedRoute>} />
       <Route path="/member-details" element={<ProtectedRoute>{withSuspense(MemberDetailsPage)}</ProtectedRoute>} />
+      <Route path="/member-analytics" element={<ProtectedRoute>{withSuspense(MemberAnalyticsPage)}</ProtectedRoute>} />
       <Route path="/member-profile" element={<ProtectedRoute moduleId="member-profile"><ProfileModuleRoute>{withSuspense(MemberProfilePage)}</ProfileModuleRoute></ProtectedRoute>} />
       <Route path="/member/create_member" element={<ProtectedRoute moduleId="member-profile"><ProfileModuleRoute>{withSuspense(MemberProfilePage)}</ProfileModuleRoute></ProtectedRoute>} />
       <Route path="/member-profile/:regId" element={<Navigate to="/member-profile" replace />} />

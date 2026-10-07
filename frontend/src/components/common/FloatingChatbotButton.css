@@ -13,7 +13,7 @@
   box-shadow:
     0 14px 34px rgba(18, 13, 5, 0.3),
     0 0 22px rgba(245, 190, 79, 0.22);
-  overflow: hidden;
+  overflow: visible;
   cursor: grab;
   touch-action: none;
   transition: transform 0.18s ease, box-shadow 0.18s ease;
@@ -43,9 +43,111 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  border-radius: inherit;
+}
+
+/* A small waving hand on the top-left corner. */
+.floating-chatbot-wave {
+  position: absolute;
+  top: -9px;
+  left: -9px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #090806;
+  border: 1px solid rgba(255, 220, 126, 0.7);
+  box-shadow: 0 4px 10px rgba(18, 13, 5, 0.35);
+  pointer-events: none;
+}
+
+.floating-chatbot-wave-hand {
+  display: block;
+  font-size: 15px;
+  line-height: 1;
+  transform-origin: 70% 80%;
+  animation: chatbot-wave 4s ease-in-out infinite;
+}
+
+/* Waves a few times, then rests before waving again. */
+@keyframes chatbot-wave {
+  0%, 38%, 100% {
+    transform: rotate(0deg);
+  }
+  4% {
+    transform: rotate(-18deg);
+  }
+  10% {
+    transform: rotate(22deg);
+  }
+  16% {
+    transform: rotate(-18deg);
+  }
+  22% {
+    transform: rotate(22deg);
+  }
+  28% {
+    transform: rotate(-12deg);
+  }
+  34% {
+    transform: rotate(8deg);
+  }
+}
+
+.floating-chatbot-button {
+  /* Needed so the eyes overlay is positioned against the button. */
+  isolation: isolate;
+}
+
+.floating-chatbot-eyes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.floating-chatbot-eye {
+  transform-box: view-box;
+  animation: chatbot-blink 5s infinite;
+}
+
+/* A quick blink every few seconds, with an occasional double blink. */
+@keyframes chatbot-blink {
+  0%, 90%, 94.5%, 100% {
+    transform: scaleY(1);
+  }
+  92% {
+    transform: scaleY(0.08);
+  }
+  96% {
+    transform: scaleY(0.08);
+  }
+  97.5% {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-chatbot-eye,
+  .floating-chatbot-wave-hand {
+    animation: none;
+  }
 }
 
 @media (max-width: 640px) {
+  .floating-chatbot-wave {
+    top: -7px;
+    left: -7px;
+    width: 22px;
+    height: 22px;
+  }
+
+  .floating-chatbot-wave-hand {
+    font-size: 12px;
+  }
+
   .floating-chatbot-button {
     right: 14px;
     bottom: calc(14px + 1.5rem);

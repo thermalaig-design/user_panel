@@ -923,6 +923,21 @@
   aspect-ratio: 4 / 5;
 }
 
+/* The detail hero is a 4:5 window onto the same 3:4 crop, so lay the crop out
+   at 3:4 and let the frame's overflow trim the top and bottom. */
+.crop-detail-inner {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  transform: translateY(-50%);
+}
+
+.crop-frame img.crop-free-img {
+  max-width: none;
+}
+
 .crop-frame-square {
   width: min(100%, 360px);
   aspect-ratio: 1 / 1;
@@ -1758,9 +1773,9 @@
     justify-self: center;
   }
 
+  /* Touch users drag and pinch the photo directly, so the sliders are hidden. */
   .crop-controls {
-    gap: 8px;
-    padding: 0 2px;
+    display: none;
   }
 
   .crop-controls label {

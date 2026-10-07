@@ -53,6 +53,7 @@ export const PAGE_TRACKING_MANIFEST = [
   { route: "/sales-engine/create", name: "Create Campaign", module: "Sales Engine" },
   { route: "/members", name: "Members", module: "Members" },
   { route: "/member-details", name: "Member Details", module: "Members" },
+  { route: "/member-analytics", name: "Member Analytics", module: "Members" },
   { route: "/member-profile", name: "Member Profile", module: "Member Profile" },
   { route: "/member/create_member", name: "Create Member", module: "Member Profile" },
   { route: "/executive-body", name: "Executive Body", module: "Executive Bodies" },
