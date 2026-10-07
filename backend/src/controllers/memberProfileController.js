@@ -160,6 +160,7 @@ function normalizeRegMemberRow(row = {}) {
     membership_number: cleanDisplayText(pickFirst(row, ["membership_number", "Membership number", "membershipNo", "membership_no"])),
     role: cleanDisplayText(pickFirst(row, ["role", "member_role"])),
     joined_date: row.joined_date || null,
+    created_at: row.created_at || null,
     is_active: row.is_active !== false,
     members_id: row.members_id || null,
     mobile,
@@ -769,7 +770,8 @@ export async function fetchMembersFullDetailsByTrustId(req, res) {
             reg_members_trust_id: rpcResponse.data[0].reg_members_trust_id || null,
             member_id: rpcResponse.data[0].members_id || rpcResponse.data[0].member_id || null,
             members_trust_id: rpcResponse.data[0].members_trust_id || null,
-            trust_id: rpcResponse.data[0].trust_id || null
+            trust_id: rpcResponse.data[0].trust_id || null,
+            columns: Object.keys(rpcResponse.data[0])
           }
         : null
     });
@@ -794,6 +796,7 @@ export async function fetchMembersFullDetailsByTrustId(req, res) {
         gender: cleanDisplayText(row.gender || ""),
         membership_no: cleanDisplayText(row.membership_number || row.membership_no || row.membership_id || ""),
         joined_date: row.joined_date || null,
+        created_at: row.created_at || row.reg_created_at || row.member_created_at || row.members_created_at || null,
         is_active: row.is_active !== false,
         dob: row.date_of_birth || row.dob || row.DOB || row.birth_date || row.date_of_birthday || null,
         blood_group: cleanDisplayText(row.blood_group || ""),
@@ -820,6 +823,17 @@ export async function fetchMembersFullDetailsByTrustId(req, res) {
         size: row.size ?? null
       };
     });
+
+    // The RPC does not return created_at, so read it from the registration rows.
+    if (!rpcError && rpcItems.some((item) => !item.created_at)) {
+      const createdResult = await supabase.from(REG_MEMBERS_TABLE).select("id, created_at").eq("trust_id", trustId);
+      if (!createdResult.error) {
+        const createdById = new Map((createdResult.data || []).map((row) => [cleanText(row.id), row.created_at || null]));
+        rpcItems.forEach((item) => {
+          if (!item.created_at) item.created_at = createdById.get(cleanText(item.reg_id)) || null;
+        });
+      }
+    }
 
     if (rpcError) {
       // Fallback for environments where the RPC name or schema differs.
@@ -883,7 +897,8 @@ export async function fetchMembersFullDetailsByTrustId(req, res) {
           spouse_contact: cleanDisplayText(profile?.spouse_contact || ""),
           no_of_children: Number.isFinite(Number(profile?.no_of_children)) ? Number(profile.no_of_children) : "",
           profile_photo_url: cleanDisplayText(profile?.profile_photo_url || ""),
-          size: profile?.size ?? null
+          size: profile?.size ?? null,
+          created_at: registration.created_at || null
         };
       });
     } else {
