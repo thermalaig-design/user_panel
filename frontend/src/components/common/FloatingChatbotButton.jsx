@@ -101,6 +101,43 @@ function FloatingChatbotButton() {
       onClick={handleClick}
     >
       <img src={CHATBOT_LOGO} alt="" aria-hidden="true" draggable={false} />
+      {/* The logo's smiling eyes are redrawn on top (over a feathered dark patch) so they can blink. */}
+      <svg className="floating-chatbot-eyes" viewBox="0 0 1254 1254" aria-hidden="true">
+        <defs>
+          <radialGradient id="chatbot-eye-patch">
+            <stop offset="0%" stopColor="#040302" stopOpacity="1" />
+            <stop offset="72%" stopColor="#040302" stopOpacity="1" />
+            <stop offset="100%" stopColor="#040302" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id="chatbot-eye-gold" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#fff1bd" />
+            <stop offset="100%" stopColor="#f3c862" />
+          </linearGradient>
+        </defs>
+        <ellipse cx="520" cy="552" rx="92" ry="66" fill="url(#chatbot-eye-patch)" />
+        <ellipse cx="729" cy="552" rx="92" ry="66" fill="url(#chatbot-eye-patch)" />
+        <path
+          className="floating-chatbot-eye"
+          style={{ transformOrigin: "520px 578px" }}
+          d="M468 578 A52 52 0 0 1 572 578"
+          fill="none"
+          stroke="url(#chatbot-eye-gold)"
+          strokeWidth="26"
+          strokeLinecap="round"
+        />
+        <path
+          className="floating-chatbot-eye"
+          style={{ transformOrigin: "729px 578px" }}
+          d="M677 578 A52 52 0 0 1 781 578"
+          fill="none"
+          stroke="url(#chatbot-eye-gold)"
+          strokeWidth="26"
+          strokeLinecap="round"
+        />
+      </svg>
+      <span className="floating-chatbot-wave" aria-hidden="true">
+        <span className="floating-chatbot-wave-hand">👋</span>
+      </span>
     </a>
   );
 }
