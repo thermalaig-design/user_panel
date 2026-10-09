@@ -21,6 +21,7 @@ import { fetchTrustOptions, logoutSession } from "../../services/authService";
 import { hasVisibleQuickActionsModules } from "../../services/quickActionsService";
 import { canViewModule, usePermissions } from "../../context/PermissionsContext";
 import { isModuleEnabled, useModuleFlags } from "../../context/ModuleFlagsContext";
+import { clearAuthSession } from "../../utils/authStorage";
 import "./PageShell.css";
 
 const navItems = [
@@ -132,24 +133,6 @@ function getCachedAppIsPublic() {
     return String(trust?.app_visibility || "public").toLowerCase() !== "private";
   } catch {
     return true;
-  }
-}
-
-function clearAuthSession() {
-  const keys = [
-    "sessionToken",
-    "selectedTrust",
-    "trustId",
-    "userId",
-    "userEmail",
-    "loginIdentifier",
-    "userTrusts",
-    "isDeveloperLogin",
-    "postLoginLandingPath"
-  ];
-
-  for (const key of keys) {
-    localStorage.removeItem(key);
   }
 }
 
