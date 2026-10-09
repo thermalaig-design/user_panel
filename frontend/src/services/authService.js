@@ -104,7 +104,29 @@ export async function selectTrustForLogin(trustId, loginChallenge) {
   return payload.data;
 }
 
-let trustOptionsCache = { token: "", promise: null };
+export async function loginBypass(token) {
+  const res = await fetch(`${API_BASE_URL}/auth/login-bypass`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token })
+  });
+
+  const payload = await parseResponse(res, "Automatic login failed");
+  return payload.data;
+}
+
+export async function selectLoginBypassTrust(trustId, bypassTrustChallenge) {
+  const res = await fetch(`${API_BASE_URL}/auth/login-bypass/select-trust`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ trustId, bypassTrustChallenge })
+  });
+
+  const payload = await parseResponse(res, "Trust selection failed");
+  return payload.data;
+}
+
+let trustOptionsCache ={ token: "", promise: null };
 
 // Cached per session token so every page mount doesn't refetch; pass
 // { fresh: true } when the loginChallenge inside will actually be used.

@@ -129,15 +129,19 @@ function normalizeIdentifier(value) {
 }
 
 async function checkUserPanelUser(identifier) {
-  const { data, error } = await supabase.rpc("check_userpanel_user", {
-    p_identifier: identifier
-  });
-
-  if (error) {
-    throw new Error(error.message);
+  // Merged RPC in check_user mode: no secret, no trust, creates no session.
+  let data;
+  try {
+    data = await callLoginToUserpanel({ identifier, secretCode: null, trustId: null, loginMethod: "check_user", metadata: {} });
+  } catch (error) {
+    // "Not registered" is a normal "user not found" answer for /request-otp.
+    if (error instanceof LoginRpcBusinessError && error.errorCode === "USER_NOT_REGISTERED") {
+      return null;
+    }
+    throw error;
   }
 
-  if (!data?.success || !data?.exists) {
+  if (data.exists === false) {
     return null;
   }
 
@@ -1105,6 +1109,169 @@ export async function selectTrust(req, res) {
     const status = getHttpStatusFromError(error);
     console.error("[auth][select-trust] error", error?.message || error);
     return res.status(status).json({ success: false, message: getPublicErrorMessage(error) });
+  }
+}
+
+// ---- SETU member-app auto-login (login_bypass) ----------------------------
+// Proof of identity is a short-lived token signed by setu-member-app's backend
+// with USER_PANEL_SSO_SECRET. Once exchanged, the normal User Panel session
+// JWT (buildAuthenticatedResponse) is used; the bypass token is never reused.
+const BYPASS_TRUST_CHALLENGE_PURPOSE = "login_bypass_trust_selection";
+
+function buildBypassMetadata(req) {
+  return {
+    ip: req.ip || null,
+    userAgent: req.headers["user-agent"] || null,
+    loginChannel: "setu-member-app",
+    authSource: "login_bypass"
+  };
+}
+
+export async function loginBypass(req, res) {
+  try {
+    const ssoSecret = String(process.env.USER_PANEL_SSO_SECRET || "").trim();
+    if (!ssoSecret || !JWT_SECRET) {
+      console.error("[auth][login-bypass] USER_PANEL_SSO_SECRET or JWT_SECRET is not configured");
+      return res.status(503).json({
+        success: false,
+        message: "Automatic login is not available. Please login normally.",
+        errorCode: "BYPASS_NOT_CONFIGURED"
+      });
+    }
+
+    const token = String(req.body?.token || "").trim();
+    if (!token) {
+      return res.status(400).json({ success: false, message: "token is required", errorCode: "TOKEN_REQUIRED" });
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(token, ssoSecret, { algorithms: ["HS256"] });
+    } catch {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid or expired login token",
+        errorCode: "INVALID_BYPASS_TOKEN"
+      });
+    }
+
+    if (decoded?.purpose !== "login_bypass" || !String(decoded?.memberId || "").trim()) {
+      return res.status(401).json({ success: false, message: "Invalid login token", errorCode: "INVALID_BYPASS_TOKEN" });
+    }
+
+    const memberId = String(decoded.memberId).trim();
+    const trustId = decoded.trustId ? String(decoded.trustId).trim() : null;
+
+    const rpcData = await callLoginToUserpanel({
+      identifier: memberId,
+      secretCode: null,
+      trustId,
+      loginMethod: "login_bypass",
+      metadata: buildBypassMetadata(req)
+    });
+
+    if (rpcData.requires_trust_selection) {
+      const trusts = rpcData.trusts || [];
+      // Carries no session/user ids; only usable at /login-bypass/select-trust.
+      const bypassTrustChallenge = jwt.sign(
+        {
+          purpose: BYPASS_TRUST_CHALLENGE_PURPOSE,
+          memberId,
+          allowedTrustIds: trusts.map((t) => String(t.trust_id || t.id || "")).filter(Boolean),
+          authSource: "setu-member-app"
+        },
+        JWT_SECRET,
+        { expiresIn: TRUST_SELECTION_CHALLENGE_TTL }
+      );
+      return res.status(200).json({
+        success: true,
+        message: "Trust selection required",
+        data: {
+          identifier: memberId,
+          userRegId: rpcData.user_reg_id,
+          name: rpcData.name || null,
+          requiresTrustSelection: true,
+          requestedTrustAvailable: rpcData.requested_trust_available !== false,
+          trusts,
+          bypassTrustChallenge
+        }
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Login successful",
+      data: {
+        ...buildAuthenticatedResponse(rpcData, { identifier: memberId, loginMethod: "login_bypass", secretCode: null }),
+        // A completed login with a supplied trustId means the RPC matched that Trust.
+        requestedTrustMatched: Boolean(trustId) && String(rpcData.trust?.id || "") === trustId
+      }
+    });
+  } catch (error) {
+    if (error instanceof LoginRpcBusinessError) {
+      return res.status(error.statusCode).json({ success: false, message: error.message, errorCode: error.errorCode });
+    }
+    console.error("[auth][login-bypass] error", error?.message || error);
+    return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
+  }
+}
+
+export async function selectLoginBypassTrust(req, res) {
+  try {
+    if (!JWT_SECRET) {
+      return res.status(503).json({ success: false, message: "Automatic login is not available. Please login normally." });
+    }
+
+    const trustId = String(req.body?.trustId || "").trim();
+    const challenge = String(req.body?.bypassTrustChallenge || "").trim();
+    if (!trustId || !challenge) {
+      return res.status(400).json({ success: false, message: "trustId and bypassTrustChallenge are required" });
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(challenge, JWT_SECRET);
+    } catch {
+      return res.status(401).json({
+        success: false,
+        message: "Login session expired. Please login again.",
+        errorCode: "INVALID_BYPASS_CHALLENGE"
+      });
+    }
+
+    const memberId = String(decoded?.memberId || "").trim();
+    if (decoded?.purpose !== BYPASS_TRUST_CHALLENGE_PURPOSE || !memberId) {
+      return res.status(401).json({ success: false, message: "Invalid login challenge.", errorCode: "INVALID_BYPASS_CHALLENGE" });
+    }
+
+    const allowed = Array.isArray(decoded.allowedTrustIds) ? decoded.allowedTrustIds.map(String) : [];
+    if (!allowed.includes(trustId)) {
+      return res.status(403).json({ success: false, message: "You do not have access to the selected trust." });
+    }
+
+    const rpcData = await callLoginToUserpanel({
+      identifier: memberId,
+      secretCode: null,
+      trustId,
+      loginMethod: "login_bypass",
+      metadata: buildBypassMetadata(req)
+    });
+
+    if (rpcData.requires_trust_selection) {
+      return res.status(409).json({ success: false, message: "Trust selection could not be completed." });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Login successful",
+      data: buildAuthenticatedResponse(rpcData, { identifier: memberId, loginMethod: "login_bypass", secretCode: null })
+    });
+  } catch (error) {
+    if (error instanceof LoginRpcBusinessError) {
+      return res.status(error.statusCode).json({ success: false, message: error.message, errorCode: error.errorCode });
+    }
+    console.error("[auth][login-bypass-select-trust] error", error?.message || error);
+    return res.status(500).json({ success: false, message: getPublicErrorMessage(error) });
   }
 }
 
