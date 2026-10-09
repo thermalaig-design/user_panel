@@ -2,6 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { loginBypass, selectLoginBypassTrust } from "../../services/authService";
+import { clearAuthSession } from "../../utils/authStorage";
 import { completeLoginAndNavigate } from "./postLoginTrustRouting";
 import "./SelectTrustPage.css";
 
@@ -46,9 +47,9 @@ function AppSsoPage() {
 
     (async () => {
       try {
-        localStorage.removeItem("userTrusts");
-        localStorage.removeItem("selectedTrust");
-        localStorage.removeItem("isDeveloperLogin");
+        // Drop any previous user's auth BEFORE exchanging the new token, and
+        // never restore it on failure.
+        clearAuthSession();
 
         const data = await loginBypass(token);
         if (data?.requiresTrustSelection) {
@@ -68,6 +69,7 @@ function AppSsoPage() {
         setPendingLogin(data);
       } catch (err) {
         console.error("[auth][app-sso] failed:", err?.message || err);
+        clearAuthSession();
         navigate("/auth/login", { replace: true, state: { message: EXPIRED_MESSAGE } });
       }
     })();
