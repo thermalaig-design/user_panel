@@ -6,6 +6,7 @@ import { supabase } from "../config/supabaseClient.js";
 const RPC_ERROR_STATUS = {
   IDENTIFIER_REQUIRED: 400,
   INVALID_MOBILE: 400,
+  INVALID_MEMBER_ID: 400,
   USER_NOT_REGISTERED: 404,
   DUPLICATE_IDENTITY: 409,
   NO_ACTIVE_TRUST: 403,
@@ -18,6 +19,7 @@ const RPC_ERROR_STATUS = {
 const RPC_ERROR_MESSAGE = {
   IDENTIFIER_REQUIRED: "Email or mobile number is required.",
   INVALID_MOBILE: "The mobile number is not valid.",
+  INVALID_MEMBER_ID: "Automatic login could not identify your account. Please login normally.",
   USER_NOT_REGISTERED: "User not found. Please contact your trust administrator.",
   DUPLICATE_IDENTITY: "This email/mobile is linked to more than one account. Please contact support.",
   NO_ACTIVE_TRUST: "No active trust is linked to this account.",
