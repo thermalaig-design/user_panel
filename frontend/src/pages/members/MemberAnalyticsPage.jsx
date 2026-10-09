@@ -7,6 +7,7 @@ import "./MemberDetailsPage.css";
 import "./MemberAnalyticsPage.css";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 const RANGES = [
   { id: "today", label: "Today", days: 1 },
   { id: "7d", label: "Last 7 Days", days: 7 },
@@ -36,15 +37,9 @@ const getCreatedDate = (item) => {
   return date && !Number.isNaN(date.getTime()) ? date : null;
 };
 const formatDay = (date) => date.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+const formatFullDate = (date) => date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 const formatDateTime = (date) =>
   `${date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}, ${date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}`;
-const getInitials = (name) =>
-  String(name || "?")
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
-    .join("") || "?";
 
 function MemberAnalyticsPage() {
   const navigate = useNavigate();
@@ -55,6 +50,16 @@ function MemberAnalyticsPage() {
   const [rangeId, setRangeId] = useState("7d");
   const [customFrom, setCustomFrom] = useState(() => toInputDate(new Date(Date.now() - 6 * DAY_MS)));
   const [customTo, setCustomTo] = useState(() => toInputDate(new Date()));
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0]);
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia("(max-width: 640px)").matches);
+
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 640px)");
+    const onChange = (event) => setIsMobile(event.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -96,6 +101,14 @@ function MemberAnalyticsPage() {
     [members, from, to]
   );
 
+  const totalPages = Math.max(1, Math.ceil(periodMembers.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pageMembers = periodMembers.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  useEffect(() => {
+    setPage(1);
+  }, [rangeId, customFrom, customTo, pageSize]);
+
   const todayCount = useMemo(() => {
     const key = dayKey(new Date());
     return members.filter((item) => item.createdDate && dayKey(item.createdDate) === key).length;
@@ -116,7 +129,8 @@ function MemberAnalyticsPage() {
 
   const maxCount = Math.max(4, ...chartData.map((point) => point.count));
   const yTicks = Array.from({ length: 5 }, (_, index) => Math.round((maxCount / 4) * (4 - index)));
-  const labelStep = Math.ceil(chartData.length / 8);
+  const labelStep = Math.ceil(chartData.length / (isMobile ? 4 : 8));
+  const chartMinWidth = isMobile && chartData.length > 14 ? chartData.length * 18 : undefined;
   const lastMember = members.find((item) => item.createdDate);
   const periodLabel = RANGES.find((range) => range.id === rangeId)?.label.toLowerCase();
 
@@ -156,11 +170,14 @@ function MemberAnalyticsPage() {
         <div className="member-analytics-filters">
           {RANGES.map((range) => (
             <button key={range.id} type="button" className={rangeId === range.id ? "active" : ""} onClick={() => setRangeId(range.id)}>
-              {range.id === "custom" ? <CalendarDays size={15} /> : null}
               {range.label}
             </button>
           ))}
         </div>
+        <p className="member-analytics-range-note">
+          {formatFullDate(from)}
+          {from.getTime() === to.getTime() ? "" : ` - ${formatFullDate(to)}`}
+        </p>
 
         {rangeId === "custom" ? (
           <div className="member-analytics-custom">
@@ -209,7 +226,8 @@ function MemberAnalyticsPage() {
                   <i /> Members Created
                 </span>
               </div>
-              <div className="member-analytics-chart">
+              <div className="member-analytics-chart-scroll">
+              <div className={`member-analytics-chart${chartData.length > 14 ? " dense" : ""}`} style={{ minWidth: chartMinWidth }}>
                 <div className="member-analytics-yaxis">
                   {yTicks.map((tick) => (
                     <span key={tick}>{tick}</span>
@@ -237,6 +255,7 @@ function MemberAnalyticsPage() {
                   </div>
                 </div>
               </div>
+              </div>
             </article>
 
             <article className="member-analytics-panel">
@@ -256,25 +275,18 @@ function MemberAnalyticsPage() {
                   <table className="member-analytics-table">
                     <thead>
                       <tr>
-                        <th>Member Name</th>
-                        <th>Membership Number</th>
-                        <th>Phone</th>
                         <th>Created At</th>
-                        <th>Status</th>
+                        <th>Phone</th>
+                        <th>Member Name</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {periodMembers.slice(0, 5).map((item) => (
+                      {pageMembers.map((item) => (
                         <tr key={item.reg_id || item.member_id || item.mobile}>
-                          <td>
-                            <span className="member-analytics-avatar">{getInitials(item.name)}</span>
+                          <td data-label="Created At">{formatDateTime(item.createdDate)}</td>
+                          <td data-label="Phone">{item.mobile || "-"}</td>
+                          <td data-label="Member">
                             {item.name || "-"}
-                          </td>
-                          <td>{item.membership_no || "-"}</td>
-                          <td>{item.mobile || "-"}</td>
-                          <td>{formatDateTime(item.createdDate)}</td>
-                          <td>
-                            <span className={item.is_active ? "member-analytics-badge" : "member-analytics-badge inactive"}>{item.is_active ? "Active" : "Inactive"}</span>
                           </td>
                         </tr>
                       ))}
@@ -282,6 +294,32 @@ function MemberAnalyticsPage() {
                   </table>
                 </div>
               )}
+              {periodMembers.length > 0 ? (
+                <div className="member-analytics-pagination">
+                  <label className="member-analytics-pagesize">
+                    Show
+                    <select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
+                      {PAGE_SIZE_OPTIONS.map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
+                    </select>
+                    per page
+                  </label>
+                  <div className="member-analytics-pager">
+                    <button type="button" onClick={() => setPage(currentPage - 1)} disabled={currentPage === 1}>
+                      ‹ Previous
+                    </button>
+                    <span>
+                      Page {currentPage} of {totalPages}
+                    </span>
+                    <button type="button" onClick={() => setPage(currentPage + 1)} disabled={currentPage === totalPages}>
+                      Next ›
+                    </button>
+                  </div>
+                </div>
+              ) : null}
             </article>
           </>
         )}
