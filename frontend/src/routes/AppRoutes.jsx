@@ -11,7 +11,8 @@ const LoginPage = lazyPage(() => import("../pages/auth/LoginPage"));
 const SelectTrustPage = lazyPage(() => import("../pages/auth/SelectTrustPage"));
 const VerifyOtpPage = lazyPage(() => import("../pages/auth/VerifyOtpPage"));
 const SecretCodePage = lazyPage(() => import("../pages/auth/SecretCodePage"));
-const DashboardPage = lazyPage(() => import("../pages/dashboard/DashboardPage"));
+const AppSsoPage = lazyPage(() => import("../pages/auth/AppSsoPage"));
+const DashboardPage =lazyPage(() => import("../pages/dashboard/DashboardPage"));
 const HomePage = lazyPage(() => import("../pages/home/HomePage"));
 const MarqueeUpdatesPage = lazyPage(() => import("../pages/home/MarqueeUpdatesPage"));
 const GalleryPage = lazyPage(() => import("../pages/home/GalleryPage"));
@@ -156,7 +157,8 @@ function AppRoutes() {
       <Route path="/auth/login" element={<GuestRoute>{withSuspense(LoginPage)}</GuestRoute>} />
       <Route path="/auth/verify-otp" element={<GuestRoute>{withSuspense(VerifyOtpPage)}</GuestRoute>} />
       <Route path="/auth/secret-code" element={<GuestRoute>{withSuspense(SecretCodePage)}</GuestRoute>} />
-      <Route path="/auth/select-trust" element={withSuspense(SelectTrustPage)} />
+      <Route path="/auth/app-sso" element={withSuspense(AppSsoPage)} />
+      <Route path="/auth/select-trust"element={withSuspense(SelectTrustPage)} />
 
       <Route element={<PageShellLayout />}>
       <Route path="/home" element={<ProtectedRoute>{withSuspense(HomePage)}</ProtectedRoute>} />
