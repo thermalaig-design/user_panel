@@ -1,4 +1,5 @@
 import { api, API_BASE } from "../lib/apiClient";
+import { getAuthToken } from "./authHeaders";
 import {
   MANIFEST_VERSION,
   PAGE_TRACKING_MANIFEST,
@@ -86,6 +87,11 @@ export function ensureRoutesRegistered() {
 
   const cached = loadRouteMapCache();
   const cachedMap = cached?.version === MANIFEST_VERSION ? cached.map : null;
+
+  // The endpoint requires auth; before login (or after logout) the call would
+  // just 401. Not memoized, so registration runs on the first navigation after
+  // a token exists.
+  if (!getAuthToken()) return Promise.resolve({ ...(cachedMap || {}) });
   const missingFromCache = PAGE_TRACKING_MANIFEST.filter((entry) => !cachedMap?.[entry.route]);
 
   if (cachedMap && missingFromCache.length === 0) {
@@ -220,7 +226,7 @@ function isTransientFlushError(err) {
 }
 
 export async function flushActivityQueue() {
-  if (activityQueue.length === 0) return;
+  if (activityQueue.length === 0 || !getAuthToken()) return;
   const events = activityQueue;
   activityQueue = [];
   persistQueue();
