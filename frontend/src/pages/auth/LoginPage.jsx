@@ -106,10 +106,11 @@ function LoginPage() {
       <section className="auth-left-panel">
         <div className="left-brand">Setu-Power Connects AI</div>
         <span className="left-badge">SECURE PORTAL</span>
-        <h1>Manage your trust with ease.</h1>
+        <h1>Manage your app with ease.</h1>
       </section>
 
       <section className="auth-right-panel">
+        <h1 className="auth-mobile-heading">Manage your app</h1>
         <div className="auth-box">
           <h3>Welcome back</h3>
           <p>Enter your mobile number to continue</p>

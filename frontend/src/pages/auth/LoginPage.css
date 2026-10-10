@@ -81,6 +81,10 @@
   margin: 8px 0 0;
 }
 
+.auth-mobile-heading {
+  display: none;
+}
+
 .masked-text {
   display: block;
   margin-top: 8px;
@@ -632,10 +636,23 @@
     display: none;
   }
 
+  .auth-mobile-heading {
+    display: block;
+    width: min(100%, 440px);
+    margin: 0 0 32px;
+    padding: 0 4px;
+    text-align: center;
+    font-size: clamp(2.1rem, 10vw, 2.8rem);
+    font-family: Georgia, "Times New Roman", serif;
+    line-height: 1.1;
+    color: #20160f;
+  }
+
   .auth-right-panel {
     min-height: 100dvh;
     padding: 24px 16px;
     align-items: center;
+    align-content: center;
   }
 
   .primary-btn {
@@ -664,8 +681,9 @@
   }
 
   .auth-box h3 {
-    font-size: clamp(1.8rem, 9vw, 2.5rem);
-    line-height: 1.05;
+    font-family: inherit;
+    font-size: clamp(1.5rem, 7vw, 2rem);
+    line-height: 1.1;
   }
 
   .auth-box p {
