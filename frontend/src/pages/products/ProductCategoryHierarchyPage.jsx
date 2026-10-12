@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowLeft, Boxes, ChevronDown, ChevronRight, FolderTree, Menu, Package, Plus, Pencil, ShoppingBag, Tag, Trash2, Image as ImageIcon, SquarePen, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, Boxes, ChevronDown, ChevronRight, CornerDownRight, FolderTree, LayoutGrid, Menu, MoreVertical, Package, Plus, Pencil, Search, ShoppingBag, Tag, Trash2, Image as ImageIcon, SquarePen, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -9,6 +9,11 @@ import { api } from "../../lib/apiClient";
 import { getCachedSnapshot, setCachedSnapshot } from "../../lib/catalogSnapshotCache";
 import { usePermissions } from "../../context/PermissionsContext";
 import "./ProductsPage.css";
+import { goBack } from "../../utils/navigation";
+import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
+
+// The category detail now lives on its own page (/products/category/:id).
+const SHOW_INLINE_DETAIL = false;
 
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 const MAX_CATEGORY_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -97,6 +102,9 @@ function ProductCategoryHierarchyPage() {
   const [displayType, setDisplayType] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [displayOrderValue, setDisplayOrderValue] = useState("");
+  const [categorySearch, setCategorySearch] = useState("");
+  const [quickCategoryId, setQuickCategoryId] = useState(null);
+  const [quickShowPath, setQuickShowPath] = useState(false);
   const detailRef = useRef(null);
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
 
@@ -312,61 +320,133 @@ function ProductCategoryHierarchyPage() {
 
   const countDescendants = (parentId) => getDescendantIds(tree, parentId).length;
 
-  const renderNode = (node, depth = 0) => {
+  // While searching, keep a category if it or any of its descendants matches.
+  const searchTerm = categorySearch.trim().toLowerCase();
+  const visibleIds = useMemo(() => {
+    if (!searchTerm) return null;
+    const visible = new Set();
+    const mark = (node) => {
+      const kids = tree.get(String(node.id)) || [];
+      let keep = String(node.name || "").toLowerCase().includes(searchTerm);
+      for (const kid of kids) {
+        if (mark(kid)) keep = true;
+      }
+      if (keep) visible.add(String(node.id));
+      return keep;
+    };
+    for (const root of tree.get(null) || []) mark(root);
+    return visible;
+  }, [searchTerm, tree]);
+
+  const renderNode = (node, depth = 0, parentName = "") => {
+    if (visibleIds && !visibleIds.has(String(node.id))) return null;
     const children = tree.get(String(node.id)) || [];
     const hasChildren = children.length > 0;
-    const isOpen = expanded.has(node.id);
+    const isOpen = Boolean(searchTerm) || expanded.has(node.id);
     const isSelected = String(selectedCategoryId) === String(node.id);
-    const descendantCount = countDescendants(node.id);
     const directProductCount = productCountByCategoryId.get(String(node.id)) || 0;
-    const tierClass = depth === 0 ? "root" : hasChildren ? "branch" : "leaf";
+    const isInactive = String(node.status || "active").toLowerCase() === "inactive";
+    const openCategory = () => navigate(`/products/category/${node.id}`);
 
     return (
-      <div key={node.id} className="product-hierarchy-node">
+      <div key={node.id} className={depth === 0 ? "phv2-node" : "phv2-node child"}>
         <div
-          className={`product-hierarchy-row ${tierClass} ${isSelected ? "selected" : ""}`}
-          style={{ marginLeft: `${depth * 22}px` }}
-          onClick={() => {
-            setSelectedCategoryId(node.id);
-            if (isMobileLayout) setMobileView("detail");
-            if (hasChildren) toggle(node.id);
-          }}
+          className={`phv2-row${isSelected ? " selected" : ""}${isInactive ? " inactive" : ""}`}
+          onClick={openCategory}
           role="button"
           tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
-              setSelectedCategoryId(node.id);
-              if (isMobileLayout) setMobileView("detail");
-              if (hasChildren) toggle(node.id);
+              e.preventDefault();
+              openCategory();
             }
           }}
         >
-          <span className="product-hierarchy-dot" />
-          <button
-            type="button"
-            className="product-hierarchy-toggle"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (hasChildren) toggle(node.id);
-            }}
-            disabled={!hasChildren}
-          >
-            {hasChildren ? (isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />) : <span />}
-          </button>
-          <div className="product-hierarchy-copy">
+          <span className="phv2-toggle-slot">
+            {hasChildren ? (
+              <button
+                type="button"
+                className="phv2-toggle"
+                aria-label={isOpen ? "Collapse" : "Expand"}
+                aria-expanded={isOpen}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggle(node.id);
+                }}
+              >
+                {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+              </button>
+            ) : null}
+          </span>
+          <span className={`phv2-thumb tone-${Math.abs(Number(String(node.id).replace(/\D/g, "")) || String(node.id).length) % 5}`}>
+            {node.image_url ? <img src={node.image_url} alt="" loading="lazy" decoding="async" /> : <ImageIcon size={18} />}
+          </span>
+          <span className="phv2-copy">
             <strong>{node.name}</strong>
-            <span>
-              {hasChildren ? `${children.length} child${children.length === 1 ? "" : "s"}` : "leaf category"}
-              {descendantCount > children.length ? ` • ${descendantCount} nested` : ""}
+            <span className={hasChildren ? "phv2-sub parent" : "phv2-sub"}>
+              {hasChildren
+                ? `${children.length} sub-categor${children.length === 1 ? "y" : "ies"}`
+                : depth > 0
+                  ? `In ${parentName}`
+                  : "No sub-categories"}
+              {isInactive ? " · Hidden" : ""}
             </span>
-          </div>
-          <span className="product-hierarchy-count">
+          </span>
+          <span className={directProductCount > 0 ? "phv2-count has" : "phv2-count"}>
             {directProductCount} product{directProductCount === 1 ? "" : "s"}
           </span>
+          <button
+            type="button"
+            className="phv2-kebab"
+            aria-label={`Manage ${node.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setQuickShowPath(false);
+              setQuickCategoryId(node.id);
+            }}
+          >
+            <MoreVertical size={16} />
+          </button>
         </div>
-        {hasChildren && isOpen ? children.map((child) => renderNode(child, depth + 1)) : null}
+        {hasChildren && isOpen ? <div className="phv2-children">{children.map((child) => renderNode(child, depth + 1, node.name))}</div> : null}
       </div>
     );
+  };
+
+  const quickCategory = useMemo(
+    () => (snapshot.categories || []).find((cat) => String(cat.id) === String(quickCategoryId)) || null,
+    [snapshot.categories, quickCategoryId],
+  );
+
+  const handleQuickStatus = async () => {
+    if (!quickCategory) return;
+    const nextStatus = String(quickCategory.status || "active").toLowerCase() === "active" ? "inactive" : "active";
+    setBusy(true);
+    try {
+      const result = await api.updateCategoryStatus(quickCategory.id, nextStatus);
+      if (!result?.ok) throw new Error(result?.message || "Failed to update category status.");
+      await reload();
+    } catch (e) {
+      toast.error(e.message || "Failed to update category status.", { autoClose: 3000 });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleQuickRemove = async () => {
+    if (!quickCategory) return;
+    if (!window.confirm(`Delete "${quickCategory.name}" and all its sub-categories?`)) return;
+    setBusy(true);
+    try {
+      const result = await api.deleteCategory(quickCategory.id);
+      if (!result?.ok) throw new Error(result?.message || "Failed to delete category.");
+      setQuickCategoryId(null);
+      await reload();
+    } catch (e) {
+      toast.error(e.message || "Failed to delete category.", { autoClose: 3000 });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleAddAttribute = async () => {
@@ -673,7 +753,7 @@ function ProductCategoryHierarchyPage() {
             type="button"
             className="module-page-back products-back-btn"
             aria-label="Back to app display"
-            onClick={() => navigate("/products/app-display")}
+            onClick={() => goBack(navigate, "/products/app-display")}
           >
             <ArrowLeft size={16} />
             <span>Back</span>
@@ -690,32 +770,132 @@ function ProductCategoryHierarchyPage() {
     >
       <section className="products-shell">
         <ToastContainer position="top-center" />
-        <div className="products-view-toolbar">
-          <div className="products-stat">
-            <strong>{snapshot.categories?.length || 0}</strong>
-            <span>Total Categories</span>
-          </div>
-          <div className="products-stat">
-            <strong>{roots.length}</strong>
-            <span>Root Categories</span>
-          </div>
-          <div className="products-stat">
-            <strong>{Math.max((snapshot.categories?.length || 0) - roots.length, 0)}</strong>
-            <span>Sub-categories</span>
-          </div>
-          <div className="products-stat">
-            <strong>{formatSizeKb(totalImageSizeKb)}</strong>
-            <span>Total Image Size</span>
+        {quickCategory
+          ? (() => {
+              const quickActive = String(quickCategory.status || "active").toLowerCase() === "active";
+              const pathParts = [];
+              const seen = new Set();
+              let cursor = quickCategory;
+              while (cursor && !seen.has(String(cursor.id))) {
+                seen.add(String(cursor.id));
+                pathParts.unshift(cursor.name);
+                const parentId = cursor.parent_id;
+                cursor = parentId ? (snapshot.categories || []).find((cat) => String(cat.id) === String(parentId)) : null;
+              }
+              const quickThemeColor = getLoaderColor();
+              const quickThemeStyle = quickThemeColor ? { "--ta": quickThemeColor, "--ta-text": readableTextOn(quickThemeColor) } : undefined;
+              return (
+                <div className="products-modal-overlay" onClick={() => setQuickCategoryId(null)}>
+                  <div className="products-modal sd3-modal" style={quickThemeStyle} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+                    <div className="sd3-head">
+                      <span className="sd3-head-icon" aria-hidden="true">
+                        <LayoutGrid size={22} />
+                      </span>
+                      <div className="sd3-head-copy">
+                        <div className="sd3-title-row">
+                          <h3>{quickCategory.name}</h3>
+                        </div>
+                        <p className="sd3-path">
+                          {quickShowPath ? <strong>{pathParts.join(" › ")}</strong> : null}
+                          {quickShowPath ? " " : null}
+                          <button type="button" className="sd3-path-link" onClick={() => setQuickShowPath((prev) => !prev)}>
+                            {quickShowPath ? "Hide path" : "View path"}
+                          </button>
+                        </p>
+                      </div>
+                      <button type="button" className="sd3-close" onClick={() => setQuickCategoryId(null)} aria-label="Close">
+                        <X size={18} />
+                      </button>
+                    </div>
+
+                    <div className={quickActive ? "sd3-status on" : "sd3-status"}>
+                      <div>
+                        <strong>{quickActive ? "Active" : "Hidden"}</strong>
+                        <span>{quickActive ? "Members can see this category in the shop" : "Hidden from members in the shop"}</span>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={quickActive}
+                        aria-label="Category status"
+                        className={quickActive ? "sd3-switch on" : "sd3-switch"}
+                        disabled={busy || !permissions.can_edit}
+                        title={!permissions.can_edit ? "You do not have edit access for products" : ""}
+                        onClick={handleQuickStatus}
+                      >
+                        <span />
+                      </button>
+                    </div>
+
+                    <div className="sd3-actions">
+                      <button
+                        type="button"
+                        className="sd3-action"
+                        disabled={!permissions.can_add}
+                        onClick={() =>
+                          navigate("/products/category-create", {
+                            state: { parentId: quickCategory.id, returnTo: "/products/category-hierarchy" },
+                          })
+                        }
+                      >
+                        <span className="sd3-action-icon amber">
+                          <CornerDownRight size={18} />
+                        </span>
+                        Add sub-category
+                      </button>
+                      <button
+                        type="button"
+                        className="sd3-action"
+                        disabled={!permissions.can_add}
+                        onClick={() =>
+                          navigate("/products/create", {
+                            state: { initialCategoryId: quickCategory.id, returnTo: "/products/category-hierarchy", productMode: "product" },
+                          })
+                        }
+                      >
+                        <span className="sd3-action-icon teal">
+                          <Package size={18} />
+                        </span>
+                        Add product
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="sd3-remove"
+                      onClick={handleQuickRemove}
+                      disabled={busy || !permissions.can_delete}
+                      title={!permissions.can_delete ? "You do not have delete access for products" : ""}
+                    >
+                      <Trash2 size={16} />
+                      Remove category
+                    </button>
+                  </div>
+                </div>
+              );
+            })()
+          : null}
+        <div className="phv2-header">
+          <span className="phv2-header-icon" aria-hidden="true">
+            <LayoutGrid size={22} />
+          </span>
+          <div className="phv2-header-copy">
+            <strong>
+              {snapshot.categories?.length || 0} {(snapshot.categories?.length || 0) === 1 ? "category" : "categories"}
+            </strong>
+            <span>
+              {roots.length} main · {Math.max((snapshot.categories?.length || 0) - roots.length, 0)} sub-categories · {formatSizeKb(totalImageSizeKb)} images
+            </span>
           </div>
           <button
             type="button"
-            className="products-action-btn"
+            className="phv2-add"
             onClick={() => navigate("/products/category-create", { state: { parentId: selectedCategoryId } })}
             disabled={!permissions.can_add}
             title={!permissions.can_add ? "You do not have add access for products" : ""}
           >
             <Plus size={16} />
-            Add Category
+            Add
           </button>
         </div>
 
@@ -736,12 +916,24 @@ function ProductCategoryHierarchyPage() {
         {!loading && !error && roots.length > 0 ? (
           <div className={`product-hierarchy-split ${isMobileLayout ? `mobile-view-${mobileView}` : ""}`}>
             {(!isMobileLayout || mobileView === "list") ? (
-              <div className="product-hierarchy-panel">
-                {roots.map((node) => renderNode(node))}
+              <div className="phv2-panel">
+                <label className="phv2-search">
+                  <Search size={16} aria-hidden="true" />
+                  <input
+                    placeholder="Search categories"
+                    value={categorySearch}
+                    onChange={(e) => setCategorySearch(e.target.value)}
+                  />
+                </label>
+                <div className="phv2-list">
+                  {roots.map((node) => renderNode(node))}
+                  {visibleIds && visibleIds.size === 0 ? <p className="phv2-empty">No categories match.</p> : null}
+                </div>
+                <p className="phv2-hint">Tap a category to rename, hide, add products or remove it</p>
               </div>
             ) : null}
 
-            {(!isMobileLayout || mobileView === "detail") ? (
+            {SHOW_INLINE_DETAIL && (!isMobileLayout || mobileView === "detail") ? (
             <div className="product-category-detail" ref={detailRef}>
               {isMobileLayout ? (
                 <button

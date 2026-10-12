@@ -1899,3 +1899,1079 @@
     word-break: break-word;
   }
 }
+
+/* ---- Photo crop modal: above other sheets, themed, edit hint + reset ---- */
+.category-modal-overlay.crop-overlay {
+  z-index: 3000;
+}
+
+.crop-modal .crop-view-toggle-btn.active {
+  background: var(--setu-gold-deep);
+  background: var(--ta, var(--setu-gold-deep));
+  color: #fffaf2;
+  color: var(--ta-text, #fffaf2);
+}
+
+.crop-modal .crop-view-toggle {
+  background: rgba(181, 122, 56, 0.1);
+  background: color-mix(in srgb, var(--ta, #b57a38) 12%, #fff);
+}
+
+.crop-modal .crop-frame {
+  border-color: rgba(181, 122, 56, 0.22);
+  border-color: color-mix(in srgb, var(--ta, #b57a38) 35%, #fff);
+}
+
+.crop-modal .btn-primary {
+  background: var(--ta, linear-gradient(135deg, #b87a33, #d19a54));
+  color: var(--ta-text, #fff);
+  border-color: transparent;
+  box-shadow: 0 10px 22px rgba(184, 122, 51, 0.28);
+  box-shadow: 0 10px 22px color-mix(in srgb, var(--ta, #b87a33) 30%, transparent);
+}
+
+.crop-modal .btn-outline {
+  border-color: rgba(181, 122, 56, 0.35);
+  border-color: color-mix(in srgb, var(--ta, #b57a38) 40%, #fff);
+  color: var(--ta, inherit);
+}
+
+.crop-modal .category-modal-close {
+  border-color: color-mix(in srgb, var(--ta, #b57a38) 30%, #fff);
+}
+
+.crop-edit-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #fff;
+  color: #b57a38;
+  color: var(--ta, #b57a38);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.25);
+  pointer-events: none;
+}
+
+.crop-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  padding: 9px 14px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 12px;
+  background: #fff;
+  color: #44403c;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.crop-reset-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Reset + Save image sit on one row (closing is done with the X in the header). */
+.crop-modal .crop-modal-actions {
+  flex-wrap: nowrap;
+}
+
+.crop-modal .crop-modal-actions .btn-primary {
+  flex: 1;
+  min-width: 0;
+}
+
+/* "Are you sure?" shown when the crop modal's X is pressed. */
+.crop-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(20, 24, 31, 0.5);
+  backdrop-filter: blur(3px);
+}
+
+.crop-confirm {
+  width: min(100%, 340px);
+  padding: 20px;
+  border: 1px solid #e8e1d4;
+  border-radius: 16px;
+  background: #fff;
+  text-align: center;
+  box-shadow: 0 26px 70px rgba(22, 31, 45, 0.3);
+}
+
+.crop-confirm h4 {
+  margin: 0 0 6px;
+  font-size: 1.1rem;
+  color: #0f172a;
+}
+
+.crop-confirm p {
+  margin: 0 0 16px;
+  font-size: 0.88rem;
+  color: #57534e;
+}
+
+.crop-confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.crop-confirm-btn {
+  padding: 11px 8px;
+  border: 1px solid #e0d8c8;
+  border-radius: 12px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.crop-confirm-btn.danger {
+  border: 0;
+  background: #b91c1c;
+  color: #fff;
+}
+
+/* Crop modal: tighter corners (the mobile rule also sets one, so repeat it here). */
+.category-modal.crop-modal {
+  border-radius: 14px;
+}
+
+@media (max-width: 720px) {
+  .category-modal.crop-modal {
+    border-radius: 14px;
+  }
+}
+
+/* Same font as the rest of the app (buttons and headings don't inherit it by default). */
+.category-modal.crop-modal,
+.category-modal.crop-modal *,
+.crop-confirm,
+.crop-confirm * {
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  font-family: inherit;
+}
+
+/* Product photo crop: keep Reset on the left, then the queue note, then the buttons. */
+.crop-modal .crop-modal-actions {
+  flex-wrap: wrap;
+}
+
+.crop-modal .crop-modal-actions .crop-reset-btn {
+  margin-right: 0;
+}
+
+.crop-modal .crop-modal-actions > span {
+  margin-right: auto;
+}
+
+/* ============================================================
+   Product wizard (create / edit) - simple 4-step mobile layout
+   ============================================================ */
+.pw2 {
+  max-width: 560px;
+  margin: 0 auto;
+  padding-bottom: 120px;
+  color: #1a1a1a;
+  font-family: inherit;
+}
+
+.pw2 *,
+.pw2-overlay * {
+  box-sizing: border-box;
+  font-family: inherit;
+}
+
+/* Progress */
+.pw2-progress {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.pw2-progress-text {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pw2-progress-text strong {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #1e3a8a;
+  color: var(--ta, #1e3a8a);
+}
+
+.pw2-progress-text span {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #57534e;
+}
+
+.pw2-segments {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pw2-segment {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  cursor: default;
+}
+
+.pw2-segment:not(:disabled) {
+  cursor: pointer;
+}
+
+.pw2-segment i {
+  display: block;
+  height: 5px;
+  border-radius: 999px;
+  background: #e2d6c3;
+}
+
+.pw2-segment.done i {
+  background: #15803d;
+}
+
+.pw2-segment.current i {
+  background: #1e3a8a;
+  background: var(--ta, #1e3a8a);
+}
+
+.pw2-segment span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #78716c;
+}
+
+.pw2-segment.done span {
+  color: #15803d;
+}
+
+.pw2-segment.current span {
+  color: #1a1a1a;
+}
+
+.pw2-extra-pill {
+  display: inline-block;
+  margin-bottom: 14px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: #6d28d9;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+/* Card */
+.pw2-card {
+  display: grid;
+  gap: 16px;
+  padding: 18px 16px;
+  border: 1px solid #efe6d8;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(60, 45, 20, 0.06);
+}
+
+.pw2-card h2 {
+  margin: 0;
+  font-size: 1.19rem;
+  font-weight: 800;
+  color: #1a1a1a;
+}
+
+.pw2-hint {
+  margin: -10px 0 0;
+  font-size: 0.81rem;
+  color: #57534e;
+}
+
+/* Fields */
+.pw2-field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.pw2-field > span {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #1a1a1a;
+}
+
+.pw2-field > span em {
+  color: #b91c1c;
+  font-style: normal;
+}
+
+.pw2-field > span small {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #78716c;
+}
+
+.pw2-input {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid #e2d6c3;
+  border-radius: 12px;
+  background: #fff;
+  color: #1a1a1a;
+  font: inherit;
+  font-size: 16px;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.pw2-input::placeholder {
+  color: #a8a29e;
+}
+
+.pw2-input:focus {
+  outline: none;
+  border-color: #1e3a8a;
+  border-color: var(--ta, #1e3a8a);
+  box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.12);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ta, #1e3a8a) 16%, transparent);
+}
+
+.pw2-input.bad {
+  border-color: #b91c1c;
+}
+
+.pw2-select {
+  position: relative;
+}
+
+.pw2-select select {
+  padding-right: 38px;
+}
+
+.pw2-select > svg {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  color: #78716c;
+  pointer-events: none;
+}
+
+.pw2-error {
+  font-size: 0.75rem;
+  color: #b91c1c;
+}
+
+.pw2-error-block {
+  margin: 12px 4px 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.pw2-notset {
+  color: #a8a29e;
+  font-weight: 600;
+}
+
+.pw2-row2,
+.pw2-grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.pw2-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #efe7da;
+}
+
+.pw2-segmented button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: #57534e;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pw2-segmented button.active {
+  background: #fff;
+  color: #1a1a1a;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+}
+
+/* Photos */
+.pw2-photos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pw2-photo {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: #f1ebde;
+}
+
+.pw2-photo.main {
+  border-color: #15803d;
+}
+
+.pw2-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pw2-photo-tag,
+.pw2-photo-set {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.pw2-photo-tag {
+  background: #15803d;
+  color: #fff;
+}
+
+.pw2-photo-set {
+  min-height: 24px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1a1a1a;
+  cursor: pointer;
+}
+
+.pw2-photo-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(28, 25, 23, 0.72);
+  color: #fff;
+  cursor: pointer;
+}
+
+.pw2-photo-size {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(28, 25, 23, 0.7);
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+
+.pw2-photo.add {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 4px;
+  border: 2px dashed #9fd8b4;
+  background: #f2fbf5;
+  color: #15803d;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pw2-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pw2-chips span {
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: #f1ebde;
+  color: #57534e;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+/* Price */
+.pw2-gst {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pw2-gst button {
+  min-height: 44px;
+  border: 1px solid #e2d6c3;
+  border-radius: 12px;
+  background: #fff;
+  color: #1a1a1a;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pw2-gst button.active {
+  border-color: #1e3a8a;
+  border-color: var(--ta, #1e3a8a);
+  background: #1e3a8a;
+  background: var(--ta, #1e3a8a);
+  color: #fff;
+  color: var(--ta-text, #fff);
+}
+
+.pw2-subbox {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #efe6d8;
+  border-radius: 16px;
+  background: #fffdf9;
+}
+
+.pw2-subbox h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.pw2-breakdown {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #f6f0e7;
+}
+
+.pw2-b-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.85rem;
+  color: #57534e;
+}
+
+.pw2-b-row strong {
+  color: #1a1a1a;
+}
+
+.pw2-b-row.deduct strong {
+  color: #15803d;
+}
+
+.pw2-b-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid #e2d6c3;
+}
+
+.pw2-b-total span {
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.pw2-b-total strong {
+  font-size: 1.375rem;
+  font-weight: 800;
+  color: #0f766e;
+}
+
+.pw2-b-member {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #1e3a8a;
+}
+
+/* Review */
+.pw2-missing {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #f3c4c4;
+  border-radius: 14px;
+  background: #fff4f4;
+}
+
+.pw2-missing strong {
+  font-size: 0.85rem;
+  color: #b91c1c;
+}
+
+.pw2-missing div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pw2-missing button {
+  padding: 5px 12px;
+  border: 1px solid #f3c4c4;
+  border-radius: 999px;
+  background: #fff;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pw2-review {
+  display: grid;
+}
+
+.pw2-review-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid #f1ebe1;
+}
+
+.pw2-review-row:first-child {
+  padding-top: 0;
+}
+
+.pw2-review-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.pw2-review-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pw2-review-copy strong {
+  font-size: 0.95rem;
+  color: #1a1a1a;
+  overflow-wrap: anywhere;
+}
+
+.pw2-review-copy > span {
+  font-size: 0.8rem;
+  color: #57534e;
+}
+
+.pw2-review-label {
+  font-size: 0.72rem !important;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #78716c !important;
+}
+
+.pw2-review-total {
+  font-size: 1.2rem !important;
+  color: #0f766e !important;
+}
+
+.pw2-review-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.pw2-review-thumbs img {
+  width: 42px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #f1ebde;
+}
+
+.pw2-edit {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #e2d6c3;
+  border-radius: 10px;
+  background: #fff;
+  color: #1a1a1a;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Specifications */
+.pw2-specs {
+  display: grid;
+  gap: 12px;
+}
+
+.pw2-spec-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
+  gap: 8px;
+  align-items: start;
+}
+
+.pw2-chipfield {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pw2-chiplist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pw2-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 999px;
+  background: #efe7da;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.pw2-chip button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(28, 25, 23, 0.12);
+  cursor: pointer;
+}
+
+.pw2-trash,
+.pw2-trash-gap {
+  width: 44px;
+  height: 48px;
+}
+
+.pw2-trash {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #f3c4c4;
+  border-radius: 12px;
+  background: #fff4f4;
+  color: #b91c1c;
+  cursor: pointer;
+}
+
+.pw2-add-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  border: 2px dashed #d9cfbd;
+  border-radius: 14px;
+  background: #fffdf9;
+  color: #57534e;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Bottom bar */
+.pw2-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 12px 16px 20px;
+  border-top: 1px solid #eadfcf;
+  background: #fff8f0;
+}
+
+@media (max-width: 900px) {
+  .pw2-bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    margin-top: 0;
+  }
+
+  /* The assistant button sits above the bar, never over a button. */
+  body:has(.pw2-bar) .floating-chatbot-button {
+    bottom: 100px !important;
+  }
+}
+
+.pw2-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pw2-btn.outline {
+  border-color: #e2d6c3;
+  background: #fff;
+  color: #1a1a1a;
+}
+
+.pw2-btn.primary {
+  background: #1e3a8a;
+  background: var(--ta, #1e3a8a);
+  color: #fff;
+  color: var(--ta-text, #fff);
+}
+
+.pw2-btn.success {
+  background: #15803d;
+  color: #fff;
+}
+
+.pw2-btn:disabled {
+  border-color: transparent;
+  background: #e2d9cc;
+  color: #6b635b;
+  cursor: not-allowed;
+}
+
+/* Modals */
+.pw2-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(28, 22, 14, 0.45);
+}
+
+.pw2-modal {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: min(100%, 360px);
+  padding: 24px 20px 20px;
+  border-radius: 24px;
+  background: #fff8f0;
+  text-align: center;
+  box-shadow: 0 26px 70px rgba(22, 31, 45, 0.3);
+}
+
+.pw2-modal-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.pw2-modal-icon.ok {
+  background: #15803d;
+  color: #fff;
+}
+
+.pw2-modal-icon.warn {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.pw2-modal h3 {
+  margin: 4px 0 0;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: #1a1a1a;
+}
+
+.pw2-modal p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: #57534e;
+}
+
+.pw2-modal-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.pw2-missing-list {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+
+.pw2-missing-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border: 1px solid #efe6d8;
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Header of the create / edit page */
+.page-shell-header .pw2-header .module-page-copy {
+  text-align: left;
+}
+
+.pw2-kicker {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #78716c;
+}
+
+.page-shell-header .module-page-header.pw2-header > .module-page-copy {
+  text-align: left;
+}
+
+.page-shell-header .module-page-header.pw2-header .module-page-copy h2 {
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+/* Tighter review step, and the final Save button follows the app theme too. */
+.pw2-card {
+  gap: 12px;
+  padding: 16px 14px;
+}
+
+.pw2-hint {
+  margin: -8px 0 0;
+}
+
+.pw2-review-row {
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+}
+
+.pw2-review-row:first-child {
+  padding-top: 2px;
+}
+
+.pw2-review-row:last-child {
+  padding-bottom: 2px;
+}
+
+.pw2-review-copy {
+  gap: 2px;
+}
+
+.pw2-review-copy > span {
+  line-height: 1.3;
+}
+
+.pw2-review-thumbs {
+  margin-top: 2px;
+}
+
+.pw2-review-thumbs img {
+  width: 36px;
+  height: 48px;
+}
+
+.pw2-edit {
+  min-height: 34px;
+  padding: 0 12px;
+}
+
+.pw2-bar {
+  padding: 10px 16px 14px;
+}
+
+.pw2 {
+  padding-bottom: 96px;
+}
+
+.pw2-btn.success {
+  background: #1e3a8a;
+  background: var(--ta, #1e3a8a);
+  color: #fff;
+  color: var(--ta-text, #fff);
+}
+
+.pw2-btn:disabled {
+  background: #e2d9cc;
+  color: #6b635b;
+}
+
+/* Fill the page width (a grid item with auto margins otherwise shrinks to its content). */
+.pw2 {
+  width: 100%;
+  padding-bottom: 84px;
+}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, ArrowLeft, Boxes, ChevronDown, ListTree, Menu, Package, Pencil, Plus, ScreenShare, ShoppingBag, Tag, Trash2, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, Boxes, ChevronDown, CornerDownRight, Image as ImageIcon, LayoutGrid, ListTree, Menu, Package, Pencil, Plus, ScreenShare, ShoppingBag, Tag, Trash2, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
@@ -8,6 +8,8 @@ import { getCachedSnapshot, setCachedSnapshot, invalidateSnapshotCache } from ".
 import { getCachedPageData, setCachedPageData } from "../../lib/trustPageDataCache";
 import { usePermissions } from "../../context/PermissionsContext";
 import "./ProductsPage.css";
+import { goBack } from "../../utils/navigation";
+import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 
 const APP_DISPLAY_ITEMS_CACHE_NS = "app-display-items";
 
@@ -248,6 +250,9 @@ function ProductAppDisplayPage() {
     setIsEditingName(false);
   };
 
+  const modalThemeColor = getLoaderColor();
+  const modalThemeStyle = modalThemeColor ? { "--ta": modalThemeColor, "--ta-text": readableTextOn(modalThemeColor) } : undefined;
+
   const closeModal = () => {
     setModal({ type: "closed" });
     setIsCategoryDropdownOpen(false);
@@ -464,7 +469,7 @@ function ProductAppDisplayPage() {
             type="button"
             className="module-page-back products-back-btn"
             aria-label="Back to products"
-            onClick={() => navigate("/products")}
+            onClick={() => goBack(navigate, "/products")}
           >
             <ArrowLeft size={16} />
             <span>Back</span>
@@ -533,279 +538,331 @@ function ProductAppDisplayPage() {
             </div>
           </div>
         ) : null}
-        {modal.type !== "closed" ? (
-          <div className="products-modal-overlay" onClick={closeModal}>
-            <div className="products-modal app-display-modal" onClick={(e) => e.stopPropagation()}>
-              <div className="products-modal-head">
-                {modal.type === "add" ? (
-                  <h3>{`Add to ${modal.displayType === "slider" ? "Slider" : "Cards"}`}</h3>
-                ) : (
-                  (() => {
-                    const editedCategory = categoryById.get(String(modal.item.category_id));
-                    return (
-                      <div className="app-display-head-title">
+        {modal.type === "edit"
+          ? (() => {
+              const editedCategory = categoryById.get(String(modal.item.category_id));
+              const isActive = String(editedCategory?.status || "active").toLowerCase() === "active";
+              const statusBusyKey = `status-${modal.item.id}`;
+              const statusDisabled = busyId === statusBusyKey || !permissions.can_edit || !editedCategory;
+              const pathText = buildCategoryPathLabel(editedCategory, categoryById);
+              return (
+                <div className="products-modal-overlay" onClick={closeModal}>
+                  <div className="products-modal sd3-modal" style={modalThemeStyle} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+                    <div className="sd3-head">
+                      <span className="sd3-head-icon" aria-hidden="true">
+                        <LayoutGrid size={22} />
+                      </span>
+                      <div className="sd3-head-copy">
                         {isEditingName ? (
-                          <div className="app-display-name-edit">
-                            <input
-                              className="setu-input"
-                              type="text"
-                              autoFocus
-                              value={nameDraft}
-                              disabled={nameSaving}
-                              onChange={(e) => setNameDraft(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  handleSaveEdit();
-                                } else if (e.key === "Escape") {
-                                  e.stopPropagation();
-                                  cancelEditMode();
-                                }
-                              }}
-                            />
-                            <button
-                              type="button"
-                              className="app-display-name-btn"
-                              aria-label="Stop editing"
-                              title="Stop editing"
-                              disabled={nameSaving}
-                              onClick={cancelEditMode}
-                            >
-                              <X size={16} />
-                            </button>
-                          </div>
+                          <input
+                            className="sd3-name-input"
+                            type="text"
+                            autoFocus
+                            aria-label="Category name"
+                            value={nameDraft}
+                            disabled={nameSaving}
+                            onChange={(e) => setNameDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                handleSaveEdit();
+                              } else if (e.key === "Escape") {
+                                e.stopPropagation();
+                                cancelEditMode();
+                              }
+                            }}
+                          />
                         ) : (
-                          <div className="app-display-name-row">
-                            <h3>{editedCategory?.name || "Untitled category"}</h3>
-                            <button
-                              type="button"
-                              className="app-display-name-btn"
-                              aria-label="Edit category"
-                              title={!permissions.can_edit ? "You do not have edit access for products" : "Edit category"}
-                              disabled={!permissions.can_edit}
-                              onClick={() => startEditingName(editedCategory)}
-                            >
-                              <Pencil size={14} />
-                            </button>
-                          </div>
+                          <>
+                            <div className="sd3-title-row">
+                              <h3>{editedCategory?.name || "Untitled category"}</h3>
+                              <button
+                                type="button"
+                                className="sd3-pencil"
+                                aria-label="Edit category"
+                                title={!permissions.can_edit ? "You do not have edit access for products" : "Edit category"}
+                                disabled={!permissions.can_edit}
+                                onClick={() => startEditingName(editedCategory)}
+                              >
+                                <Pencil size={13} />
+                              </button>
+                            </div>
+                            <p className="sd3-path">
+                              {showCategoryPath && pathText ? <strong>{pathText.split(" > ").join(" › ")}</strong> : null}
+                              {showCategoryPath && pathText ? " " : null}
+                              <button type="button" className="sd3-path-link" onClick={() => setShowCategoryPath((prev) => !prev)} aria-expanded={showCategoryPath}>
+                                {showCategoryPath ? "Hide path" : "View path"}
+                              </button>
+                            </p>
+                          </>
                         )}
+                      </div>
+                      <button type="button" className="sd3-close" onClick={closeModal} aria-label="Close">
+                        <X size={18} />
+                      </button>
+                    </div>
+
+                    <div className={isActive ? "sd3-status on" : "sd3-status"}>
+                      <div>
+                        <strong>{isActive ? "Active" : "Inactive"}</strong>
+                        <span>{isActive ? "Members can see this category in the app" : "Hidden from members in the app"}</span>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isActive}
+                        aria-label="Category status"
+                        title={!permissions.can_edit ? "You do not have edit access for products" : isActive ? "Click to inactivate" : "Click to activate"}
+                        className={isActive ? "sd3-switch on" : "sd3-switch"}
+                        disabled={statusDisabled}
+                        onClick={() => handleCategoryStatusChange(editedCategory.id, isActive ? "inactive" : "active", statusBusyKey)}
+                      >
+                        <span />
+                      </button>
+                    </div>
+
+                    {isEditingName ? (
+                      <>
+                    <div className="sd3-fields">
+                      <label>
+                        <span>Display order</span>
+                        <input
+                          type="number"
+                          min="0"
+                          value={modal.order ?? ""}
+                          onChange={(e) => setModal((prev) => ({ ...prev, order: e.target.value }))}
+                        />
+                      </label>
+                      <label>
+                        <span>Display name (optional)</span>
+                        <input
+                          type="text"
+                          placeholder="Display name (optional)"
+                          value={modal.displayName ?? ""}
+                          onChange={(e) => setModal((prev) => ({ ...prev, displayName: e.target.value }))}
+                        />
+                      </label>
+                    </div>
+                    <div className="sd3-edit-buttons">
+                      <button type="button" className="sd3-btn" onClick={cancelEditMode} disabled={nameSaving}>
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="sd3-btn primary"
+                        onClick={handleSaveEdit}
+                        disabled={busyId === String(modal.item.id) || !permissions.can_edit || nameSaving}
+                      >
+                        {busyId === String(modal.item.id) || nameSaving ? "Saving..." : "Save"}
+                      </button>
+                    </div>
+                      </>
+                    ) : (
+                      <>
+                    <div className="sd3-actions">
+                      <button
+                        type="button"
+                        className="sd3-action"
+                        onClick={goToAddSubCategory}
+                        disabled={!permissions.can_add}
+                        title={!permissions.can_add ? "You do not have add access for products" : ""}
+                      >
+                        <span className="sd3-action-icon amber">
+                          <CornerDownRight size={18} />
+                        </span>
+                        Add sub-category
+                      </button>
+                      <button
+                        type="button"
+                        className="sd3-action"
+                        onClick={goToAddProduct}
+                        disabled={!permissions.can_add}
+                        title={!permissions.can_add ? "You do not have add access for products" : ""}
+                      >
+                        <span className="sd3-action-icon teal">
+                          <Package size={18} />
+                        </span>
+                        Add product
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="sd3-remove"
+                      onClick={() => handleDelete(modal.item)}
+                      disabled={!permissions.can_delete}
+                      title={!permissions.can_delete ? "You do not have delete access for products" : ""}
+                    >
+                      <Trash2 size={16} />
+                      Remove category
+                    </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })()
+          : null}
+        {modal.type === "add" ? (
+          <div className="products-modal-overlay" onClick={closeModal}>
+            <div className="products-modal sd3-modal sd3-add" style={modalThemeStyle} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+              <div className="sd3-head">
+                <span className="sd3-head-icon" aria-hidden="true">
+                  <Plus size={22} />
+                </span>
+                <div className="sd3-head-copy">
+                  <div className="sd3-title-row">
+                    <h3>{`Add to ${modal.displayType === "slider" ? "Slider" : "Cards"}`}</h3>
+                  </div>
+                  <p className="sd3-path">
+                    {modal.displayType === "slider" ? "Round shortcut on the shop page" : "Product row on the shop page"}
+                  </p>
+                </div>
+                <button type="button" className="sd3-close" onClick={closeModal} aria-label="Close">
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="products-field sd3-field">
+                <span>Category</span>
+                <div className="products-combobox">
+                  <button
+                    type="button"
+                    className="setu-input app-display-select-trigger"
+                    aria-haspopup="listbox"
+                    aria-expanded={isCategoryDropdownOpen}
+                    onClick={() => setIsCategoryDropdownOpen((open) => !open)}
+                    onBlur={() => setIsCategoryDropdownOpen(false)}
+                  >
+                    <span className={selectedModalCategory ? "" : "app-display-select-placeholder"}>
+                      {selectedModalCategory ? buildCategoryPathLabel(selectedModalCategory, categoryById) : "Select a category"}
+                    </span>
+                    <ChevronDown size={16} />
+                  </button>
+                  {isCategoryDropdownOpen ? (
+                    <ul className="products-combobox-list" role="listbox">
+                      <li
+                        role="option"
+                        aria-selected="false"
+                        className="products-combobox-option app-display-add-category-option"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={goToCreateCategory}
+                      >
+                        <Plus size={14} /> Add Category
+                      </li>
+                      {availableCategoryOptions.length === 0 ? (
+                        <li className="products-combobox-empty">All categories already added</li>
+                      ) : (
+                        availableCategoryOptions.map((cat) => (
+                          <li
+                            key={cat.id}
+                            role="option"
+                            aria-selected={String(cat.id) === String(modal.categoryId)}
+                            className={
+                              String(cat.id) === String(modal.categoryId)
+                                ? "products-combobox-option active"
+                                : "products-combobox-option"
+                            }
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              setModal((prev) => (prev.type === "add" ? { ...prev, categoryId: cat.id } : prev));
+                              setIsCategoryDropdownOpen(false);
+                            }}
+                          >
+                            {cat.label}
+                          </li>
+                        ))
+                      )}
+                    </ul>
+                  ) : null}
+                </div>
+              </div>
+
+              {selectedModalCategory
+                ? (() => {
+                    const isActive = String(selectedModalCategory.status || "active").toLowerCase() === "active";
+                    const statusBusyKey = "new-status";
+                    return (
+                      <div className={isActive ? "sd3-status on" : "sd3-status"}>
+                        <div>
+                          <strong>{isActive ? "Active" : "Inactive"}</strong>
+                          <span>{isActive ? "Members can see this category in the shop" : "Hidden from members in the shop"}</span>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={isActive}
+                          aria-label="Category status"
+                          title={!permissions.can_edit ? "You do not have edit access for products" : isActive ? "Click to inactivate" : "Click to activate"}
+                          className={isActive ? "sd3-switch on" : "sd3-switch"}
+                          disabled={busyId === statusBusyKey || !permissions.can_edit}
+                          onClick={() => handleCategoryStatusChange(selectedModalCategory.id, isActive ? "inactive" : "active", statusBusyKey)}
+                        >
+                          <span />
+                        </button>
                       </div>
                     );
                   })()
-                )}
-                {selectedModalCategory
-                  ? (() => {
-                      const isActive = String(selectedModalCategory.status || "active").toLowerCase() === "active";
-                      const statusBusyKey = modal.type === "add" ? "new-status" : `status-${modal.item.id}`;
-                      const statusDisabled = busyId === statusBusyKey || !permissions.can_edit;
-                      return (
-                        <div className="app-display-status-switch-row app-display-head-status">
-                          <span className={isActive ? "app-display-switch-label is-on" : "app-display-switch-label"}>
-                            {isActive ? "Active" : "Inactive"}
-                          </span>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={isActive}
-                            aria-label="Category status"
-                            title={!permissions.can_edit ? "You do not have edit access for products" : isActive ? "Click to inactivate" : "Click to activate"}
-                            className={isActive ? "app-display-switch is-on" : "app-display-switch"}
-                            disabled={statusDisabled}
-                            onClick={() =>
-                              handleCategoryStatusChange(selectedModalCategory.id, isActive ? "inactive" : "active", statusBusyKey)
-                            }
-                          >
-                            <span className="app-display-switch-thumb" />
-                          </button>
-                        </div>
-                      );
-                    })()
-                  : null}
-                <button type="button" className="products-modal-close" onClick={closeModal}>
-                  <X size={16} />
+                : null}
+
+              <div className="sd3-fields">
+                <label>
+                  <span>Display order</span>
+                  <input
+                    type="number"
+                    min="0"
+                    value={modal.order ?? ""}
+                    onChange={(e) => setModal((prev) => ({ ...prev, order: e.target.value }))}
+                  />
+                </label>
+                <label>
+                  <span>Display name (optional)</span>
+                  <input
+                    type="text"
+                    placeholder="Display name (optional)"
+                    value={modal.displayName ?? ""}
+                    onChange={(e) => setModal((prev) => ({ ...prev, displayName: e.target.value }))}
+                  />
+                </label>
+              </div>
+
+              <div className="sd3-edit-buttons">
+                <button type="button" className="sd3-btn" onClick={closeModal} disabled={busyId === "new"}>
+                  Cancel
                 </button>
-              </div>
-              <div className="products-modal-body">
-                {modal.type === "add" ? (
-                  <div className="products-field">
-                    <span>Category</span>
-                    <div className="products-combobox">
-                      <button
-                        type="button"
-                        className="setu-input app-display-select-trigger"
-                        aria-haspopup="listbox"
-                        aria-expanded={isCategoryDropdownOpen}
-                        onClick={() => setIsCategoryDropdownOpen((open) => !open)}
-                        onBlur={() => setIsCategoryDropdownOpen(false)}
-                      >
-                        <span className={selectedModalCategory ? "" : "app-display-select-placeholder"}>
-                          {selectedModalCategory
-                            ? buildCategoryPathLabel(selectedModalCategory, categoryById)
-                            : "-- Select category --"}
-                        </span>
-                        <ChevronDown size={16} />
-                      </button>
-                      {isCategoryDropdownOpen ? (
-                        <ul className="products-combobox-list" role="listbox">
-                          <li
-                            role="option"
-                            aria-selected="false"
-                            className="products-combobox-option app-display-add-category-option"
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={goToCreateCategory}
-                          >
-                            <Plus size={14} /> Add Category
-                          </li>
-                          {availableCategoryOptions.length === 0 ? (
-                            <li className="products-combobox-empty">All categories already added</li>
-                          ) : (
-                            availableCategoryOptions.map((cat) => (
-                              <li
-                                key={cat.id}
-                                role="option"
-                                aria-selected={String(cat.id) === String(modal.categoryId)}
-                                className={
-                                  String(cat.id) === String(modal.categoryId)
-                                    ? "products-combobox-option active"
-                                    : "products-combobox-option"
-                                }
-                                onMouseDown={(e) => e.preventDefault()}
-                                onClick={() => {
-                                  setModal((prev) => (prev.type === "add" ? { ...prev, categoryId: cat.id } : prev));
-                                  setIsCategoryDropdownOpen(false);
-                                }}
-                              >
-                                {cat.label}
-                              </li>
-                            ))
-                          )}
-                        </ul>
-                      ) : null}
-                    </div>
-                  </div>
-                ) : isEditingName ? null : (
-                  <div className="products-field">
-                    <div className="app-display-category-row">
-                      {showCategoryPath ? (
-                        <span className="app-display-path-text">
-                          {buildCategoryPathLabel(categoryById.get(String(modal.item.category_id)), categoryById)}
-                        </span>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="app-display-hierarchy-btn"
-                        onClick={() => setShowCategoryPath((prev) => !prev)}
-                        aria-expanded={showCategoryPath}
-                        title={showCategoryPath ? "Hide full hierarchy" : "Show full hierarchy"}
-                      >
-                        <ListTree size={14} />
-                        {showCategoryPath ? "Hide path" : "View path"}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {modal.type === "add" || isEditingName ? (
-                <div className="app-display-field-row">
-                  <label className="products-field">
-                    <span>Display order</span>
-                    <input
-                      className="setu-input"
-                      type="number"
-                      min="0"
-                      value={modal.order ?? ""}
-                      onChange={(e) => setModal((prev) => ({ ...prev, order: e.target.value }))}
-                    />
-                  </label>
-
-                  <label className="products-field">
-                    <span>Display name (optional)</span>
-                    <input
-                      className="setu-input"
-                      type="text"
-                      placeholder="Display name (optional)"
-                      value={modal.displayName ?? ""}
-                      onChange={(e) => setModal((prev) => ({ ...prev, displayName: e.target.value }))}
-                    />
-                  </label>
-                </div>
-                ) : null}
-
-                {modal.type === "edit" ? (
-                  <div className="app-display-quick-actions">
-                    <button
-                      type="button"
-                      className="app-display-quick-btn"
-                      onClick={goToAddSubCategory}
-                      disabled={!permissions.can_add}
-                      title={!permissions.can_add ? "You do not have add access for products" : ""}
-                    >
-                      <Plus size={15} />
-                      Add Sub Category
-                    </button>
-                    <button
-                      type="button"
-                      className="app-display-quick-btn"
-                      onClick={goToAddProduct}
-                      disabled={!permissions.can_add}
-                      title={!permissions.can_add ? "You do not have add access for products" : ""}
-                    >
-                      <Package size={15} />
-                      Add Product
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-              <div className="products-modal-actions">
-                {modal.type === "edit" ? (
-                  <button
-                    type="button"
-                    className="products-mini-btn danger"
-                    style={{ marginRight: "auto" }}
-                    onClick={() => handleDelete(modal.item)}
-                    disabled={!permissions.can_delete}
-                    title={!permissions.can_delete ? "You do not have delete access for products" : ""}
-                  >
-                    <Trash2 size={14} />
-                    Remove
-                  </button>
-                ) : null}
-                {modal.type === "add" || isEditingName ? (
-                  <button
-                    type="button"
-                    className="products-action-btn small"
-                    onClick={modal.type === "add" ? handleAdd : handleSaveEdit}
-                    disabled={
-                      (modal.type === "add" && (busyId === "new" || !permissions.can_add)) ||
-                      (modal.type === "edit" && (busyId === String(modal.item.id) || !permissions.can_edit || nameSaving))
-                    }
-                  >
-                    {(modal.type === "add" && busyId === "new") ||
-                    (modal.type === "edit" && (busyId === String(modal.item.id) || nameSaving))
-                      ? "Saving..."
-                      : "Save"}
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  className="sd3-btn primary"
+                  onClick={handleAdd}
+                  disabled={busyId === "new" || !permissions.can_add}
+                  title={!permissions.can_add ? "You do not have add access for products" : ""}
+                >
+                  {busyId === "new" ? "Saving..." : "Save"}
+                </button>
               </div>
             </div>
           </div>
         ) : null}
         <div className="products-display-section products-display-section--compact">
           <div className="products-display-tabs-row">
-            <div className="app-display-status-toggle" role="group" aria-label="Go to">
-              <button
-                type="button"
-                className="app-display-status-btn"
-                onClick={() => navigate("/products/category-hierarchy")}
-              >
-                Categories
+            <div className="app-display-links" role="group" aria-label="Go to">
+              <button type="button" className="app-display-link amber" onClick={() => navigate("/products/category-hierarchy")}>
+                <span className="app-display-link-icon">
+                  <LayoutGrid size={20} />
+                </span>
+                <span className="app-display-link-copy">
+                  <strong>Categories</strong>
+                  <span>Add or edit</span>
+                </span>
               </button>
-              <button
-                type="button"
-                className="app-display-status-btn"
-                onClick={() => navigate("/products/list")}
-              >
-                Products
+              <button type="button" className="app-display-link teal" onClick={() => navigate("/products/list")}>
+                <span className="app-display-link-icon">
+                  <Package size={20} />
+                </span>
+                <span className="app-display-link-copy">
+                  <strong>Products</strong>
+                  <span>Add or edit</span>
+                </span>
               </button>
             </div>
           </div>
@@ -825,23 +882,29 @@ function ProductAppDisplayPage() {
 
           {!loading && !loadError ? (
             <>
-              <div className="app-display-group">
-                <h4 className="app-display-group-title">Slider</h4>
-                <div className="app-display-strip" role="list">
+              <h3 className="sd2-label">Sections on the products page</h3>
+
+              <section className="sd2-card">
+                <div className="sd2-head">
+                  <div className="sd2-head-copy">
+                    <h4>Slider</h4>
+                  </div>
+                </div>
+                <div className="sd2-circles" role="list">
                   <button
                     type="button"
-                    className="app-display-circle add"
+                    className="sd2-circle add"
                     role="listitem"
                     onClick={() => openAddModal("slider")}
                     disabled={!permissions.can_add}
                     title={!permissions.can_add ? "You do not have add access for products" : "Add to Slider"}
                   >
-                    <span className="app-display-circle-thumb app-display-thumb-dashed">
+                    <span className="sd2-circle-thumb">
                       <Plus size={22} />
                     </span>
-                    <span className="app-display-circle-label">Add</span>
+                    <span className="sd2-circle-label">Add</span>
                   </button>
-                  {filteredSliderItems.map((item) => {
+                  {filteredSliderItems.map((item, index) => {
                     const category = categoryById.get(String(item.category_id));
                     const isInactive = String(category?.status || "active").toLowerCase() === "inactive";
                     const label = category ? buildCategoryPathLabel(category, categoryById) : item.display_name || "Untitled";
@@ -849,91 +912,101 @@ function ProductAppDisplayPage() {
                       <button
                         type="button"
                         key={item.id}
-                        className="app-display-circle"
+                        className={`sd2-circle tone-${index % 4}`}
                         role="listitem"
                         onClick={() => openEditModal(item)}
                         title={label}
                       >
-                        <span className="app-display-circle-thumb">
-                          <span className="app-display-circle-thumb-inner">
-                            {category?.image_url ? (
-                              <img src={category.image_url} alt="" />
-                            ) : (
-                              <span className="app-display-circle-fallback">{label.charAt(0).toUpperCase()}</span>
-                            )}
-                          </span>
+                        <span className="sd2-circle-thumb">
+                          {category?.image_url ? <img src={category.image_url} alt="" /> : <ImageIcon size={22} />}
                           {isInactive ? <span className="app-display-status-dot" title="Inactive" /> : null}
                         </span>
-                        <span className="app-display-circle-label">{category?.name || label}</span>
+                        <span className="sd2-circle-label">{category?.name || label}</span>
                       </button>
                     );
                   })}
                 </div>
-              </div>
+              </section>
 
-              <div className="app-display-group">
-                <h4 className="app-display-group-title">Cards</h4>
+              {filteredCardItems.length === 0 ? (
+                <section className="sd2-card">
+                  <div className="sd2-head">
+                    <div className="sd2-head-copy">
+                      <h4>Cards</h4>
+                      <p>Empty · not shown to members yet</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="sd2-empty-add"
+                    onClick={() => openAddModal("cards")}
+                    disabled={!permissions.can_add}
+                    title={!permissions.can_add ? "You do not have add access for products" : "Add to Cards"}
+                  >
+                    <Plus size={22} />
+                    <strong>Add your first card</strong>
+                    <span>Big banners for offers or featured items</span>
+                  </button>
+                </section>
+              ) : null}
+
+              {filteredCardItems.map((item) => {
+                const category = categoryById.get(String(item.category_id));
+                const isInactive = String(category?.status || "active").toLowerCase() === "inactive";
+                const label = category ? buildCategoryPathLabel(category, categoryById) : item.display_name || "Untitled";
+                const descendants = category ? getDescendantCategories(category.id) : [];
+                const isLeaf = descendants.length === 0;
+                const leafProducts = isLeaf && category ? (productsByCategory.get(String(category.id)) || []).slice(0, 9) : [];
+                const tiles = isLeaf
+                  ? leafProducts.map((product) => ({ id: product.id, name: product.name, image_url: product.imageUrl }))
+                  : descendants;
+                return (
+                  <section className="sd2-card" key={item.id}>
+                    <div className="sd2-head">
+                      <div className="sd2-head-copy">
+                        <h4>
+                          {item.display_name || category?.name || label}
+                          {isInactive ? <span className="app-display-status-dot app-display-status-dot-inline" title="Inactive" /> : null}
+                        </h4>
+                      </div>
+                      <button type="button" className="sd2-edit-btn" onClick={() => openEditModal(item)}>
+                        Edit
+                      </button>
+                    </div>
+                    {tiles.length > 0 ? (
+                      <div className="sd2-tiles">
+                        {tiles.map((tile, index) => (
+                          <div className="sd2-tile" key={tile.id}>
+                            <span className={`sd2-tile-thumb tone-${index % 3}`}>
+                              {tile.image_url ? <img src={tile.image_url} alt="" /> : <ImageIcon size={22} />}
+                            </span>
+                            <span className="sd2-tile-label">{tile.name}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="sd2-note">
+                        {isLeaf
+                          ? "No products in this category yet."
+                          : "No sub-categories under this category yet — add some in Manage Categories."}
+                      </p>
+                    )}
+                  </section>
+                );
+              })}
+
+              {filteredCardItems.length > 0 ? (
                 <button
                   type="button"
-                  className="app-display-descendant-card app-display-add-card-tile"
+                  className="sd2-add-section"
                   onClick={() => openAddModal("cards")}
                   disabled={!permissions.can_add}
                   title={!permissions.can_add ? "You do not have add access for products" : "Add to Cards"}
                 >
-                  <span className="app-display-descendant-thumb app-display-thumb-dashed">
-                    <Plus size={22} />
-                  </span>
-                  <span className="app-display-descendant-label">Add card</span>
+                  <Plus size={16} />
+                  Add a section
                 </button>
-                {filteredCardItems.map((item) => {
-                  const category = categoryById.get(String(item.category_id));
-                  const isInactive = String(category?.status || "active").toLowerCase() === "inactive";
-                  const label = category ? buildCategoryPathLabel(category, categoryById) : item.display_name || "Untitled";
-                  const descendants = category ? getDescendantCategories(category.id) : [];
-                  const isLeaf = descendants.length === 0;
-                  const leafProducts = isLeaf && category ? (productsByCategory.get(String(category.id)) || []).slice(0, 9) : [];
-                  const tiles = isLeaf
-                    ? leafProducts.map((product) => ({ id: product.id, name: product.name, image_url: product.imageUrl }))
-                    : descendants;
-                  return (
-                    <div
-                      className="app-display-cardgroup"
-                      key={item.id}
-                      onClick={() => openEditModal(item)}
-                      title="Edit this Cards assignment"
-                    >
-                      <button type="button" className="app-display-cardgroup-head">
-                        <span className="app-display-cardgroup-title">{item.display_name || category?.name || label}</span>
-                        {isInactive ? <span className="app-display-status-dot app-display-status-dot-inline" title="Inactive" /> : null}
-                      </button>
-                      {tiles.length > 0 ? (
-                        <div className="app-display-cardgroup-row">
-                          {tiles.map((tile) => (
-                            <div className="app-display-descendant-card" key={tile.id}>
-                              <span className="app-display-descendant-thumb">
-                                {tile.image_url ? (
-                                  <img src={tile.image_url} alt="" />
-                                ) : (
-                                  <span className="app-display-card-fallback">
-                                    <ScreenShare size={18} />
-                                  </span>
-                                )}
-                              </span>
-                              <span className="app-display-descendant-label">{tile.name}</span>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="app-display-cardgroup-empty">
-                          {isLeaf
-                            ? "No products in this category yet."
-                            : "No sub-categories under this category yet — add some in Manage Categories."}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+              ) : null}
             </>
           ) : null}
         </div>
