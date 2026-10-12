@@ -1,4 +1,4 @@
-import { ArrowRight, Bell, Image, Star } from "lucide-react";
+import { Bell, ChevronRight, Image, Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchFolders } from "../../services/galleryService";
@@ -194,7 +194,7 @@ function HomeModuleCards() {
             <span className="module-desc">{card.description}</span>
           </span>
           <span className="module-arrow">
-            <ArrowRight className="module-arrow-svg" />
+            <ChevronRight className="module-arrow-svg" />
           </span>
         </button>
       ))}
