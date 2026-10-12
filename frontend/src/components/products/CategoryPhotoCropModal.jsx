@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { Move, RotateCcw } from "lucide-react";
+import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 import { CROP_MAX_ZOOM, CROP_MIN_ZOOM, clampCropDraft, drawCroppedCanvas, getCropPreviewStyle } from "./cropMath";
 import "./ProductCreateWizard.css";
 
@@ -77,6 +79,7 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
   const [cropViewMode, setCropViewMode] = useState("cards");
   const [cropSaving, setCropSaving] = useState(false);
   const [isDraggingCrop, setIsDraggingCrop] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
   const cropGestureRef = useRef({
     pointers: new Map(),
     startOffsetX: 0,
@@ -214,6 +217,24 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
     setIsDraggingCrop(false);
   };
 
+  const isInitialCrop =
+    cropViewMode === "cards" &&
+    Number(cropDraft.zoom) === 1 &&
+    Number(cropDraft.offsetX) === 0 &&
+    Number(cropDraft.offsetY) === 0;
+
+  // Back to how the photo first opened: Cards view, centred, no zoom.
+  const handleReset = () => {
+    if (cropSaving) return;
+    cropGestureRef.current.pointers.clear();
+    setIsDraggingCrop(false);
+    setCropViewMode("cards");
+    setCropDraft((prev) => (prev ? updateCropDraft(prev, { ratio: CARDS_RATIO, offsetX: 0, offsetY: 0, zoom: 1 }) : prev));
+  };
+
+  const themeColor = getLoaderColor();
+  const themeStyle = themeColor ? { "--ta": themeColor, "--ta-text": readableTextOn(themeColor) } : undefined;
+
   const handleCancel = () => {
     if (cropSaving) return;
     cropGestureRef.current.pointers.clear();
@@ -235,14 +256,14 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
   };
 
   return (
-    <div className="category-modal-overlay">
-      <div className="category-modal crop-modal" onClick={(e) => e.stopPropagation()}>
+    <div className="category-modal-overlay crop-overlay">
+      <div className="category-modal crop-modal" style={themeStyle} onClick={(e) => e.stopPropagation()}>
         <div className="category-modal-header">
           <div>
             <h3>Adjust Category Photo</h3>
             <p>{getCropViewModeCopy(cropViewMode)}</p>
           </div>
-          <button className="category-modal-close" type="button" onClick={handleCancel}>
+          <button className="category-modal-close" type="button" onClick={() => !cropSaving && setConfirmClose(true)} aria-label="Close">
             ✕
           </button>
         </div>
@@ -289,6 +310,9 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
                 })}
               />
               <span className="crop-ratio-label">{getCropRatioLabel(cropDraft.ratio)}</span>
+              <span className="crop-edit-badge" aria-hidden="true" title="Drag to move, pinch or scroll to zoom">
+                <Move size={16} />
+              </span>
             </div>
           </div>
 
@@ -305,14 +329,39 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
         </div>
 
         <div className="crop-modal-actions">
-          <button className="btn-outline" type="button" onClick={handleCancel} disabled={cropSaving}>
-            Cancel
+          <button className="crop-reset-btn" type="button" onClick={handleReset} disabled={cropSaving || isInitialCrop}>
+            <RotateCcw size={15} />
+            Reset
           </button>
           <button className="btn-primary" type="button" onClick={handleConfirm} disabled={cropSaving}>
-            {cropSaving ? "Preparing..." : "Use This Crop"}
+            {cropSaving ? "Saving..." : "Save image"}
           </button>
         </div>
       </div>
+
+      {confirmClose ? (
+        <div className="crop-confirm-overlay" role="presentation" onClick={() => setConfirmClose(false)}>
+          <div className="crop-confirm" style={themeStyle} role="alertdialog" aria-modal="true" aria-labelledby="crop-confirm-title" onClick={(e) => e.stopPropagation()}>
+            <h4 id="crop-confirm-title">Are you sure?</h4>
+            <p>If you close now, this photo won't be saved.</p>
+            <div className="crop-confirm-actions">
+              <button type="button" className="crop-confirm-btn" onClick={() => setConfirmClose(false)}>
+                Keep editing
+              </button>
+              <button
+                type="button"
+                className="crop-confirm-btn danger"
+                onClick={() => {
+                  setConfirmClose(false);
+                  handleCancel();
+                }}
+              >
+                Yes, close
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

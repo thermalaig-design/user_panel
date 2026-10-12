@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
+import { Check, ChevronDown, ChevronRight, Move, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 import { api } from "../../lib/apiClient";
 import { CROP_MAX_ZOOM, CROP_MIN_ZOOM, clampCropDraft, drawCroppedCanvas, getCropPreviewStyle } from "./cropMath";
 import "./ProductCreateWizard.css";
@@ -1406,699 +1408,720 @@ export default function ProductCreateWizard({
     );
   }
 
-  return (
-    <div className="wizard-container">
-      {/* ── Step Bar ── */}
-      <div className="step-bar">
-        {STEP_META.map((meta, i) => (
-          <div
-            key={meta.label}
-            className={`step-item ${step > i + 1 ? "done" : ""} ${step === i + 1 ? "active" : ""} ${hasStepIssue(i + 1) ? "has-error" : ""}`}
-            onClick={() => {
-              if (stepSaving) return;
-              const target = i + 1;
-              goToStep(target);
-            }}
-          >
-            <div className="step-circle">
-              {step > i + 1 ? "✓" : meta.icon || (i + 1)}
-            </div>
-            <span className="step-label">{meta.label}</span>
-          </div>
-        ))}
-      </div>
+  const STEP_NAMES = ["Basics", "Photos", "Price", "Review"];
+  const FLOW_STEPS = STEP_NAMES.length;
+  const isSpecStep = step === 5;
+  const stepIsValid = (n) => (validationIssues[n] || []).length === 0;
+  const nextDisabled = stepSaving || (step <= 3 && !stepIsValid(step));
+  const typeNoun = typeChoice === "subscription" ? "subscription" : "product";
+  const priceBreakdown = calcBreakdown(pricing);
+  const memberPriceValue = pricing.member_price ? parseFloat(pricing.member_price) : null;
+  const fieldError = (text) => (text ? <div className="pw2-error">{text}</div> : null);
+  const notSet = (value) => (String(value ?? "").trim() ? value : <span className="pw2-notset">Not set</span>);
+  const bottomError = stepError || submitError || (categoriesError ? `Categories could not be loaded: ${categoriesError}` : "");
 
-      {/* ── Step 1: Basic Info ── */}
-      {step === 1 && (
-        <div className="form-card">
-          <div className="form-card-head">
-            <h3 className="section-title">{typeChoice === "subscription" ? "📦 Subscription Basic Info" : "📦 Product Basic Info"}</h3>
-            <div className="section-badge">{`Step ${step} of ${totalSteps}`}</div>
+  const makeMainImage = (index) =>
+    setImages((prev) => (index <= 0 || index >= prev.length ? prev : [prev[index], ...prev.filter((_, idx) => idx !== index)]));
+  const removeImageAt = (index) => {
+    const img = images[index];
+    if (!img) return;
+    if (img.existing && img.id) {
+      setRemovedImageIds((prev) => (prev.includes(img.id) ? prev : [...prev, img.id]));
+    }
+    if (!img.existing && img.previewUrl) URL.revokeObjectURL(img.previewUrl);
+    setImages((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  const themeColorForWizard = getLoaderColor();
+  const wizardThemeStyle = themeColorForWizard
+    ? { "--ta": themeColorForWizard, "--ta-text": readableTextOn(themeColorForWizard) }
+    : undefined;
+
+  return (
+    <div className="pw2" style={wizardThemeStyle}>
+      {/* ── Progress (the 4 main steps) ── */}
+      {isSpecStep ? (
+        <div className="pw2-extra-pill">Product saved · optional extra step</div>
+      ) : (
+        <div className="pw2-progress">
+          <div className="pw2-progress-text">
+            <strong>{`Step ${step} of ${FLOW_STEPS}`}</strong>
+            <span>{STEP_NAMES[step - 1]}</span>
           </div>
-          <div className="form-layout form-layout-basic">
-            <div className="form-main">
-              <div className="form-grid-2">
-                <div className="form-group form-group-span-2">
-                  <label>{typeChoice === "subscription" ? "Subscription Name *" : "Product Name *"}</label>
-                  <input
-                    className={`setu-input ${hasFieldIssue(1, "product_name") ? "input-error" : ""}`}
-                    placeholder="e.g. ASUS ROG Phone 9"
-                    value={basic.product_name}
-                    onChange={(e) => updateBasic("product_name", e.target.value)}
-                  />
-                  {hasFieldIssue(1, "product_name") && <div className="field-error">Product name is required.</div>}
-                </div>
-                <div className="form-group form-group-span-2">
-                  <label>Category *</label>
-                  <div className="category-select-row">
-                    <select
-                      className={`setu-input ${hasFieldIssue(1, "category_id") ? "input-error" : ""}`}
-                      value={basic.category_id}
-                      onChange={(e) => handleCategorySelect(e.target.value)}
-                    >
-                      <option value="">-- Select a Category --</option>
-                      {categoryOptionGroups.roots.length > 0 && (
-                        <optgroup label="Root Categories">
-                          {categoryOptionGroups.roots.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                      {categoryOptionGroups.children.length > 0 && (
-                        <optgroup label="Child Categories">
-                          {categoryOptionGroups.children.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                      <option value={ADD_CATEGORY_OPTION}>+ Add Category</option>
-                    </select>
-                    <button
-                      className="btn-manage"
-                      type="button"
-                      onClick={() => setShowCategoryManager((p) => !p)}
-                    >
-                      🗂 Manage
+          <div className="pw2-segments">
+            {STEP_NAMES.map((label, i) => {
+              const n = i + 1;
+              const state = step > n ? "done" : step === n ? "current" : "todo";
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  className={`pw2-segment ${state}`}
+                  onClick={() => !stepSaving && n < step && goToStep(n)}
+                  disabled={n >= step}
+                  aria-label={`${label}${state === "done" ? " (done)" : ""}`}
+                >
+                  <i />
+                  <span>
+                    {state === "done" ? <Check size={12} aria-hidden="true" /> : null}
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ── Step 1: Basics ── */}
+      {step === 1 && (
+        <section className="pw2-card">
+          <h2>Basic info</h2>
+          <p className="pw2-hint">What members see first.</p>
+
+          <label className="pw2-field">
+            <span>
+              {typeChoice === "subscription" ? "Subscription name" : "Product name"} <em>*</em>
+            </span>
+            <input
+              className={`pw2-input ${hasFieldIssue(1, "product_name") ? "bad" : ""}`}
+              placeholder="e.g. Mini skirts"
+              value={basic.product_name}
+              onChange={(e) => updateBasic("product_name", e.target.value)}
+            />
+            {hasFieldIssue(1, "product_name") ? fieldError("Product name is required.") : null}
+          </label>
+
+          <label className="pw2-field">
+            <span>
+              Category <em>*</em>
+            </span>
+            <div className="pw2-select">
+              <select
+                className={`pw2-input ${hasFieldIssue(1, "category_id") ? "bad" : ""}`}
+                value={basic.category_id}
+                onChange={(e) => handleCategorySelect(e.target.value)}
+              >
+                <option value="">Choose a category</option>
+                {categoryOptionGroups.roots.length > 0 && (
+                  <optgroup label="Main categories">
+                    {categoryOptionGroups.roots.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {categoryOptionGroups.children.length > 0 && (
+                  <optgroup label="Sub-categories">
+                    {categoryOptionGroups.children.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <option value={ADD_CATEGORY_OPTION}>+ Add category</option>
+              </select>
+              <ChevronDown size={18} aria-hidden="true" />
+            </div>
+            {hasFieldIssue(1, "category_id") ? fieldError("Category is required.") : null}
+          </label>
+
+          <div className="pw2-field">
+            <span>Type</span>
+            <div className="pw2-segmented" role="radiogroup" aria-label="Type">
+              {[
+                ["product", "Product"],
+                ["subscription", "Subscription"],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={typeChoice === value}
+                  className={typeChoice === value ? "active" : ""}
+                  onClick={() => setTypeChoice(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="pw2-row2">
+            <label className="pw2-field">
+              <span>
+                Code <small>· optional</small>
+              </span>
+              <input
+                className={`pw2-input ${productCodeError ? "bad" : ""}`}
+                placeholder="PROD-001"
+                value={basic.code}
+                onChange={(e) => {
+                  updateBasic("code", e.target.value);
+                  if (productCodeError) setProductCodeError("");
+                }}
+              />
+              {fieldError(productCodeError)}
+            </label>
+            <label className="pw2-field">
+              <span>
+                Position <small>· optional</small>
+              </span>
+              <input
+                className="pw2-input"
+                type="number"
+                min="1"
+                step="1"
+                inputMode="numeric"
+                placeholder="1"
+                value={basic.sort_order}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (value === "") {
+                    updateBasic("sort_order", "");
+                    return;
+                  }
+                  const parsed = Number(value);
+                  if (Number.isInteger(parsed) && parsed >= 1) {
+                    updateBasic("sort_order", String(parsed));
+                  }
+                }}
+              />
+            </label>
+          </div>
+        </section>
+      )}
+
+      {/* ── Step 2: Photos ── */}
+      {step === 2 && (
+        <section className="pw2-card">
+          <h2>Photos</h2>
+          <p className="pw2-hint">The first photo is the main one members see.</p>
+
+          <div className="pw2-photos">
+            {images.map((img, i) => {
+              const sizeLabel = img.file ? formatSizeKb(img.file.size / 1024) : formatSizeKb(img.imageSizeKb);
+              return (
+                <div key={img.id ?? img.previewUrl ?? i} className={i === 0 ? "pw2-photo main" : "pw2-photo"}>
+                  <img src={img.previewUrl} alt={`Photo ${i + 1}`} />
+                  {i === 0 ? (
+                    <span className="pw2-photo-tag">Main</span>
+                  ) : (
+                    <button type="button" className="pw2-photo-set" onClick={() => makeMainImage(i)}>
+                      Set main
                     </button>
-                  </div>
-                  {hasFieldIssue(1, "category_id") && <div className="field-error">Category is required.</div>}
-                </div>
-                <div className="form-group">
-                  <label>{typeChoice === "subscription" ? "Subscription Code" : "Product Code"}</label>
-                  <input
-                    className="setu-input"
-                    placeholder="e.g. PROD-001"
-                    value={basic.code}
-                    onChange={(e) => {
-                      updateBasic("code", e.target.value);
-                      if (productCodeError) setProductCodeError("");
-                    }}
-                  />
-                  {productCodeError && (
-                    <div className="error-msg" style={{ marginTop: "8px" }}>{productCodeError}</div>
                   )}
+                  <button type="button" className="pw2-photo-remove" onClick={() => removeImageAt(i)} aria-label={`Remove photo ${i + 1}`}>
+                    <X size={14} />
+                  </button>
+                  {sizeLabel ? <span className="pw2-photo-size">{sizeLabel}</span> : null}
                 </div>
-                <div className="form-group">
-                  <label>Select Type</label>
-                  <div className="pricing-gst-chips">
-                    <button
-                      type="button"
-                      className={`gst-chip ${typeChoice === "product" ? "active" : ""}`}
-                      onClick={() => setTypeChoice("product")}
+              );
+            })}
+            <label className="pw2-photo add">
+              <input type="file" multiple accept="image/*" onChange={handleImageUpload} hidden />
+              <Plus size={22} aria-hidden="true" />
+              <span>Add photo</span>
+            </label>
+          </div>
+          {hasFieldIssue(2, "images") ? fieldError("Add at least one photo.") : null}
+
+          <div className="pw2-chips">
+            <span>3:4 portrait</span>
+            <span>Saved at 1200 × 1600 px</span>
+            <span>Max 5 MB each</span>
+          </div>
+        </section>
+      )}
+
+      {/* ── Step 3: Price ── */}
+      {step === 3 && (
+        <section className="pw2-card">
+          <h2>Price</h2>
+          <p className="pw2-hint">Enter the price. We work out the total for you.</p>
+
+          <div className="pw2-grid2">
+            <label className="pw2-field">
+              <span>
+                MRP (Rs) <em>*</em>
+              </span>
+              <input
+                className={`pw2-input ${hasFieldIssue(3, "mrp") ? "bad" : ""}`}
+                type="number"
+                min="0"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={pricing.mrp}
+                onChange={(e) => updatePricingNonNegative("mrp", e.target.value)}
+              />
+              {hasFieldIssue(3, "mrp") ? fieldError("MRP is required.") : null}
+            </label>
+            <label className="pw2-field">
+              <span>Discount (%)</span>
+              <input
+                className="pw2-input"
+                type="number"
+                min="0"
+                max="100"
+                inputMode="decimal"
+                placeholder="0"
+                value={pricing.discount_pct}
+                onChange={(e) => updatePricingNonNegative("discount_pct", e.target.value, { max: 100 })}
+              />
+            </label>
+            <label className="pw2-field">
+              <span>Delivery fee (Rs)</span>
+              <input
+                className="pw2-input"
+                type="number"
+                min="0"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={pricing.transport_fee}
+                onChange={(e) => updatePricingNonNegative("transport_fee", e.target.value)}
+              />
+            </label>
+            <label className="pw2-field">
+              <span>
+                Member price <small>· optional</small>
+              </span>
+              <input
+                className="pw2-input"
+                type="number"
+                min="0"
+                inputMode="decimal"
+                placeholder="Special rate"
+                value={pricing.member_price}
+                onChange={(e) => updatePricingNonNegative("member_price", e.target.value)}
+              />
+            </label>
+          </div>
+
+          <div className="pw2-field">
+            <span>GST rate</span>
+            <div className="pw2-gst" role="radiogroup" aria-label="GST rate">
+              {GST_OPTIONS.map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  role="radio"
+                  aria-checked={String(g) === String(pricing.gst_pct)}
+                  className={String(g) === String(pricing.gst_pct) ? "active" : ""}
+                  onClick={() => updatePricing("gst_pct", String(g))}
+                >
+                  {g}%
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {typeChoice === "subscription" && (
+            <div className="pw2-subbox">
+              <h3>Subscription</h3>
+              <div className="pw2-grid2">
+                <label className="pw2-field">
+                  <span>Duration unit</span>
+                  <div className="pw2-select">
+                    <select
+                      className="pw2-input"
+                      value={subscription.duration_unit}
+                      onChange={(e) => setSubscription((p) => ({ ...p, duration_unit: e.target.value }))}
                     >
-                      Product
-                    </button>
-                    <button
-                      type="button"
-                      className={`gst-chip ${typeChoice === "subscription" ? "active" : ""}`}
-                      onClick={() => setTypeChoice("subscription")}
-                    >
-                      Subscription
-                    </button>
+                      <option value="month">Month</option>
+                      <option value="year">Year</option>
+                    </select>
+                    <ChevronDown size={18} aria-hidden="true" />
                   </div>
-                </div>
-                <div className="form-group">
-                  <label>Sort Order</label>
+                </label>
+                <label className="pw2-field">
+                  <span>
+                    Duration <em>*</em>
+                  </span>
                   <input
-                    className="setu-input"
+                    className={`pw2-input ${hasFieldIssue(3, "subscription_duration") ? "bad" : ""}`}
                     type="number"
                     min="1"
                     step="1"
-                    placeholder="Optional"
-                    value={basic.sort_order}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      if (value === "") {
-                        updateBasic("sort_order", "");
-                        return;
-                      }
-                      const parsed = Number(value);
-                      if (Number.isInteger(parsed) && parsed >= 1) {
-                        updateBasic("sort_order", String(parsed));
-                      }
-                    }}
+                    inputMode="numeric"
+                    placeholder={subscription.duration_unit === "year" ? "1, 2 or 3" : "1, 3, 6 or 12"}
+                    value={subscription.duration}
+                    onChange={(e) => setSubscription((p) => ({ ...p, duration: e.target.value }))}
                   />
-                </div>
-              </div>
-            </div>
-            {basic.category_id && (
-              <div className="info-panel">
-                <span className="info-panel-label">✅ Selected Category</span>
-                <strong>{selectedCatName}</strong>
-                <p>{typeChoice === "subscription" ? "Subscription" : "Product"} can be mapped to any category, including parent categories.</p>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ── Step 2: Images ── */}
-      {step === 2 && (
-        <div className="form-card">
-          <div className="form-card-head">
-            <h3 className="section-title">{typeChoice === "subscription" ? "🖼️ Subscription Images" : "🖼️ Product Images"}</h3>
-            <div className="section-badge">{`Step ${step} of ${totalSteps}`}</div>
-          </div>
-          <div className="form-layout" style={{ gridTemplateColumns: "1fr", gap: "20px" }}>
-            <div>
-              <label className="upload-zone">
-                <input type="file" multiple accept="image/*" onChange={handleImageUpload} hidden />
-                <div className="upload-inner">
-                  <span className="upload-icon">📷</span>
-                  <strong style={{ color: "var(--setu-gold-deep)", fontSize: "0.9rem" }}>
-                    Click to upload photos
-                  </strong>
-                  <span className="upload-hint">Crop to 3:4 portrait, exported at 1200 x 1600 px - max 5MB per image</span>
-                </div>
-              </label>
-              {hasFieldIssue(2, "images") && <div className="field-error">At least one product image is required.</div>}
-            </div>
-          </div>
-          {images.length > 0 && (
-            <div className="image-grid" style={{ marginTop: "16px" }}>
-              {images.map((img, i) => (
-                <div key={i} className="image-thumb">
-                  <img src={img.previewUrl} alt={`p-${i}`} />
-                  <button
-                    className="thumb-remove"
-                    onClick={() => {
-                      if (img.existing && img.id) {
-                        setRemovedImageIds((prev) => (prev.includes(img.id) ? prev : [...prev, img.id]));
-                      }
-                      if (!img.existing && img.previewUrl) URL.revokeObjectURL(img.previewUrl);
-                      setImages((p) => p.filter((_, idx) => idx !== i));
-                    }}
-                    type="button"
-                  >
-                    ✕
-                  </button>
-                  {i === 0 && (
-                    <span style={{
-                      position: "absolute", bottom: "4px", left: "4px",
-                      background: "rgba(181,122,56,0.85)", color: "#fff",
-                      fontSize: "0.6rem", fontWeight: 800, padding: "2px 5px",
-                      borderRadius: "5px",
-                    }}>MAIN</span>
-                  )}
-                  {(() => {
-                    const sizeLabel = img.file ? formatSizeKb(img.file.size / 1024) : formatSizeKb(img.imageSizeKb);
-                    return sizeLabel ? (
-                      <span style={{
-                        position: "absolute", bottom: "4px", right: "4px",
-                        background: "rgba(0,0,0,0.65)", color: "#fff",
-                        fontSize: "0.6rem", fontWeight: 700, padding: "2px 5px",
-                        borderRadius: "5px",
-                      }}>{sizeLabel}</span>
-                    ) : null;
-                  })()}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ── Step 3: Pricing ── */}
-      {step === 3 && (
-        <div className="form-card">
-          <div className="form-card-head">
-            <h3 className="section-title">💰 Pricing Setup</h3>
-            <div className="section-badge">{`Step ${step} of ${totalSteps}`}</div>
-          </div>
-          <div className="form-layout form-layout-pricing">
-            <div className="form-main">
-              <div className="pricing-field-group">
-                <div className="form-group">
-                  <label>Total MRP (Rs) *</label>
-                  <input
-                    className={`setu-input ${hasFieldIssue(3, "mrp") ? "input-error" : ""}`}
-                    type="number"
-                    min="0"
-                    placeholder="0.00"
-                    value={pricing.mrp}
-                    onChange={(e) => updatePricingNonNegative("mrp", e.target.value)}
-                  />
-                  {hasFieldIssue(3, "mrp") && <div className="field-error">MRP is required.</div>}
-                </div>
-                <div className="form-group">
-                  <label>Discount (%)</label>
-                  <input
-                    className="setu-input"
-                    type="number"
-                    min="0"
-                    max="100"
-                    placeholder="0"
-                    value={pricing.discount_pct}
-                    onChange={(e) => updatePricingNonNegative("discount_pct", e.target.value, { max: 100 })}
-                  />
-                </div>
-                <div className="form-group">
-                  <label>Transport Fee (Rs)</label>
-                  <input
-                    className="setu-input"
-                    type="number"
-                    min="0"
-                    placeholder="0.00"
-                    value={pricing.transport_fee}
-                    onChange={(e) => updatePricingNonNegative("transport_fee", e.target.value)}
-                  />
-                </div>
-                <div className="form-group">
-                  <label>Member Price (Rs) — Optional</label>
-                  <input
-                    className="setu-input"
-                    type="number"
-                    min="0"
-                    placeholder="Special member rate"
-                    value={pricing.member_price}
-                    onChange={(e) => updatePricingNonNegative("member_price", e.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="form-group">
-                <label>GST Rate</label>
-                <div className="pricing-gst-chips">
-                  {GST_OPTIONS.map((g) => (
-                    <button
-                      key={g}
-                      type="button"
-                      className={`gst-chip ${String(g) === String(pricing.gst_pct) ? "active" : ""}`}
-                      onClick={() => updatePricing("gst_pct", String(g))}
+                </label>
+                <label className="pw2-field">
+                  <span>Auto renewal</span>
+                  <div className="pw2-select">
+                    <select
+                      className="pw2-input"
+                      value={subscription.auto_renewal ? "yes" : "no"}
+                      onChange={(e) => setSubscription((p) => ({ ...p, auto_renewal: e.target.value === "yes" }))}
                     >
-                      {g}%
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {typeChoice === "subscription" && (
-                <div className="subscription-panel">
-                  <h4>Subscription Settings</h4>
-                  <div className="form-grid-2">
-                    <div className="form-group">
-                      <label>Duration Unit *</label>
-                      <select
-                        className="setu-input"
-                        value={subscription.duration_unit}
-                        onChange={(e) => setSubscription((p) => ({ ...p, duration_unit: e.target.value }))}
-                      >
-                        <option value="month">Month</option>
-                        <option value="year">Year</option>
-                      </select>
-                    </div>
-                    <div className="form-group">
-                      <label>Duration</label>
-                      <input
-                        className={`setu-input ${hasFieldIssue(3, "subscription_duration") ? "input-error" : ""}`}
-                        type="number"
-                        min="1"
-                        step="1"
-                        placeholder={subscription.duration_unit === "year" ? "e.g. 1, 2, or 3" : "1, 3, 6, or 12"}
-                        value={subscription.duration}
-                        onChange={(e) => setSubscription((p) => ({ ...p, duration: e.target.value }))}
-                      />
-                      {hasFieldIssue(3, "subscription_duration") && (
-                        <div className="field-error">
-                          {validationIssues[3].find((issue) => issue.field === "subscription_duration")?.message}
-                        </div>
-                      )}
-                    </div>
-                    {subscription.duration && !deriveBillingType(typeChoice, subscription) ? (
-                      <div className="error-msg" style={{ gridColumn: "1 / -1" }}>
-                        {SUBSCRIPTION_BILLING_TYPE_MESSAGE}
-                      </div>
-                    ) : null}
-                    <div className="form-group">
-                      <label>Auto Renewal</label>
-                      <select
-                        className="setu-input"
-                        value={subscription.auto_renewal ? "yes" : "no"}
-                        onChange={(e) => setSubscription((p) => ({ ...p, auto_renewal: e.target.value === "yes" }))}
-                      >
-                        <option value="no">No</option>
-                        <option value="yes">Yes</option>
-                      </select>
-                    </div>
-                    {subscription.auto_renewal && (
-                      <div className="form-group">
-                        <label>Max Renewal Count</label>
-                        <input
-                          className="setu-input"
-                          type="number"
-                          min="1"
-                          placeholder="e.g. 12"
-                          value={subscription.max_renewal_count}
-                          onChange={(e) => setSubscription((p) => ({ ...p, max_renewal_count: e.target.value }))}
-                        />
-                      </div>
-                    )}
+                      <option value="no">No</option>
+                      <option value="yes">Yes</option>
+                    </select>
+                    <ChevronDown size={18} aria-hidden="true" />
                   </div>
-                </div>
-              )}
+                </label>
+                {subscription.auto_renewal && (
+                  <label className="pw2-field">
+                    <span>
+                      Max renewals <small>· optional</small>
+                    </span>
+                    <input
+                      className="pw2-input"
+                      type="number"
+                      min="1"
+                      inputMode="numeric"
+                      placeholder="e.g. 12"
+                      value={subscription.max_renewal_count}
+                      onChange={(e) => setSubscription((p) => ({ ...p, max_renewal_count: e.target.value }))}
+                    />
+                  </label>
+                )}
+              </div>
+              {subscription.duration && !deriveBillingType(typeChoice, subscription)
+                ? fieldError(SUBSCRIPTION_BILLING_TYPE_MESSAGE)
+                : hasFieldIssue(3, "subscription_duration")
+                  ? fieldError(validationIssues[3].find((issue) => issue.field === "subscription_duration")?.message)
+                  : null}
             </div>
-            <PriceBreakdown pricing={pricing} />
-          </div>
-        </div>
-      )}
-
-      {/* ── Step 5: Specification ── */}
-      {step === 5 && (
-        <div className="form-card">
-          <div className="form-card-head">
-            <h3 className="section-title">{typeChoice === "subscription" ? "📋 Subscription Specification" : "📋 Product Specification"}</h3>
-            <div className="section-badge">{`Step ${step} of ${totalSteps}`}</div>
-          </div>
-          {attributes.length === 0 && (
-            <p className="no-attrs">
-              No attributes configured for this category yet. Add one below, or skip this step.
-            </p>
           )}
-          {specGroups.map((group, groupIndex) => {
-            const i = group.specIndexes[0];
-            const spec = specs[i];
-            const selectedInactiveAttr =
-              spec.attribute_id && !attributes.some((a) => String(a.id) === String(spec.attribute_id))
-                ? attributesMaster.find((a) => String(a.id) === String(spec.attribute_id))
-                : null;
 
-            const selectedAttrDef =
-              selectedInactiveAttr ||
-              (spec.attribute_id ? attributesMaster.find((a) => String(a.id) === String(spec.attribute_id)) : null);
-            const attributeTypeControl = selectedAttrDef ? (
-              <label className="product-attribute-type-control">
-                <select
-                  value={selectedAttrDef.attribute_type || "display"}
-                  disabled={attributeTypeSavingId === String(selectedAttrDef.id)}
-                  onChange={(e) => handleAttributeTypeChange(selectedAttrDef, e.target.value)}
-                >
-                  <option value="display">Display</option>
-                  <option value="select">Select</option>
-                  <option value="multiselect">Multiselect</option>
-                </select>
-              </label>
-            ) : null;
-
-            const attributeSelect = (
-              <select
-                className="setu-input"
-                value={spec.attribute_id}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  if (value === ADD_ATTRIBUTE_OPTION) {
-                    openAttributeManager(i);
-                    return;
-                  }
-                  updateSpec(i, "attribute_id", value);
-                }}
-              >
-                <option value="">Select Specification</option>
-                {selectedInactiveAttr && (
-                  <option key={selectedInactiveAttr.id} value={selectedInactiveAttr.id}>
-                    {selectedInactiveAttr.attribute_name} (Inactive)
-                  </option>
-                )}
-                {attributes.map((a) => (
-                  <option key={a.id} value={a.id}>{a.attribute_name}</option>
-                ))}
-                <option value={ADD_ATTRIBUTE_OPTION}>+ Create New Attribute</option>
-              </select>
-            );
-
-            if (!group.isMultiselect) {
-              return (
-                <div className="spec-row" key={groupIndex}>
-                  <div className="spec-attribute-cell">
-                    {attributeSelect}
-                    {attributeTypeControl}
-                  </div>
-                  <input
-                    className="setu-input"
-                    placeholder="Value"
-                    value={spec.value}
-                    list={`attr-value-suggestions-${spec.attribute_id || i}`}
-                    onChange={(e) => updateSpec(i, "value", e.target.value)}
-                    onKeyDown={(e) => {
-                      const attrType = String(selectedAttrDef?.attribute_type || "display").toLowerCase();
-                      if (e.key === "," && attrType === "select") {
-                        e.preventDefault();
-                        setStepError("Commas are not allowed in select specification values. Add each value separately.");
-                      }
-                    }}
-                  />
-                  <datalist id={`attr-value-suggestions-${spec.attribute_id || i}`}>
-                    {(attributeValueSuggestions[spec.attribute_id] || []).map((value) => (
-                      <option key={value} value={value} />
-                    ))}
-                  </datalist>
-                  {specGroups.length > 1 && (
-                    <button className="btn-sm btn-danger" onClick={() => removeSpec(i)} type="button">✕</button>
-                  )}
-                </div>
-              );
-            }
-
-            const attributeId = spec.attribute_id;
-            const chipValues = group.specIndexes
-              .map((idx) => ({ idx, value: specs[idx].value }))
-              .filter((entry) => entry.value.trim() !== "");
-            const draftValue = chipDrafts[attributeId] || "";
-
-            return (
-              <div className="spec-row spec-row-multiselect" key={groupIndex}>
-                <div className="spec-attribute-cell">
-                  {attributeSelect}
-                  {attributeTypeControl}
-                </div>
-                <div className="spec-chip-field">
-                  <div className="spec-chip-list">
-                    {chipValues.map(({ idx, value }) => (
-                      <span className="spec-chip" key={idx}>
-                        {value}
-                        <button
-                          type="button"
-                          className="spec-chip-remove"
-                          onClick={() => removeSpec(idx)}
-                          aria-label={`Remove ${value}`}
-                        >
-                          ✕
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                  <input
-                    className="setu-input"
-                    placeholder="Type a value and press Enter"
-                    value={draftValue}
-                    list={`attr-value-suggestions-${attributeId}`}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      if (value.includes(",")) {
-                        setStepError("Commas are not allowed in specification values. Add each value separately.");
-                        return;
-                      }
-                      setStepError("");
-                      setChipDrafts((prev) => ({ ...prev, [attributeId]: value }));
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === ",") {
-                        e.preventDefault();
-                        setStepError("Commas are not allowed in specification values. Add each value separately.");
-                      }
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        addSpecChip(attributeId, draftValue);
-                      }
-                    }}
-                  />
-                  <datalist id={`attr-value-suggestions-${attributeId}`}>
-                    {(attributeValueSuggestions[attributeId] || []).map((value) => (
-                      <option key={value} value={value} />
-                    ))}
-                  </datalist>
-                </div>
-                {specGroups.length > 1 && (
-                  <button
-                    className="btn-sm btn-danger"
-                    onClick={() => removeSpecIndexes(group.specIndexes)}
-                    type="button"
-                  >
-                    ✕
-                  </button>
-                )}
+          <div className="pw2-breakdown">
+            <div className="pw2-b-row">
+              <span>MRP</span>
+              <strong>Rs {priceBreakdown.mrp.toFixed(2)}</strong>
+            </div>
+            {priceBreakdown.discAmt > 0 ? (
+              <div className="pw2-b-row deduct">
+                <span>Discount ({pricing.discount_pct}%)</span>
+                <strong>− Rs {priceBreakdown.discAmt.toFixed(2)}</strong>
               </div>
-            );
-          })}
-          <button className="btn-outline" onClick={addSpec} type="button">+ Add Row</button>
-        </div>
+            ) : null}
+            <div className="pw2-b-row">
+              <span>GST ({pricing.gst_pct}%)</span>
+              <strong>+ Rs {priceBreakdown.gstAmt.toFixed(2)}</strong>
+            </div>
+            {priceBreakdown.transport > 0 ? (
+              <div className="pw2-b-row">
+                <span>Delivery fee</span>
+                <strong>+ Rs {priceBreakdown.transport.toFixed(2)}</strong>
+              </div>
+            ) : null}
+            <div className="pw2-b-total">
+              <span>Members pay</span>
+              <strong>Rs {priceBreakdown.total.toFixed(2)}</strong>
+            </div>
+            {memberPriceValue ? (
+              <p className="pw2-b-member">Members with the special rate pay Rs {memberPriceValue.toFixed(2)}</p>
+            ) : null}
+          </div>
+        </section>
       )}
 
       {/* ── Step 4: Review ── */}
       {step === 4 && (
-        <div className="form-card">
-          <div className="form-card-head">
-            <h3 className="section-title">✅ Review & Confirm</h3>
-            <div className="section-badge">{`Step ${step} of ${totalSteps}`}</div>
-          </div>
+        <section className="pw2-card">
+          <h2>Check and save</h2>
+          <p className="pw2-hint">Tap Edit to change anything.</p>
+
           {validationStepSummaries.length > 0 && (
-            <div className="review-validation-panel">
-              <strong>Required information is missing</strong>
-              <div className="review-validation-list">
+            <div className="pw2-missing">
+              <strong>Still needed</strong>
+              <div>
                 {validationStepSummaries.map((item) => (
-                  <button
-                    key={item.stepNumber}
-                    type="button"
-                    className="review-validation-chip"
-                    onClick={() => goToStep(item.stepNumber)}
-                  >
+                  <button key={item.stepNumber} type="button" onClick={() => goToStep(item.stepNumber)}>
                     {item.label}
                   </button>
                 ))}
               </div>
             </div>
           )}
-          <div className="review-layout">
-            <div className="review-layout-main">
-              <div className="review-section review-section-basic">
-                <h4>Basic Info</h4>
-                <div className="review-grid">
-                  <div className="review-item">
-                    <span>Product Name</span>
-                    <strong>{basic.product_name || "—"}</strong>
-                  </div>
-                  <div className="review-item">
-                    <span>Category</span>
-                    <strong>{selectedCatName}</strong>
-                  </div>
-                  <div className="review-item">
-                    <span>Code</span>
-                    <strong>{basic.code || "—"}</strong>
-                  </div>
-                  <div className="review-item">
-                    <span>Type</span>
-                    <strong>{basic.product_type || (typeChoice === "subscription" ? "Subscription" : "Product")}</strong>
-                  </div>
-                  <div className="review-item">
-                    <span>Sort Order</span>
-                    <strong>{basic.sort_order || "0"}</strong>
-                  </div>
-                </div>
+
+          <div className="pw2-review">
+            <div className="pw2-review-row">
+              <div className="pw2-review-copy">
+                <span className="pw2-review-label">Basic info</span>
+                <strong>{notSet(basic.product_name)}</strong>
+                <span>
+                  {selectedCatName === "-" ? "No category" : selectedCatName} · {typeChoice === "subscription" ? "Subscription" : "Product"}
+                </span>
+                <span>
+                  Code: {basic.code || "Not set"} · Position: {basic.sort_order || "Not set"}
+                </span>
               </div>
-              {typeChoice === "subscription" && (
-                <div className="review-section">
-                  <h4>Subscription Details</h4>
-                  <div className="review-grid">
-                    <div className="review-item">
-                      <span>Duration Unit</span>
-                      <strong>{subscription.duration_unit || "month"}</strong>
-                    </div>
-                    <div className="review-item">
-                      <span>Duration</span>
-                      <strong>{subscription.duration || "—"}</strong>
-                    </div>
-                    <div className="review-item">
-                      <span>Custom Duration Days</span>
-                      <strong>{subscription.custom_duration_days || "—"}</strong>
-                    </div>
-                    <div className="review-item">
-                      <span>Auto Renewal</span>
-                      <strong>{subscription.auto_renewal ? "Yes" : "No"}</strong>
-                    </div>
-                    {subscription.auto_renewal && (
-                      <div className="review-item">
-                        <span>Max Renewal Count</span>
-                        <strong>{subscription.max_renewal_count || "—"}</strong>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-              {images.length > 0 && (
-                <div className="review-section">
-                  <h4>Images ({images.length})</h4>
-                  <div className="review-images-grid">
+              <button type="button" className="pw2-edit" onClick={() => goToStep(1)}>
+                Edit
+              </button>
+            </div>
+
+            <div className="pw2-review-row">
+              <div className="pw2-review-copy">
+                <span className="pw2-review-label">Photos · {images.length}</span>
+                {images.length ? (
+                  <div className="pw2-review-thumbs">
                     {images.map((img, i) => (
-                      <img key={i} className="review-image-thumb" src={img.previewUrl} alt={`img-${i}`} />
+                      <img key={img.id ?? img.previewUrl ?? i} src={img.previewUrl} alt={`Photo ${i + 1}`} />
                     ))}
                   </div>
-                </div>
-              )}
+                ) : (
+                  <span className="pw2-notset">Not set</span>
+                )}
+              </div>
+              <button type="button" className="pw2-edit" onClick={() => goToStep(2)}>
+                Edit
+              </button>
             </div>
-            <div className="review-layout-side">
-              <PriceBreakdown pricing={pricing} />
+
+            <div className="pw2-review-row">
+              <div className="pw2-review-copy">
+                <span className="pw2-review-label">Price</span>
+                {priceBreakdown.mrp ? (
+                  <>
+                    <strong className="pw2-review-total">Rs {priceBreakdown.total.toFixed(2)}</strong>
+                    <span>
+                      MRP Rs {priceBreakdown.mrp.toFixed(2)} + GST {pricing.gst_pct}%
+                    </span>
+                    {typeChoice === "subscription" ? (
+                      <span>
+                        Every {subscription.duration || "?"} {subscription.duration_unit || "month"}
+                        {subscription.auto_renewal ? " · auto renews" : ""}
+                      </span>
+                    ) : null}
+                  </>
+                ) : (
+                  <span className="pw2-notset">Not set</span>
+                )}
+              </div>
+              <button type="button" className="pw2-edit" onClick={() => goToStep(3)}>
+                Edit
+              </button>
             </div>
           </div>
-        </div>
+        </section>
       )}
 
-      {/* ── Navigation ── */}
-      <div className="wizard-nav">
-        <button
-          className="btn-outline"
-          onClick={() => {
-            if (step > 1) {
-              goToStep(step - 1);
-              return;
-            }
-            onCloseEditor?.();
-          }}
-          type="button"
-        >
-          ← Back
-        </button>
-        <span className="wizard-nav-step-hint">Step {step} of {totalSteps}</span>
-        <div style={{ flex: 1 }} />
-        {step < 4 ? (
-          <button
-            className="btn-primary"
-            disabled={!canNext()}
-            onClick={() => goNext()}
-            type="button"
-          >
-            {stepSaving ? "Saving…" : "Next →"}
+      {/* ── Optional step: Specifications ── */}
+      {step === 5 && (
+        <section className="pw2-card">
+          <h2>Specifications</h2>
+          <p className="pw2-hint">Extra details shown on the product, like Size or Colour.</p>
+
+          <div className="pw2-specs">
+            {specGroups.map((group, groupIndex) => {
+              const i = group.specIndexes[0];
+              const spec = specs[i];
+              const selectedInactiveAttr =
+                spec.attribute_id && !attributes.some((a) => String(a.id) === String(spec.attribute_id))
+                  ? attributesMaster.find((a) => String(a.id) === String(spec.attribute_id))
+                  : null;
+              const selectedAttrDef =
+                selectedInactiveAttr ||
+                (spec.attribute_id ? attributesMaster.find((a) => String(a.id) === String(spec.attribute_id)) : null);
+
+              const attributeSelect = (
+                <div className="pw2-select">
+                  <select
+                    className="pw2-input"
+                    aria-label="Detail"
+                    value={spec.attribute_id}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (value === ADD_ATTRIBUTE_OPTION) {
+                        openAttributeManager(i);
+                        return;
+                      }
+                      updateSpec(i, "attribute_id", value);
+                    }}
+                  >
+                    <option value="">Detail</option>
+                    {selectedInactiveAttr && (
+                      <option key={selectedInactiveAttr.id} value={selectedInactiveAttr.id}>
+                        {selectedInactiveAttr.attribute_name} (Inactive)
+                      </option>
+                    )}
+                    {attributes.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.attribute_name}
+                      </option>
+                    ))}
+                    <option value={ADD_ATTRIBUTE_OPTION}>+ New detail</option>
+                  </select>
+                  <ChevronDown size={16} aria-hidden="true" />
+                </div>
+              );
+
+              const removeButton =
+                specGroups.length > 1 ? (
+                  <button
+                    type="button"
+                    className="pw2-trash"
+                    aria-label="Remove this detail"
+                    onClick={() => (group.isMultiselect ? removeSpecIndexes(group.specIndexes) : removeSpec(i))}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                ) : (
+                  <span className="pw2-trash-gap" aria-hidden="true" />
+                );
+
+              if (!group.isMultiselect) {
+                return (
+                  <div className="pw2-spec-row" key={groupIndex}>
+                    {attributeSelect}
+                    <input
+                      className="pw2-input"
+                      placeholder="Value"
+                      value={spec.value}
+                      list={`attr-value-suggestions-${spec.attribute_id || i}`}
+                      onChange={(e) => updateSpec(i, "value", e.target.value)}
+                      onKeyDown={(e) => {
+                        const attrType = String(selectedAttrDef?.attribute_type || "display").toLowerCase();
+                        if (e.key === "," && attrType === "select") {
+                          e.preventDefault();
+                          setStepError("Commas are not allowed in select specification values. Add each value separately.");
+                        }
+                      }}
+                    />
+                    <datalist id={`attr-value-suggestions-${spec.attribute_id || i}`}>
+                      {(attributeValueSuggestions[spec.attribute_id] || []).map((value) => (
+                        <option key={value} value={value} />
+                      ))}
+                    </datalist>
+                    {removeButton}
+                  </div>
+                );
+              }
+
+              const attributeId = spec.attribute_id;
+              const chipValues = group.specIndexes
+                .map((idx) => ({ idx, value: specs[idx].value }))
+                .filter((entry) => entry.value.trim() !== "");
+              const draftValue = chipDrafts[attributeId] || "";
+
+              return (
+                <div className="pw2-spec-row multi" key={groupIndex}>
+                  {attributeSelect}
+                  <div className="pw2-chipfield">
+                    {chipValues.length ? (
+                      <div className="pw2-chiplist">
+                        {chipValues.map(({ idx, value }) => (
+                          <span className="pw2-chip" key={idx}>
+                            {value}
+                            <button type="button" onClick={() => removeSpec(idx)} aria-label={`Remove ${value}`}>
+                              <X size={12} />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                    <input
+                      className="pw2-input"
+                      placeholder="Type a value, press Enter"
+                      value={draftValue}
+                      list={`attr-value-suggestions-${attributeId}`}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        if (value.includes(",")) {
+                          setStepError("Commas are not allowed in specification values. Add each value separately.");
+                          return;
+                        }
+                        setStepError("");
+                        setChipDrafts((prev) => ({ ...prev, [attributeId]: value }));
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === ",") {
+                          e.preventDefault();
+                          setStepError("Commas are not allowed in specification values. Add each value separately.");
+                        }
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          addSpecChip(attributeId, draftValue);
+                        }
+                      }}
+                    />
+                    <datalist id={`attr-value-suggestions-${attributeId}`}>
+                      {(attributeValueSuggestions[attributeId] || []).map((value) => (
+                        <option key={value} value={value} />
+                      ))}
+                    </datalist>
+                  </div>
+                  {removeButton}
+                </div>
+              );
+            })}
+          </div>
+
+          <button type="button" className="pw2-add-row" onClick={addSpec}>
+            <Plus size={16} aria-hidden="true" />
+            Add another detail
           </button>
-        ) : step === 4 ? (
-          <button
-            className="btn-success-lg"
-            disabled={submitLoading}
-            onClick={handleSubmit}
-            type="button"
-          >
-            {submitLoading ? "Saving…" : productSaved ? "Save Product Again" : "Save Product"}
-          </button>
+        </section>
+      )}
+
+      {bottomError ? <div className="pw2-error pw2-error-block">{bottomError}</div> : null}
+
+      {/* ── Bottom bar ── */}
+      <div className="pw2-bar">
+        {isSpecStep ? (
+          <>
+            <button type="button" className="pw2-btn outline" onClick={handleSkipSpecifications} disabled={submitLoading}>
+              Skip
+            </button>
+            <button type="button" className="pw2-btn primary" onClick={handleSaveSpecificationsAndFinish} disabled={submitLoading}>
+              {submitLoading ? "Saving…" : "Save details"}
+            </button>
+          </>
         ) : (
-          <button
-            className="btn-success-lg"
-            disabled={submitLoading}
-            onClick={handleSaveSpecificationsAndFinish}
-            type="button"
-          >
-            {submitLoading ? "Saving…" : "Save Specifications"}
-          </button>
+          <>
+            <button
+              type="button"
+              className="pw2-btn outline"
+              onClick={() => {
+                if (step > 1) {
+                  goToStep(step - 1);
+                  return;
+                }
+                onCloseEditor?.();
+              }}
+              disabled={stepSaving || submitLoading}
+            >
+              {step > 1 ? "Back" : "Cancel"}
+            </button>
+            {step < 4 ? (
+              <button type="button" className="pw2-btn primary" disabled={nextDisabled} onClick={() => goNext()}>
+                {stepSaving ? "Saving…" : step === 3 ? "Review" : "Next"}
+                {!stepSaving ? <ChevronRight size={18} aria-hidden="true" /> : null}
+              </button>
+            ) : (
+              <button type="button" className="pw2-btn success" disabled={submitLoading} onClick={handleSubmit}>
+                {submitLoading ? (
+                  "Saving…"
+                ) : (
+                  <>
+                    <Check size={18} aria-hidden="true" />
+                    {productSaved ? "Save again" : `Save ${typeNoun}`}
+                  </>
+                )}
+              </button>
+            )}
+          </>
         )}
       </div>
-      {stepError && <div className="error-msg">{stepError}</div>}
-      {submitError && <div className="error-msg">{submitError}</div>}
-      {categoriesError && (
-        <div className="error-msg">Categories could not be loaded: {categoriesError}</div>
-      )}
 
       {showValidationModal && (
-        <div className="category-modal-overlay">
-          <div className="category-modal product-validation-modal" role="dialog" aria-modal="true" aria-labelledby="product-validation-title">
-            <div className="product-validation-icon">!</div>
-            <div className="product-saved-copy">
-              <h3 id="product-validation-title">Complete required information</h3>
-              <p>Some mandatory fields are still missing before this product can be saved.</p>
-            </div>
-            <div className="product-validation-list">
+        <div className="pw2-overlay" role="presentation">
+          <div className="pw2-modal" role="dialog" aria-modal="true" aria-labelledby="product-validation-title">
+            <span className="pw2-modal-icon warn" aria-hidden="true">!</span>
+            <h3 id="product-validation-title">A few things are missing</h3>
+            <p>Fill these in before saving.</p>
+            <div className="pw2-missing-list">
               {validationStepSummaries.map((item) => (
                 <button
                   key={item.stepNumber}
                   type="button"
-                  className="product-validation-row"
                   onClick={() => {
                     setShowValidationModal(false);
                     goToStep(item.stepNumber);
@@ -2109,19 +2132,19 @@ export default function ProductCreateWizard({
                 </button>
               ))}
             </div>
-            <div className="product-saved-actions">
-              <button className="btn-outline" type="button" onClick={() => setShowValidationModal(false)}>
-                Stay on Review
+            <div className="pw2-modal-actions">
+              <button type="button" className="pw2-btn outline" onClick={() => setShowValidationModal(false)}>
+                Stay here
               </button>
               <button
-                className="btn-primary"
                 type="button"
+                className="pw2-btn primary"
                 onClick={() => {
                   setShowValidationModal(false);
                   goToStep(validationStepSummaries[0]?.stepNumber || 1);
                 }}
               >
-                Go to First Missing Step
+                Fix now
               </button>
             </div>
           </div>
@@ -2129,18 +2152,18 @@ export default function ProductCreateWizard({
       )}
 
       {showSavedSpecsPrompt && (
-        <div className="category-modal-overlay">
-          <div className="category-modal product-saved-modal" role="dialog" aria-modal="true" aria-labelledby="product-saved-title">
-            <div className="product-saved-icon">✓</div>
-            <div className="product-saved-copy">
-              <h3 id="product-saved-title">Product saved successfully</h3>
-              <p>Do you want to add specifications now?</p>
-            </div>
-            <div className="product-saved-actions">
-              <button className="btn-outline" type="button" onClick={handleSkipSpecifications}>
-                Skip
+        <div className="pw2-overlay" role="presentation">
+          <div className="pw2-modal" role="dialog" aria-modal="true" aria-labelledby="product-saved-title">
+            <span className="pw2-modal-icon ok" aria-hidden="true">
+              <Check size={28} />
+            </span>
+            <h3 id="product-saved-title">{mode === "edit" ? "Product updated" : "Product saved"}</h3>
+            <p>Want to add details like Size or Colour? You can also do this later.</p>
+            <div className="pw2-modal-actions">
+              <button type="button" className="pw2-btn outline" onClick={handleSkipSpecifications}>
+                Not now
               </button>
-              <button className="btn-primary" type="button" onClick={handleAddSpecifications}>
+              <button type="button" className="pw2-btn primary" onClick={handleAddSpecifications}>
                 Add details
               </button>
             </div>
@@ -2150,8 +2173,16 @@ export default function ProductCreateWizard({
 
       {/* ── Category Manager Modal ── */}
       {cropDraft && (
-        <div className="category-modal-overlay">
-          <div className="category-modal crop-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="category-modal-overlay crop-overlay">
+          <div
+            className="category-modal crop-modal"
+            style={
+              getLoaderColor()
+                ? { "--ta": getLoaderColor(), "--ta-text": readableTextOn(getLoaderColor()) }
+                : undefined
+            }
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="category-modal-header">
               <div>
                 <h3>Adjust Product Photo</h3>
@@ -2186,6 +2217,9 @@ export default function ProductCreateWizard({
                   />
                   <div className="crop-shade" />
                   <span className="crop-ratio-label">3:4 listing</span>
+                  <span className="crop-edit-badge" aria-hidden="true" title="Drag to move, pinch or scroll to zoom">
+                    <Move size={16} />
+                  </span>
                 </div>
                 <div className="crop-controls">
                   <label>
@@ -2249,12 +2283,25 @@ export default function ProductCreateWizard({
             </div>
 
             <div className="crop-modal-actions">
+              <button
+                className="crop-reset-btn"
+                type="button"
+                onClick={() => {
+                  cropGestureRef.current.pointers.clear();
+                  setIsDraggingCrop(false);
+                  setCropDraft((prev) => (prev ? updateCropDraft(prev, { offsetX: 0, offsetY: 0, zoom: 1 }) : prev));
+                }}
+                disabled={cropSaving || (Number(cropDraft.zoom) === 1 && Number(cropDraft.offsetX || 0) === 0 && Number(cropDraft.offsetY || 0) === 0)}
+              >
+                <RotateCcw size={15} />
+                Reset
+              </button>
               <span>{cropQueue.length > 0 ? `${cropQueue.length} more selected` : "Ready to add"}</span>
               <button className="btn-outline" type="button" onClick={cancelCropQueue} disabled={cropSaving}>
                 Cancel
               </button>
               <button className="btn-primary" type="button" onClick={confirmProductCrop} disabled={cropSaving}>
-                {cropSaving ? "Preparing..." : "Use This Crop"}
+                {cropSaving ? "Saving..." : "Save image"}
               </button>
             </div>
           </div>

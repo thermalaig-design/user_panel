@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Boxes, ChevronLeft, ChevronRight, Edit2, Menu, Info, List, Package, Plus, Power, RotateCcw, Ruler, Receipt, RefreshCw, ShoppingBag, SlidersHorizontal, Tag, X } from "lucide-react";
+import { ArrowLeft, Boxes, ChevronLeft, ChevronRight, Edit2, Menu, Info, List, Package, Plus, Power, RotateCcw, Ruler, Receipt, RefreshCw, ShoppingBag, SlidersHorizontal, Tag, X, ArrowUpDown, Search, Image as ImageIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
@@ -8,6 +8,8 @@ import { getCachedSnapshot, setCachedSnapshot, invalidateSnapshotCache } from ".
 import { usePermissions } from "../../context/PermissionsContext";
 import "react-toastify/dist/ReactToastify.css";
 import "./ProductsPage.css";
+import { goBack } from "../../utils/navigation";
+import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 
@@ -117,6 +119,8 @@ function compareProductIds(left, right) {
 }
 
 function ProductListPage() {
+  const filterThemeColor = getLoaderColor();
+  const filterThemeStyle = filterThemeColor ? { "--ta": filterThemeColor, "--ta-text": readableTextOn(filterThemeColor) } : undefined;
   const navigate = useNavigate();
   const { permissions: allPermissions } = usePermissions();
   const permissions = allPermissions?.products || DEFAULT_PERMISSIONS;
@@ -418,7 +422,7 @@ function ProductListPage() {
             type="button"
             className="module-page-back products-back-btn"
             aria-label="Back to app display"
-            onClick={() => navigate("/products/app-display")}
+            onClick={() => goBack(navigate, "/products/app-display")}
           >
             <ArrowLeft size={16} />
             <span>Back</span>
@@ -438,37 +442,53 @@ function ProductListPage() {
           <div className="products-list-main">
             <div className="products-view-toolbar products-view-toolbar-list">
               <div className="products-search-panel">
-                <div className="products-search-field">
+                <div className="products-search-field plv2-search">
+                  <Search size={16} aria-hidden="true" />
                   <input
                     id="product-search"
                     className="products-search-input"
                     type="search"
                     aria-label="Search products"
-                    placeholder="Search by product name, category, or code"
+                    placeholder="Search name, category or code"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
                 </div>
-                <div className="products-mobile-filter-actions">
-                  <button
-                    type="button"
-                    className={mobileFiltersOpen ? "products-mobile-tool active" : "products-mobile-tool"}
-                    onClick={() => setMobileFiltersOpen((open) => !open)}
-                  >
-                    <SlidersHorizontal size={15} />
-                    Filter
-                  </button>
-                  <label className="products-mobile-sort" htmlFor="product-sort-filter-mobile">
-                    <span>Sort</span>
-                    <select id="product-sort-filter-mobile" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+                <div className="plv2-controls" style={filterThemeStyle}>
+                  <div className="plv2-chips" role="group" aria-label="Status">
+                    {[
+                      ["all", "All"],
+                      ["active", "Active"],
+                      ["inactive", "Inactive"]
+                    ].map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={statusFilter === value ? "plv2-chip active" : "plv2-chip"}
+                        onClick={() => setStatusFilter(value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="plv2-sort" htmlFor="product-sort-filter-mobile">
+                    <ArrowUpDown size={14} aria-hidden="true" />
+                    <select id="product-sort-filter-mobile" aria-label="Sort products" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
                       <option value="newest">Newest</option>
                       <option value="oldest">Oldest</option>
                       <option value="name_asc">A-Z</option>
                       <option value="name_desc">Z-A</option>
                     </select>
                   </label>
-                  <button type="button" className="products-mobile-icon-btn" onClick={refreshProducts} title="Refresh products" aria-label="Refresh products">
-                    <RefreshCw size={16} />
+                  <button
+                    type="button"
+                    className={mobileFiltersOpen ? "plv2-filter active" : "plv2-filter"}
+                    onClick={() => setMobileFiltersOpen((open) => !open)}
+                    aria-label="Filters"
+                    title="Filters"
+                  >
+                    <SlidersHorizontal size={16} />
+                    {typeFilter !== "all" || categoryFilter !== "all" || statusFilter === "draft" ? <i className="plv2-filter-dot" aria-hidden="true" /> : null}
                   </button>
                 </div>
                 <div className="products-filter-row">
@@ -524,7 +544,7 @@ function ProductListPage() {
                   aria-label="Close filters"
                   onClick={() => setMobileFiltersOpen(false)}
                 />
-                <div className="products-mobile-filter-panel" role="dialog" aria-modal="true" aria-labelledby="products-mobile-filter-title">
+                <div className="products-mobile-filter-panel" style={filterThemeStyle} role="dialog" aria-modal="true" aria-labelledby="products-mobile-filter-title">
                   <div className="products-mobile-filter-head">
                     <div>
                       <h3 id="products-mobile-filter-title">Filters</h3>
@@ -745,152 +765,153 @@ function ProductListPage() {
       </section>
       {previewProduct ? (
         <div className="products-preview-modal" onClick={closePreview}>
-          <div className="products-preview-card products-preview-card-full" onClick={(e) => e.stopPropagation()}>
-            <button type="button" className="products-preview-close" onClick={closePreview}>
-              ×
-            </button>
-
-            <div className="products-preview-scroll">
-            {previewLoading ? <div className="products-empty">Loading details...</div> : null}
-            {previewError ? <div className="products-error">{previewError}</div> : null}
-
-            {!previewLoading && !previewError ? (
-              <div className="products-preview-body">
-                <div className="products-preview-gallery">
-                  {galleryImages.length ? (
-                    <>
-                      <button
-                        type="button"
-                        className="products-preview-hero"
-                        onClick={() => openZoom(activeHeroIndex)}
-                      >
-                        <img
-                          src={galleryImages[activeHeroIndex].image_url}
-                          alt={previewDetails?.product_name || previewProduct.name}
-                        />
-                      </button>
-                      {galleryImages.length > 1 ? (
-                        <div className="products-preview-thumbs">
-                          {galleryImages.map((img, index) => (
-                            <button
-                              key={img.id}
-                              type="button"
-                              className={
-                                index === activeHeroIndex
-                                  ? "products-preview-thumb is-active"
-                                  : "products-preview-thumb"
-                              }
-                              onClick={() => setHeroIndex(index)}
-                            >
-                              <img src={img.image_url} alt="" />
-                            </button>
-                          ))}
-                        </div>
-                      ) : null}
-                    </>
-                  ) : (
-                    <div className="products-list-banner-fallback">No Image</div>
-                  )}
-                </div>
-
-                <div className="products-preview-meta">
-                  <div className="products-preview-meta-head">
-                    <h3>{previewDetails?.product_name || previewProduct.name}</h3>
-                    <span className={previewProduct.isActive ? "products-status-pill is-active" : "products-status-pill is-inactive"}>
-                      {previewDetails?.status || previewProduct.status || "-"}
-                    </span>
-                  </div>
-                  <p>{previewProduct.categoryName}</p>
-                </div>
-
-                <div className="products-preview-section">
-                  <h4><Info size={14} /> Basic Info</h4>
-                  <div className="products-preview-grid">
-                    <div><span>Alias Name</span><strong>{previewDetails?.alias_name || "-"}</strong></div>
-                    <div><span>Code</span><strong>{previewDetails?.code || "-"}</strong></div>
-                    <div><span>Product Type</span><strong>{previewDetails?.product_type || "-"}</strong></div>
-                    <div><span>Sort Order</span><strong>{previewDetails?.sort_order ?? "-"}</strong></div>
-                  </div>
-                </div>
-
-                {previewDetails?.specs?.length ? (
-                  <div className="products-preview-section">
-                    <h4><Ruler size={14} /> Specification</h4>
-                    <div className="products-preview-grid">
-                      {previewDetails.specs.map((spec) => (
-                        <div key={spec.attribute_id}>
-                          <span>{attributeNameById.get(String(spec.attribute_id)) || "Attribute"}</span>
-                          <strong>{spec.value}</strong>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-
-                {previewDetails?.pricing ? (
-                  <div className="products-preview-section">
-                    <h4><Receipt size={14} /> Price Breakdown</h4>
-                    {(() => {
-                      const b = calcPriceBreakdown(previewDetails.pricing);
-                      return (
-                        <div className="products-preview-receipt">
-                          <div className="products-preview-receipt-row">
-                            <span>Total MRP</span>
-                            <strong>Rs {b.mrp.toFixed(2)}</strong>
-                          </div>
-                          {b.discAmt > 0 ? (
-                            <div className="products-preview-receipt-row is-deduction">
-                              <span>Discount ({previewDetails.pricing.discount_pct}%)</span>
-                              <strong>− Rs {b.discAmt.toFixed(2)}</strong>
-                            </div>
-                          ) : null}
-                          {b.transport > 0 ? (
-                            <div className="products-preview-receipt-row">
-                              <span>Transport Fee</span>
-                              <strong>+ Rs {b.transport.toFixed(2)}</strong>
-                            </div>
-                          ) : null}
-                          <div className="products-preview-receipt-row">
-                            <span>GST ({previewDetails.pricing.gst_pct}%)</span>
-                            <strong>+ Rs {b.gstAmt.toFixed(2)}</strong>
-                          </div>
-                          <div className="products-preview-receipt-row is-total">
-                            <span>Total Payable</span>
-                            <strong>Rs {b.total.toFixed(2)}</strong>
-                          </div>
-                          {previewDetails.pricing.member_price ? (
-                            <div className="products-preview-receipt-row is-member">
-                              <span><Tag size={12} /> Member Price</span>
-                              <strong>Rs {parseFloat(previewDetails.pricing.member_price).toFixed(2)}</strong>
-                            </div>
-                          ) : null}
-                        </div>
-                      );
-                    })()}
-                  </div>
-                ) : null}
-
-                {previewDetails?.subscription ? (
-                  <div className="products-preview-section">
-                    <h4><RefreshCw size={14} /> Subscription</h4>
-                    <div className="products-preview-grid">
-                      <div><span>Duration</span><strong>{formatSubscriptionDuration(previewDetails.subscription)}</strong></div>
-                      <div><span>Auto Renewal</span><strong>{previewDetails.subscription.auto_renewal ? "Yes" : "No"}</strong></div>
-                      {previewDetails.subscription.max_renewal_count ? (
-                        <div><span>Max Renewals</span><strong>{previewDetails.subscription.max_renewal_count}</strong></div>
-                      ) : null}
-                    </div>
-                  </div>
-                ) : null}
+          <div className="pm2" style={filterThemeStyle} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="pm2-head">
+              {galleryImages.length ? (
+                <button type="button" className="pm2-thumb" onClick={() => openZoom(activeHeroIndex)} aria-label="View photo">
+                  <img src={galleryImages[activeHeroIndex].image_url} alt="" />
+                </button>
+              ) : (
+                <span className="pm2-thumb empty" aria-hidden="true">
+                  <ImageIcon size={26} />
+                </span>
+              )}
+              <div className="pm2-title">
+                <h3>{previewDetails?.product_name || previewProduct.name}</h3>
+                <p>{previewProduct.categoryName}</p>
+                <span className={previewProduct.isActive ? "pm2-status on" : "pm2-status"}>
+                  <i aria-hidden="true" />
+                  {previewProduct.isActive ? "Active" : previewDetails?.status || previewProduct.status || "Inactive"}
+                </span>
               </div>
-            ) : null}
+              <button type="button" className="pm2-close" onClick={closePreview} aria-label="Close">
+                <X size={18} />
+              </button>
             </div>
 
-            {!previewLoading && !previewError && previewProduct ? (
-              <div className="products-preview-footer">
+            <div className="pm2-scroll">
+              {previewLoading ? <div className="products-empty">Loading details...</div> : null}
+              {previewError ? <div className="products-error">{previewError}</div> : null}
+
+              {!previewLoading && !previewError ? (
+                <>
+                  {galleryImages.length > 1 ? (
+                    <div className="pm2-thumbs">
+                      {galleryImages.map((img, index) => (
+                        <button
+                          key={img.id}
+                          type="button"
+                          className={index === activeHeroIndex ? "pm2-mini active" : "pm2-mini"}
+                          onClick={() => setHeroIndex(index)}
+                          aria-label={`Photo ${index + 1}`}
+                        >
+                          <img src={img.image_url} alt="" />
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {previewDetails?.pricing
+                    ? (() => {
+                        const b = calcPriceBreakdown(previewDetails.pricing);
+                        const memberPrice = previewDetails.pricing.member_price ? parseFloat(previewDetails.pricing.member_price) : null;
+                        const pay = memberPrice && Number.isFinite(memberPrice) ? memberPrice : b.total;
+                        return (
+                          <div className="pm2-price">
+                            <div className="pm2-price-row">
+                              <span>MRP</span>
+                              <strong>Rs {b.mrp.toFixed(2)}</strong>
+                            </div>
+                            {b.discAmt > 0 ? (
+                              <div className="pm2-price-row deduction">
+                                <span>Discount ({previewDetails.pricing.discount_pct}%)</span>
+                                <strong>− Rs {b.discAmt.toFixed(2)}</strong>
+                              </div>
+                            ) : null}
+                            {b.transport > 0 ? (
+                              <div className="pm2-price-row">
+                                <span>Transport</span>
+                                <strong>+ Rs {b.transport.toFixed(2)}</strong>
+                              </div>
+                            ) : null}
+                            <div className="pm2-price-row">
+                              <span>GST ({previewDetails.pricing.gst_pct}%)</span>
+                              <strong>+ Rs {b.gstAmt.toFixed(2)}</strong>
+                            </div>
+                            <div className="pm2-price-total">
+                              <span>Members pay</span>
+                              <strong>Rs {pay.toFixed(2)}</strong>
+                            </div>
+                          </div>
+                        );
+                      })()
+                    : null}
+
+                  <div className="pm2-grid">
+                    <div>
+                      <span>Type</span>
+                      <strong>
+                        {previewDetails?.product_type
+                          ? String(previewDetails.product_type).charAt(0).toUpperCase() + String(previewDetails.product_type).slice(1)
+                          : "Not set"}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>Code</span>
+                      <strong className={previewDetails?.code ? "" : "muted"}>{previewDetails?.code || "Not set"}</strong>
+                    </div>
+                    <div>
+                      <span>Alias name</span>
+                      <strong className={previewDetails?.alias_name ? "" : "muted"}>{previewDetails?.alias_name || "Not set"}</strong>
+                    </div>
+                    <div>
+                      <span>Sort order</span>
+                      <strong>{previewDetails?.sort_order ?? "Not set"}</strong>
+                    </div>
+                    {(previewDetails?.specs || []).map((spec) => (
+                      <div key={spec.attribute_id}>
+                        <span>{attributeNameById.get(String(spec.attribute_id)) || "Attribute"}</span>
+                        <strong>{spec.value}</strong>
+                      </div>
+                    ))}
+                    {previewDetails?.subscription ? (
+                      <>
+                        <div>
+                          <span>Duration</span>
+                          <strong>{formatSubscriptionDuration(previewDetails.subscription)}</strong>
+                        </div>
+                        <div>
+                          <span>Auto renewal</span>
+                          <strong>{previewDetails.subscription.auto_renewal ? "Yes" : "No"}</strong>
+                        </div>
+                        {previewDetails.subscription.max_renewal_count ? (
+                          <div>
+                            <span>Max renewals</span>
+                            <strong>{previewDetails.subscription.max_renewal_count}</strong>
+                          </div>
+                        ) : null}
+                      </>
+                    ) : null}
+                  </div>
+                </>
+              ) : null}
+            </div>
+
+            {!previewLoading && !previewError ? (
+              <div className="pm2-actions">
                 <button
                   type="button"
-                  className="products-mini-btn"
+                  className={previewProduct.isActive ? "pm2-btn danger" : "pm2-btn"}
+                  onClick={() => handleToggleStatus(previewProduct)}
+                  disabled={busyId === String(previewProduct.id) || !permissions.can_edit}
+                  title={!permissions.can_edit ? "You do not have edit access for products" : ""}
+                >
+                  <Power size={15} />
+                  {busyId === String(previewProduct.id) ? "Saving..." : previewProduct.isActive ? "Deactivate" : "Activate"}
+                </button>
+                <button
+                  type="button"
+                  className="pm2-btn primary"
                   onClick={() =>
                     navigate("/products/create", {
                       state: { editProductId: previewProduct.id, returnTo: "/products/list" },
@@ -899,18 +920,8 @@ function ProductListPage() {
                   disabled={!permissions.can_edit}
                   title={!permissions.can_edit ? "You do not have edit access for products" : ""}
                 >
-                  <Edit2 size={14} />
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  className={previewProduct.isActive ? "products-mini-btn danger" : "products-mini-btn"}
-                  onClick={() => handleToggleStatus(previewProduct)}
-                  disabled={busyId === String(previewProduct.id) || !permissions.can_edit}
-                  title={!permissions.can_edit ? "You do not have edit access for products" : ""}
-                >
-                  <Power size={14} />
-                  {busyId === String(previewProduct.id) ? "Saving..." : previewProduct.isActive ? "Deactivate" : "Activate"}
+                  <Edit2 size={15} />
+                  Edit product
                 </button>
               </div>
             ) : null}

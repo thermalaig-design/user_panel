@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import PageShell from "../../components/layout/PageShell";
+import RootTopbar from "../../components/layout/RootTopbar";
 import ProductsModuleCards from "../../components/products/ProductsModuleCards";
 import "./ProductsPage.css";
 
@@ -13,7 +14,10 @@ function ProductsPage() {
   }, []);
 
   return (
-    <PageShell title="Product Management">
+    <PageShell
+      title="Product Management"
+      headerContent={({ openMobileSidebar }) => <RootTopbar title="Product Management" openMobileSidebar={openMobileSidebar} />}
+    >
       <section className={`products-shell${cardsAnimateIn ? " modules-animate-in" : ""}`}>
         <div className="products-head">
           <h2>Modules</h2>
