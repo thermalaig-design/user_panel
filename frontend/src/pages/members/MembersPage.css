@@ -162,10 +162,6 @@
   flex-shrink: 0;
 }
 
-.members-module-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 24px 44px rgba(92, 156, 82, 0.3);
-}
 
 .members-module-card:focus-visible {
   outline: 3px solid rgba(169, 118, 66, 0.28);
@@ -177,9 +173,6 @@
     transition: none;
   }
 
-  .members-module-card:hover {
-    transform: none;
-  }
 }
 
 @media (max-width: 900px) {
@@ -202,5 +195,228 @@
 
   .members-module-copy h3 {
     font-size: 1.12rem;
+  }
+}
+
+/* ---- Membership: summary, actions, at a glance ---- */
+.mp2 {
+  max-width: 760px;
+  gap: 14px;
+  align-content: start;
+}
+
+.mp2-hero {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #cfe0f7;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #e3eefc, #d6e6fb);
+}
+
+.mp2-hero-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mp2-hero-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #fff;
+  color: #2563eb;
+}
+
+.mp2-hero-count {
+  display: block;
+  font-size: 1.9rem;
+  line-height: 1;
+  color: #0f172a;
+}
+
+.mp2-hero-label {
+  font-size: 0.85rem;
+  color: #44506a;
+}
+
+.mp2-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #1f2a44;
+}
+
+.mp2-progress {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #fff;
+}
+
+.mp2-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #1e3a8a;
+  background: var(--mp-accent, #1e3a8a);
+  transition: width 0.5s ease;
+}
+
+.mp2-hero-note {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #44506a;
+}
+
+.mp2-title {
+  margin: 6px 0 0;
+  font-size: 1.1rem;
+  color: #0f172a;
+}
+
+.mp2-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.mp2-action {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid #e8e1d4;
+  border-radius: 18px;
+  background: #fff;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+.mp2-action-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+}
+
+.mp2-action-icon.tone-teal { background: #ccfbf1; color: #0f766e; }
+.mp2-action-icon.tone-purple { background: #ede9fe; color: #7c3aed; }
+.mp2-action-icon.tone-blue { background: #dbeafe; color: #2563eb; }
+
+.mp2-action-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.mp2-action-copy strong {
+  font-size: 1rem;
+  color: #0f172a;
+}
+
+.mp2-action-copy span {
+  font-size: 0.8rem;
+  color: #57534e;
+}
+
+.mp2-chevron {
+  flex: 0 0 auto;
+  color: #78716c;
+}
+
+.mp2-glance {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mp2-tile {
+  display: grid;
+  gap: 6px;
+  align-content: center;
+  padding: 14px;
+  border: 0;
+  border-radius: 16px;
+  text-align: left;
+  font: inherit;
+}
+
+.mp2-tile span {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #44506a;
+}
+
+.mp2-tile strong {
+  font-size: 1.7rem;
+  line-height: 1;
+  color: #0f172a;
+}
+
+.mp2-tile.teal { background: #d5f3ee; }
+.mp2-tile.rose { background: #fde2e4; }
+.mp2-tile.mint { background: #d6f5e2; }
+
+.mp2-tile.report {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid #e8e1d4;
+  background: #fff;
+  cursor: pointer;
+}
+
+.mp2-tile.report span {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #be123c;
+}
+
+.mp2-tile.report svg {
+  flex: 0 0 auto;
+  color: #be123c;
+}
+
+.mp2-report-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.mp2-report-options button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 11px 8px;
+  border: 1px solid #e0d8c8;
+  border-radius: 12px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mp2-error {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #b91c1c;
+}
+
+@media (max-width: 640px) {
+  .mp2-action {
+    padding: 14px;
   }
 }

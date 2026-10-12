@@ -10,6 +10,7 @@ import {
 } from "../../services/executiveBodyService";
 import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./ExecutiveBodyPage.css";
+import { goBack } from "../../utils/navigation";
 
 const GROUPS_PER_PAGE = 8;
 const ROLE_TYPE_OPTIONS = ["committee", "elected"];
@@ -512,7 +513,7 @@ function ExecutiveBodyPage() {
       title="Executive Body"
       headerContent={({ openMobileSidebar }) => (
         <div className="executive-header module-page-header">
-          <button type="button" className="executive-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/quick-access")}>
+          <button type="button" className="executive-back-btn module-page-back" aria-label="Go back" onClick={() => goBack(navigate, "/quick-access")}>
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
