@@ -1,6 +1,8 @@
-import { CalendarClock, FolderHeart, Lock, Megaphone, Share2, ShieldCheck, Users, UserSquare2, X } from "lucide-react";
+import { ArrowLeftRight, CalendarClock, ChevronRight, Download, CloudDownload, FileText, FolderHeart, House, LayoutGrid, Lock, Megaphone, Package, Palette, Rocket, Share2, ShieldCheck, SquarePen, Users, UserSquare2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import PageLoader from "../../components/common/PageLoader";
+import PremiumFeatureModal from "../../components/common/PremiumFeatureModal";
 import PageShell from "../../components/layout/PageShell";
 import { isModuleEnabled, useModuleFlags } from "../../context/ModuleFlagsContext";
 import {
@@ -10,9 +12,24 @@ import {
   fetchProductsOverview,
   getAppDownloadsCacheKey
 } from "../../services/dashboardService";
+import { fetchTrustOptions } from "../../services/authService";
 import { fetchTrustPanelDetails } from "../../services/trustService";
+import { syncLoaderColor } from "../../utils/loaderTheme";
 import { peekCachedQuery, peekStaleCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./DashboardPage.css";
+
+// Temporarily hides Products Overview, Recent Notices, Upcoming Events and Community Highlights.
+const SHOW_DETAIL_SECTIONS = false;
+
+const UPDATE_ACTIONS = [
+  { key: "home", title: "Home Screen", subtitle: "Banners, gallery, sponsors", icon: House, tone: "red", to: "/home" },
+  { key: "post", title: "Post Update", subtitle: "Notice, event, achievement", icon: SquarePen, tone: "green", to: "/quick-access" },
+  { key: "members", title: "Members", subtitle: "Add or manage members", icon: Users, tone: "blue", to: "/members" },
+  { key: "look", title: "App Look", subtitle: "Logo, name, theme", icon: Palette, tone: "purple", to: "/setting" },
+  { key: "features", title: "Features", subtitle: "Show or hide sections", icon: LayoutGrid, tone: "amber", to: "/setting/features-control" },
+  { key: "products", title: "Products", subtitle: "Add or manage products", icon: Package, tone: "teal", to: "/products/app-display", moduleId: "products" },
+  { key: "sales", title: "Sales Engine", subtitle: "Campaigns and outreach", icon: Rocket, tone: "pink", to: "/sales-engine", moduleId: "sales-engine" }
+];
 
 function getSelectedTrust() {
   try {
@@ -97,19 +114,6 @@ function CountUpValue({ value, animate }) {
   return formatCount(displayValue);
 }
 
-function StatCard({ icon: Icon, tone, label, value, helper, animate }) {
-  return (
-    <article className={`dashboard-stat-card ${tone}`}>
-      <div className="dashboard-stat-icon">
-        <Icon size={20} />
-      </div>
-      <p>{label}</p>
-      <h3><CountUpValue value={value} animate={animate} /></h3>
-      <span>{helper}</span>
-    </article>
-  );
-}
-
 function displayValue(value, loading) {
   return loading ? "—" : value;
 }
@@ -146,39 +150,54 @@ function InsightCard({ icon: Icon, tone, label, value, helper, onClick }) {
   );
 }
 
-function DownloadsCard({ stats, onDownload, loading, animate, premium, subscriptionLoading }) {
-  const disableDownload = loading || subscriptionLoading;
-
+function KpiCard({ icon: Icon, tone, label, value, animate, pill, pillIcon: PillIcon, onClick, onPillClick, locked }) {
+  const clickable = Boolean(onClick);
   return (
-    <article className="dashboard-stat-card dashboard-downloads-card">
-      <div className="dashboard-downloads-head">
-        <div>
-          <p className="dashboard-downloads-title">App downloads</p>
-          <span className="dashboard-downloads-helper">Member app status</span>
-        </div>
-        <div className="dashboard-stat-icon dashboard-downloads-icon">
-          <FolderHeart size={20} />
-        </div>
+    <article
+      className={`dashboard-kpi-card ${tone}${clickable ? " clickable" : ""}`}
+      role={clickable ? "button" : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={
+        clickable
+          ? (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+    >
+      <div className="dashboard-kpi-icon">
+        <Icon size={22} />
       </div>
-
-      <div className="dashboard-downloads-grid">
-        <div className="dashboard-downloads-block downloaded">
-          <span>Downloaded</span>
-          <strong><CountUpValue value={stats.downloaded_count} animate={animate} /></strong>
-          <button type="button" onClick={() => onDownload("downloaded")} disabled={disableDownload}>
-            {premium ? null : <Lock size={15} />}
-            Download Report
-          </button>
-        </div>
-
-        <div className="dashboard-downloads-block not-downloaded">
-          <span>Not downloaded</span>
-          <strong><CountUpValue value={stats.not_downloaded_count} animate={animate} /></strong>
-          <button type="button" onClick={() => onDownload("not_downloaded")} disabled={disableDownload}>
-            {premium ? null : <Lock size={15} />}
-            Download Report
-          </button>
-        </div>
+      <div className="dashboard-kpi-body">
+        <p>{label}</p>
+        <h3>
+          <CountUpValue value={value} animate={animate} />
+          {locked ? <Lock size={14} className="dashboard-kpi-lock" aria-label="Premium" /> : null}
+        </h3>
+        {pill ? (
+          onPillClick ? (
+            <button
+              type="button"
+              className="dashboard-kpi-pill"
+              onClick={(event) => {
+                event.stopPropagation();
+                onPillClick();
+              }}
+            >
+              {PillIcon ? <PillIcon size={12} /> : null}
+              {pill}
+            </button>
+          ) : (
+            <span className="dashboard-kpi-pill">
+              {PillIcon ? <PillIcon size={12} /> : null}
+              {pill}
+            </span>
+          )
+        ) : null}
       </div>
     </article>
   );
@@ -240,34 +259,6 @@ function ProductsOverviewCard({ data, loading, onHeadingClick }) {
   );
 }
 
-function PremiumFeatureModal({ open, onClose }) {
-  if (!open) return null;
-
-  return (
-    <div className="dashboard-premium-overlay" role="presentation" onClick={onClose}>
-      <div
-        className="dashboard-premium-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="dashboard-premium-title"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <button type="button" className="dashboard-premium-close" onClick={onClose} aria-label="Close premium feature modal">
-          <X size={18} />
-        </button>
-        <div className="dashboard-premium-icon">
-          <Lock size={24} />
-        </div>
-        <h3 id="dashboard-premium-title">This is a premium feature</h3>
-        <p>Download reports are available with a premium subscription.</p>
-        <button type="button" className="dashboard-premium-buy-btn">
-          Buy Subscription
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function DashboardPage() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -321,6 +312,7 @@ function DashboardPage() {
   const [subscriptionLoading, setSubscriptionLoading] = useState(() => !subscriptionType);
   const [animateCounts, setAnimateCounts] = useState(false);
   const [cardsAnimateIn, setCardsAnimateIn] = useState(false);
+  const [switchingTrust, setSwitchingTrust] = useState(false);
   const [error, setError] = useState("");
   const [premiumModalOpen, setPremiumModalOpen] = useState(false);
   const countAnimationPlayedRef = useRef(false);
@@ -329,6 +321,10 @@ function DashboardPage() {
   const executiveBodyEnabled = isModuleEnabled(flags, "executive-bodies");
   const showExecutiveBodyInsights = !moduleFlagsLoading && executiveBodyEnabled;
   const isPremiumSubscription = String(subscriptionType || "").trim().toLowerCase() === "premium";
+
+  useEffect(() => {
+    if (activeTrustId) syncLoaderColor(activeTrustId);
+  }, [activeTrustId]);
 
   useEffect(() => {
     let active = true;
@@ -519,6 +515,23 @@ function DashboardPage() {
     }
   };
 
+  const handleSwitchTrust = async () => {
+    if (switchingTrust) return;
+    setSwitchingTrust(true);
+    try {
+      // Fetched on click so the 5-minute selection challenge is fresh.
+      const options = await fetchTrustOptions({ fresh: true });
+      if (!Array.isArray(options.trusts) || options.trusts.length < 2) return;
+      navigate("/auth/select-trust", {
+        state: { mode: "switch", trusts: options.trusts, currentTrustId: options.currentTrustId }
+      });
+    } catch (err) {
+      console.error("[trust] failed to load trusts for switching:", err?.message || err);
+    } finally {
+      setSwitchingTrust(false);
+    }
+  };
+
   const handleShareApp = async () => {
     const url = String(shareUrl || "").trim();
     if (!url) return;
@@ -547,45 +560,36 @@ function DashboardPage() {
     window.prompt("Copy app link", url);
   };
 
-  const statCards = useMemo(() => {
-    const data = dashboard || {};
-    return [
-      {
-        icon: Users,
-        tone: "gold",
-        label: "Total Members",
-        value: data.total_members || 0,
-        helper: "Registered trust members"
-      },
-      {
-        icon: UserSquare2,
-        tone: "blue",
-        label: "Panel Users",
-        value: data.panel_users || 0,
-        helper: "Users linked with this panel"
-      },
-      {
-        icon: CalendarClock,
-        tone: "green",
-        label: "Live Events",
-        value: data.live_events || 0,
-        helper: "Currently active events"
-      }
-    ];
-  }, [dashboard]);
-
   const electedMembers = Number(dashboard?.elected_members || 0);
   const committeeMembers = Number(dashboard?.committee_members || 0);
   const showLoadingState = refreshing && !dashboard;
 
   return (
-    <PageShell title="Dashboard">
+    <PageShell title="Dashboard" hideMobileMenu>
       <section className={`dashboard-page${cardsAnimateIn ? " dashboard-cards-animate-in" : ""}`}>
+        {switchingTrust ? <PageLoader overlay /> : null}
         <PremiumFeatureModal open={premiumModalOpen} onClose={() => setPremiumModalOpen(false)} />
 
+        {showLoadingState ? (
+          <PageLoader />
+        ) : (
+          <>
         <div className="dashboard-hero">
-          <div>
+          <div
+            className="dashboard-hero-switch"
+            role="button"
+            tabIndex={0}
+            aria-label="Switch app"
+            onClick={handleSwitchTrust}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                handleSwitchTrust();
+              }
+            }}
+          >
             <h2>{activeTrust?.name || "Selected Trust"}</h2>
+            <ArrowLeftRight size={14} className="dashboard-hero-switch-icon" aria-hidden="true" />
           </div>
           <div className="dashboard-hero-actions">
             <button
@@ -605,29 +609,121 @@ function DashboardPage() {
           </div>
         </div>
 
+        <section className="dashboard-edit-banner">
+          <div className="dashboard-edit-banner-text">
+            <h3>You’re editing your app</h3>
+            <p>Changes made here will appear in your member app.</p>
+          </div>
+          <img className="dashboard-edit-banner-art" src="/app-edit-icon.gif" alt="" aria-hidden="true" />
+          <div className="dashboard-edit-banner-mobile">
+            <img className="dashboard-edit-banner-art-mobile" src="/app-edit-icon.gif" alt="" aria-hidden="true" />
+            <button
+              type="button"
+              className="dashboard-share-app-btn"
+              onClick={handleShareApp}
+              disabled={!shareUrl}
+              title={!shareLoading && !shareUrl ? "App URL not available" : ""}
+            >
+              <span className="dashboard-share-app-glow" aria-hidden="true" />
+              <Share2 size={16} />
+              <span>Share your app</span>
+            </button>
+          </div>
+        </section>
+
+        <section className="dashboard-update-section">
+          <h3 className="dashboard-update-title">What would you like to update?</h3>
+          <div className="dashboard-update-grid">
+            {UPDATE_ACTIONS.filter((item) => !item.moduleId || moduleFlagsLoading || isModuleEnabled(flags, item.moduleId)).map(({ key, title, subtitle, icon: Icon, tone, to }) => (
+              <button
+                key={key}
+                type="button"
+                className="dashboard-update-card"
+                onClick={() => navigate(to)}
+              >
+                <span className={`dashboard-update-icon tone-${tone}`}>
+                  <Icon size={22} />
+                </span>
+                <span className="dashboard-update-text">
+                  <strong>{title}</strong>
+                  <span>{subtitle}</span>
+                </span>
+                <ChevronRight size={18} className="dashboard-update-chevron" />
+              </button>
+            ))}
+          </div>
+        </section>
+
         {error ? <section className="dashboard-panel error">{error}</section> : null}
 
         {!error ? (
           <>
             {refreshing ? <div className="dashboard-refresh-note">Refreshing dashboard data...</div> : null}
-            <section className="dashboard-stats-grid">
-              {statCards.map((item) => (
-                <StatCard key={item.label} {...item} value={displayValue(item.value, showLoadingState)} animate={animateCounts && !showLoadingState} />
-              ))}
-              <DownloadsCard
-                stats={
-                  showLoadingState
-                    ? { downloaded_count: "—", not_downloaded_count: "—" }
-                    : appDownloads
-                }
-                onDownload={handleDownload}
-                loading={downloadsLoading || showLoadingState}
+            <h3 className="dashboard-update-title">Your app at a glance</h3>
+            <section className="dashboard-kpi-grid">
+              <KpiCard
+                icon={Users}
+                tone="blue"
+                label="Members"
+                value={displayValue(dashboard?.total_members || 0, showLoadingState)}
                 animate={animateCounts && !showLoadingState}
-                premium={isPremiumSubscription}
-                subscriptionLoading={subscriptionLoading}
+                pill="Registered"
+              />
+              <KpiCard
+                icon={UserSquare2}
+                tone="teal"
+                label="Panel Users"
+                value={displayValue(dashboard?.panel_users || 0, showLoadingState)}
+                animate={animateCounts && !showLoadingState}
+                pill="Linked to panel"
+              />
+              <KpiCard
+                icon={Download}
+                tone="green"
+                label="Downloaded"
+                value={displayValue(appDownloads?.downloaded_count ?? 0, showLoadingState || downloadsLoading)}
+                animate={animateCounts && !showLoadingState}
+                pill={
+                  Number(dashboard?.total_members) > 0
+                    ? `${Math.round((Number(appDownloads?.downloaded_count || 0) / Number(dashboard.total_members)) * 100)}% of members`
+                    : "Report"
+                }
+                pillIcon={isPremiumSubscription ? Download : Lock}
+                onClick={() => handleDownload("downloaded")}
+                locked={!isPremiumSubscription && !subscriptionLoading}
+              />
+              <KpiCard
+                icon={CloudDownload}
+                tone="rose"
+                label="Not Downloaded"
+                value={displayValue(appDownloads?.not_downloaded_count ?? 0, showLoadingState || downloadsLoading)}
+                animate={animateCounts && !showLoadingState}
+                pill="Download report"
+                pillIcon={isPremiumSubscription ? Download : Lock}
+                onClick={() => handleDownload("not_downloaded")}
+                locked={!isPremiumSubscription && !subscriptionLoading}
+              />
+              <KpiCard
+                icon={CalendarClock}
+                tone="orange"
+                label="Live Events"
+                value={displayValue(dashboard?.live_events || 0, showLoadingState)}
+                animate={animateCounts && !showLoadingState}
+                pill={`${(dashboard?.upcoming_events || []).length} upcoming`}
+              />
+              <KpiCard
+                icon={FileText}
+                tone="purple"
+                label="Notices"
+                value={displayValue(dashboard?.announcements_sent || 0, showLoadingState)}
+                animate={animateCounts && !showLoadingState}
+                pill={`${(dashboard?.recent_notices || []).length} recent`}
+                onClick={() => navigate("/quick-access/noticeboard")}
               />
             </section>
 
+            {SHOW_DETAIL_SECTIONS ? (
+              <>
             <section className={`dashboard-main-grid${showProductsOverview ? " with-products" : ""}`}>
               {showProductsOverview ? (
                 <ProductsOverviewCard
@@ -734,8 +830,12 @@ function DashboardPage() {
                 </div>
               </article>
             </section>
+            </>
+          ) : null}
           </>
         ) : null}
+          </>
+        )}
       </section>
     </PageShell>
   );
