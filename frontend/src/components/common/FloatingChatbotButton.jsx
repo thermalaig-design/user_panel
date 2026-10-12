@@ -135,9 +135,6 @@ function FloatingChatbotButton() {
           strokeLinecap="round"
         />
       </svg>
-      <span className="floating-chatbot-wave" aria-hidden="true">
-        <span className="floating-chatbot-wave-hand">👋</span>
-      </span>
     </a>
   );
 }
