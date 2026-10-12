@@ -10,6 +10,7 @@ import {
 } from "../../services/contactTrustService";
 import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./ContactUsPage.css";
+import { goBack } from "../../utils/navigation";
 
 const initialForm = {
   facilityName: "",
@@ -146,7 +147,7 @@ function ContactUsPage() {
     setFormState(initialForm);
     setContactNumberError("");
     setError("");
-    navigate("/contact-us");
+    goBack(navigate, "/contact-us");
   };
 
   useEffect(() => {
@@ -306,7 +307,7 @@ function ContactUsPage() {
                 closeForm();
                 return;
               }
-              navigate("/setting");
+              goBack(navigate, "/setting");
             }}
           >
             <ArrowLeft size={18} />
