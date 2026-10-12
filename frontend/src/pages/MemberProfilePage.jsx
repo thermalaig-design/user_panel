@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Pencil, Plus, Search } from "lucide-react";
+import { ArrowLeft, Pencil, Plus, Search, Menu } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import PageShell from "../components/layout/PageShell";
 import { fetchExecutiveBodyByTrust } from "../services/executiveBodyService";
@@ -240,7 +240,7 @@ function matchesMemberSearch(member = {}, term = "") {
     .some((value) => String(value).toLowerCase().includes(query));
 }
 
-function ModuleHeader({ onBack }) {
+function ModuleHeader({ onBack, onMenu }) {
   return (
     <div className="module-page-header">
       <button type="button" className="member-profile-back module-page-back" onClick={onBack} aria-label="Go back">
@@ -249,6 +249,9 @@ function ModuleHeader({ onBack }) {
       <div className="module-page-copy">
         <h2>Member Profile</h2>
       </div>
+      <button type="button" className="module-page-menu" onClick={onMenu} aria-label="Open sidebar">
+        <Menu size={18} />
+      </button>
     </div>
   );
 }
@@ -1070,7 +1073,7 @@ function MemberProfilePage() {
   }
 
   return (
-    <PageShell title="Member Profile" headerContent={<ModuleHeader onBack={handleModuleBack} />}>
+    <PageShell title="Member Profile" headerContent={({ openMobileSidebar }) => <ModuleHeader onBack={handleModuleBack} onMenu={openMobileSidebar} />}>
       <section className="member-profile-page">
         <div className={`member-profile-grid ${routeRegId ? "detail-route" : ""} ${showDetailView ? "mobile-detail" : ""} ${viewMode === "list" ? "mobile-list" : ""}`}>
           <aside className="member-profile-sidebar">
