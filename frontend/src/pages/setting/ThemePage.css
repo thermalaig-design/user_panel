@@ -278,10 +278,6 @@
   box-shadow: 0 24px 46px rgba(87, 99, 255, 0.14);
 }
 
-.theme-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 24px 46px rgba(95, 72, 38, 0.12);
-}
 
 .theme-card-preview {
   width: 100%;
@@ -1482,5 +1478,379 @@
 
   .theme-card-body {
     padding: 14px;
+  }
+}
+
+/* ---- Theme list: mobile layout (heading + create, segmented tabs, 2-column cards) ---- */
+.theme-mobile-head,
+.theme-label-short,
+.theme-badge.applied-mobile,
+.theme-card-mini {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .page-shell-header .theme-page-header.module-page-header {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    grid-template-areas: "back copy menu";
+    row-gap: 0;
+    align-items: center;
+  }
+
+  .theme-page-header .module-page-copy {
+    text-align: center;
+  }
+
+  .theme-page-header .module-page-copy p,
+  .theme-page-header-actions {
+    display: none;
+  }
+
+  .theme-mobile-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .theme-mobile-head h2 {
+    margin: 0;
+    font-size: 1.15rem;
+    color: #0f172a;
+  }
+
+  .theme-mobile-create {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 9px 14px;
+    border: 1px solid #e0d8c8;
+    border-radius: 12px;
+    background: #fff;
+    color: #0f172a;
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .theme-filter-bar {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+    padding: 4px;
+    border-radius: 16px;
+    background: #ece3d3;
+  }
+
+  .theme-filter-btn {
+    justify-content: center;
+    gap: 8px;
+    padding: 9px 6px;
+    border: 0;
+    border-radius: 13px;
+    background: transparent;
+    color: #57534e;
+    font-size: 0.9rem;
+    box-shadow: none;
+  }
+
+  .theme-filter-btn span {
+    min-width: 22px;
+    height: 22px;
+    background: #d9d0c0;
+    color: #44403c;
+  }
+
+  .theme-filter-btn.active {
+    background: #fff;
+    color: #0f172a;
+    border: 0;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+  }
+
+  .theme-filter-btn.active span {
+    background: #1e3a8a;
+    background: var(--ta, #1e3a8a);
+    color: #fff;
+    color: var(--ta-text, #fff);
+  }
+
+  .theme-group-head {
+    display: none;
+  }
+
+  .theme-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .theme-card {
+    display: flex;
+    flex-direction: column;
+    border-radius: 16px;
+    border: 1px solid #e8e1d4;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  }
+
+  .theme-card.active {
+    border: 2px solid #16a34a;
+    background: #f1faf4;
+  }
+
+  /* The live theme preview stays inside the card, as before; just tinted per theme. */
+  .theme-card-preview-shell {
+    min-height: 206px;
+    background: #eef1fb;
+    background: color-mix(in srgb, var(--tc, #4f46e5) 12%, #fff);
+  }
+
+  .theme-card.active .theme-card-preview-shell {
+    background: #dcf3e4;
+  }
+
+  .theme-card-mini {
+    display: none !important;
+    place-items: center;
+    place-items: center;
+    height: 150px;
+    background: #eef1fb;
+    background: color-mix(in srgb, var(--tc, #4f46e5) 12%, #fff);
+  }
+
+  .theme-card.active .theme-card-mini {
+    background: #dcf3e4;
+  }
+
+  .theme-card-mini-phone {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 76px;
+    height: 118px;
+    padding: 0 0 8px;
+    overflow: hidden;
+    border: 3px solid #1f2937;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 6px 14px rgba(15, 23, 42, 0.14);
+  }
+
+  .theme-card-mini-phone i {
+    display: block;
+    flex: 0 0 auto;
+    margin: 0 8px;
+    border-radius: 3px;
+  }
+
+  .theme-card-mini-phone .mini-head {
+    height: 20px;
+    margin: 0 0 2px;
+    border-radius: 0;
+    background: var(--tc, #4f46e5);
+  }
+
+  .theme-card-mini-phone .mini-bar {
+    height: 8px;
+    background: #1f2937;
+  }
+
+  .theme-card-mini-phone .mini-dot {
+    width: 14px;
+    height: 14px;
+    background: var(--tc-btn, #4f46e5);
+  }
+
+  .theme-card-mini-phone .mini-line {
+    height: 5px;
+    background: #e5e7eb;
+  }
+
+  .theme-card-mini-phone .mini-line.short {
+    width: 24px;
+  }
+
+  .theme-card-body {
+    flex: 1;
+    gap: 10px;
+    padding: 10px;
+    border-top: 0;
+    background: transparent;
+    align-content: space-between;
+  }
+
+  .theme-card-top {
+    display: grid;
+    gap: 6px;
+    align-items: start;
+  }
+
+  .theme-card-top h3 {
+    font-size: 0.92rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .theme-card-badges {
+    justify-content: flex-start;
+    gap: 4px;
+  }
+
+  .theme-badge {
+    padding: 2px 8px;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .theme-badge.setu {
+    background: #ece7dc;
+    color: #57534e;
+    border-color: transparent;
+  }
+
+  .theme-badge.my {
+    background: #dbeafe;
+    color: #1d4ed8;
+    border-color: transparent;
+  }
+
+  .theme-badge.applied-mobile {
+    display: inline-block;
+    background: #d1fae5;
+    color: #047857;
+    border: 0;
+  }
+
+  .theme-label-long {
+    display: none;
+  }
+
+  .theme-label-short {
+    display: inline;
+  }
+
+  .theme-card-actions {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-top: 0;
+  }
+
+  .theme-card-actions .theme-action {
+    justify-content: center;
+    padding: 9px 6px;
+    border-radius: 10px;
+    font-size: 0.82rem;
+    font-weight: 700;
+  }
+
+  .theme-card-actions .theme-action svg {
+    display: none;
+  }
+
+  .theme-card-actions .theme-action-view {
+    order: 1;
+    border: 1px solid #e0d8c8;
+    background: #fff;
+    color: #0f172a;
+  }
+
+  .theme-card-actions .theme-action.apply {
+    order: 2;
+    border: 0;
+    background: #1e3a8a;
+    background: var(--ta, #1e3a8a);
+    color: #fff;
+    color: var(--ta-text, #fff);
+  }
+
+  .theme-card-actions .theme-action.ghost:not(.theme-action-view) {
+    order: 2;
+    border: 1px solid #e0d8c8;
+    background: #fff;
+    color: #0f172a;
+  }
+
+  /* The "Applied" badge replaces the Applied button in the card. */
+  .theme-card-actions .theme-action.applied {
+    display: none;
+  }
+
+  .theme-card-actions > :only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Edit: text button on desktop, pencil icon next to the name on mobile. */
+.theme-card-title-row {
+  min-width: 0;
+}
+
+.theme-card-edit-icon {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .theme-card-title-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .theme-card-edit-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid #e0d8c8;
+    border-radius: 8px;
+    background: #fff;
+    color: #0f172a;
+    cursor: pointer;
+  }
+
+  .theme-card-actions .theme-action-edit {
+    display: none;
+  }
+
+  .theme-card-actions.single {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Filter tabs: use the app font like the rest of the page. */
+.theme-filter-btn,
+.theme-filter-btn span {
+  font-family: inherit;
+}
+
+@media (max-width: 640px) {
+  .theme-filter-btn {
+    font-size: 0.88rem;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .theme-filter-btn span {
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .theme-filter-btn.active {
+    font-weight: 800;
+  }
+
+  .theme-mobile-create,
+  .theme-card-actions .theme-action {
+    font-family: inherit;
   }
 }

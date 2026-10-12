@@ -305,3 +305,251 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* ---- Features control: searchable card list ---- */
+.fc2 {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  max-width: 760px;
+}
+
+.fc2-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.fc2-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid #e5ddcf;
+  border-radius: 14px;
+  background: #fff;
+  color: #78716c;
+}
+
+.fc2-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 0.9rem;
+  color: #1c1917;
+}
+
+.fc2-filter {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 14px;
+  background: #ece3d3;
+}
+
+.fc2-filter button {
+  padding: 0 14px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: #57534e;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fc2-filter button.active {
+  background: #fff;
+  color: #0f172a;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+}
+
+.fc2-list {
+  display: grid;
+  gap: 10px;
+}
+
+.fc2-empty {
+  margin: 8px 0;
+  text-align: center;
+  color: #78716c;
+}
+
+.fc2-card {
+  border: 1px solid #e8e1d4;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+.fc2-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.fc2-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+
+.fc2-card.off .fc2-icon {
+  background: #ece7dc !important;
+  color: #78716c !important;
+}
+
+.fc2-icon.tone-0 { background: #fce7f3; color: #db2777; }
+.fc2-icon.tone-1 { background: #dbeafe; color: #2563eb; }
+.fc2-icon.tone-2 { background: #ede9fe; color: #7c3aed; }
+.fc2-icon.tone-3 { background: #d1fae5; color: #059669; }
+.fc2-icon.tone-4 { background: #ffe4d6; color: #c2410c; }
+.fc2-icon.tone-5 { background: #fef3c7; color: #d97706; }
+
+.fc2-main {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.fc2-main strong {
+  font-size: 1rem;
+  color: #0f172a;
+  overflow-wrap: anywhere;
+}
+
+.fc2-status {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #78716c;
+}
+
+.fc2-status.on {
+  color: #15803d;
+}
+
+.fc2-chevron {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #57534e;
+  cursor: pointer;
+}
+
+.fc2-chevron svg {
+  transition: transform 0.2s ease;
+}
+
+.fc2-card.open .fc2-chevron svg {
+  transform: rotate(180deg);
+}
+
+.fc2-switch.features-control-toggle.on {
+  background: var(--fc-accent, #166534);
+}
+
+.fc2-details {
+  display: grid;
+  gap: 12px;
+  padding: 4px 14px 14px;
+  border-top: 1px solid #f0ebe0;
+  padding-top: 12px;
+}
+
+.fc2-field {
+  display: grid;
+  gap: 6px;
+}
+
+.fc2-field > span {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #57534e;
+}
+
+.fc2-field input {
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid #e0d8c8;
+  border-radius: 10px;
+  background: #fffdf9;
+  font: inherit;
+  font-size: 0.95rem;
+  color: #1c1917;
+}
+
+.fc2-field input:focus {
+  outline: none;
+  border-color: var(--fc-accent, #166534);
+}
+
+.fc2-segment {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: #ece3d3;
+}
+
+.fc2-segment button {
+  padding: 10px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #57534e;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fc2-segment button.active {
+  background: #fff;
+  color: #0f172a;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+}
+
+.fc2-segment button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.fc2-fixed {
+  font-size: 0.9rem;
+  color: #57534e;
+}
+
+/* Selected options of the filter and the Show-in segment follow the app theme. */
+.fc2-filter button.active,
+.fc2-segment button.active {
+  background: #fff;
+  background: var(--fc-accent, #fff);
+  color: #0f172a;
+  color: var(--fc-accent-text, #0f172a);
+}
+
+.fc2-switch.features-control-toggle.on i {
+  background: #fff;
+}

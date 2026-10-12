@@ -13,6 +13,8 @@ import {
 import ThemeLivePreview from "./ThemeLivePreview";
 import { getCachedPageData, setCachedPageData } from "../../lib/trustPageDataCache";
 import "./ThemePage.css";
+import { goBack } from "../../utils/navigation";
+import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 
 const THEME_PAGE_CACHE_NS = "theme-page";
 
@@ -159,7 +161,10 @@ function ThemeCard({ theme, active, trustName, layoutOptions, onView, onApply, o
   const cardHomeLayout = [...new Set(theme.home_layout || [])].filter((key) => optionKeys.has(key));
 
   return (
-    <article className={active ? "theme-card active" : "theme-card"}>
+    <article
+      className={active ? "theme-card active" : "theme-card"}
+      style={{ "--tc": palette.navbar, "--tc-btn": palette.button }}
+    >
       <div
         className="theme-card-preview"
         role="button"
@@ -173,6 +178,15 @@ function ThemeCard({ theme, active, trustName, layoutOptions, onView, onApply, o
         }}
         aria-label={`View ${cardTitle}`}
       >
+        <div className="theme-card-mini" aria-hidden="true">
+          <span className="theme-card-mini-phone">
+            <i className="mini-head" />
+            <i className="mini-bar" />
+            <i className="mini-dot" />
+            <i className="mini-line" />
+            <i className="mini-line short" />
+          </span>
+        </div>
         <div className="theme-card-preview-shell">
           <div className="theme-card-preview-live">
             <ThemeLivePreview
@@ -190,25 +204,35 @@ function ThemeCard({ theme, active, trustName, layoutOptions, onView, onApply, o
 
       <div className="theme-card-body">
         <div className="theme-card-top">
-          <div>
+          <div className="theme-card-title-row">
             <h3 style={{ color: palette.heading }}>{cardTitle}</h3>
+            {canEdit ? (
+              <button type="button" className="theme-card-edit-icon" onClick={onEdit} aria-label={`Edit ${cardTitle}`}>
+                <Pencil size={15} />
+              </button>
+            ) : null}
           </div>
           <div className="theme-card-badges">
-            <span className={theme.is_my ? "theme-badge my" : "theme-badge setu"}>{theme.is_my ? "MY" : "SETU"}</span>
+            <span className={theme.is_my ? "theme-badge my" : "theme-badge setu"}>
+              <span className="theme-label-long">{theme.is_my ? "MY" : "SETU"}</span>
+              <span className="theme-label-short">{theme.is_my ? "My theme" : "Setu"}</span>
+            </span>
+            {active ? <span className="theme-badge applied-mobile">Applied</span> : null}
           </div>
         </div>
 
-        <div className="theme-card-actions">
+        <div className={active ? "theme-card-actions single" : "theme-card-actions"}>
           <button type="button" className={active ? "theme-action applied" : "theme-action apply"} onClick={onApply}>
             {active ? <Check size={16} /> : null}
             {active ? "Applied" : "Apply"}
           </button>
-          <button type="button" className="theme-action ghost" onClick={onView}>
+          <button type="button" className="theme-action ghost theme-action-view" onClick={onView}>
             <Eye size={16} />
-            View Theme
+            <span className="theme-label-long">View Theme</span>
+            <span className="theme-label-short">View</span>
           </button>
           {canEdit ? (
-            <button type="button" className="theme-action ghost" onClick={onEdit}>
+            <button type="button" className="theme-action ghost theme-action-edit" onClick={onEdit}>
               <Pencil size={16} />
               Edit
             </button>
@@ -1271,13 +1295,16 @@ export default function ThemePage() {
     }
   };
 
+  const themeColor = getLoaderColor();
+  const themeStyle = themeColor ? { "--ta": themeColor, "--ta-text": readableTextOn(themeColor) } : undefined;
+
   return (
     <PageShell
       title="Theme"
       hideMobileMenu
       headerContent={({ openMobileSidebar }) => (
         <div className="theme-page-header module-page-header">
-          <button type="button" className="theme-back-btn module-page-back" onClick={() => navigate("/setting")} aria-label="Back to settings">
+          <button type="button" className="theme-back-btn module-page-back" onClick={() => goBack(navigate, "/setting")} aria-label="Back to settings">
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
@@ -1296,7 +1323,15 @@ export default function ThemePage() {
         </div>
       )}
     >
-      <section className="theme-root-panel">
+      <section className="theme-root-panel" style={themeStyle}>
+        <div className="theme-mobile-head">
+          <h2>Choose a theme</h2>
+          <button type="button" className="theme-mobile-create" onClick={openCreateEditor}>
+            <Plus size={14} />
+            Create theme
+          </button>
+        </div>
+
         {error ? <div className="theme-error">{error}</div> : null}
 
         {loading ? <div className="theme-loading">Loading themes...</div> : null}
