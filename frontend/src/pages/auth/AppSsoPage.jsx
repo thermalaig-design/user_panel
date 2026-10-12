@@ -4,6 +4,8 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { loginBypass, selectLoginBypassTrust } from "../../services/authService";
 import { clearAuthSession } from "../../utils/authStorage";
 import { completeLoginAndNavigate } from "./postLoginTrustRouting";
+import AppManagerSplash from "../../components/common/AppManagerSplash";
+import PageLoader from "../../components/common/PageLoader";
 import "./SelectTrustPage.css";
 
 const EXPIRED_MESSAGE = "Automatic login expired. Please login normally.";
@@ -95,18 +97,13 @@ function AppSsoPage() {
 
   if (!bypassTrustChallenge && !pendingLogin) {
     return (
-      <div className="auth-flow-screen dark-theme">
-        <section className="auth-right-panel">
-          <div className="auth-box trust-box">
-            <p className="state-text">Signing you in...</p>
-          </div>
-        </section>
-      </div>
+      <AppManagerSplash />
     );
   }
 
   return (
     <div className="auth-flow-screen dark-theme">
+      {selectingId ? <PageLoader overlay /> : null}
       <section className="auth-left-panel trust-left">
         <div className="left-brand">Setu-Power Connects AI</div>
         <h1>Select your trust</h1>

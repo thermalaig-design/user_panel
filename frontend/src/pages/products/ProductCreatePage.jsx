@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Menu } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
+import PageLoader from "../../components/common/PageLoader";
 import PageShell from "../../components/layout/PageShell";
 import ProductCreateWizard from "../../components/products/ProductCreateWizard";
 import { api } from "../../lib/apiClient";
 import { invalidateSnapshotCache } from "../../lib/catalogSnapshotCache";
 import "react-toastify/dist/ReactToastify.css";
 import "./ProductsPage.css";
+import { goBack } from "../../utils/navigation";
 
 function readSelectedTrust() {
   try {
@@ -177,34 +179,30 @@ function ProductCreatePage() {
     <PageShell
       title="Products"
       hideMobileMenu
-      headerContent={
-        <div className="module-page-header">
+      headerContent={({ openMobileSidebar }) => (
+        <div className="module-page-header pw2-header">
           <button
             type="button"
             className="module-page-back products-back-btn"
             aria-label="Go back"
-            onClick={() => navigate(returnTo, { replace: true })}
+            onClick={() => goBack(navigate, returnTo)}
           >
             <ArrowLeft size={16} />
             <span>Back</span>
           </button>
           <div className="module-page-copy">
-            <h2>{editProductId ? "Edit Product" : "Create Product"}</h2>
-            <p>
-              {editProductId
-                ? "Update this product's details for the selected trust"
-                : "Add and manage a product for the selected trust"}
-            </p>
+            <span className="pw2-kicker">Products</span>
+            <h2>{editProductId ? "Edit product" : "New product"}</h2>
           </div>
+          <button type="button" className="module-page-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <Menu size={18} />
+          </button>
         </div>
-      }
+      )}
     >
       <section className="products-shell">
         {productLoading ? (
-          <div className="products-loading-card">
-            <Loader2 className="products-loading-spin" size={30} />
-            <span>Loading product...</span>
-          </div>
+          <PageLoader overlay />
         ) : productError ? (
           <div className="products-error">{productError}</div>
         ) : (

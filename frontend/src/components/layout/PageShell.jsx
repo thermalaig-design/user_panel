@@ -229,6 +229,12 @@ function PageShellLayout() {
     };
   }, [selectedTrust.name, selectedTrust.iconUrl]);
 
+  useEffect(() => {
+    const onChange = (event) => setIsAppPublic(Boolean(event.detail?.isPublic));
+    window.addEventListener("app-visibility-changed", onChange);
+    return () => window.removeEventListener("app-visibility-changed", onChange);
+  }, []);
+
   const handleTogglePrivacy = async () => {
     const trustId = getSelectedTrustId();
     if (!trustId || appPrivacySaving || !appPrivacyLoaded) return;
@@ -524,6 +530,7 @@ function PageShellLayout() {
 
 function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
   const controls = useContext(PageShellControlsContext);
+  const navigate = useNavigate();
 
   if (!controls) {
     // Not rendered under PageShellLayout (shouldn't normally happen) - render
@@ -531,7 +538,11 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
     return children;
   }
 
-  const { headerNode, isMobileSidebarOpen, openMobileSidebar, closeMobileSidebar, toggleMobileSidebar } = controls;
+  const { headerNode, isMobileSidebarOpen, closeMobileSidebar, toggleMobileSidebar } = controls;
+
+  // The menu button in a page's own header takes the user to the Dashboard
+  // instead of opening the sidebar.
+  const openMobileSidebar = () => navigate("/dashboard");
 
   const renderedHeaderContent =
     typeof headerContent === "function"

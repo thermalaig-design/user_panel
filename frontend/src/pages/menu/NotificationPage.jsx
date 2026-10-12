@@ -6,6 +6,7 @@ import { createNotification, deleteNotification, fetchNotifications, updateNotif
 import { fetchMembersFullDetailsByTrustId } from "../../services/membersService";
 import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./NotificationPage.css";
+import { goBack } from "../../utils/navigation";
 
 const initialForm = {
   title: "",
@@ -385,7 +386,7 @@ function NotificationPage() {
       title="Notification"
       headerContent={({ openMobileSidebar }) => (
         <div className="notification-header module-page-header">
-          <button type="button" className="notification-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/home")}>
+          <button type="button" className="notification-back-btn module-page-back" aria-label="Go back" onClick={() => goBack(navigate, "/home")}>
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">

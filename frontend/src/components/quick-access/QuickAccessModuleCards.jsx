@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  ArrowRight,
+  ChevronRight,
   Award,
   CalendarDays,
   ClipboardList,
@@ -25,7 +25,7 @@ const quickActionCards = [
   {
     id: "noticeboard",
     title: "Noticeboard",
-    description: "View notices and important updates",
+    description: "Post notices and important updates",
     accentClass: "violet",
     icon: ClipboardList,
     path: "/quick-access/noticeboard"
@@ -33,7 +33,7 @@ const quickActionCards = [
   {
     id: "events",
     title: "Events",
-    description: "Manage event updates and details",
+    description: "Add events, dates and details",
     accentClass: "blue",
     icon: CalendarDays,
     path: "/quick-access/events"
@@ -41,7 +41,7 @@ const quickActionCards = [
   {
     id: "facilities",
     title: "Facilities",
-    description: "Manage facilities updates and details",
+    description: "Update facilities and their details",
     accentClass: "teal",
     icon: Hospital,
     path: "/facilities"
@@ -49,7 +49,7 @@ const quickActionCards = [
   {
     id: "achievements",
     title: "Achievements",
-    description: "Open achievements module",
+    description: "Celebrate member and club wins",
     accentClass: "indigo",
     icon: Award,
     path: "/achievements"
@@ -209,7 +209,7 @@ function QuickAccessModuleCards() {
               <span className="quick-action-desc">{card.description}</span>
             </span>
             <span className="quick-action-arrow">
-              <ArrowRight className="quick-action-arrow-icon" />
+              <ChevronRight className="quick-action-arrow-icon" />
             </span>
           </button>
         );

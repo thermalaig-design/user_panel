@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { activateTrust, selectTrustForLogin } from "../../services/authService";
 import { completeLoginAndNavigate, completeTrustSwitchAndNavigate } from "./postLoginTrustRouting";
+import PageLoader from "../../components/common/PageLoader";
 import "./SelectTrustPage.css";
 
 // Normalizes the login_to_userpanel RPC's Trust-list shape
@@ -11,7 +12,7 @@ import "./SelectTrustPage.css";
 function normalizeTrust(trust) {
   return {
     id: trust?.trust_id || trust?.id || "",
-    name: trust?.trust_name || trust?.name || "Unnamed Trust",
+    name: trust?.trust_name || trust?.name || "Unnamed App",
     note: trust?.note || ""
   };
 }
@@ -60,7 +61,7 @@ function SelectTrustPage() {
         await completeTrustSwitchAndNavigate({ data, navigate });
       } catch (err) {
         // A 401 is already handled globally by sessionExpiryGuard (re-login).
-        setError("Unable to switch trust. Please try again.");
+        setError("Unable to switch app. Please try again.");
         console.error("[trust][switch] failed:", err?.message || err);
       } finally {
         setSelectingId("");
@@ -80,7 +81,7 @@ function SelectTrustPage() {
       const data = await selectTrustForLogin(trust.id, loginChallenge);
       await completeLoginAndNavigate({ data, navigate });
     } catch (err) {
-      setError(err?.message || "Unable to select this trust. Please try again.");
+      setError(err?.message || "Unable to select this app. Please try again.");
     } finally {
       setSelectingId("");
     }
@@ -103,16 +104,17 @@ function SelectTrustPage() {
 
   return (
     <div className="auth-flow-screen dark-theme">
+      {selectingId ? <PageLoader overlay /> : null}
       <section className="auth-left-panel trust-left">
         <div className="left-brand">Setu-Power Connects AI</div>
-        <h1>Select your trust</h1>
-        <p>Choose one trust to enter your user dashboard.</p>
+        <h1>Select your app</h1>
+        <p>Choose one app to enter your user dashboard.</p>
       </section>
 
       <section className="auth-right-panel">
         <div className="auth-box trust-box">
-          <h3>Choose a Trust</h3>
-          <p>Click on a trust to continue</p>
+          <h3>Choose an App</h3>
+          <p>Click on an app to continue</p>
 
           <div className="search-box">
             <Search size={16} />
@@ -120,13 +122,13 @@ function SelectTrustPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search trust..."
+              placeholder="Search app..."
             />
           </div>
 
           {error && <p className="state-text error">{error}</p>}
           {!hasTrusts && !error && (
-            <p className="state-text">No trusts found.</p>
+            <p className="state-text">No apps found.</p>
           )}
 
           {hasTrusts && (

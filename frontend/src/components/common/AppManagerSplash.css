@@ -1,0 +1,57 @@
+.app-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+  background: #f5ebde;
+  background: color-mix(in srgb, var(--loader-color, #f5ebde) 8%, #f5ebde);
+}
+
+.app-splash-art {
+  width: min(260px, 70vw);
+  height: auto;
+  margin-bottom: 8px;
+  animation: app-splash-in 0.6s ease-out both;
+}
+
+.app-splash h1 {
+  margin: 0;
+  font-size: clamp(1.4rem, 5vw, 1.9rem);
+  font-weight: 800;
+  color: #111a2e;
+  animation: app-splash-in 0.6s ease-out 0.12s both;
+}
+
+.app-splash p {
+  max-width: 320px;
+  margin: 0 0 18px;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  color: #57534e;
+  animation: app-splash-in 0.6s ease-out 0.22s both;
+}
+
+@keyframes app-splash-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-splash-art,
+  .app-splash h1,
+  .app-splash p {
+    animation: none;
+  }
+}

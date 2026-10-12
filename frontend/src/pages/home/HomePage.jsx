@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import PageShell from "../../components/layout/PageShell";
+import RootTopbar from "../../components/layout/RootTopbar";
+import EditingHeader from "../../components/common/EditingHeader";
 import HomeModuleCards from "../../components/home/HomeModuleCards";
 import "./HomePage.css";
 
@@ -13,11 +15,15 @@ function HomePage() {
   }, []);
 
   return (
-    <PageShell title="Home">
+    <PageShell
+      title="Home"
+      headerContent={({ openMobileSidebar }) => <RootTopbar title="Home" openMobileSidebar={openMobileSidebar} />}
+    >
       <section className={`home-shell${cardsAnimateIn ? " modules-animate-in" : ""}`}>
+        <EditingHeader showBanner={false} />
+
         <div className="home-head">
-          <h2>Modules</h2>
-          <p>Select a module to manage</p>
+          <h2>What would you like to manage?</h2>
         </div>
 
         <HomeModuleCards />

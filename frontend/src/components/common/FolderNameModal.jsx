@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 import "./FolderNameModal.css";
 
 function FolderNameModal({ open, title, label = "Folder name", initialValue = "", confirmLabel = "Save", busy = false, onCancel, onConfirm }) {
@@ -27,6 +28,9 @@ function FolderNameModal({ open, title, label = "Folder name", initialValue = ""
 
   if (!open) return null;
 
+  const themeColor = getLoaderColor();
+  const themeStyle = themeColor ? { "--folder-theme": themeColor, "--folder-theme-text": readableTextOn(themeColor) } : undefined;
+
   const trimmed = value.trim();
   const canSubmit = Boolean(trimmed) && !busy;
 
@@ -43,6 +47,7 @@ function FolderNameModal({ open, title, label = "Folder name", initialValue = ""
         role="dialog"
         aria-modal="true"
         aria-labelledby="folder-name-title"
+        style={themeStyle}
         onClick={(event) => event.stopPropagation()}
         onSubmit={handleSubmit}
       >

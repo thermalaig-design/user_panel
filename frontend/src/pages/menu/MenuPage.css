@@ -157,10 +157,6 @@
   color: #f3ffed;
 }
 
-.menu-module-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 24px 44px rgba(92, 156, 82, 0.3);
-}
 
 .menu-module-card:focus-visible {
   outline: 3px solid rgba(169, 118, 66, 0.28);

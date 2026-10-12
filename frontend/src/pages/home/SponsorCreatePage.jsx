@@ -1,9 +1,11 @@
-import { ArrowLeft, Menu } from "lucide-react";
+import { ArrowLeft, Building2, ImagePlus, Menu, Phone, Share2 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
+import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 import { createSponsor, updateSponsor, uploadSponsorImage } from "../../services/sponsorService";
 import "./SponsorPage.css";
+import { goBack } from "../../utils/navigation";
 
 function getSelectedTrust() {
   try {
@@ -383,12 +385,15 @@ function SponsorCreatePage() {
     }
   };
 
+  const themeColor = getLoaderColor();
+  const themeStyle = themeColor ? { "--sc-accent": themeColor, "--sc-accent-text": readableTextOn(themeColor) } : undefined;
+
   return (
     <PageShell
       title="Sponsors"
       headerContent={({ openMobileSidebar }) => (
         <div className="sponsor-topbar module-page-header">
-          <button type="button" className="sponsor-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/home/sponsor")}>
+          <button type="button" className="sponsor-back-btn module-page-back" aria-label="Go back" onClick={() => goBack(navigate, "/home/sponsor")}>
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
@@ -401,7 +406,7 @@ function SponsorCreatePage() {
         </div>
       )}
     >
-      <section className="sponsor-create-layout">
+      <section className="sponsor-create-layout sc2" style={themeStyle}>
         <section className="panel sponsor-preview-panel">
           <h3>Public Facing Card Preview</h3>
           <p className="muted">Only public-facing card preview</p>
@@ -423,12 +428,21 @@ function SponsorCreatePage() {
           </article>
         </section>
 
-        <section className="panel sponsor-form-panel">
-          <div className="title-row">
-            <h3>{isEditMode ? "Edit Sponsor" : "Add Sponsor"}</h3>
+        <div className="sc2-form">
+          <div className="sc2-title">
+            <h3>{isEditMode ? "Edit sponsor" : "Add sponsor"}</h3>
+            <p>Fill in the details members will see on the sponsor card.</p>
           </div>
           {error ? <p className="form-error">{error}</p> : null}
-          <p className="section-kicker">PUBLIC FACING CARD</p>
+
+          <section className="sc2-card">
+            <div className="sc2-card-head">
+              <span className="sc2-card-icon" aria-hidden="true"><Building2 size={18} /></span>
+              <div>
+                <h4>Sponsor card</h4>
+                <p className="sc2-hint">Public facing</p>
+              </div>
+            </div>
           <div className="sponsor-form-grid">
             <label>
               Name *
@@ -466,9 +480,18 @@ function SponsorCreatePage() {
               About
               <textarea rows={4} value={form.about} onChange={(e) => onFieldChange("about", e.target.value)} />
             </label>
-            <label className="full-row sponsor-upload">
-              <span>Photo URL (drag & drop)</span>
-              <span className="upload-hint">Max file size: 25 KB</span>
+          </div>
+          </section>
+
+          <section className="sc2-card">
+            <div className="sc2-card-head">
+              <span className="sc2-card-icon" aria-hidden="true"><ImagePlus size={18} /></span>
+              <div>
+                <h4>Photo</h4>
+                <p className="sc2-hint">Max file size: 25 KB</p>
+              </div>
+            </div>
+            <div className="sponsor-upload">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -503,10 +526,17 @@ function SponsorCreatePage() {
                   </div>
                 </div>
               ) : null}
-            </label>
-          </div>
+            </div>
+          </section>
 
-          <p className="section-kicker sponsor-section-gap">COMPANY DETAILS CARD</p>
+          <section className="sc2-card">
+            <div className="sc2-card-head">
+              <span className="sc2-card-icon" aria-hidden="true"><Phone size={18} /></span>
+              <div>
+                <h4>Contact details</h4>
+                <p className="sc2-hint">Company details card</p>
+              </div>
+            </div>
           <div className="sponsor-form-grid">
             <div className="stacked-field-group">
               {contactFields.map((index, itemIndex) => (
@@ -632,6 +662,18 @@ function SponsorCreatePage() {
               State
               <input value={form.state} onChange={(e) => onFieldChange("state", e.target.value)} />
             </label>
+          </div>
+          </section>
+
+          <section className="sc2-card">
+            <div className="sc2-card-head">
+              <span className="sc2-card-icon" aria-hidden="true"><Share2 size={18} /></span>
+              <div>
+                <h4>WhatsApp & social links</h4>
+                <p className="sc2-hint">Optional</p>
+              </div>
+            </div>
+          <div className="sponsor-form-grid">
             <label>
               WhatsApp No
               <input
@@ -668,15 +710,17 @@ function SponsorCreatePage() {
               <input value={form.linkedin} onChange={(e) => onFieldChange("linkedin", e.target.value)} />
             </label>
           </div>
-          <div className="form-actions">
-            <button type="button" className="soft-btn" onClick={() => navigate("/home/sponsor")}>
+          </section>
+
+          <div className="sc2-actions">
+            <button type="button" className="soft-btn" onClick={() => goBack(navigate, "/home/sponsor")}>
               Close
             </button>
             <button type="button" className="edit-btn" onClick={handleSaveSponsor} disabled={saving}>
               {saving ? "Saving..." : isEditMode ? "Update Sponsor" : "Save Sponsor"}
             </button>
           </div>
-        </section>
+        </div>
       </section>
     </PageShell>
   );

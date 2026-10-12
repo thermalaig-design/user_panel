@@ -6,6 +6,7 @@ import PermissionDeniedModal from "../components/common/PermissionDeniedModal";
 import { canViewModule, usePermissions } from "../context/PermissionsContext";
 import { isModuleEnabled, useModuleFlags } from "../context/ModuleFlagsContext";
 import { PageShellLayout } from "../components/layout/PageShell";
+import PageLoader from "../components/common/PageLoader";
 
 const LoginPage = lazyPage(() => import("../pages/auth/LoginPage"));
 const SelectTrustPage = lazyPage(() => import("../pages/auth/SelectTrustPage"));
@@ -37,6 +38,7 @@ const ProductsPage = lazyPage(() => import("../pages/products/ProductsPage"));
 const ProductCreatePage = lazyPage(() => import("../pages/products/ProductCreatePage"));
 const ProductCategoryCreatePage = lazyPage(() => import("../pages/products/ProductCategoryCreatePage"));
 const ProductCategoryHierarchyPage = lazyPage(() => import("../pages/products/ProductCategoryHierarchyPage"));
+const CategoryDetailPage = lazyPage(() => import("../pages/products/CategoryDetailPage"));
 const ProductListPage = lazyPage(() => import("../pages/products/ProductListPage"));
 const ProductAppDisplayPage = lazyPage(() => import("../pages/products/ProductAppDisplayPage"));
 const PurchaseDetailsPage = lazyPage(() => import("../pages/products/PurchaseDetailsPage"));
@@ -50,7 +52,7 @@ const ExecutiveBodyPage = lazyPage(() => import("../pages/members/ExecutiveBodyP
 const DirectoryDisplayPage = lazyPage(() => import("../pages/quick-access/DirectoryDisplayPage"));
 
 function RouteFallback() {
-  return <div className="route-fallback">Loading page...</div>;
+  return <PageLoader overlay />;
 }
 
 function withSuspense(PageComponent) {
@@ -199,6 +201,7 @@ function AppRoutes() {
       <Route path="/products" element={<ProtectedRoute moduleIds={["products", "order-history"]}>{withSuspense(ProductsPage)}</ProtectedRoute>} />
       <Route path="/products/create" element={<ProtectedRoute moduleId="products">{withSuspense(ProductCreatePage)}</ProtectedRoute>} />
       <Route path="/products/category-create" element={<ProtectedRoute moduleId="products">{withSuspense(ProductCategoryCreatePage)}</ProtectedRoute>} />
+      <Route path="/products/category/:categoryId" element={<ProtectedRoute moduleId="products">{withSuspense(CategoryDetailPage)}</ProtectedRoute>} />
       <Route path="/products/category-hierarchy" element={<ProtectedRoute moduleId="products">{withSuspense(ProductCategoryHierarchyPage)}</ProtectedRoute>} />
       <Route path="/products/list" element={<ProtectedRoute moduleId="products">{withSuspense(ProductListPage)}</ProtectedRoute>} />
       <Route path="/products/app-display" element={<ProtectedRoute moduleId="products">{withSuspense(ProductAppDisplayPage)}</ProtectedRoute>} />

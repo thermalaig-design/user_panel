@@ -1,11 +1,13 @@
-import { ArrowLeft, Menu, Pencil } from "lucide-react";
+import { ArrowLeft, ArrowUpDown, Image as ImageIcon, Menu, MoreVertical, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
+import PageLoader from "../../components/common/PageLoader";
 import FolderNameModal from "../../components/common/FolderNameModal";
 import { createFolder, deleteFolder, fetchFolders, updateFolder } from "../../services/galleryService";
 import { readModuleCache, writeModuleCache } from "../../utils/moduleCache";
 import "./GalleryPage.css";
+import { goBack } from "../../utils/navigation";
 
 function getSelectedTrust() {
   try {
@@ -98,8 +100,24 @@ function GalleryPage() {
     return list;
   }, [folders, search, sortBy]);
 
+  useEffect(() => {
+    if (!openMenuId) return undefined;
+    const closeMenu = (event) => {
+      if (event.target.closest?.(".card-menu, .edit-icon-btn")) return;
+      setOpenMenuId("");
+    };
+    document.addEventListener("pointerdown", closeMenu);
+    return () => document.removeEventListener("pointerdown", closeMenu);
+  }, [openMenuId]);
+
   const createFolderFromPrompt = () => {
     setFolderModal({ mode: "create" });
+  };
+
+  // Uploading (with its compression) lives on the album page; open it scrolled to the upload box.
+  const openAlbumForUpload = (folder) => {
+    setOpenMenuId("");
+    navigate(`/home/gallery/${folder.id}`, { state: { folder, permissions, focusUpload: true } });
   };
 
   const renameFolder = (folder) => {
@@ -169,7 +187,7 @@ function GalleryPage() {
       title="Gallery"
       headerContent={({ openMobileSidebar }) => (
         <div className="gallery-topbar module-page-header">
-          <button type="button" className="gallery-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/home")}>
+          <button type="button" className="gallery-back-btn module-page-back" aria-label="Go back" onClick={() => goBack(navigate, "/home")}>
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
@@ -182,65 +200,66 @@ function GalleryPage() {
         </div>
       )}
     >
-      <section className="gallery-page">
-        <div className="gallery-hero">
-          <div>
-            <p className="gallery-tag">VISUAL ARCHIVE</p>
-            <h3>Build a gallery that feels curated, not cluttered.</h3>
+      <section className="gallery-page gp2">
+        <div className="gp2-header">
+          <div className="gp2-header-top">
+            <span className="gp2-header-icon" aria-hidden="true">
+              <ImageIcon size={22} />
+            </span>
+            <div className="gp2-header-copy">
+              <strong>Photo albums</strong>
+              <span>Upload and manage photo albums</span>
+            </div>
+            <button type="button" className="gp2-new-btn" onClick={createFolderFromPrompt} disabled={!permissions.can_add}>
+              <Plus size={16} />
+              New
+            </button>
           </div>
-          <div className="gallery-stats">
+          <div className="gp2-stats">
             <article>
-              <p>Albums</p>
+              <span>Albums</span>
               <strong>{folders.length}</strong>
             </article>
             <article>
-              <p>Photos</p>
+              <span>Photos</span>
               <strong>{totalPhotos}</strong>
             </article>
-            <article className="gallery-space-card">
-              <p>Total Space</p>
+            <article>
+              <span>Space used</span>
               <strong>{totalSpaceLabel}</strong>
             </article>
           </div>
         </div>
 
-        <div className="panel">
-          <div className="albums-toolbar">
-            <div className="albums-toolbar-title">
-              <h4>Album cards</h4>
-              <p>Only folders for the selected trust are shown here.</p>
-            </div>
-            <input
-              className="albums-toolbar-search"
-              placeholder="Search folder..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <button
-              type="button"
-              className="new-btn albums-toolbar-new"
-              onClick={createFolderFromPrompt}
-              disabled={!permissions.can_add}
-            >
-              + New
-            </button>
-            <select
-              className="albums-toolbar-sort"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-            >
-              <option value="name_asc">Folder Name A-Z</option>
-              <option value="name_desc">Folder Name Z-A</option>
+        <div className="gp2-section-head">
+          <h3>Your albums</h3>
+          <p>Showing albums for {trust.name || "this app"} only</p>
+        </div>
+
+        <div className="gp2-tools">
+          <label className="gp2-search">
+            <Search size={16} aria-hidden="true" />
+            <input placeholder="Search albums" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </label>
+          <label className="gp2-sort">
+            <ArrowUpDown size={16} aria-hidden="true" />
+            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Sort albums">
+              <option value="name_asc">Name A–Z</option>
+              <option value="name_desc">Name Z–A</option>
               <option value="newest">Newest</option>
             </select>
-          </div>
+          </label>
+        </div>
 
-          {!error && permissionsLoaded && !permissions.can_view && !loading ? (
-            <p className="error-line">You do not have view access for gallery.</p>
-          ) : null}
+        {!error && permissionsLoaded && !permissions.can_view && !loading ? (
+          <p className="error-line">You do not have view access for gallery.</p>
+        ) : null}
 
-          {error ? <p className="error-line">{error}</p> : null}
+        {error ? <p className="error-line">{error}</p> : null}
 
+        {loading && !folders.length ? (
+          <PageLoader />
+        ) : filtered.length ? (
           <div className="album-grid">
             {filtered.map((folder) => (
               <article key={folder.id} className="album-card">
@@ -250,35 +269,86 @@ function GalleryPage() {
                   onClick={() => navigate(`/home/gallery/${folder.id}`, { state: { folder, permissions } })}
                 >
                   <div className={folder.cover_url ? "album-cover has-image" : "album-cover"}>
-                    {folder.cover_url ? <img src={folder.cover_url} alt={folder.name} /> : null}
+                    {folder.cover_url ? (
+                      <img src={folder.cover_url} alt={folder.name} loading="lazy" decoding="async" />
+                    ) : (
+                      <ImageIcon className="album-cover-icon" size={34} aria-hidden="true" />
+                    )}
+                    <span className="album-count-badge">
+                      <ImageIcon size={12} aria-hidden="true" />
+                      {folder.photos_count || 0}
+                    </span>
                   </div>
-                  <h5>{folder.name}</h5>
-                  <p>{folder.photos_count || 0} photos</p>
+                  <div className="album-meta">
+                    <h5>{folder.name}</h5>
+                    <p>
+                      {folder.photos_count || 0} {Number(folder.photos_count || 0) === 1 ? "photo" : "photos"}
+                    </p>
+                  </div>
                 </button>
 
                 <button
                   type="button"
                   className="edit-icon-btn"
+                  aria-label={`Options for ${folder.name}`}
+                  aria-haspopup="menu"
+                  aria-expanded={openMenuId === folder.id}
                   onClick={() => setOpenMenuId((id) => (id === folder.id ? "" : folder.id))}
                   disabled={!permissions.can_edit && !permissions.can_delete}
                 >
-                  <Pencil size={16} />
+                  <MoreVertical size={18} />
                 </button>
 
+                {permissions.can_add ? (
+                  <button
+                    type="button"
+                    className="album-add-btn"
+                    onClick={() => openAlbumForUpload(folder)}
+                    aria-label={`Add photos to ${folder.name}`}
+                  >
+                    <Plus size={14} />
+                    Add photos
+                  </button>
+                ) : null}
+
                 {openMenuId === folder.id ? (
-                  <div className="card-menu">
-                    <button type="button" onClick={() => renameFolder(folder)} disabled={!permissions.can_edit}>
-                      Rename folder
+                  <div className="card-menu" role="menu">
+                    <button type="button" role="menuitem" onClick={() => openAlbumForUpload(folder)} disabled={!permissions.can_add}>
+                      <Plus size={15} />
+                      Add photos
                     </button>
-                    <button type="button" className="danger" onClick={() => removeFolder(folder.id)} disabled={!permissions.can_delete}>
-                      Delete folder
+                    <button type="button" role="menuitem" onClick={() => renameFolder(folder)} disabled={!permissions.can_edit}>
+                      <Pencil size={15} />
+                      Rename
+                    </button>
+                    <button type="button" role="menuitem" className="danger" onClick={() => removeFolder(folder.id)} disabled={!permissions.can_delete}>
+                      <Trash2 size={15} />
+                      Delete
                     </button>
                   </div>
                 ) : null}
               </article>
             ))}
           </div>
-        </div>
+        ) : folders.length ? (
+          <p className="gp2-no-match">No albums match your search.</p>
+        ) : (
+          <div className="gp2-empty">
+            <div className="gp2-empty-art" aria-hidden="true">
+              <span className="back left" />
+              <span className="back right" />
+              <span className="front">
+                <ImageIcon size={30} />
+              </span>
+            </div>
+            <h4>No albums yet</h4>
+            <p>Create an album for an event or occasion, then add photos your members can browse.</p>
+            <button type="button" className="gp2-create-btn" onClick={createFolderFromPrompt} disabled={!permissions.can_add}>
+              <Plus size={16} />
+              Create first album
+            </button>
+          </div>
+        )}
       </section>
 
       <FolderNameModal

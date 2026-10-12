@@ -348,7 +348,8 @@
   margin: 0;
   font-size: clamp(1.47rem, 2.1vw, 1.95rem);
   color: #20160f;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: inherit;
+  font-weight: 700;
 }
 
 .page-shell-main {
@@ -603,5 +604,93 @@
 
   .menu-label {
     margin: 6px 8px 10px;
+  }
+}
+
+/* ---- Mobile topbar for module pages: back arrow | centered title | sidebar button ---- */
+.module-page-menu {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .page-shell-header .module-page-header {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .page-shell-header .module-page-header > .module-page-back {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    box-shadow: none;
+    color: #1f2937;
+  }
+
+  .page-shell-header .module-page-header > .module-page-copy {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    text-align: center;
+  }
+
+  .page-shell-header .module-page-header .module-page-copy h2 {
+    margin: 0;
+    overflow: hidden;
+    font-size: 1.15rem;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .page-shell-header .module-page-header .module-page-copy p {
+    display: none;
+  }
+
+  .page-shell-header .module-page-header > .module-page-menu,
+  .page-shell-header .module-page-header > button[aria-label="Open sidebar"] {
+    display: inline-flex !important;
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    border: 1px solid #d6bd9d;
+    border-radius: 10px;
+    background: #f7efe4;
+    color: #8b5a2b;
+    cursor: pointer;
+  }
+
+  /* Any extra header actions (Save, Create, ...) drop onto their own row. */
+  .page-shell-header .module-page-header > :not(.module-page-back):not(.module-page-copy):not(.module-page-menu):not([aria-label="Open sidebar"]) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* Main sections keep the plain title on desktop; back / sidebar buttons are for phones. */
+@media (min-width: 901px) {
+  .page-shell-header .root-topbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page-shell-header .root-topbar .module-page-back {
+    display: none;
+  }
+
+  .page-shell-header .root-topbar .module-page-copy h2 {
+    font-size: 1.65rem;
   }
 }

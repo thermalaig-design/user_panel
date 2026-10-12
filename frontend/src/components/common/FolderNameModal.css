@@ -11,7 +11,7 @@
 .folder-name-card {
   width: min(420px, 100%);
   border: 1px solid #e7d9c8;
-  border-radius: 22px;
+  border-radius: 12px;
   background: linear-gradient(180deg, #ffffff 0%, #fbf8f1 100%);
   box-shadow: 0 28px 72px rgba(32, 22, 15, 0.28);
   padding: 24px 22px 20px;
@@ -62,7 +62,7 @@
   min-height: 50px;
   border: 1px solid #d8c3a8;
   background: #f9fbff;
-  border-radius: 16px;
+  border-radius: 8px;
   padding: 0 16px;
   color: #1f2b44;
   font-size: 1rem;
@@ -72,7 +72,7 @@
 
 .folder-name-field input:focus {
   outline: none;
-  border-color: #a97642;
+  border-color: var(--folder-theme, #a97642);
 }
 
 .folder-name-actions {
@@ -83,7 +83,7 @@
 }
 
 .folder-name-btn {
-  border-radius: 14px;
+  border-radius: 8px;
   padding: 10px 20px;
   font-weight: 700;
   font-size: 0.92rem;
@@ -94,12 +94,15 @@
   border: 1px solid #d8dfef;
   background: #f4f7ff;
   color: #4050a8;
+  border-color: var(--folder-theme, #d8dfef);
+  background: color-mix(in srgb, var(--folder-theme, #4050a8) 10%, #fff);
+  color: var(--folder-theme, #4050a8);
 }
 
 .folder-name-btn.primary {
-  border: 1px solid #8f6033;
-  background: #a97642;
-  color: #fffaf3;
+  border: 1px solid var(--folder-theme, #8f6033);
+  background: var(--folder-theme, #a97642);
+  color: var(--folder-theme-text, #fffaf3);
 }
 
 .folder-name-btn.primary:disabled {
@@ -109,7 +112,7 @@
 
 @media (max-width: 640px) {
   .folder-name-card {
-    border-radius: 18px;
+    border-radius: 12px;
     padding: 20px 16px 16px;
   }
 

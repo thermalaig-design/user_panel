@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Box, CloudUpload, Image as ImageIcon, Sparkles, TreePine } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Image as ImageIcon, Menu } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
@@ -12,6 +12,8 @@ import "react-toastify/dist/ReactToastify.css";
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 import "../../components/products/ProductCreateWizard.css";
 import "./ProductsPage.css";
+import { goBack } from "../../utils/navigation";
+import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -51,12 +53,16 @@ function ProductCategoryCreatePage() {
   const [categories, setCategories] = useState([]);
   const [name, setName] = useState("");
   const [parentId, setParentId] = useState(location.state?.parentId ?? "");
+  const [placement, setPlacement] = useState(() => (location.state?.parentId ? "inside" : "root"));
   const [imageFile, setImageFile] = useState(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const redirectTimerRef = useRef(null);
   const [cropFile, setCropFile] = useState(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [parentOpen, setParentOpen] = useState(false);
+  const parentPickerRef = useRef(null);
 
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
 
@@ -161,11 +167,43 @@ function ProductCategoryCreatePage() {
     return { roots, children };
   }, [categories]);
 
+  useEffect(() => {
+    if (!parentOpen) return undefined;
+    const onDown = (event) => {
+      if (parentPickerRef.current && !parentPickerRef.current.contains(event.target)) setParentOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [parentOpen]);
+
   const topLevel = categories.filter((cat) => !cat.parent_id);
+
+  const parentOptions = useMemo(
+    () => [...categoryOptionGroups.roots, ...categoryOptionGroups.children].sort((a, b) => a.label.localeCompare(b.label)),
+    [categoryOptionGroups]
+  );
+
+  // "Shop > Parent > Child" trail shown under the form, built from the chosen parent.
+  const parentPath = useMemo(() => {
+    if (placement !== "inside" || !parentId) return [];
+    const match = parentOptions.find((cat) => String(cat.id) === String(parentId));
+    return match ? match.label.split(" > ") : [];
+  }, [placement, parentId, parentOptions]);
+
+  // Anything the user typed or picked (a pre-filled parent from navigation does not count).
+  const hasUnsavedInput = Boolean(name.trim() || imageFile);
+
+  const themeColor = getLoaderColor();
+  const themeStyle = themeColor ? { "--cc-accent": themeColor, "--cc-accent-text": readableTextOn(themeColor) } : undefined;
 
   const handleCreate = async () => {
     if (!name.trim()) {
       notifyError("Category name is required.");
+      return;
+    }
+
+    if (placement === "inside" && !parentId) {
+      notifyError("Choose a parent category, or switch to Main category.");
       return;
     }
 
@@ -208,6 +246,7 @@ function ProductCategoryCreatePage() {
       }
       setName("");
       setParentId("");
+      setPlacement("root");
       setImageFile(null);
       setImagePreviewUrl("");
       const notify = displayWarning ? toast.warn : toast.success;
@@ -250,13 +289,13 @@ function ProductCategoryCreatePage() {
     <PageShell
       title="Products"
       hideMobileMenu
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="module-page-header">
           <button
             type="button"
             className="module-page-back products-back-btn"
             aria-label="Back"
-            onClick={() => navigate(returnTo)}
+            onClick={() => goBack(navigate, returnTo)}
           >
             <ArrowLeft size={16} />
             <span>Back</span>
@@ -265,81 +304,22 @@ function ProductCategoryCreatePage() {
             <h2>Create Category</h2>
             <p>Add new categories & build your product tree.</p>
           </div>
+          <button type="button" className="module-page-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <Menu size={18} />
+          </button>
         </div>
-      }
+      )}
     >
-      <section className="category-create-shell">
-        <div className="category-create-main">
-          <div className="category-create-card-head">
-            <div className="category-create-title-badge">
-              <TreePine size={22} />
-            </div>
-            <div>
-              <h2>New Category</h2>
-              <p>Build your product tree step by step</p>
-            </div>
-          </div>
-
-          <label className="category-create-field">
-            <span>
-              <Sparkles size={16} /> Category Name *
-            </span>
-            <input
-              className="setu-input"
-              placeholder="e.g. mini skirt"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-
-          <label className="category-create-field">
-            <span>
-              <Box size={16} /> Parent Category
-            </span>
-            <select className="setu-input" value={parentId} onChange={(e) => setParentId(e.target.value)}>
-              <option value="">Root / Top Level Category</option>
-              {categoryOptionGroups.roots.length > 0 ? (
-                <optgroup label="Root Categories">
-                  {categoryOptionGroups.roots.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.label}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
-              {categoryOptionGroups.children.length > 0 ? (
-                <optgroup label="Child Categories">
-                  {categoryOptionGroups.children.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.label}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
-            </select>
-          </label>
-
-          <label className="category-create-field">
-            <span>
-              <ImageIcon size={16} /> Category Image
-            </span>
-            <div className="category-upload-zone">
+      <section className="cc2" style={themeStyle}>
+        <div className="cc2-card">
+          <div className="cc2-image-row">
+            <label className={imagePreviewUrl ? "cc2-upload has-image" : "cc2-upload"}>
               {imagePreviewUrl ? (
-                <div className="category-upload-selected">
-                  <div className="category-upload-selected-left">
-                    <img className="category-upload-thumb" src={imagePreviewUrl} alt={name || "Selected category"} />
-                    <span className="category-upload-file-name">
-                      {imageFile?.name || "Selected image"}
-                      {imageFile?.size ? ` — ${formatFileSize(imageFile.size)}` : ""}
-                    </span>
-                  </div>
-                  <span className="category-upload-change">Change</span>
-                </div>
+                <img src={imagePreviewUrl} alt={name || "Selected category"} />
               ) : (
                 <>
-                  <CloudUpload size={30} />
-                  <strong>Click to upload image</strong>
-                  <span>PNG, JPG — max 5MB</span>
+                  <ImageIcon size={24} />
+                  <span>Add image</span>
                 </>
               )}
               <input
@@ -366,66 +346,184 @@ function ProductCategoryCreatePage() {
                   e.target.value = "";
                 }}
               />
+            </label>
+            <div className="cc2-image-copy">
+              <strong>Category image</strong>
+              <p>Shown in the shop slider. Square images look best.</p>
+              <span className="cc2-chip">
+                PNG or JPG · max 5 MB
+                {imageFile?.size ? ` · ${formatFileSize(imageFile.size)}` : ""}
+              </span>
+              {imageFile ? (
+                <button
+                  type="button"
+                  className="cc2-remove-image"
+                  onClick={() => {
+                    setImageFile(null);
+                    setImagePreviewUrl("");
+                  }}
+                >
+                  Remove image
+                </button>
+              ) : null}
             </div>
+          </div>
+
+          <label className="cc2-field">
+            <span>
+              Name <em>*</em>
+            </span>
+            <input
+              className="cc2-input"
+              placeholder="e.g. Mini skirts"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
           </label>
 
-          <div className="category-create-actions">
+          <div className="cc2-field">
+            <span>Where should it go?</span>
+            <div className="cc2-segment" role="radiogroup" aria-label="Where should it go?">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={placement === "root"}
+                className={placement === "root" ? "active" : ""}
+                onClick={() => {
+                  setPlacement("root");
+                  setParentId("");
+                }}
+              >
+                Main category
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={placement === "inside"}
+                className={placement === "inside" ? "active" : ""}
+                onClick={() => setPlacement("inside")}
+              >
+                Inside another
+              </button>
+            </div>
+          </div>
+
+          {placement === "inside" ? (
+            <div className="cc2-field" ref={parentPickerRef}>
+              <span className="cc2-small">Parent category</span>
+              <div className="cc2-picker">
+                <button
+                  type="button"
+                  className={parentOpen ? "cc2-input cc2-picker-trigger open" : "cc2-input cc2-picker-trigger"}
+                  aria-haspopup="listbox"
+                  aria-expanded={parentOpen}
+                  onClick={() => setParentOpen((open) => !open)}
+                >
+                  <span className={parentId ? "" : "cc2-placeholder"}>
+                    {parentId ? parentPath.join(" › ") : "Select a category"}
+                  </span>
+                  <ChevronDown size={18} aria-hidden="true" />
+                </button>
+                {parentOpen ? (
+                  <ul className="cc2-picker-list" role="listbox">
+                    {parentOptions.length === 0 ? <li className="cc2-picker-empty">No categories yet</li> : null}
+                    {parentOptions.map((cat) => {
+                      const parts = cat.label.split(" > ");
+                      const own = parts[parts.length - 1];
+                      const trail = parts.slice(0, -1).join(" › ");
+                      const selected = String(cat.id) === String(parentId);
+                      return (
+                        <li key={cat.id} role="option" aria-selected={selected}>
+                          <button
+                            type="button"
+                            className={selected ? "cc2-picker-option selected" : "cc2-picker-option"}
+                            style={{ paddingLeft: `${12 + (parts.length - 1) * 16}px` }}
+                            onClick={() => {
+                              setParentId(cat.id);
+                              setParentOpen(false);
+                            }}
+                          >
+                            <span className={parts.length > 1 ? "cc2-picker-mark branch" : "cc2-picker-mark bullet"} aria-hidden="true" />
+                            <span className="cc2-picker-name">{own}</span>
+                            {trail ? <span className="cc2-picker-trail">in {trail}</span> : null}
+                            {selected ? <Check size={16} aria-hidden="true" /> : null}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="cc2-find">
+            <span>Members will find it here</span>
+            <div className="cc2-crumbs">
+              {parentPath.map((part, index) => (
+                <span key={`${part}-${index}`} className="cc2-crumb-part">
+                  {part}
+                  <ChevronRight size={14} aria-hidden="true" />
+                </span>
+              ))}
+              <b className="cc2-new-pill">{name.trim() || "New category"}</b>
+            </div>
+          </div>
+
+          {error ? <div className="products-error">{error}</div> : null}
+
+          <div className="cc2-actions">
             <button
               type="button"
-              className="products-action-btn"
+              className="cc2-btn"
+              onClick={() => (hasUnsavedInput ? setConfirmDiscard(true) : goBack(navigate, returnTo))}
+              disabled={busy}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="cc2-btn primary"
               onClick={handleCreate}
               disabled={busy || !permissions.can_add}
               title={!permissions.can_add ? "You do not have add access for products" : ""}
             >
-              <Sparkles size={16} />
-              {busy ? "Saving..." : "Add Category"}
-            </button>
-            <button type="button" className="products-mini-btn" onClick={() => navigate("/products/category-hierarchy")}>
-              Reset
+              {busy ? "Saving..." : "Save category"}
             </button>
           </div>
-          {error ? <div className="products-error">{error}</div> : null}
         </div>
-
-        <aside className="category-create-sidebar">
-          <div className="category-preview-card">
-            <div className="category-preview-header">
-              <span>LIVE PREVIEW</span>
-              <span className="preview-dot" />
-            </div>
-            <div className="category-preview-body">
-              <div className="preview-icon">
-                {imagePreviewUrl ? (
-                  <img className="category-preview-image" src={imagePreviewUrl} alt={name || "Preview"} />
-                ) : (
-                  <ImageIcon size={34} />
-                )}
-              </div>
-              <strong>{name || "Category Name"}</strong>
-            </div>
-          </div>
-
-          <div className="category-stats-card">
-            <div className="category-stat-row">
-              <strong>{categories.length}</strong>
-              <span>Total Categories</span>
-            </div>
-            <div className="category-stat-row">
-              <strong>{topLevel.length}</strong>
-              <span>Root Categories</span>
-            </div>
-            <div className="category-stat-row">
-              <strong>{Math.max(categories.length - topLevel.length, 0)}</strong>
-              <span>Sub-Categories</span>
-            </div>
-          </div>
-
-          <button type="button" className="category-hierarchy-link" onClick={() => navigate("/products/category-hierarchy")}>
-            <TreePine size={18} />
-            View Full Hierarchy
-          </button>
-        </aside>
       </section>
+
+      {confirmDiscard ? (
+        <div className="crop-confirm-overlay" role="presentation" onClick={() => setConfirmDiscard(false)}>
+          <div
+            className="crop-confirm"
+            style={themeStyle ? { "--ta": themeStyle["--cc-accent"], "--ta-text": themeStyle["--cc-accent-text"] } : undefined}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="discard-category-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h4 id="discard-category-title">Discard this category?</h4>
+            <p>What you entered won't be saved.</p>
+            <div className="crop-confirm-actions">
+              <button type="button" className="crop-confirm-btn" onClick={() => setConfirmDiscard(false)}>
+                Keep editing
+              </button>
+              <button
+                type="button"
+                className="crop-confirm-btn danger"
+                onClick={() => {
+                  setConfirmDiscard(false);
+                  goBack(navigate, returnTo);
+                }}
+              >
+                Yes, discard
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {cropFile ? (
         <CategoryPhotoCropModal

@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { fetchDirectoryDisplayRoles, updateDirectoryDisplayRole } from "../../services/directoryDisplayService";
 import "./DirectoryDisplayPage.css";
+import { goBack } from "../../utils/navigation";
 
 function getSelectedTrust() {
   try {
@@ -77,7 +78,7 @@ function DirectoryDisplayPage() {
       title="Directory Display"
       headerContent={({ openMobileSidebar }) => (
         <div className="directory-display-header module-page-header">
-          <button type="button" className="directory-display-back module-page-back" aria-label="Go back" onClick={() => navigate("/quick-access")}>
+          <button type="button" className="directory-display-back module-page-back" aria-label="Go back" onClick={() => goBack(navigate, "/quick-access")}>
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
