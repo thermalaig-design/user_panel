@@ -148,10 +148,6 @@
   color: #f3ffed;
 }
 
-.quick-action-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 18px 34px rgba(92, 156, 82, 0.24);
-}
 
 .quick-action-card:focus-visible {
   outline: 3px solid rgba(169, 118, 66, 0.28);

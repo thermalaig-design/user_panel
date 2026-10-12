@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import NoticeboardWorkspace from "../../components/quick-access/NoticeboardWorkspace";
 import "./QuickAccessPage.css";
+import { goBack } from "../../utils/navigation";
 
 function NoticeboardPage() {
   const navigate = useNavigate();
@@ -12,7 +13,7 @@ function NoticeboardPage() {
       title="Noticeboard"
       headerContent={({ openMobileSidebar }) => (
         <div className="sponsor-topbar module-page-header">
-          <button type="button" className="sponsor-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/quick-access")}>
+          <button type="button" className="sponsor-back-btn module-page-back" aria-label="Go back" onClick={() => goBack(navigate, "/quick-access")}>
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
