@@ -1,5 +1,5 @@
-import { ArrowLeft, Menu } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, Camera, Image as ImageIcon, Menu, Pencil, Trash2, Upload } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import FolderNameModal from "../../components/common/FolderNameModal";
@@ -14,6 +14,7 @@ import {
 } from "../../services/galleryService";
 import { readModuleCache, writeModuleCache } from "../../utils/moduleCache";
 import "./GalleryPage.css";
+import { goBack } from "../../utils/navigation";
 
 function getSelectedTrust() {
   try {
@@ -51,7 +52,8 @@ function GalleryFolderPage() {
     return cached?.data || [];
   });
   const [permissions, setPermissions] = useState(initialPermissions);
-  const [editMode, setEditMode] = useState(false);
+  const [addedCount, setAddedCount] = useState(0);
+  const fileInputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
   const [uploadNote, setUploadNote] = useState("");
   const [renameOpen, setRenameOpen] = useState(false);
@@ -113,6 +115,7 @@ function GalleryFolderPage() {
   };
 
   const doDeleteFolder = async () => {
+    if (!window.confirm(`Delete album "${folder?.name || "this album"}" and all its photos?`)) return;
     await deleteFolder(folderId, userId);
     navigate("/home/gallery");
   };
@@ -215,6 +218,7 @@ function GalleryFolderPage() {
     }
 
     setUploading(true);
+    setAddedCount(0);
     setUploadNote("Uploading...");
     try {
       for (let index = 0; index < files.length; index += 1) {
@@ -243,13 +247,27 @@ function GalleryFolderPage() {
       }
 
       await load();
-      setUploadNote(`Upload complete. ${files.length} photos added.`);
+      setAddedCount(files.length);
+      setUploadNote(`Upload complete. ${files.length} ${files.length === 1 ? "photo" : "photos"} added.`);
     } catch (err) {
       setUploadNote(err.message || "Upload failed");
     } finally {
       setUploading(false);
     }
   };
+
+  // Arriving from "Add photos" on an album card: bring the upload box into view.
+  useEffect(() => {
+    if (!location.state?.focusUpload) return undefined;
+    const timer = window.setTimeout(() => {
+      const panel = document.getElementById("gallery-upload-panel");
+      if (!panel) return;
+      panel.scrollIntoView({ behavior: "smooth", block: "center" });
+      panel.classList.add("upload-panel-pulse");
+      window.setTimeout(() => panel.classList.remove("upload-panel-pulse"), 1800);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [location.state?.focusUpload]);
 
   const onDrop = async (event) => {
     event.preventDefault();
@@ -287,7 +305,7 @@ function GalleryFolderPage() {
             type="button"
             className="gallery-back-btn module-page-back"
             aria-label="Go back"
-            onClick={() => navigate("/home/gallery")}
+            onClick={() => goBack(navigate, "/home/gallery")}
           >
             <ArrowLeft size={18} />
           </button>
@@ -301,140 +319,130 @@ function GalleryFolderPage() {
         </div>
       )}
     >
-      <section className="gallery-page">
-        <div className="panel">
-          <div className="albums-head">
-            <div>
-              <h4>{folder?.name || "Folder"}</h4>
-              <p>
-                {folder?.description || "Album overview"}
-                <span className="folder-size-meta"> · {photos.length} photos · {totalFolderSizeLabel}</span>
-              </p>
-            </div>
-            <div className="folder-head-actions">
+      <section className="gallery-page gf2">
+        <article className="gf2-card gf2-album">
+          <div className={coverPhoto?.public_url ? "gf2-cover has-image" : "gf2-cover"}>
+            {coverPhoto?.public_url ? (
+              <img src={coverPhoto.public_url} alt="Album cover" />
+            ) : (
+              <div className="gf2-cover-empty">
+                <span className="gf2-cover-icon" aria-hidden="true">
+                  <ImageIcon size={24} />
+                </span>
+                <span>No cover photo yet</span>
+              </div>
+            )}
+            {permissions.can_add ? (
               <button
                 type="button"
-                className="new-btn"
-                onClick={() => setEditMode((s) => !s)}
-                disabled={!permissions.can_edit}
+                className="gf2-set-cover"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading}
               >
-                {editMode ? "Close Edit" : "Edit Folder"}
+                <Camera size={14} />
+                Set cover
               </button>
-              <button
-                type="button"
-                className="danger-btn"
-                onClick={doDeleteFolder}
-                disabled={!permissions.can_delete}
-              >
-                Delete Folder
-              </button>
-            </div>
+            ) : null}
           </div>
 
-          {editMode ? (
-            <div className="folder-edit-actions">
-              <button type="button" className="ghost" onClick={doRename} disabled={!permissions.can_edit}>
-                Rename Folder
-              </button>
-              <button type="button" className="done" onClick={() => setEditMode(false)}>
-                Done
-              </button>
-            </div>
-          ) : null}
-        </div>
-
-        <div className="gallery-grid">
-          <div className="panel">
-            <div className="showcase-card">
-              <div className="showcase-top">
-                <p className="gallery-tag">SELECTED ALBUM</p>
-                <span className="count-pill">{photos.length} photos</span>
+          <div className="gf2-album-body">
+            <div className="gf2-album-title">
+              <div>
+                <h3>{folder?.name || "Folder"}</h3>
+                <p>
+                  {photos.length} {photos.length === 1 ? "photo" : "photos"} · {totalFolderSizeLabel} used
+                </p>
               </div>
-              <h4>{folder?.name || "Folder"}</h4>
-              <p>Cover</p>
-              <div className="showcase-cover">
-                {coverPhoto?.public_url ? (
-                  <img src={coverPhoto.public_url} alt="cover" />
-                ) : (
-                  <div className="placeholder">No cover yet</div>
-                )}
-              </div>
+              <span className="gf2-badge">Album</span>
+            </div>
+
+            <div className="gf2-album-actions">
+              <button type="button" className="gf2-btn" onClick={doRename} disabled={!permissions.can_edit}>
+                <Pencil size={15} />
+                Edit album
+              </button>
+              <button type="button" className="gf2-btn danger" onClick={doDeleteFolder} disabled={!permissions.can_delete}>
+                <Trash2 size={15} />
+                Delete
+              </button>
             </div>
           </div>
+        </article>
 
-          <div className="panel">
-            <h4>Add Photos</h4>
-            <label
-              className={`drop-zone ${!permissions.can_add ? "disabled" : ""} ${uploading ? "busy" : ""}`}
-              onDragOver={(e) => {
-                e.preventDefault();
-                if (!permissions.can_add || uploading) {
-                  e.dataTransfer.dropEffect = "none";
-                  return;
-                }
-                e.dataTransfer.dropEffect = "copy";
-              }}
-              onDrop={onDrop}
-            >
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                onChange={onPickFiles}
-                style={{ display: "none" }}
-                disabled={!permissions.can_add || uploading}
-              />
-              <strong>{permissions.can_add ? "Drag & drop images here" : "Upload disabled"}</strong>
-              <span>
-                {permissions.can_add ? "or click to upload multiple images" : "You do not have add access for gallery"}
-              </span>
-            </label>
-            <p className="upload-help">Max {MAX_FILES} images | 100KB each | JPG/JPEG/PNG</p>
-            {uploadNote ? <p className="upload-note">{uploadNote}</p> : null}
-            {uploading ? <p className="upload-note">Please wait, processing images...</p> : null}
+        <article className="gf2-card upload-panel" id="gallery-upload-panel">
+          <div className="gf2-card-head">
+            <h4>Add photos</h4>
+            <span>
+              {addedCount} of {MAX_FILES} added
+            </span>
           </div>
-        </div>
+          <label
+            className={`gf2-drop ${!permissions.can_add ? "disabled" : ""} ${uploading ? "busy" : ""}`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (!permissions.can_add || uploading) {
+                e.dataTransfer.dropEffect = "none";
+                return;
+              }
+              e.dataTransfer.dropEffect = "copy";
+            }}
+            onDrop={onDrop}
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={onPickFiles}
+              style={{ display: "none" }}
+              disabled={!permissions.can_add || uploading}
+            />
+            <span className="gf2-drop-icon" aria-hidden="true">
+              <Upload size={22} />
+            </span>
+            <strong>
+              {!permissions.can_add ? "Upload disabled" : uploading ? "Uploading…" : "Tap to upload photos"}
+            </strong>
+            <span>
+              {permissions.can_add ? "or drag and drop them here" : "You do not have add access for gallery"}
+            </span>
+          </label>
+          <div className="gf2-chips">
+            <span>Up to {MAX_FILES} photos</span>
+            <span>{MAX_BYTES / 1024} KB each</span>
+            <span>JPG or PNG</span>
+          </div>
+          {uploadNote ? <p className="gf2-note">{uploadNote}</p> : null}
+        </article>
 
-        <div className="panel">
-          <div className="photos-head">
-            <div>
-              <h4>Photo cards</h4>
-              <p>
-                {folder?.name || "-"}
-                <span className="folder-size-meta"> · {totalFolderSizeLabel}</span>
-              </p>
-            </div>
-            <span className="count-pill soft">{photos.length}</span>
+        <article className="gf2-card">
+          <div className="gf2-card-head">
+            <h4>
+              Photos <em className="gf2-count">{photos.length}</em>
+            </h4>
+            <span>{totalFolderSizeLabel}</span>
           </div>
-          <div className="photo-cards">
-            {photos.length === 0 ? <p>No photos yet.</p> : null}
-            {photos.map((photo, idx) => (
-              <article key={photo.id} className="photo-card">
-                <div className="photo-preview">
-                  <span className="photo-index">{String(idx + 1).padStart(2, "0")}</span>
-                  <span className="photo-size-badge">
-                    {Number(photo.size || 0) > 1024
-                      ? `${(Number(photo.size || 0) / 1024).toFixed(1)} MB`
-                      : `${Number(photo.size || 0).toFixed(0)} KB`}
-                  </span>
-                  {photo.public_url ? (
-                    <img src={photo.public_url} alt={`photo-${idx + 1}`} />
-                  ) : (
-                    <div className="placeholder">No Preview</div>
-                  )}
-                  <div className="photo-name-overlay">{folder?.name || "Album"}</div>
-                </div>
-                <div className="photo-actions">
-                  {editMode ? (
-                    <button type="button" className="danger" onClick={() => removePhoto(photo.id)} disabled={!permissions.can_delete}>
-                      Delete photo
-                    </button>
-                  ) : null}
-                </div>
-              </article>
-            ))}
+
+          <div className="gf2-photos">
+            {photos.length === 0
+              ? [0, 1, 2].map((index) => <span key={index} className="gf2-photo placeholder" aria-hidden="true" />)
+              : photos.map((photo, idx) => (
+                  <figure key={photo.id} className="gf2-photo">
+                    {photo.public_url ? (
+                      <img src={photo.public_url} alt={`Photo ${idx + 1}`} loading="lazy" decoding="async" />
+                    ) : (
+                      <span className="gf2-photo-missing">No preview</span>
+                    )}
+                    {permissions.can_delete ? (
+                      <button type="button" className="gf2-photo-delete" onClick={() => removePhoto(photo.id)} aria-label={`Delete photo ${idx + 1}`}>
+                        <Trash2 size={14} />
+                      </button>
+                    ) : null}
+                  </figure>
+                ))}
           </div>
-        </div>
+          {photos.length === 0 ? <p className="gf2-empty-note">No photos yet. Uploaded photos will appear here.</p> : null}
+        </article>
       </section>
 
       <FolderNameModal

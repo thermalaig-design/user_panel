@@ -1,10 +1,11 @@
-import { ArrowLeft, Eye, Menu, Pencil, X } from "lucide-react";
+import { ArrowLeft, ArrowUpDown, ChevronLeft, ChevronRight, Eye, Menu, Pencil, Plus, Search, Star, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { fetchSponsors, removeSponsorFlash, updateSponsorFlash } from "../../services/sponsorService";
 import { peekStaleModuleCache, readModuleCache, writeModuleCache } from "../../utils/moduleCache";
 import "./SponsorPage.css";
+import { goBack } from "../../utils/navigation";
 
 function getSelectedTrust() {
   try {
@@ -15,6 +16,12 @@ function getSelectedTrust() {
   } catch {
     return { id: "", name: "" };
   }
+}
+
+function getInitials(value) {
+  const words = String(value || "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "S";
+  return words.slice(0, 2).map((word) => word[0]).join("").toUpperCase();
 }
 
 function getUserId() {
@@ -467,7 +474,7 @@ function SponsorPage() {
       setIsMobileDetailOpen(false);
       return;
     }
-    navigate("/home");
+    goBack(navigate, "/home");
   };
 
   return (
@@ -485,125 +492,128 @@ function SponsorPage() {
           <button type="button" className="sponsor-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
             <Menu size={18} />
           </button>
-          <button
-            type="button"
-            className="mobile-header-create-btn"
-            onClick={() => navigate("/home/sponsor/create_sponsor")}
-            disabled={!permissions.can_add}
-          >
-            + Create
-          </button>
         </div>
       )}
     >
       <section className="sponsor-page">
-        <section className={isMobileDetailOpen ? "sponsor-left panel mobile-hidden" : "sponsor-left panel"}>
-          <div className="title-row">
-            <h3>All Sponsors</h3>
-            <span className="badge">{isLoading ? "..." : summary.total}</span>
-          </div>
-
-          <div className="chip-row">
-            <button className={typeTab === "my" ? "chip active" : "chip"} onClick={() => setTypeTab("my")} type="button">
-              My <span>{isLoading ? "..." : summary.my}</span>
-            </button>
-            <button className={typeTab === "others" ? "chip active" : "chip"} onClick={() => setTypeTab("others")} type="button">
-              Others <span>{isLoading ? "..." : summary.others}</span>
-            </button>
-          </div>
-
-          <p className="label">Status</p>
-          <div className="chip-row">
-            <button className={statusTab === "all" ? "chip active" : "chip"} onClick={() => setStatusTab("all")} type="button">
-              All <span>{isLoading ? "..." : typeSummary.total}</span>
-            </button>
-            <button className={statusTab === "active" ? "chip active" : "chip"} onClick={() => setStatusTab("active")} type="button">
-              Active <span>{isLoading ? "..." : typeSummary.active}</span>
-            </button>
-            <button className={statusTab === "inactive" ? "chip active" : "chip"} onClick={() => setStatusTab("inactive")} type="button">
-              Inactive <span>{isLoading ? "..." : typeSummary.inactive}</span>
-            </button>
-          </div>
-
-          <input
-            className="search-input"
-            placeholder="Search sponsor..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-
-          <button
-            type="button"
-            className="create-btn wide"
-            onClick={() => navigate("/home/sponsor/create_sponsor")}
-            disabled={!permissions.can_add}
-          >
-            + Create New Sponsor
-          </button>
-
-          <label className="label">Sort By</label>
-          <select className="sort-select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-            <option value="name-asc">Name A-Z</option>
-            <option value="name-desc">Name Z-A</option>
-            <option value="start-date">Start Date</option>
-            <option value="end-date">End Date</option>
-          </select>
-
-          <div className="sponsor-list">
-            {isLoading && !rows.length ? (
-              Array.from({ length: 3 }).map((_, index) => (
-                <div key={index} className="sponsor-item sponsor-item-skeleton" aria-hidden="true">
-                  <div className="sponsor-skeleton-thumb" />
-                  <div className="sponsor-skeleton-copy">
-                    <span />
-                    <span />
-                  </div>
-                </div>
-              ))
-            ) : (
-              pageRows.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={selected?.id === item.id ? "sponsor-item active" : "sponsor-item"}
-                onClick={() => handleSponsorSelect(item.id)}
-              >
-                <span className={item.is_my ? "sponsor-item-tag my" : "sponsor-item-tag others"}>
-                  {item.is_my ? "My" : "Setu"}
-                </span>
-                <img
-                  src={item.photo_url || "https://placehold.co/56x56?text=S"}
-                  alt={item.name}
-                  loading="lazy"
-                  decoding="async"
-                />
-                <div>
-                  <strong>{item.name || "Sponsor"}</strong>
-                  <p>{item.company_name || "-"}</p>
-                </div>
-              </button>
-              ))
-            )}
-          </div>
-          <div className="pagination-row">
+        <section className={isMobileDetailOpen ? "sponsor-left sp2 mobile-hidden" : "sponsor-left sp2"}>
+          <div className="sp2-header">
+            <span className="sp2-header-icon" aria-hidden="true">
+              <Star size={20} />
+            </span>
+            <div className="sp2-header-copy">
+              <strong>{isLoading ? "..." : summary.total} sponsors</strong>
+              <span>Manage sponsor profiles and details</span>
+            </div>
             <button
               type="button"
-              className="pagination-btn"
+              className="sp2-add-btn"
+              onClick={() => navigate("/home/sponsor/create_sponsor")}
+              disabled={!permissions.can_add}
+            >
+              <Plus size={16} />
+              Add
+            </button>
+          </div>
+
+          <div className="sp2-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={typeTab === "my"} className={typeTab === "my" ? "sp2-tab active" : "sp2-tab"} onClick={() => setTypeTab("my")}>
+              My sponsors <span>{isLoading ? "…" : summary.my}</span>
+            </button>
+            <button type="button" role="tab" aria-selected={typeTab === "others"} className={typeTab === "others" ? "sp2-tab active" : "sp2-tab"} onClick={() => setTypeTab("others")}>
+              Others <span>{isLoading ? "…" : summary.others}</span>
+            </button>
+          </div>
+
+          <div className="sp2-tools">
+            <label className="sp2-search">
+              <Search size={16} aria-hidden="true" />
+              <input placeholder="Search sponsors" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </label>
+            <label className="sp2-sort">
+              <ArrowUpDown size={16} aria-hidden="true" />
+              <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Sort sponsors">
+                <option value="name-asc">Name A–Z</option>
+                <option value="name-desc">Name Z–A</option>
+                <option value="start-date">Start date</option>
+                <option value="end-date">End date</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="sp2-filters">
+            <button type="button" className={statusTab === "all" ? "sp2-filter all active" : "sp2-filter all"} onClick={() => setStatusTab("all")}>
+              All · {isLoading ? "…" : typeSummary.total}
+            </button>
+            <button type="button" className={statusTab === "active" ? "sp2-filter active-status active" : "sp2-filter active-status"} onClick={() => setStatusTab("active")}>
+              <i aria-hidden="true" /> Active · {isLoading ? "…" : typeSummary.active}
+            </button>
+            <button type="button" className={statusTab === "inactive" ? "sp2-filter inactive-status active" : "sp2-filter inactive-status"} onClick={() => setStatusTab("inactive")}>
+              <i aria-hidden="true" /> Inactive · {isLoading ? "…" : typeSummary.inactive}
+            </button>
+          </div>
+
+          <div className="sp2-list">
+            {isLoading && !rows.length ? (
+              Array.from({ length: 3 }).map((_, index) => (
+                <div key={index} className="sp2-item sp2-item-skeleton" aria-hidden="true">
+                  <span className="sp2-avatar" />
+                  <span className="sp2-item-copy">
+                    <span />
+                    <span />
+                  </span>
+                </div>
+              ))
+            ) : pageRows.length ? (
+              pageRows.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={selected?.id === item.id ? "sp2-item active" : "sp2-item"}
+                  onClick={() => handleSponsorSelect(item.id)}
+                >
+                  {item.photo_url ? (
+                    <img className="sp2-avatar" src={item.photo_url} alt="" loading="lazy" decoding="async" />
+                  ) : (
+                    <span className="sp2-avatar" aria-hidden="true">{getInitials(item.name || item.company_name)}</span>
+                  )}
+                  <span className="sp2-item-copy">
+                    <strong>{item.name || "Sponsor"}</strong>
+                    <span className="sp2-item-sub">{item.company_name || "-"}</span>
+                    <span className="sp2-tags">
+                      <em className={item.is_my ? "sp2-tag mine" : "sp2-tag setu"}>{item.is_my ? "My sponsor" : "Setu sponsor"}</em>
+                      <em className={item.flash_status === "active" ? "sp2-tag on" : "sp2-tag off"}>
+                        {item.flash_status === "active" ? "Active" : "Inactive"}
+                      </em>
+                    </span>
+                  </span>
+                  <ChevronRight size={18} className="sp2-chevron" aria-hidden="true" />
+                </button>
+              ))
+            ) : (
+              <p className="sp2-empty">No sponsors found.</p>
+            )}
+          </div>
+
+          <div className="sp2-pagination">
+            <button
+              type="button"
+              aria-label="Previous page"
               onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
               disabled={currentPage === 1}
             >
-              Prev
+              <ChevronLeft size={18} />
             </button>
-            <span className="pagination-text">
-              Page {currentPage} / {totalPages}
+            <span>
+              Page {currentPage} of {totalPages}
             </span>
             <button
               type="button"
-              className="pagination-btn"
+              aria-label="Next page"
               onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
               disabled={currentPage === totalPages}
             >
-              Next
+              <ChevronRight size={18} />
             </button>
           </div>
         </section>

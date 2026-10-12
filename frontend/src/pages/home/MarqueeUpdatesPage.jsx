@@ -11,6 +11,7 @@ import {
 } from "../../services/marqueeService";
 import { readModuleCache, writeModuleCache } from "../../utils/moduleCache";
 import "./MarqueeUpdatesPage.css";
+import { goBack } from "../../utils/navigation";
 
 function getSelectedTrustId() {
   try {
@@ -255,7 +256,7 @@ function MarqueeUpdatesPage() {
       title="Marquee"
       headerContent={({ openMobileSidebar }) => (
         <div className="marquee-topbar in-header module-page-header">
-          <button type="button" className="marquee-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/setting")}>
+          <button type="button" className="marquee-back-btn module-page-back" aria-label="Go back" onClick={() => goBack(navigate, "/setting")}>
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
