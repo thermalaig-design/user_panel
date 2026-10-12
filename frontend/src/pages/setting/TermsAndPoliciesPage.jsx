@@ -9,6 +9,7 @@ import {
 } from "../../services/trustService";
 import { getCachedPageData, setCachedPageData } from "../../lib/trustPageDataCache";
 import "./TermsAndPoliciesPage.css";
+import { goBack } from "../../utils/navigation";
 
 const TERMS_PAGE_CACHE_NS = "terms-and-policies-page";
 
@@ -160,7 +161,7 @@ function TermsAndPoliciesPage() {
       title="Terms and Policies"
       headerContent={({ openMobileSidebar }) => (
         <div className="terms-policies-header module-page-header">
-          <button type="button" className="module-page-back" onClick={() => navigate("/setting")} aria-label="Back to settings">
+          <button type="button" className="module-page-back" onClick={() => goBack(navigate, "/setting")} aria-label="Back to settings">
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">

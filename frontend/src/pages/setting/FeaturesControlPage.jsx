@@ -1,18 +1,60 @@
-import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Menu, Loader2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  Award,
+  Bell,
+  CalendarDays,
+  ChevronDown,
+  ClipboardList,
+  HandCoins,
+  Hospital,
+  Image as ImageIcon,
+  LayoutGrid,
+  Loader2,
+  Megaphone,
+  Menu,
+  Package,
+  Phone,
+  Search,
+  Star,
+  UsersRound
+} from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { fetchTrustPanelDetails, updateTrustFeatures } from "../../services/trustService";
 import { getCachedPageData, setCachedPageData } from "../../lib/trustPageDataCache";
 import "./FeaturesControlPage.css";
+import { goBack } from "../../utils/navigation";
+import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 
 const FEATURES_PAGE_CACHE_NS = "features-control-page";
 
-const DISPLAY_LABELS = { home: "Home", sidebar: "Sidebar", both: "Both" };
+const DISPLAY_LABELS = { home: "Home", sidebar: "Menu", both: "Both" };
 const DISPLAY_OPTIONS = [
   { value: "home", label: "Home" },
-  { value: "sideBar", label: "Sidebar" }
+  { value: "sideBar", label: "Menu" }
 ];
+
+// Picks a recognisable icon from the feature's name; unknown ones get a generic grid icon.
+const FEATURE_ICONS = [
+  [/achieve/i, Award],
+  [/gallery|photo|album/i, ImageIcon],
+  [/contact|phone|call/i, Phone],
+  [/notice/i, ClipboardList],
+  [/event/i, CalendarDays],
+  [/facilit/i, Hospital],
+  [/donat/i, HandCoins],
+  [/sponsor/i, Star],
+  [/member|executive|directory/i, UsersRound],
+  [/product|order|shop/i, Package],
+  [/marquee|news|announce/i, Megaphone],
+  [/notif|alert/i, Bell]
+];
+
+function getFeatureIcon(name) {
+  const match = FEATURE_ICONS.find(([pattern]) => pattern.test(String(name || "")));
+  return match ? match[1] : LayoutGrid;
+}
 
 function normalizeDisplayValue(value) {
   return String(value || "").trim().toLowerCase();
@@ -57,6 +99,11 @@ export default function FeaturesControlPage() {
   const [pendingIds, setPendingIds] = useState([]);
   const [error, setError] = useState("");
   const displayNameBaselineRef = useRef({});
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [expandedId, setExpandedId] = useState("");
+  const themeColor = getLoaderColor();
+  const themeStyle = themeColor ? { "--fc-accent": themeColor, "--fc-accent-text": readableTextOn(themeColor) } : undefined;
 
   useEffect(() => {
     if (!trustId) {
@@ -163,12 +210,23 @@ export default function FeaturesControlPage() {
     );
   };
 
+  const visibleFeatures = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return features.filter((feature) => {
+      const enabled = feature.is_enabled === true;
+      if (statusFilter === "on" && !enabled) return false;
+      if (statusFilter === "off" && enabled) return false;
+      if (!term) return true;
+      return `${feature.name || ""} ${feature.display_name || ""}`.toLowerCase().includes(term);
+    });
+  }, [features, search, statusFilter]);
+
   return (
     <PageShell
       title="Features control"
       headerContent={({ openMobileSidebar }) => (
         <div className="features-control-header module-page-header">
-          <button type="button" className="features-control-back module-page-back" onClick={() => navigate("/setting")} aria-label="Back to settings">
+          <button type="button" className="features-control-back module-page-back" onClick={() => goBack(navigate, "/setting")} aria-label="Back to settings">
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
@@ -181,7 +239,7 @@ export default function FeaturesControlPage() {
         </div>
       )}
     >
-      <section className="features-control-shell">
+      <section className="features-control-shell fc2" style={themeStyle}>
         {error ? <div className="features-control-alert">{error}</div> : null}
 
         {loading ? (
@@ -192,74 +250,125 @@ export default function FeaturesControlPage() {
         ) : features.length === 0 ? (
           <div className="features-control-empty">No features are configured for this app yet.</div>
         ) : (
-          <div className="features-control-table-wrap">
-            <table className="features-control-table">
-              <thead>
-                <tr>
-                  <th>Feature</th>
-                  <th>Display name</th>
-                  <th>Enabled</th>
-                  <th>Display in app</th>
-                </tr>
-              </thead>
-              <tbody>
-                {features.map((feature) => {
-                  const enabled = feature.is_enabled === true;
-                  const isPending = pendingIds.includes(feature.features_id);
-                  const hasChoice = isDisplayChoiceEnabled(feature.display_option);
-                  const selectedDisplay = resolveDisplayInApp(feature);
+          <>
+            <div className="fc2-tools">
+              <label className="fc2-search">
+                <Search size={16} aria-hidden="true" />
+                <input placeholder="Search features" value={search} onChange={(event) => setSearch(event.target.value)} />
+              </label>
+              <div className="fc2-filter" role="tablist" aria-label="Filter features">
+                {[
+                  ["all", "All"],
+                  ["on", "On"],
+                  ["off", "Off"]
+                ].map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="tab"
+                    aria-selected={statusFilter === value}
+                    className={statusFilter === value ? "active" : ""}
+                    onClick={() => setStatusFilter(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-                  return (
-                    <tr key={feature.features_id}>
-                      <td data-label="Feature">
-                        <span className="features-control-title">{feature.name}</span>
-                      </td>
-                      <td data-label="Display name">
-                        <input
-                          type="text"
-                          className="features-control-input"
-                          value={feature.display_name || ""}
-                          placeholder={feature.name}
-                          disabled={isPending}
-                          onChange={(event) => handleDisplayNameInput(feature.features_id, event.target.value)}
-                          onBlur={() => handleDisplayNameBlur(feature)}
-                        />
-                      </td>
-                      <td data-label="Enabled">
-                        <button
-                          type="button"
-                          className={`features-control-toggle ${enabled ? "on" : ""}`}
-                          role="switch"
-                          aria-checked={enabled}
-                          aria-label={`Toggle ${feature.display_name || feature.name}`}
-                          disabled={isPending}
-                          onClick={() => handleToggle(feature)}
-                        >
-                          <i />
-                        </button>
-                      </td>
-                      <td data-label="Display in app">
-                        {hasChoice ? (
-                          <select
-                            className="features-control-select"
-                            value={toCanonicalDisplayValue(selectedDisplay) || DISPLAY_OPTIONS[0].value}
-                            disabled={isPending || !enabled}
-                            onChange={(event) => handleDisplayChange(feature, event.target.value)}
-                          >
-                            {DISPLAY_OPTIONS.map((option) => (
-                              <option key={option.value} value={option.value}>{option.label}</option>
-                            ))}
-                          </select>
-                        ) : (
-                          <span className="features-control-badge">{getDisplayLabel(feature.display_option)}</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+            <div className="fc2-list">
+              {visibleFeatures.length === 0 ? <p className="fc2-empty">No features match.</p> : null}
+              {visibleFeatures.map((feature, index) => {
+                const enabled = feature.is_enabled === true;
+                const isPending = pendingIds.includes(feature.features_id);
+                const hasChoice = isDisplayChoiceEnabled(feature.display_option);
+                const selectedDisplay = resolveDisplayInApp(feature);
+                const canonical = toCanonicalDisplayValue(selectedDisplay) || DISPLAY_OPTIONS[0].value;
+                const Icon = getFeatureIcon(feature.name);
+                const open = expandedId === feature.features_id;
+                const label = feature.display_name || feature.name;
+
+                return (
+                  <article key={feature.features_id} className={`fc2-card${open ? " open" : ""}${enabled ? "" : " off"}`}>
+                    <div className="fc2-row">
+                      <span className={`fc2-icon tone-${index % 6}`}>
+                        <Icon size={20} />
+                      </span>
+                      <button
+                        type="button"
+                        className="fc2-main"
+                        aria-expanded={open}
+                        onClick={() => setExpandedId(open ? "" : feature.features_id)}
+                      >
+                        <strong>{label}</strong>
+                        <span className={enabled ? "fc2-status on" : "fc2-status"}>
+                          {enabled ? `On · ${getDisplayLabel(selectedDisplay)}` : "Off · hidden from members"}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="fc2-chevron"
+                        aria-label={open ? `Collapse ${label}` : `Expand ${label}`}
+                        onClick={() => setExpandedId(open ? "" : feature.features_id)}
+                      >
+                        <ChevronDown size={18} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`features-control-toggle fc2-switch ${enabled ? "on" : ""}`}
+                        role="switch"
+                        aria-checked={enabled}
+                        aria-label={`Toggle ${label}`}
+                        disabled={isPending}
+                        onClick={() => handleToggle(feature)}
+                      >
+                        <i />
+                      </button>
+                    </div>
+
+                    {open ? (
+                      <div className="fc2-details">
+                        <label className="fc2-field">
+                          <span>Name members see</span>
+                          <input
+                            type="text"
+                            value={feature.display_name || ""}
+                            placeholder={feature.name}
+                            disabled={isPending}
+                            onChange={(event) => handleDisplayNameInput(feature.features_id, event.target.value)}
+                            onBlur={() => handleDisplayNameBlur(feature)}
+                          />
+                        </label>
+
+                        <div className="fc2-field">
+                          <span>Show in</span>
+                          {hasChoice ? (
+                            <div className="fc2-segment" role="radiogroup" aria-label={`Where ${label} appears`}>
+                              {DISPLAY_OPTIONS.map((option) => (
+                                <button
+                                  key={option.value}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={canonical === option.value}
+                                  className={canonical === option.value ? "active" : ""}
+                                  disabled={isPending || !enabled}
+                                  onClick={() => handleDisplayChange(feature, option.value)}
+                                >
+                                  {option.label}
+                                </button>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="fc2-fixed">{getDisplayLabel(feature.display_option)} only</span>
+                          )}
+                        </div>
+                      </div>
+                    ) : null}
+                  </article>
+                );
+              })}
+            </div>
+          </>
         )}
       </section>
     </PageShell>

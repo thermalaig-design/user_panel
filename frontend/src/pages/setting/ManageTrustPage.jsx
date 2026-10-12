@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronRight, Image, Loader2, Lock, LogOut, Save, Share2, Trash2, Upload, Users } from "lucide-react";
+import { ArrowLeft, ChevronRight, Image, Loader2, Lock, LogOut, Save, Share2, Trash2, Upload, Users, Menu } from "lucide-react";
 import { FaFacebookF, FaInstagram, FaLinkedinIn, FaWhatsapp, FaYoutube } from "react-icons/fa";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
@@ -8,6 +8,7 @@ import { fetchTrustPanelDetails, updateTrustPanelDetails } from "../../services/
 import { prepareImageFileForUpload } from "../../utils/imageUpload";
 import { getCachedPageData, setCachedPageData, invalidateCachedPageData } from "../../lib/trustPageDataCache";
 import "./ManageTrustPage.css";
+import { goBack } from "../../utils/navigation";
 
 const MANAGE_TRUST_CACHE_NS = "manage-trust-page";
 
@@ -774,15 +775,18 @@ export default function ManageTrustPage() {
     <PageShell
       title="Manage App"
       hideMobileMenu
-      headerContent={
+      headerContent={({ openMobileSidebar }) => (
         <div className="manage-trust-header module-page-header">
-          <button type="button" className="manage-trust-back module-page-back" onClick={() => navigate("/setting")} aria-label="Back to settings">
+          <button type="button" className="manage-trust-back module-page-back" onClick={() => goBack(navigate, "/setting")} aria-label="Back to settings">
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
             <h2>Manage App</h2>
             <p>{loading ? "Loading..." : trust?.name || "Selected app"}</p>
           </div>
+          <button type="button" className="module-page-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
+            <Menu size={18} />
+          </button>
           <div className="manage-trust-header-actions">
             <button type="submit" form="manage-trust-form" className="manage-trust-primary" disabled={!canSave}>
               {saving ? <Loader2 className="manage-trust-spin" size={17} /> : <Save size={17} />}
@@ -790,7 +794,7 @@ export default function ManageTrustPage() {
             </button>
           </div>
         </div>
-      }
+      )}
     >
       <section className="manage-trust-shell">
         {error ? <div className="manage-trust-alert error">{error}</div> : null}
