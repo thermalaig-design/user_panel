@@ -269,5 +269,9 @@ export async function updateTrustAppVisibility(trustId, appVisibility) {
   updateStoredSelectedTrust(normalizedTrustId, trust);
   invalidateCache(getTrustsCacheKey("", normalizedTrustId));
   invalidateCache("trusts:list:");
+  if (typeof window !== "undefined") {
+    // Lets other toggles on screen (sidebar, Setting page) stay in sync.
+    window.dispatchEvent(new CustomEvent("app-visibility-changed", { detail: { isPublic: normalizedAppVisibility === "public" } }));
+  }
   return trust;
 }
