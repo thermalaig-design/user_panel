@@ -22,10 +22,10 @@ import "./DashboardPage.css";
 const SHOW_DETAIL_SECTIONS = false;
 
 const UPDATE_ACTIONS = [
+  { key: "look", title: "App Look", subtitle: "Logo, name, theme", icon: Palette, tone: "purple", to: "/setting" },
   { key: "home", title: "Home Screen", subtitle: "Banners, gallery, sponsors", icon: House, tone: "red", to: "/home" },
   { key: "post", title: "Post Update", subtitle: "Notice, event, achievement", icon: SquarePen, tone: "green", to: "/quick-access" },
   { key: "members", title: "Members", subtitle: "Add or manage members", icon: Users, tone: "blue", to: "/members" },
-  { key: "look", title: "App Look", subtitle: "Logo, name, theme", icon: Palette, tone: "purple", to: "/setting" },
   { key: "features", title: "Features", subtitle: "Show or hide sections", icon: LayoutGrid, tone: "amber", to: "/setting/features-control" },
   { key: "products", title: "Products", subtitle: "Add or manage products", icon: Package, tone: "teal", to: "/products/app-display", moduleId: "products" },
   { key: "sales", title: "Sales Engine", subtitle: "Campaigns and outreach", icon: Rocket, tone: "pink", to: "/sales-engine", moduleId: "sales-engine" }
