@@ -928,6 +928,19 @@ function ProductAppDisplayPage() {
                 </div>
               </section>
 
+              {filteredCardItems.length > 0 ? (
+                <button
+                  type="button"
+                  className="sd2-add-section"
+                  onClick={() => openAddModal("cards")}
+                  disabled={!permissions.can_add}
+                  title={!permissions.can_add ? "You do not have add access for products" : "Add to Cards"}
+                >
+                  <Plus size={16} />
+                  Add a section
+                </button>
+              ) : null}
+
               {filteredCardItems.length === 0 ? (
                 <section className="sd2-card">
                   <div className="sd2-head">
@@ -994,19 +1007,6 @@ function ProductAppDisplayPage() {
                   </section>
                 );
               })}
-
-              {filteredCardItems.length > 0 ? (
-                <button
-                  type="button"
-                  className="sd2-add-section"
-                  onClick={() => openAddModal("cards")}
-                  disabled={!permissions.can_add}
-                  title={!permissions.can_add ? "You do not have add access for products" : "Add to Cards"}
-                >
-                  <Plus size={16} />
-                  Add a section
-                </button>
-              ) : null}
             </>
           ) : null}
         </div>
