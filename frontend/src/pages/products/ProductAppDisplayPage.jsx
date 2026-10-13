@@ -3,6 +3,7 @@ import { AlertCircle, ArrowLeft, Boxes, ChevronDown, CornerDownRight, Image as I
 import { useLocation, useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
+import EditingHeader from "../../components/common/EditingHeader";
 import { api } from "../../lib/apiClient";
 import { getCachedSnapshot, setCachedSnapshot, invalidateSnapshotCache } from "../../lib/catalogSnapshotCache";
 import { getCachedPageData, setCachedPageData } from "../../lib/trustPageDataCache";
@@ -485,6 +486,7 @@ function ProductAppDisplayPage() {
       )}
     >
       <section className="products-shell">
+        <EditingHeader showBanner={false} />
         <ToastContainer position="top-center" />
         {alertMessage ? (
           <div className="products-modal-overlay app-display-overlay-top">
@@ -928,6 +930,19 @@ function ProductAppDisplayPage() {
                 </div>
               </section>
 
+              {filteredCardItems.length > 0 ? (
+                <button
+                  type="button"
+                  className="sd2-add-section"
+                  onClick={() => openAddModal("cards")}
+                  disabled={!permissions.can_add}
+                  title={!permissions.can_add ? "You do not have add access for products" : "Add to Cards"}
+                >
+                  <Plus size={16} />
+                  Add a section
+                </button>
+              ) : null}
+
               {filteredCardItems.length === 0 ? (
                 <section className="sd2-card">
                   <div className="sd2-head">
@@ -994,19 +1009,6 @@ function ProductAppDisplayPage() {
                   </section>
                 );
               })}
-
-              {filteredCardItems.length > 0 ? (
-                <button
-                  type="button"
-                  className="sd2-add-section"
-                  onClick={() => openAddModal("cards")}
-                  disabled={!permissions.can_add}
-                  title={!permissions.can_add ? "You do not have add access for products" : "Add to Cards"}
-                >
-                  <Plus size={16} />
-                  Add a section
-                </button>
-              ) : null}
             </>
           ) : null}
         </div>
