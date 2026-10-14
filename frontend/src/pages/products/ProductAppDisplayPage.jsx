@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, ArrowLeft, Boxes, ChevronDown, CornerDownRight, Image as ImageIcon, LayoutGrid, ListTree, Menu, Package, Pencil, Plus, ScreenShare, ShoppingBag, Tag, Trash2, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, Boxes, ChevronDown, ChevronRight, CornerDownRight, Info, Image as ImageIcon, LayoutGrid, ListTree, Menu, Package, Pencil, Plus, ScreenShare, ShoppingBag, Tag, Trash2, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
@@ -72,6 +72,7 @@ function ProductAppDisplayPage() {
   const [nameSaving, setNameSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
+  const [insideTab, setInsideTab] = useState("categories");
 
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
 
@@ -210,6 +211,48 @@ function ProductAppDisplayPage() {
     if (modal.type === "edit") return categoryById.get(String(modal.item.category_id)) || null;
     return null;
   }, [categoryById, modal]);
+
+  // What sits directly inside the category open in the Edit modal.
+  const modalCategoryId = modal.type === "edit" ? String(modal.item.category_id) : "";
+  const insideCategories = useMemo(() => {
+    if (!modalCategoryId) return [];
+    return [...(categoriesByParent.get(modalCategoryId) || [])].sort((a, b) =>
+      String(a.name || "").localeCompare(String(b.name || "")),
+    );
+  }, [modalCategoryId, categoriesByParent]);
+  const insideProducts = useMemo(() => {
+    if (!modalCategoryId) return [];
+    return [...(productsByCategory.get(modalCategoryId) || [])].sort(
+      (a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0) || String(a.name || "").localeCompare(String(b.name || "")),
+    );
+  }, [modalCategoryId, productsByCategory]);
+
+  // Opens on whichever tab has something to show.
+  useEffect(() => {
+    if (!modalCategoryId) return;
+    setInsideTab(insideCategories.length === 0 && insideProducts.length > 0 ? "products" : "categories");
+    // Only when a different category's modal opens, not on every data refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modalCategoryId]);
+
+  // The snapshot may be cached; refetch (one catalog "get") whenever the Edit
+  // modal opens so newly added sub-categories/products show up.
+  useEffect(() => {
+    if (!modalCategoryId || !trustId) return;
+    let active = true;
+    api
+      .getCatalogSnapshot(trustId)
+      .then((snapshot) => {
+        if (!active || !snapshot) return;
+        setCategories(snapshot.categories || []);
+        setProducts(snapshot.products || []);
+        setCachedSnapshot(trustId, snapshot);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [modalCategoryId, trustId]);
 
   // Coming back from Create Category (via the dropdown's "Add Category"):
   // reopen the Add modal with the new category selected.
@@ -686,6 +729,122 @@ function ProductAppDisplayPage() {
                         </span>
                         Add product
                       </button>
+                    </div>
+
+                    <div className="sd3-inside">
+                      <h4 className="sd3-inside-title">See what is already inside</h4>
+                      <div className="sd3-tabs" role="tablist">
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={insideTab === "categories"}
+                          className={insideTab === "categories" ? "sd3-tab active" : "sd3-tab"}
+                          onClick={() => setInsideTab("categories")}
+                        >
+                          <LayoutGrid size={15} /> Categories ({insideCategories.length})
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={insideTab === "products"}
+                          className={insideTab === "products" ? "sd3-tab active" : "sd3-tab"}
+                          onClick={() => setInsideTab("products")}
+                        >
+                          <Package size={15} /> Products ({insideProducts.length})
+                        </button>
+                      </div>
+
+                      {insideTab === "categories" ? (
+                        insideCategories.length === 0 ? (
+                          <p className="sd3-inside-empty">No categories inside yet.</p>
+                        ) : (
+                          <div className="sd3-mini-grid">
+                            {insideCategories.slice(0, 3).map((cat) => (
+                              <button
+                                type="button"
+                                key={cat.id}
+                                className="sd3-mini-tile"
+                                onClick={() => navigate(`/products/category/${cat.id}`)}
+                                title={cat.name}
+                              >
+                                <span className="sd3-mini-thumb">
+                                  {cat.image_url ? <img src={cat.image_url} alt="" /> : <ImageIcon size={22} />}
+                                  {String(cat.status || "active").toLowerCase() === "inactive" ? (
+                                    <span className="app-display-status-dot" title="Inactive" />
+                                  ) : null}
+                                </span>
+                                <span className="sd3-mini-label">
+                                  <span>{cat.name}</span>
+                                  <ChevronRight size={14} />
+                                </span>
+                              </button>
+                            ))}
+                            {insideCategories.length > 3 ? (
+                              <button
+                                type="button"
+                                className="sd3-mini-tile view-all"
+                                onClick={() => navigate(`/products/category/${modal.item.category_id}`)}
+                              >
+                                <span className="sd3-mini-thumb plus">
+                                  <Plus size={18} />
+                                </span>
+                                <span className="sd3-mini-label">
+                                  <span>View all</span>
+                                </span>
+                              </button>
+                            ) : null}
+                          </div>
+                        )
+                      ) : insideProducts.length === 0 ? (
+                        <p className="sd3-inside-empty">No products inside yet.</p>
+                      ) : (
+                        <div className="sd3-mini-grid">
+                          {insideProducts.slice(0, 3).map((product) => {
+                            const productInactive = String(product.status || "active").toLowerCase() !== "active";
+                            return (
+                              <button
+                                type="button"
+                                key={product.id}
+                                className={productInactive ? "sd3-mini-tile dim" : "sd3-mini-tile"}
+                                onClick={() =>
+                                  navigate(`/products/detail/${product.id}`, {
+                                    state: { returnTo: "/products/app-display" },
+                                  })
+                                }
+                                title={product.name}
+                              >
+                                <span className="sd3-mini-thumb">
+                                  {product.imageUrl ? <img src={product.imageUrl} alt="" /> : <ImageIcon size={22} />}
+                                  {productInactive ? <span className="app-display-status-dot" title={product.status} /> : null}
+                                </span>
+                                <span className="sd3-mini-label">
+                                  <span>{product.name}</span>
+                                  <ChevronRight size={14} />
+                                </span>
+                              </button>
+                            );
+                          })}
+                          {insideProducts.length > 3 ? (
+                            <button
+                              type="button"
+                              className="sd3-mini-tile view-all"
+                              onClick={() => navigate("/products/list", { state: { categoryId: modal.item.category_id } })}
+                            >
+                              <span className="sd3-mini-thumb plus">
+                                <Plus size={18} />
+                              </span>
+                              <span className="sd3-mini-label">
+                                <span>View all</span>
+                              </span>
+                            </button>
+                          ) : null}
+                        </div>
+                      )}
+
+                      <p className="sd3-inside-note">
+                        <Info size={16} />
+                        <span>If this category has smaller categories, customers see those first. If not, they see products.</span>
+                      </p>
                     </div>
 
                     <button

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Boxes, ChevronLeft, ChevronRight, Edit2, Menu, Info, List, Package, Plus, Power, RotateCcw, Ruler, Receipt, RefreshCw, ShoppingBag, SlidersHorizontal, Tag, X, ArrowUpDown, Search, Image as ImageIcon } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
 import { api } from "../../lib/apiClient";
@@ -122,6 +122,7 @@ function ProductListPage() {
   const filterThemeColor = getLoaderColor();
   const filterThemeStyle = filterThemeColor ? { "--ta": filterThemeColor, "--ta-text": readableTextOn(filterThemeColor) } : undefined;
   const navigate = useNavigate();
+  const location = useLocation();
   const { permissions: allPermissions } = usePermissions();
   const permissions = allPermissions?.products || DEFAULT_PERMISSIONS;
   const [selectedTrust, setSelectedTrust] = useState(() => readSelectedTrust());
@@ -138,7 +139,11 @@ function ProductListPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
-  const [categoryFilter, setCategoryFilter] = useState("all");
+  // "View all" in the App Display modal opens this page pre-filtered to one category.
+  const [categoryFilter, setCategoryFilter] = useState(() => {
+    const initialId = location.state?.categoryId;
+    return initialId != null && initialId !== "" ? String(initialId) : "all";
+  });
   const [sortBy, setSortBy] = useState("newest");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
