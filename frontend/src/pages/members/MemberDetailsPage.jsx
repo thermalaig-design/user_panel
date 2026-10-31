@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Calendar, Check, ChevronDown, Menu, LoaderCircle, Lock, Pencil, Phone, Plus, Search, SlidersHorizontal, Trash2, User, MapPin, ShieldCheck, Users, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
+import PageLoader from "../../components/common/PageLoader";
 import { createMemberFull, deleteRegisteredMember, fetchMemberDetail, fetchMembersPage, fetchMembersPageFacets, registerExistingMember, searchMembersByMobile, updateMemberProfile, updateRegisteredMember } from "../../services/membersService";
 import { fetchTrustPanelDetails } from "../../services/trustService";
 import "./MemberDetailsPage.css";
@@ -1197,17 +1198,7 @@ function MemberDetailsPage() {
       )}
     >
       <section className="member-details-page">
-        {showInitialLoader ? (
-          <div className="member-details-page-loader" role="status" aria-live="polite">
-            <div className="member-details-page-loader-card">
-              <div className="member-details-page-loader-icon">
-                <LoaderCircle size={28} />
-              </div>
-              <h3>Loading member details</h3>
-              <p>Fetching full member records for {trust.name || "this trust"}.</p>
-            </div>
-          </div>
-        ) : null}
+        {showInitialLoader ? <PageLoader overlay /> : null}
 
         <aside className={showMobileListView ? "member-details-list-panel" : "member-details-list-panel mobile-hidden"}>
           <div className="member-details-panel-head">
