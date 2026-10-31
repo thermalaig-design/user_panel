@@ -1,10 +1,137 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
-import { Check, ChevronDown, ChevronRight, Move, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Eye, Image as ImageIcon, Move, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 import { api } from "../../lib/apiClient";
 import { CROP_MAX_ZOOM, CROP_MIN_ZOOM, clampCropDraft, drawCroppedCanvas, getCropPreviewStyle } from "./cropMath";
 import "./ProductCreateWizard.css";
+
+// Custom dropdown (replaces the native <select>) with search, grouped options
+// and an "add" action row.
+function CategoryDropdown({ value, defaultLabel, groups, onSelect, actionLabel, onAction }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const rootRef = useRef(null);
+  const listRef = useRef(null);
+
+  const allOptions = useMemo(
+    () => [
+      { value: "", label: defaultLabel },
+      ...groups.flatMap((group) => group.options.map((option) => ({ ...option, group: group.label }))),
+    ],
+    [groups, defaultLabel],
+  );
+  const needle = query.trim().toLowerCase();
+  const visible = needle ? allOptions.filter((option) => option.label.toLowerCase().includes(needle)) : allOptions;
+  const selected = allOptions.find((option) => String(option.value) === String(value || "")) || allOptions[0];
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (event) => {
+      if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [open, activeIndex]);
+
+  const openMenu = () => {
+    setQuery("");
+    setActiveIndex(Math.max(0, allOptions.findIndex((option) => option === selected)));
+    setOpen(true);
+  };
+  const choose = (option) => {
+    setOpen(false);
+    onSelect(option.value);
+  };
+  const onKeyDown = (event) => {
+    if (event.key === "Escape") {
+      setOpen(false);
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (!open) openMenu();
+      else setActiveIndex((i) => Math.min(visible.length - 1, i + 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIndex((i) => Math.max(0, i - 1));
+    } else if (event.key === "Enter" && open) {
+      event.preventDefault();
+      if (visible[activeIndex]) choose(visible[activeIndex]);
+    }
+  };
+
+  let lastGroup = null;
+  return (
+    <div className="pw2-dd" ref={rootRef} onKeyDown={onKeyDown}>
+      <button
+        type="button"
+        className={`pw2-input pw2-dd-trigger ${open ? "open" : ""}`}
+        onClick={() => (open ? setOpen(false) : openMenu())}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+      >
+        <span className="pw2-dd-value">{selected.label}</span>
+        <ChevronDown size={18} aria-hidden="true" className="pw2-dd-chevron" />
+      </button>
+      {open ? (
+        <div className="pw2-dd-menu">
+          <input
+            className="pw2-dd-search"
+            autoFocus
+            placeholder="Search category…"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActiveIndex(0);
+            }}
+          />
+          {actionLabel ? (
+            <button
+              type="button"
+              className="pw2-dd-action"
+              onClick={() => {
+                setOpen(false);
+                onAction?.();
+              }}
+            >
+              <Plus size={15} aria-hidden="true" />
+              {actionLabel}
+            </button>
+          ) : null}
+          <div className="pw2-dd-list" role="listbox" ref={listRef}>
+            {visible.length === 0 ? <div className="pw2-dd-empty">No category found</div> : null}
+            {visible.map((option, index) => {
+              const showGroup = option.group && option.group !== lastGroup;
+              lastGroup = option.group || lastGroup;
+              return (
+                <div key={`${option.value}-${index}`}>
+                  {showGroup ? <div className="pw2-dd-group">{option.group}</div> : null}
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={option === selected}
+                    data-active={index === activeIndex}
+                    className={`pw2-dd-option ${option === selected ? "selected" : ""} ${index === activeIndex ? "active" : ""}`}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onClick={() => choose(option)}
+                  >
+                    <span>{option.label}</span>
+                    {option === selected ? <Check size={15} aria-hidden="true" /> : null}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 function formatSizeKb(kb) {
   const size = Number(kb);
@@ -13,7 +140,10 @@ function formatSizeKb(kb) {
   return `${size.toFixed(size >= 100 ? 0 : 1)} KB`;
 }
 
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // category image picker only; product photos are compressed instead
+// Every product photo is re-encoded to at most this size after cropping.
+const PRODUCT_IMAGE_TARGET_BYTES = 250 * 1024;
+const DEFAULT_CATEGORY_NAME = "All";
 // Server accepts up to 25MB per request; stay comfortably under that to leave
 // room for multipart overhead and because a request this large would fail
 // with a bare "Failed to fetch" (no readable status) rather than a clear error.
@@ -94,6 +224,39 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
+// Re-encodes the canvas as JPEG at the highest quality that fits `maxBytes`
+// (binary search); if even the lowest quality is too big, shrinks the canvas
+// by 10% and tries again.
+async function canvasToJpegUnderLimit(canvas, maxBytes) {
+  const encode = (source, quality) =>
+    new Promise((resolve) => source.toBlob(resolve, "image/jpeg", quality));
+  let source = canvas;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    let low = 0.4;
+    let high = 0.92;
+    let best = null;
+    const top = await encode(source, high);
+    if (top && top.size <= maxBytes) return top;
+    for (let i = 0; i < 6; i += 1) {
+      const mid = (low + high) / 2;
+      const blob = await encode(source, mid);
+      if (blob && blob.size <= maxBytes) {
+        best = blob;
+        low = mid;
+      } else {
+        high = mid;
+      }
+    }
+    if (best) return best;
+    const smaller = document.createElement("canvas");
+    smaller.width = Math.max(1, Math.round(source.width * 0.9));
+    smaller.height = Math.max(1, Math.round(source.height * 0.9));
+    smaller.getContext("2d").drawImage(source, 0, 0, smaller.width, smaller.height);
+    source = smaller;
+  }
+  return encode(source, 0.4);
+}
+
 async function createCroppedProductImage({ file, previewUrl, offsetX, offsetY, zoom }) {
   const sourceImage = await loadImageElement(previewUrl);
   const canvas = drawCroppedCanvas({
@@ -107,7 +270,7 @@ async function createCroppedProductImage({ file, previewUrl, offsetX, offsetY, z
     pad: 24,
   });
 
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+  const blob = await canvasToJpegUnderLimit(canvas, PRODUCT_IMAGE_TARGET_BYTES);
   if (!blob) throw new Error("Cropped image could not be created.");
 
   const baseName = file.name.replace(/\.[^.]+$/, "") || "product-image";
@@ -171,8 +334,6 @@ function PriceBreakdown({ pricing }) {
 
 const STEP_META = [
   { label: "Basic Info",    icon: "📦" },
-  { label: "Images",        icon: "🖼️" },
-  { label: "Pricing",       icon: "💰" },
   { label: "Review",        icon: "✅" },
   { label: "Specification", icon: "📋" },
 ];
@@ -210,6 +371,8 @@ export default function ProductCreateWizard({
   const [productCodeError, setProductCodeError] = useState("");
   const [validationAttempted, setValidationAttempted] = useState(false);
   const [showValidationModal, setShowValidationModal] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
+  const [previewIndex, setPreviewIndex] = useState(0);
 
   const [categories, setCategories] = useState([]);
   const [attributesMaster, setAttributesMaster] = useState([]);
@@ -246,6 +409,8 @@ export default function ProductCreateWizard({
   const [removedImageIds, setRemovedImageIds] = useState([]);
   const [cropQueue, setCropQueue] = useState([]);
   const [cropDraft, setCropDraft] = useState(null);
+  // Which crop preview is shown: the editable 3:4 listing crop or the 4:5 detail preview.
+  const [cropView, setCropView] = useState("listing");
   const [cropSaving, setCropSaving] = useState(false);
   const [isDraggingCrop, setIsDraggingCrop] = useState(false);
   const cropGestureRef = useRef({
@@ -282,7 +447,7 @@ export default function ProductCreateWizard({
   }, [currentStep, step]);
 
   useEffect(() => {
-    if (step === 4) {
+    if (step === 2) {
       setValidationAttempted(true);
     }
   }, [step]);
@@ -536,6 +701,26 @@ export default function ProductCreateWizard({
   })();
 
   const updateBasic = (k, v) => setBasic((p) => ({ ...p, [k]: v }));
+  // A product with no category chosen goes under a root "All" category.
+  const findAllCategory = () =>
+    categories.find((c) => c.parent_id == null && normalizeCategoryName(c.name) === DEFAULT_CATEGORY_NAME.toLowerCase());
+  // Returns the category id to save with: the chosen one, else the existing
+  // "All" category, else a newly created "All" category.
+  const ensureCategoryId = async () => {
+    if (basic.category_id) return String(basic.category_id);
+    const existing = findAllCategory();
+    if (existing) {
+      updateBasic("category_id", String(existing.id));
+      return String(existing.id);
+    }
+    const result = await onAddCategory?.({ name: DEFAULT_CATEGORY_NAME, parentId: null, imageFile: null });
+    if (!result?.ok) {
+      throw new Error(result?.message || `Could not create the default "${DEFAULT_CATEGORY_NAME}" category.`);
+    }
+    setCategories((prev) => [...prev, { id: result.id, name: DEFAULT_CATEGORY_NAME, parent_id: null }]);
+    updateBasic("category_id", String(result.id));
+    return String(result.id);
+  };
   const updatePricing = (k, v) => setPricing((p) => ({ ...p, [k]: v }));
   const updatePricingNonNegative = (k, v, { min = 0, max } = {}) => {
     if (v === "") {
@@ -567,13 +752,6 @@ export default function ProductCreateWizard({
     });
   };
   const updateSpec = (i, k, v) => {
-    const attrDef = attributesMaster.find((attr) => String(attr.id) === String(specs[i]?.attribute_id));
-    const attrType = String(attrDef?.attribute_type || "display").toLowerCase();
-    const shouldBlockComma = ["select", "multiselect"].includes(attrType);
-    if (k === "value" && shouldBlockComma && String(v || "").includes(",")) {
-      setStepError("Commas are not allowed in select or multiselect specification values. Add each value separately.");
-      return;
-    }
     setStepError("");
     setSpecs((p) => p.map((s, idx) => (idx === i ? { ...s, [k]: v } : s)));
   };
@@ -584,13 +762,26 @@ export default function ProductCreateWizard({
   // already stores one row per value (verified: no uniqueness constraint on
   // product_id+attribute_id, so multiple rows per attribute save cleanly).
   const MAX_MULTISELECT_VALUES = 20;
+  // Users may type "S, M, L"; each part becomes its own value, so the saved payload never contains a comma.
+  const splitCsvValues = (raw) => {
+    const seen = new Set();
+    return String(raw || "")
+      .split(",")
+      .map((part) => part.trim())
+      .filter((part) => {
+        const key = part.toLowerCase();
+        if (!part || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+  };
   const specGroups = useMemo(() => {
     const groups = [];
     const groupIndexByAttrId = new Map();
     specs.forEach((spec, specIndex) => {
       const attrId = spec.attribute_id;
       const attrDef = attrId ? attributesMaster.find((a) => String(a.id) === String(attrId)) : null;
-      const isMultiselect = attrDef?.attribute_type === "multiselect";
+      const isMultiselect = attrDef?.attribute_type === "multiselect" || attrDef?.attribute_type === "select";
       if (isMultiselect && attrId && groupIndexByAttrId.has(attrId)) {
         groups[groupIndexByAttrId.get(attrId)].specIndexes.push(specIndex);
       } else {
@@ -604,42 +795,39 @@ export default function ProductCreateWizard({
 
   const [chipDrafts, setChipDrafts] = useState({});
   const addSpecChip = (attributeId, rawValue) => {
-    const trimmed = String(rawValue || "").trim();
-    if (!trimmed || !attributeId) return;
-    if (trimmed.includes(",")) {
-      setStepError("Commas are not allowed in specification values. Add each value separately.");
-      return;
-    }
+    const values = splitCsvValues(rawValue);
+    if (!values.length || !attributeId) return;
     setStepError("");
     setSpecs((prev) => {
-      const existingForAttr = prev.filter((s) => String(s.attribute_id) === String(attributeId));
-      const isDuplicate = existingForAttr.some((s) => s.value.trim().toLowerCase() === trimmed.toLowerCase());
-      if (isDuplicate || existingForAttr.length >= MAX_MULTISELECT_VALUES) return prev;
-      return [...prev, { attribute_id: attributeId, value: trimmed }];
+      const next = [...prev];
+      let count = next.filter((s) => String(s.attribute_id) === String(attributeId)).length;
+      for (const value of values) {
+        const isDuplicate = next.some(
+          (s) => String(s.attribute_id) === String(attributeId) && s.value.trim().toLowerCase() === value.toLowerCase()
+        );
+        if (isDuplicate || count >= MAX_MULTISELECT_VALUES) continue;
+        next.push({ attribute_id: attributeId, value });
+        count += 1;
+      }
+      return next;
     });
     setChipDrafts((prev) => ({ ...prev, [attributeId]: "" }));
   };
 
   const getSpecsWithPendingMultiselectDrafts = () => {
-    let hasInvalidPendingChip = false;
+    const hasInvalidPendingChip = false;
     const specsForSave = [...specs];
 
     for (const group of specGroups) {
       if (!group.isMultiselect || !group.attribute_id) continue;
 
       const attributeId = String(group.attribute_id);
-      const trimmed = String(chipDrafts[attributeId] || "").trim();
-      if (!trimmed) continue;
-
-      if (trimmed.includes(",")) {
-        hasInvalidPendingChip = true;
-        continue;
-      }
-
-      const existingForAttr = specsForSave.filter((spec) => String(spec.attribute_id) === attributeId);
-      const isDuplicate = existingForAttr.some((spec) => String(spec.value || "").trim().toLowerCase() === trimmed.toLowerCase());
-      if (!isDuplicate && existingForAttr.length < MAX_MULTISELECT_VALUES) {
-        specsForSave.push({ attribute_id: attributeId, value: trimmed });
+      for (const value of splitCsvValues(chipDrafts[attributeId])) {
+        const existingForAttr = specsForSave.filter((spec) => String(spec.attribute_id) === attributeId);
+        const isDuplicate = existingForAttr.some((spec) => String(spec.value || "").trim().toLowerCase() === value.toLowerCase());
+        if (!isDuplicate && existingForAttr.length < MAX_MULTISELECT_VALUES) {
+          specsForSave.push({ attribute_id: attributeId, value });
+        }
       }
     }
 
@@ -694,16 +882,11 @@ export default function ProductCreateWizard({
     const files = Array.from(e.target.files || []);
     const imageFiles = files.filter((file) => file.type.startsWith("image/"));
     const hasInvalidFiles = imageFiles.length !== files.length;
-    const oversizedFiles = imageFiles.filter((file) => file.size > MAX_IMAGE_BYTES);
-    const validFiles = imageFiles.filter((file) => file.size <= MAX_IMAGE_BYTES);
+    const validFiles = imageFiles;
 
     const errors = [];
     if (hasInvalidFiles) {
       errors.push("Only image files are allowed (PNG, JPG). PDF/DOC files cannot be uploaded.");
-    }
-    if (oversizedFiles.length > 0) {
-      const names = oversizedFiles.map((file) => `${file.name} (${formatSizeKb(file.size / 1024)})`).join(", ");
-      errors.push(`${names} exceed${oversizedFiles.length === 1 ? "s" : ""} the 5MB limit. Please upload images smaller than 5MB.`);
     }
     setStepError(errors.join(" "));
 
@@ -749,6 +932,7 @@ export default function ProductCreateWizard({
   const openNextCrop = (queue) => {
     const [next, ...rest] = queue;
     activateCropDraft(next || null);
+    setCropView("listing");
     setCropQueue(rest);
     setIsDraggingCrop(false);
     cropGestureRef.current.pointers.clear();
@@ -907,32 +1091,27 @@ export default function ProductCreateWizard({
       1: [],
       2: [],
       3: [],
-      4: [],
-      5: [],
     };
 
     if (!String(basic.product_name || "").trim()) {
       issues[1].push({ field: "product_name", message: "Product name is required." });
     }
-    if (!String(basic.category_id || "").trim()) {
-      issues[1].push({ field: "category_id", message: "Category is required." });
-    }
     if (images.length === 0) {
-      issues[2].push({ field: "images", message: "At least one product image is required." });
+      issues[1].push({ field: "images", message: "At least one product image is required." });
     }
     if (!String(pricing.mrp || "").trim()) {
-      issues[3].push({ field: "mrp", message: "MRP is required." });
+      issues[1].push({ field: "mrp", message: "MRP is required." });
     }
     if (typeChoice === "subscription") {
       if (!String(subscription.duration || "").trim()) {
-        issues[3].push({ field: "subscription_duration", message: "Subscription duration is required." });
+        issues[1].push({ field: "subscription_duration", message: "Subscription duration is required." });
       } else if (!deriveBillingType(typeChoice, subscription)) {
-        issues[3].push({ field: "subscription_duration", message: SUBSCRIPTION_BILLING_TYPE_MESSAGE });
+        issues[1].push({ field: "subscription_duration", message: SUBSCRIPTION_BILLING_TYPE_MESSAGE });
       }
     }
 
     return issues;
-  }, [basic.product_name, basic.category_id, images.length, pricing.mrp, subscription, typeChoice]);
+  }, [basic.product_name, images.length, pricing.mrp, subscription, typeChoice]);
 
   const missingRequiredIssues = useMemo(
     () => Object.values(validationIssues).flat(),
@@ -960,22 +1139,7 @@ export default function ProductCreateWizard({
 
   const saveSpecifications = async ({ finalSubmit = false } = {}) => {
     const setSaveError = finalSubmit ? setSubmitError : setStepError;
-    const { specsForSave, hasInvalidPendingChip } = getSpecsWithPendingMultiselectDrafts();
-
-    if (hasInvalidPendingChip) {
-      setSaveError("Commas are not allowed in select or multiselect specification values. Add each value separately.");
-      return false;
-    }
-
-    const hasCommaValue = specsForSave.some((spec) => {
-      const attrDef = attributesMaster.find((attr) => String(attr.id) === String(spec.attribute_id));
-      const attrType = String(attrDef?.attribute_type || "display").toLowerCase();
-      return ["select", "multiselect"].includes(attrType) && String(spec.value || "").includes(",");
-    });
-    if (hasCommaValue) {
-      setSaveError("Commas are not allowed in select or multiselect specification values. Add each value separately.");
-      return false;
-    }
+    const { specsForSave } = getSpecsWithPendingMultiselectDrafts();
 
     const specRows = specsForSave
       .filter((spec) => spec.attribute_id && String(spec.value || "").trim())
@@ -1006,10 +1170,24 @@ export default function ProductCreateWizard({
 
     try {
       if (step === 1) {
-        if (basic.product_name && basic.category_id) {
-          const result = await onSaveDraft?.(basic, draftId);
-          setDraftId(result.product.id);
-          toast.success("Product saved as draft.", {
+        // The draft id state isn't updated until the next render, so keep it locally for the photo upload below.
+        let activeDraftId = draftId;
+        if (basic.product_name) {
+          const categoryId = await ensureCategoryId();
+          const result = await onSaveDraft?.({ ...basic, category_id: categoryId }, draftId);
+          activeDraftId = result.product.id;
+          setDraftId(activeDraftId);
+          toast.success(
+            <div className="pw2-toast-body">
+              <span className="pw2-toast-icon">
+                <Check size={16} aria-hidden="true" />
+              </span>
+              <div>
+                <strong>Product saved</strong>
+                <span>Details, photos and price are saved. Review and publish next.</span>
+              </div>
+            </div>,
+            {
             position: "top-center",
             autoClose: 3000,
             hideProgressBar: false,
@@ -1017,38 +1195,34 @@ export default function ProductCreateWizard({
             pauseOnHover: true,
             draggable: true,
             theme: "light",
-          });
+            }
+          );
         }
-        goToStep(target);
-        return;
-      }
 
-      if (step === 2) {
-        const newFiles = images.filter((img) => !img.uploaded).map((img) => img.file);
-        if (!draftId || (newFiles.length === 0 && removedImageIds.length === 0)) {
+        if (!activeDraftId) {
           goToStep(target);
           return;
         }
-        const totalBytes = newFiles.reduce((sum, file) => sum + (file.size || 0), 0);
-        if (totalBytes > MAX_UPLOAD_BATCH_BYTES) {
-          setStepError(
-            `These images total ${formatSizeKb(totalBytes / 1024)}, which is over the ${formatSizeKb((MAX_UPLOAD_BATCH_BYTES / 1024))} combined upload limit. Remove an image or use smaller files, then try again.`
-          );
-          return;
-        }
-        const result = await onUploadImages?.(draftId, newFiles, removedImageIds);
-        if (!result?.ok) {
-          setStepError(result?.message || "Failed to upload images.");
-          return;
-        }
-        setImages((prev) => prev.map((img) => ({ ...img, uploaded: true })));
-        setRemovedImageIds([]);
-        goToStep(target);
-        return;
-      }
 
-      if (step === 3) {
-        if (!draftId || !pricing.mrp) {
+        const newFiles = images.filter((img) => !img.uploaded).map((img) => img.file);
+        if (newFiles.length > 0 || removedImageIds.length > 0) {
+          const totalBytes = newFiles.reduce((sum, file) => sum + (file.size || 0), 0);
+          if (totalBytes > MAX_UPLOAD_BATCH_BYTES) {
+            setStepError(
+              `These images total ${formatSizeKb(totalBytes / 1024)}, which is over the ${formatSizeKb((MAX_UPLOAD_BATCH_BYTES / 1024))} combined upload limit. Remove an image or use smaller files, then try again.`
+            );
+            return;
+          }
+          const uploadResult = await onUploadImages?.(activeDraftId, newFiles, removedImageIds);
+          if (!uploadResult?.ok) {
+            setStepError(uploadResult?.message || "Failed to upload images.");
+            return;
+          }
+          setImages((prev) => prev.map((img) => ({ ...img, uploaded: true })));
+          setRemovedImageIds([]);
+        }
+
+        if (!pricing.mrp) {
           goToStep(target);
           return;
         }
@@ -1069,17 +1243,17 @@ export default function ProductCreateWizard({
           member_price: pricing.member_price ? Math.max(0, parseFloat(pricing.member_price)) : null,
           billing_type: billingType,
         };
-        const result = await onSavePricing?.(draftId, pricingPayload);
-        if (!result?.ok) {
-          setStepError(result?.message || "Failed to save pricing.");
+        const pricingResult = await onSavePricing?.(activeDraftId, pricingPayload);
+        if (!pricingResult?.ok) {
+          setStepError(pricingResult?.message || "Failed to save pricing.");
           return;
         }
-        setSavedPriceId(result?.price?.id ?? null);
+        setSavedPriceId(pricingResult?.price?.id ?? null);
         goToStep(target);
         return;
       }
 
-      if (step === 4) {
+      if (step === 2) {
         goToStep(target);
         return;
       }
@@ -1099,7 +1273,7 @@ export default function ProductCreateWizard({
     }
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async ({ after } = {}) => {
     setSubmitError("");
     setStepError("");
     setValidationAttempted(true);
@@ -1110,7 +1284,8 @@ export default function ProductCreateWizard({
     setSubmitLoading(true);
     try {
       let productId = draftId;
-      const draftResult = await onSaveDraft?.(basic, productId);
+      const categoryId = await ensureCategoryId();
+      const draftResult = await onSaveDraft?.({ ...basic, category_id: categoryId }, productId);
       productId = draftResult?.product?.id || productId;
       if (!productId) {
         setSubmitError("Product draft was not created.");
@@ -1196,7 +1371,13 @@ export default function ProductCreateWizard({
         }
       }
       setProductSaved(true);
-      setShowSavedSpecsPrompt(true);
+      if (after === "skip") {
+        handleSkipSpecifications();
+      } else if (after === "details") {
+        handleAddSpecifications();
+      } else {
+        setShowSavedSpecsPrompt(true);
+      }
     } catch (error) {
       setSubmitError(error?.message || "Failed to save product.");
       if (import.meta.env?.DEV) {
@@ -1351,7 +1532,61 @@ export default function ProductCreateWizard({
 
   const handleAddSpecifications = () => {
     setShowSavedSpecsPrompt(false);
-    goToStep(5);
+    goToStep(3);
+  };
+
+  // Re-saves the fields shown on the specifications card (type, code, position, delivery fee, discount).
+  const saveProductDetails = async () => {
+    const billingType = deriveBillingType(typeChoice, subscription);
+    if (!billingType) {
+      setSubmitError(SUBSCRIPTION_BILLING_TYPE_MESSAGE);
+      return false;
+    }
+    try {
+      const categoryId = await ensureCategoryId();
+      await onSaveDraft?.({ ...basic, category_id: categoryId }, draftId);
+    } catch (error) {
+      if (error?.code === "DUPLICATE_PRODUCT_CODE") {
+        setProductCodeError(error.message || "This product code already exists. Please try a different product code.");
+      } else {
+        setSubmitError(error?.message || "Failed to save product details.");
+      }
+      return false;
+    }
+    const nonNeg = (value) => {
+      const parsed = value ? parseFloat(value) : 0;
+      return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+    };
+    const pricingResult = await onSavePricing?.(draftId, {
+      mrp: nonNeg(pricing.mrp),
+      discount_pct: Math.min(100, nonNeg(pricing.discount_pct)),
+      transport_fee: nonNeg(pricing.transport_fee),
+      gst_pct: pricing.gst_pct ? parseFloat(pricing.gst_pct) : 18,
+      member_price: pricing.member_price ? Math.max(0, parseFloat(pricing.member_price)) : null,
+      billing_type: billingType,
+    });
+    if (!pricingResult?.ok) {
+      setSubmitError(pricingResult?.message || "Failed to save pricing.");
+      return false;
+    }
+    const priceId = pricingResult?.price?.id ?? savedPriceId;
+    setSavedPriceId(priceId);
+    if (typeChoice === "subscription") {
+      const durationUnit = SUBSCRIPTION_DURATION_OPTIONS.has(subscription.duration_unit) ? subscription.duration_unit : "month";
+      const subscriptionResult = await api.saveProductSubscription(draftId, {
+        price_id: priceId,
+        duration: subscription.duration || null,
+        duration_unit: durationUnit,
+        custom_duration_days: null,
+        auto_renewal: Boolean(subscription.auto_renewal),
+        max_renewal_count: subscription.auto_renewal ? subscription.max_renewal_count || null : null,
+      });
+      if (!subscriptionResult?.ok) {
+        setSubmitError(subscriptionResult?.message || "Failed to save subscription.");
+        return false;
+      }
+    }
+    return true;
   };
 
   const handleSaveSpecificationsAndFinish = async () => {
@@ -1363,6 +1598,8 @@ export default function ProductCreateWizard({
         setStepError("Save the product from the Review step before adding specifications.");
         return;
       }
+      const detailsSaved = await saveProductDetails();
+      if (!detailsSaved) return;
       const specsSaved = await saveSpecifications({ finalSubmit: true });
       if (!specsSaved) return;
       toast.success("Specifications saved successfully.", {
@@ -1408,11 +1645,11 @@ export default function ProductCreateWizard({
     );
   }
 
-  const STEP_NAMES = ["Basics", "Photos", "Price", "Review"];
+  const STEP_NAMES = ["Basics", "Review"];
   const FLOW_STEPS = STEP_NAMES.length;
-  const isSpecStep = step === 5;
+  const isSpecStep = step === 3;
   const stepIsValid = (n) => (validationIssues[n] || []).length === 0;
-  const nextDisabled = stepSaving || (step <= 3 && !stepIsValid(step));
+  const nextDisabled = stepSaving || (step <= 1 && !stepIsValid(step));
   const typeNoun = typeChoice === "subscription" ? "subscription" : "product";
   const priceBreakdown = calcBreakdown(pricing);
   const memberPriceValue = pricing.member_price ? parseFloat(pricing.member_price) : null;
@@ -1475,9 +1712,8 @@ export default function ProductCreateWizard({
 
       {/* ── Step 1: Basics ── */}
       {step === 1 && (
-        <section className="pw2-card">
+        <section className="pw2-card pw2-card-basics">
           <h2>Basic info</h2>
-          <p className="pw2-hint">What members see first.</p>
 
           <label className="pw2-field">
             <span>
@@ -1492,338 +1728,204 @@ export default function ProductCreateWizard({
             {hasFieldIssue(1, "product_name") ? fieldError("Product name is required.") : null}
           </label>
 
-          <label className="pw2-field">
+          <div className="pw2-field">
             <span>
-              Category <em>*</em>
+              Category <small>· optional</small>
             </span>
-            <div className="pw2-select">
-              <select
-                className={`pw2-input ${hasFieldIssue(1, "category_id") ? "bad" : ""}`}
-                value={basic.category_id}
-                onChange={(e) => handleCategorySelect(e.target.value)}
-              >
-                <option value="">Choose a category</option>
-                {categoryOptionGroups.roots.length > 0 && (
-                  <optgroup label="Main categories">
-                    {categoryOptionGroups.roots.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                {categoryOptionGroups.children.length > 0 && (
-                  <optgroup label="Sub-categories">
-                    {categoryOptionGroups.children.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                <option value={ADD_CATEGORY_OPTION}>+ Add category</option>
-              </select>
-              <ChevronDown size={18} aria-hidden="true" />
-            </div>
-            {hasFieldIssue(1, "category_id") ? fieldError("Category is required.") : null}
-          </label>
-
-          <div className="pw2-field">
-            <span>Type</span>
-            <div className="pw2-segmented" role="radiogroup" aria-label="Type">
-              {[
-                ["product", "Product"],
-                ["subscription", "Subscription"],
-              ].map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={typeChoice === value}
-                  className={typeChoice === value ? "active" : ""}
-                  onClick={() => setTypeChoice(value)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <CategoryDropdown
+              value={basic.category_id || (findAllCategory() ? String(findAllCategory().id) : "")}
+              defaultLabel={`${DEFAULT_CATEGORY_NAME} (default)`}
+              groups={[
+                { label: "Main categories", options: categoryOptionGroups.roots.map((c) => ({ value: String(c.id), label: c.label })) },
+                { label: "Sub-categories", options: categoryOptionGroups.children.map((c) => ({ value: String(c.id), label: c.label })) },
+              ].filter((group) => group.options.length > 0)}
+              onSelect={handleCategorySelect}
+              actionLabel="Add category"
+              onAction={() => handleCategorySelect(ADD_CATEGORY_OPTION)}
+            />
           </div>
 
-          <div className="pw2-row2">
-            <label className="pw2-field">
-              <span>
-                Code <small>· optional</small>
-              </span>
-              <input
-                className={`pw2-input ${productCodeError ? "bad" : ""}`}
-                placeholder="PROD-001"
-                value={basic.code}
-                onChange={(e) => {
-                  updateBasic("code", e.target.value);
-                  if (productCodeError) setProductCodeError("");
-                }}
-              />
-              {fieldError(productCodeError)}
-            </label>
-            <label className="pw2-field">
-              <span>
-                Position <small>· optional</small>
-              </span>
-              <input
-                className="pw2-input"
-                type="number"
-                min="1"
-                step="1"
-                inputMode="numeric"
-                placeholder="1"
-                value={basic.sort_order}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  if (value === "") {
-                    updateBasic("sort_order", "");
-                    return;
-                  }
-                  const parsed = Number(value);
-                  if (Number.isInteger(parsed) && parsed >= 1) {
-                    updateBasic("sort_order", String(parsed));
-                  }
-                }}
-              />
-            </label>
-          </div>
-        </section>
-      )}
-
-      {/* ── Step 2: Photos ── */}
-      {step === 2 && (
-        <section className="pw2-card">
-          <h2>Photos</h2>
-          <p className="pw2-hint">The first photo is the main one members see.</p>
-
-          <div className="pw2-photos">
-            {images.map((img, i) => {
-              const sizeLabel = img.file ? formatSizeKb(img.file.size / 1024) : formatSizeKb(img.imageSizeKb);
-              return (
-                <div key={img.id ?? img.previewUrl ?? i} className={i === 0 ? "pw2-photo main" : "pw2-photo"}>
-                  <img src={img.previewUrl} alt={`Photo ${i + 1}`} />
-                  {i === 0 ? (
-                    <span className="pw2-photo-tag">Main</span>
-                  ) : (
-                    <button type="button" className="pw2-photo-set" onClick={() => makeMainImage(i)}>
-                      Set main
+          <div className="pw2-field pw2-span-all">
+            <span className="pw2-section-title">
+              Photos <em>*</em>
+            </span>
+            <div className="pw2-photos">
+              {images.map((img, i) => {
+                const sizeLabel = img.file ? formatSizeKb(img.file.size / 1024) : formatSizeKb(img.imageSizeKb);
+                return (
+                  <div key={img.id ?? img.previewUrl ?? i} className={i === 0 ? "pw2-photo main" : "pw2-photo"}>
+                    <img src={img.previewUrl} alt={`Photo ${i + 1}`} />
+                    {i === 0 ? (
+                      <span className="pw2-photo-tag">Main</span>
+                    ) : (
+                      <button type="button" className="pw2-photo-set" onClick={() => makeMainImage(i)}>
+                        Set main
+                      </button>
+                    )}
+                    <button type="button" className="pw2-photo-remove" onClick={() => removeImageAt(i)} aria-label={`Remove photo ${i + 1}`}>
+                      <X size={14} />
                     </button>
-                  )}
-                  <button type="button" className="pw2-photo-remove" onClick={() => removeImageAt(i)} aria-label={`Remove photo ${i + 1}`}>
-                    <X size={14} />
-                  </button>
-                  {sizeLabel ? <span className="pw2-photo-size">{sizeLabel}</span> : null}
-                </div>
-              );
-            })}
-            <label className="pw2-photo add">
-              <input type="file" multiple accept="image/*" onChange={handleImageUpload} hidden />
-              <Plus size={22} aria-hidden="true" />
-              <span>Add photo</span>
-            </label>
-          </div>
-          {hasFieldIssue(2, "images") ? fieldError("Add at least one photo.") : null}
-
-          <div className="pw2-chips">
-            <span>3:4 portrait</span>
-            <span>Saved at 1200 × 1600 px</span>
-            <span>Max 5 MB each</span>
-          </div>
-        </section>
-      )}
-
-      {/* ── Step 3: Price ── */}
-      {step === 3 && (
-        <section className="pw2-card">
-          <h2>Price</h2>
-          <p className="pw2-hint">Enter the price. We work out the total for you.</p>
-
-          <div className="pw2-grid2">
-            <label className="pw2-field">
-              <span>
-                MRP (Rs) <em>*</em>
-              </span>
-              <input
-                className={`pw2-input ${hasFieldIssue(3, "mrp") ? "bad" : ""}`}
-                type="number"
-                min="0"
-                inputMode="decimal"
-                placeholder="0.00"
-                value={pricing.mrp}
-                onChange={(e) => updatePricingNonNegative("mrp", e.target.value)}
-              />
-              {hasFieldIssue(3, "mrp") ? fieldError("MRP is required.") : null}
-            </label>
-            <label className="pw2-field">
-              <span>Discount (%)</span>
-              <input
-                className="pw2-input"
-                type="number"
-                min="0"
-                max="100"
-                inputMode="decimal"
-                placeholder="0"
-                value={pricing.discount_pct}
-                onChange={(e) => updatePricingNonNegative("discount_pct", e.target.value, { max: 100 })}
-              />
-            </label>
-            <label className="pw2-field">
-              <span>Delivery fee (Rs)</span>
-              <input
-                className="pw2-input"
-                type="number"
-                min="0"
-                inputMode="decimal"
-                placeholder="0.00"
-                value={pricing.transport_fee}
-                onChange={(e) => updatePricingNonNegative("transport_fee", e.target.value)}
-              />
-            </label>
-            <label className="pw2-field">
-              <span>
-                Member price <small>· optional</small>
-              </span>
-              <input
-                className="pw2-input"
-                type="number"
-                min="0"
-                inputMode="decimal"
-                placeholder="Special rate"
-                value={pricing.member_price}
-                onChange={(e) => updatePricingNonNegative("member_price", e.target.value)}
-              />
-            </label>
-          </div>
-
-          <div className="pw2-field">
-            <span>GST rate</span>
-            <div className="pw2-gst" role="radiogroup" aria-label="GST rate">
-              {GST_OPTIONS.map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  role="radio"
-                  aria-checked={String(g) === String(pricing.gst_pct)}
-                  className={String(g) === String(pricing.gst_pct) ? "active" : ""}
-                  onClick={() => updatePricing("gst_pct", String(g))}
-                >
-                  {g}%
-                </button>
-              ))}
+                    {sizeLabel ? <span className="pw2-photo-size">{sizeLabel}</span> : null}
+                  </div>
+                );
+              })}
+              <label className="pw2-photo add">
+                <input type="file" multiple accept="image/*" onChange={handleImageUpload} hidden />
+                <Plus size={22} aria-hidden="true" />
+                <span>Add photo</span>
+              </label>
             </div>
+            {hasFieldIssue(1, "images") ? fieldError("Add at least one photo.") : null}
           </div>
 
-          {typeChoice === "subscription" && (
-            <div className="pw2-subbox">
-              <h3>Subscription</h3>
-              <div className="pw2-grid2">
-                <label className="pw2-field">
-                  <span>Duration unit</span>
-                  <div className="pw2-select">
-                    <select
-                      className="pw2-input"
-                      value={subscription.duration_unit}
-                      onChange={(e) => setSubscription((p) => ({ ...p, duration_unit: e.target.value }))}
-                    >
-                      <option value="month">Month</option>
-                      <option value="year">Year</option>
-                    </select>
-                    <ChevronDown size={18} aria-hidden="true" />
-                  </div>
-                </label>
-                <label className="pw2-field">
-                  <span>
-                    Duration <em>*</em>
-                  </span>
-                  <input
-                    className={`pw2-input ${hasFieldIssue(3, "subscription_duration") ? "bad" : ""}`}
-                    type="number"
-                    min="1"
-                    step="1"
-                    inputMode="numeric"
-                    placeholder={subscription.duration_unit === "year" ? "1, 2 or 3" : "1, 3, 6 or 12"}
-                    value={subscription.duration}
-                    onChange={(e) => setSubscription((p) => ({ ...p, duration: e.target.value }))}
-                  />
-                </label>
-                <label className="pw2-field">
-                  <span>Auto renewal</span>
-                  <div className="pw2-select">
-                    <select
-                      className="pw2-input"
-                      value={subscription.auto_renewal ? "yes" : "no"}
-                      onChange={(e) => setSubscription((p) => ({ ...p, auto_renewal: e.target.value === "yes" }))}
-                    >
-                      <option value="no">No</option>
-                      <option value="yes">Yes</option>
-                    </select>
-                    <ChevronDown size={18} aria-hidden="true" />
-                  </div>
-                </label>
-                {subscription.auto_renewal && (
+          <div className="pw2-field pw2-span-all pw2-price-block">
+            <span className="pw2-section-title">Price</span>
+            <p className="pw2-hint">Enter the price. We work out the total for you.</p>
+            <div className="pw2-grid2">
+              <label className="pw2-field">
+                <span>
+                  MRP (Rs) <em>*</em>
+                </span>
+                <input
+                  className={`pw2-input ${hasFieldIssue(1, "mrp") ? "bad" : ""}`}
+                  type="number"
+                  min="0"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={pricing.mrp}
+                  onChange={(e) => updatePricingNonNegative("mrp", e.target.value)}
+                />
+                {hasFieldIssue(1, "mrp") ? fieldError("MRP is required.") : null}
+              </label>
+            </div>
+
+            <div className="pw2-field">
+              <span>GST rate</span>
+              <div className="pw2-gst" role="radiogroup" aria-label="GST rate">
+                {GST_OPTIONS.map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    role="radio"
+                    aria-checked={String(g) === String(pricing.gst_pct)}
+                    className={String(g) === String(pricing.gst_pct) ? "active" : ""}
+                    onClick={() => updatePricing("gst_pct", String(g))}
+                  >
+                    {g}%
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {typeChoice === "subscription" && (
+              <div className="pw2-subbox">
+                <h3>Subscription</h3>
+                <div className="pw2-grid2">
+                  <label className="pw2-field">
+                    <span>Duration unit</span>
+                    <div className="pw2-select">
+                      <select
+                        className="pw2-input"
+                        value={subscription.duration_unit}
+                        onChange={(e) => setSubscription((p) => ({ ...p, duration_unit: e.target.value }))}
+                      >
+                        <option value="month">Month</option>
+                        <option value="year">Year</option>
+                      </select>
+                      <ChevronDown size={18} aria-hidden="true" />
+                    </div>
+                  </label>
                   <label className="pw2-field">
                     <span>
-                      Max renewals <small>· optional</small>
+                      Duration <em>*</em>
                     </span>
                     <input
-                      className="pw2-input"
+                      className={`pw2-input ${hasFieldIssue(1, "subscription_duration") ? "bad" : ""}`}
                       type="number"
                       min="1"
+                      step="1"
                       inputMode="numeric"
-                      placeholder="e.g. 12"
-                      value={subscription.max_renewal_count}
-                      onChange={(e) => setSubscription((p) => ({ ...p, max_renewal_count: e.target.value }))}
+                      placeholder={subscription.duration_unit === "year" ? "1, 2 or 3" : "1, 3, 6 or 12"}
+                      value={subscription.duration}
+                      onChange={(e) => setSubscription((p) => ({ ...p, duration: e.target.value }))}
                     />
                   </label>
-                )}
+                  <label className="pw2-field">
+                    <span>Auto renewal</span>
+                    <div className="pw2-select">
+                      <select
+                        className="pw2-input"
+                        value={subscription.auto_renewal ? "yes" : "no"}
+                        onChange={(e) => setSubscription((p) => ({ ...p, auto_renewal: e.target.value === "yes" }))}
+                      >
+                        <option value="no">No</option>
+                        <option value="yes">Yes</option>
+                      </select>
+                      <ChevronDown size={18} aria-hidden="true" />
+                    </div>
+                  </label>
+                  {subscription.auto_renewal && (
+                    <label className="pw2-field">
+                      <span>
+                        Max renewals <small>· optional</small>
+                      </span>
+                      <input
+                        className="pw2-input"
+                        type="number"
+                        min="1"
+                        inputMode="numeric"
+                        placeholder="e.g. 12"
+                        value={subscription.max_renewal_count}
+                        onChange={(e) => setSubscription((p) => ({ ...p, max_renewal_count: e.target.value }))}
+                      />
+                    </label>
+                  )}
+                </div>
+                {subscription.duration && !deriveBillingType(typeChoice, subscription)
+                  ? fieldError(SUBSCRIPTION_BILLING_TYPE_MESSAGE)
+                  : hasFieldIssue(1, "subscription_duration")
+                    ? fieldError(validationIssues[1].find((issue) => issue.field === "subscription_duration")?.message)
+                    : null}
               </div>
-              {subscription.duration && !deriveBillingType(typeChoice, subscription)
-                ? fieldError(SUBSCRIPTION_BILLING_TYPE_MESSAGE)
-                : hasFieldIssue(3, "subscription_duration")
-                  ? fieldError(validationIssues[3].find((issue) => issue.field === "subscription_duration")?.message)
-                  : null}
-            </div>
-          )}
+            )}
 
-          <div className="pw2-breakdown">
-            <div className="pw2-b-row">
-              <span>MRP</span>
-              <strong>Rs {priceBreakdown.mrp.toFixed(2)}</strong>
-            </div>
-            {priceBreakdown.discAmt > 0 ? (
-              <div className="pw2-b-row deduct">
-                <span>Discount ({pricing.discount_pct}%)</span>
-                <strong>− Rs {priceBreakdown.discAmt.toFixed(2)}</strong>
-              </div>
-            ) : null}
-            <div className="pw2-b-row">
-              <span>GST ({pricing.gst_pct}%)</span>
-              <strong>+ Rs {priceBreakdown.gstAmt.toFixed(2)}</strong>
-            </div>
-            {priceBreakdown.transport > 0 ? (
+            <div className="pw2-breakdown">
               <div className="pw2-b-row">
-                <span>Delivery fee</span>
-                <strong>+ Rs {priceBreakdown.transport.toFixed(2)}</strong>
+                <span>MRP</span>
+                <strong>Rs {priceBreakdown.mrp.toFixed(2)}</strong>
               </div>
-            ) : null}
-            <div className="pw2-b-total">
-              <span>Members pay</span>
-              <strong>Rs {priceBreakdown.total.toFixed(2)}</strong>
+              {priceBreakdown.discAmt > 0 ? (
+                <div className="pw2-b-row deduct">
+                  <span>Discount ({pricing.discount_pct}%)</span>
+                  <strong>− Rs {priceBreakdown.discAmt.toFixed(2)}</strong>
+                </div>
+              ) : null}
+              <div className="pw2-b-row">
+                <span>GST ({pricing.gst_pct}%)</span>
+                <strong>+ Rs {priceBreakdown.gstAmt.toFixed(2)}</strong>
+              </div>
+              {priceBreakdown.transport > 0 ? (
+                <div className="pw2-b-row">
+                  <span>Delivery fee</span>
+                  <strong>+ Rs {priceBreakdown.transport.toFixed(2)}</strong>
+                </div>
+              ) : null}
+              <div className="pw2-b-total">
+                <span>Members pay</span>
+                <strong>Rs {priceBreakdown.total.toFixed(2)}</strong>
+              </div>
+              {memberPriceValue ? (
+                <p className="pw2-b-member">Members with the special rate pay Rs {memberPriceValue.toFixed(2)}</p>
+              ) : null}
             </div>
-            {memberPriceValue ? (
-              <p className="pw2-b-member">Members with the special rate pay Rs {memberPriceValue.toFixed(2)}</p>
-            ) : null}
           </div>
         </section>
       )}
 
-      {/* ── Step 4: Review ── */}
-      {step === 4 && (
-        <section className="pw2-card">
+      {/* ── Step 2: Review ── */}
+      {step === 2 && (
+        <>
+        <section className="pw2-card pw2-mobile-only">
           <h2>Check and save</h2>
           <p className="pw2-hint">Tap Edit to change anything.</p>
 
@@ -1870,7 +1972,7 @@ export default function ProductCreateWizard({
                   <span className="pw2-notset">Not set</span>
                 )}
               </div>
-              <button type="button" className="pw2-edit" onClick={() => goToStep(2)}>
+              <button type="button" className="pw2-edit" onClick={() => goToStep(1)}>
                 Edit
               </button>
             </div>
@@ -1895,20 +1997,276 @@ export default function ProductCreateWizard({
                   <span className="pw2-notset">Not set</span>
                 )}
               </div>
-              <button type="button" className="pw2-edit" onClick={() => goToStep(3)}>
+              <button type="button" className="pw2-edit" onClick={() => goToStep(1)}>
                 Edit
               </button>
             </div>
           </div>
         </section>
+
+        <div className="pw2-rv pw2-desk-only">
+          <div className="pw2-rv-grid">
+          <div className="pw2-rv-head">
+            <div>
+              <h2>Review</h2>
+              <p>A quick view of the product</p>
+            </div>
+            <div className="pw2-rv-head-actions">
+              <button
+                type="button"
+                className="pw2-rv-preview"
+                onClick={() => {
+                  setPreviewIndex(0);
+                  setShowPreview(true);
+                }}
+              >
+                <Eye size={14} aria-hidden="true" />
+                Preview
+              </button>
+              <button type="button" className="pw2-rv-edit" onClick={() => goToStep(1)}>
+                <Pencil size={14} aria-hidden="true" />
+                Edit
+              </button>
+            </div>
+          </div>
+
+          {validationStepSummaries.length > 0 && (
+            <div className="pw2-missing">
+              <strong>Still needed</strong>
+              <div>
+                {validationStepSummaries.map((item) => (
+                  <button key={item.stepNumber} type="button" onClick={() => goToStep(item.stepNumber)}>
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+            <div className="pw2-rv-card pw2-rv-main">
+              <div className="pw2-rv-gallery">
+                <div className="pw2-rv-cover">
+                  {images[0] ? <img src={images[0].previewUrl} alt="Cover" /> : <ImageIcon size={30} aria-hidden="true" />}
+                  <span className="pw2-rv-tag">Cover</span>
+                </div>
+                <div className="pw2-rv-thumbs">
+                  {images.slice(0, 3).map((img, i) => (
+                    <span key={img.id ?? img.previewUrl ?? i} className={i === 0 ? "pw2-rv-thumb active" : "pw2-rv-thumb"}>
+                      <img src={img.previewUrl} alt={`Photo ${i + 1}`} />
+                    </span>
+                  ))}
+                  <button type="button" className="pw2-rv-thumb add" onClick={() => goToStep(1)} aria-label="Add photos">
+                    <Plus size={16} aria-hidden="true" />
+                  </button>
+                </div>
+                <small>{images.length} {images.length === 1 ? "photo" : "photos"}</small>
+              </div>
+
+              <div className="pw2-rv-info">
+                <span className="pw2-rv-kicker">Basic info</span>
+                <h3>{notSet(basic.product_name)}</h3>
+                <span className="pw2-rv-chip">
+                  {selectedCatName === "-" ? DEFAULT_CATEGORY_NAME : selectedCatName} · {typeChoice === "subscription" ? "Subscription" : "Product"}
+                </span>
+                <dl className="pw2-rv-list">
+                  <div>
+                    <dt>Code</dt>
+                    <dd>{notSet(basic.code)}</dd>
+                  </div>
+                  <div>
+                    <dt>Position</dt>
+                    <dd>{notSet(basic.sort_order)}</dd>
+                  </div>
+                  <div>
+                    <dt>Category</dt>
+                    <dd>{selectedCatName === "-" ? DEFAULT_CATEGORY_NAME : selectedCatName}</dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
+
+            <aside className="pw2-rv-card pw2-rv-price">
+              <span className="pw2-rv-kicker">Price</span>
+              {priceBreakdown.mrp ? (
+                <>
+                  <div className="pw2-rv-row">
+                    <span>MRP</span>
+                    <strong>₹{priceBreakdown.mrp.toFixed(2)}</strong>
+                  </div>
+                  <div className="pw2-rv-row">
+                    <span>GST {pricing.gst_pct}%</span>
+                    <strong>+ ₹{priceBreakdown.gstAmt.toFixed(2)}</strong>
+                  </div>
+                  <div className="pw2-rv-total">
+                    <span>Members pay</span>
+                    <strong>₹{priceBreakdown.total.toFixed(2)}</strong>
+                  </div>
+                  {typeChoice === "subscription" ? (
+                    <span className="pw2-rv-note">
+                      Every {subscription.duration || "?"} {subscription.duration_unit || "month"}
+                      {subscription.auto_renewal ? " · auto renews" : ""}
+                    </span>
+                  ) : null}
+                </>
+              ) : (
+                <span className="pw2-notset">Not set</span>
+              )}
+              <div className="pw2-rv-actions">
+                <button type="button" className="pw2-rv-btn outline" disabled={submitLoading} onClick={() => handleSubmit({ after: "skip" })}>
+                  Skip
+                </button>
+                <button type="button" className="pw2-rv-btn primary" disabled={submitLoading} onClick={() => handleSubmit({ after: "details" })}>
+                  {submitLoading ? "Saving…" : (
+                    <>
+                      <Plus size={15} aria-hidden="true" />
+                      Add details
+                    </>
+                  )}
+                </button>
+              </div>
+            </aside>
+          </div>
+        </div>
+        </>
       )}
 
       {/* ── Optional step: Specifications ── */}
-      {step === 5 && (
+      {step === 3 && (
         <section className="pw2-card">
           <h2>Specifications</h2>
           <p className="pw2-hint">Extra details shown on the product, like Size or Colour.</p>
 
+          <div className="pw2-field">
+            <span>Type</span>
+            <div className="pw2-segmented" role="radiogroup" aria-label="Type">
+              {[
+                ["product", "Product"],
+                ["subscription", "Subscription"],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={typeChoice === value}
+                  className={typeChoice === value ? "active" : ""}
+                  onClick={() => setTypeChoice(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {typeChoice === "subscription" && (
+            <div className="pw2-row2">
+              <label className="pw2-field">
+                <span>Duration unit</span>
+                <div className="pw2-select">
+                  <select
+                    className="pw2-input"
+                    value={subscription.duration_unit}
+                    onChange={(e) => setSubscription((p) => ({ ...p, duration_unit: e.target.value }))}
+                  >
+                    <option value="month">Month</option>
+                    <option value="year">Year</option>
+                  </select>
+                  <ChevronDown size={18} aria-hidden="true" />
+                </div>
+              </label>
+              <label className="pw2-field">
+                <span>
+                  Duration <em>*</em>
+                </span>
+                <input
+                  className="pw2-input"
+                  type="number"
+                  min="1"
+                  step="1"
+                  inputMode="numeric"
+                  placeholder={subscription.duration_unit === "year" ? "1, 2 or 3" : "1, 3, 6 or 12"}
+                  value={subscription.duration}
+                  onChange={(e) => setSubscription((p) => ({ ...p, duration: e.target.value }))}
+                />
+              </label>
+            </div>
+          )}
+
+          <div className="pw2-row2">
+            <label className="pw2-field">
+              <span>
+                Code <small>· optional</small>
+              </span>
+              <input
+                className={`pw2-input ${productCodeError ? "bad" : ""}`}
+                placeholder="PROD-001"
+                value={basic.code}
+                onChange={(e) => {
+                  updateBasic("code", e.target.value);
+                  if (productCodeError) setProductCodeError("");
+                }}
+              />
+              {fieldError(productCodeError)}
+            </label>
+            <label className="pw2-field">
+              <span>
+                Position <small>· optional</small>
+              </span>
+              <input
+                className="pw2-input"
+                type="number"
+                min="1"
+                step="1"
+                inputMode="numeric"
+                placeholder="1"
+                value={basic.sort_order}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (value === "") {
+                    updateBasic("sort_order", "");
+                    return;
+                  }
+                  const parsed = Number(value);
+                  if (Number.isInteger(parsed) && parsed >= 1) {
+                    updateBasic("sort_order", String(parsed));
+                  }
+                }}
+              />
+            </label>
+          </div>
+
+          <div className="pw2-row2">
+            <label className="pw2-field">
+              <span>
+                Delivery fee (Rs) <small>· optional</small>
+              </span>
+              <input
+                className="pw2-input"
+                type="number"
+                min="0"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={pricing.transport_fee}
+                onChange={(e) => updatePricingNonNegative("transport_fee", e.target.value)}
+              />
+            </label>
+            <label className="pw2-field">
+              <span>
+                Discount (%) <small>· optional</small>
+              </span>
+              <input
+                className="pw2-input"
+                type="number"
+                min="0"
+                max="100"
+                inputMode="decimal"
+                placeholder="0"
+                value={pricing.discount_pct}
+                onChange={(e) => updatePricingNonNegative("discount_pct", e.target.value, { max: 100 })}
+              />
+            </label>
+          </div>
+
+          <h3 className="pw2-section-title pw2-specs-heading">Product specifications</h3>
           <div className="pw2-specs">
             {specGroups.map((group, groupIndex) => {
               const i = group.specIndexes[0];
@@ -1917,9 +2275,6 @@ export default function ProductCreateWizard({
                 spec.attribute_id && !attributes.some((a) => String(a.id) === String(spec.attribute_id))
                   ? attributesMaster.find((a) => String(a.id) === String(spec.attribute_id))
                   : null;
-              const selectedAttrDef =
-                selectedInactiveAttr ||
-                (spec.attribute_id ? attributesMaster.find((a) => String(a.id) === String(spec.attribute_id)) : null);
 
               const attributeSelect = (
                 <div className="pw2-select">
@@ -1977,13 +2332,6 @@ export default function ProductCreateWizard({
                       value={spec.value}
                       list={`attr-value-suggestions-${spec.attribute_id || i}`}
                       onChange={(e) => updateSpec(i, "value", e.target.value)}
-                      onKeyDown={(e) => {
-                        const attrType = String(selectedAttrDef?.attribute_type || "display").toLowerCase();
-                        if (e.key === "," && attrType === "select") {
-                          e.preventDefault();
-                          setStepError("Commas are not allowed in select specification values. Add each value separately.");
-                        }
-                      }}
                     />
                     <datalist id={`attr-value-suggestions-${spec.attribute_id || i}`}>
                       {(attributeValueSuggestions[spec.attribute_id] || []).map((value) => (
@@ -2023,19 +2371,10 @@ export default function ProductCreateWizard({
                       value={draftValue}
                       list={`attr-value-suggestions-${attributeId}`}
                       onChange={(e) => {
-                        const value = e.target.value;
-                        if (value.includes(",")) {
-                          setStepError("Commas are not allowed in specification values. Add each value separately.");
-                          return;
-                        }
                         setStepError("");
-                        setChipDrafts((prev) => ({ ...prev, [attributeId]: value }));
+                        setChipDrafts((prev) => ({ ...prev, [attributeId]: e.target.value }));
                       }}
                       onKeyDown={(e) => {
-                        if (e.key === ",") {
-                          e.preventDefault();
-                          setStepError("Commas are not allowed in specification values. Add each value separately.");
-                        }
                         if (e.key === "Enter") {
                           e.preventDefault();
                           addSpecChip(attributeId, draftValue);
@@ -2064,7 +2403,7 @@ export default function ProductCreateWizard({
       {bottomError ? <div className="pw2-error pw2-error-block">{bottomError}</div> : null}
 
       {/* ── Bottom bar ── */}
-      <div className="pw2-bar">
+      <div className={`pw2-bar ${step === 2 ? "pw2-bar--review" : ""}`}>
         {isSpecStep ? (
           <>
             <button type="button" className="pw2-btn outline" onClick={handleSkipSpecifications} disabled={submitLoading}>
@@ -2090,10 +2429,10 @@ export default function ProductCreateWizard({
             >
               {step > 1 ? "Back" : "Cancel"}
             </button>
-            {step < 4 ? (
+            {step < 2 ? (
               <button type="button" className="pw2-btn primary" disabled={nextDisabled} onClick={() => goNext()}>
-                {stepSaving ? "Saving…" : step === 3 ? "Review" : "Next"}
-                {!stepSaving ? <ChevronRight size={18} aria-hidden="true" /> : null}
+                {stepSaving ? "Saving…" : "Save"}
+                {!stepSaving ? <Check size={18} aria-hidden="true" /> : null}
               </button>
             ) : (
               <button type="button" className="pw2-btn success" disabled={submitLoading} onClick={handleSubmit}>
@@ -2110,6 +2449,50 @@ export default function ProductCreateWizard({
           </>
         )}
       </div>
+
+      {showPreview && (
+        <div className="pw2-overlay" role="presentation" onClick={() => setShowPreview(false)}>
+          <div className="pw2-modal pw2-preview" role="dialog" aria-modal="true" aria-label="Product preview" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="pw2-preview-close" onClick={() => setShowPreview(false)} aria-label="Close preview">
+              <X size={16} aria-hidden="true" />
+            </button>
+            <div className="pw2-preview-media">
+              {images[previewIndex] ? (
+                <img src={images[previewIndex].previewUrl} alt={`Photo ${previewIndex + 1}`} />
+              ) : (
+                <ImageIcon size={34} aria-hidden="true" />
+              )}
+            </div>
+            {images.length > 1 ? (
+              <div className="pw2-preview-thumbs">
+                {images.map((img, i) => (
+                  <button
+                    key={img.id ?? img.previewUrl ?? i}
+                    type="button"
+                    className={i === previewIndex ? "active" : ""}
+                    onClick={() => setPreviewIndex(i)}
+                    aria-label={`Show photo ${i + 1}`}
+                  >
+                    <img src={img.previewUrl} alt="" />
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <div className="pw2-preview-info">
+              <span className="pw2-rv-chip">
+                {selectedCatName === "-" ? DEFAULT_CATEGORY_NAME : selectedCatName} · {typeChoice === "subscription" ? "Subscription" : "Product"}
+              </span>
+              <h3>{basic.product_name || "Untitled product"}</h3>
+              {priceBreakdown.mrp ? (
+                <p>
+                  <strong>₹{priceBreakdown.total.toFixed(2)}</strong>
+                  <span>MRP ₹{priceBreakdown.mrp.toFixed(2)} + GST {pricing.gst_pct}%</span>
+                </p>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )}
 
       {showValidationModal && (
         <div className="pw2-overlay" role="presentation">
@@ -2193,8 +2576,26 @@ export default function ProductCreateWizard({
               </button>
             </div>
 
-            <div className="crop-modal-body">
-              <div className="crop-editor">
+            <div className="pw2-crop-switch" role="tablist" aria-label="Preview">
+              {[
+                ["listing", "Listing 3:4"],
+                ["detail", "Detail 4:5"],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={cropView === value}
+                  className={cropView === value ? "crop-view-toggle-btn active" : "crop-view-toggle-btn"}
+                  onClick={() => setCropView(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="crop-modal-body pw2-crop-body">
+              <div className="crop-editor" hidden={cropView !== "listing"}>
                 <div
                   className={`crop-frame crop-frame-list ${isDraggingCrop ? "is-dragging" : ""}`}
                   onPointerDown={handleCropPointerDown}
@@ -2221,7 +2622,8 @@ export default function ProductCreateWizard({
                     <Move size={16} />
                   </span>
                 </div>
-                <div className="crop-controls">
+                {/* Sliders are hidden; the crop is adjusted by dragging and wheel/pinch zoom. */}
+                <div className="crop-controls" hidden>
                   <label>
                     Horizontal position
                     <input
@@ -2254,9 +2656,15 @@ export default function ProductCreateWizard({
                     />
                   </label>
                 </div>
+                <div className="crop-guidance">
+                  <strong>Upload standard</strong>
+                  <span>1200 x 1600 px</span>
+                  <span>3:4 portrait</span>
+                  <span>Keep product centered with 8-10% breathing room</span>
+                </div>
               </div>
 
-              <div className="crop-side-preview">
+              <div className="crop-side-preview" hidden={cropView !== "detail"}>
                 <div className="crop-frame crop-frame-detail">
                   <div className="crop-detail-inner">
                     <img className="crop-frame-bg" src={cropDraft.previewUrl} alt="" aria-hidden="true" />
@@ -2272,12 +2680,6 @@ export default function ProductCreateWizard({
                     />
                   </div>
                   <span className="crop-ratio-label">4:5 detail</span>
-                </div>
-                <div className="crop-guidance">
-                  <strong>Upload standard</strong>
-                  <span>1200 x 1600 px</span>
-                  <span>3:4 portrait</span>
-                  <span>Keep product centered with 8-10% breathing room</span>
                 </div>
               </div>
             </div>

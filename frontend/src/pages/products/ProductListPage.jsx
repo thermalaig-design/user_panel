@@ -3,6 +3,8 @@ import { ArrowLeft, Boxes, ChevronLeft, ChevronRight, Edit2, Menu, Info, List, P
 import { useLocation, useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
+import FilterSelect from "../../components/common/FilterSelect";
+import BoxLoader from "../../components/common/BoxLoader";
 import { api } from "../../lib/apiClient";
 import { getCachedSnapshot, setCachedSnapshot, invalidateSnapshotCache } from "../../lib/catalogSnapshotCache";
 import { usePermissions } from "../../context/PermissionsContext";
@@ -56,6 +58,22 @@ const TYPE_FILTER_OPTIONS = [
   { value: "all", label: "All Types" },
   { value: "product", label: "Products" },
   { value: "subscription", label: "Subscriptions" },
+];
+
+const PRODUCT_LOADER_STEPS = ["Fetching catalog…", "Loading product images…", "Arranging display order…"];
+const STATUS_SELECT_OPTIONS = STATUS_FILTER_OPTIONS;
+const TYPE_SELECT_OPTIONS = TYPE_FILTER_OPTIONS;
+const SORT_SELECT_OPTIONS = [
+  { value: "newest", label: "Newest" },
+  { value: "oldest", label: "Oldest" },
+  { value: "name_asc", label: "Name A-Z" },
+  { value: "name_desc", label: "Name Z-A" },
+];
+const MOBILE_SORT_SELECT_OPTIONS = [
+  { value: "newest", label: "Newest" },
+  { value: "oldest", label: "Oldest" },
+  { value: "name_asc", label: "A-Z" },
+  { value: "name_desc", label: "Z-A" },
 ];
 
 // Builds a truncated page list like [1, "ellipsis-left", 4, 5, 6, "ellipsis-right", 12]
@@ -223,6 +241,17 @@ function ProductListPage() {
     return map;
   }, [snapshot.categories]);
 
+  // Category name with only its immediate parent, e.g. "Textile App > Pro Plan".
+  const categoryShortNameById = useMemo(() => {
+    const map = new Map();
+    const byId = new Map((snapshot.categories || []).map((cat) => [String(cat.id), cat]));
+    for (const cat of snapshot.categories || []) {
+      const parent = cat.parent_id ? byId.get(String(cat.parent_id)) : null;
+      map.set(String(cat.id), parent ? `${parent.name} > ${cat.name}` : cat.name);
+    }
+    return map;
+  }, [snapshot.categories]);
+
   const attributeNameById = useMemo(() => {
     const map = new Map();
     for (const attr of snapshot.attributes || []) map.set(String(attr.id), attr.attribute_name);
@@ -237,10 +266,10 @@ function ProductListPage() {
   const productCards = useMemo(
     () => (snapshot.products || []).map((product) => ({
       ...product,
-      categoryName: categoryPathById.get(String(product.categoryId)) || "Unassigned category",
+      categoryName: categoryShortNameById.get(String(product.categoryId)) || "Unassigned category",
       isActive: String(product.status || "").toLowerCase() === "active",
     })),
-    [snapshot.products, categoryPathById],
+    [snapshot.products, categoryShortNameById],
   );
 
   const categoryFilterOptions = useMemo(() => {
@@ -253,6 +282,23 @@ function ProductListPage() {
       }))
       .sort((left, right) => left.name.localeCompare(right.name));
   }, [snapshot.categories, productCards, categoryPathById]);
+
+  const statusCounts = useMemo(() => {
+    const counts = { all: productCards.length, active: 0, inactive: 0, draft: 0 };
+    for (const product of productCards) {
+      const status = String(product.status || "").toLowerCase();
+      if (status in counts) counts[status] += 1;
+    }
+    return counts;
+  }, [productCards]);
+
+  const categorySelectOptions = useMemo(
+    () => [
+      { value: "all", label: "All Categories" },
+      ...categoryFilterOptions.map((category) => ({ value: category.id, label: category.name })),
+    ],
+    [categoryFilterOptions],
+  );
 
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -445,6 +491,12 @@ function ProductListPage() {
       <section className="products-shell">
         <div className="products-list-layout">
           <div className="products-list-main">
+            <div className="plv2-stats">
+              <div><span>Total Products</span><strong>{snapshot.products?.length || 0}</strong></div>
+              <div><span>With Images</span><strong>{(snapshot.products || []).filter((p) => p.imageUrl).length}</strong></div>
+              <div><span>Categories Mapped</span><strong>{new Set((snapshot.products || []).map((p) => p.categoryId)).size}</strong></div>
+              <div><span>Total Image Size</span><strong>{formatSizeKb(totalImageSizeKb)}</strong></div>
+            </div>
             <div className="products-view-toolbar products-view-toolbar-list">
               <div className="products-search-panel">
                 <div className="products-search-field plv2-search">
@@ -476,15 +528,16 @@ function ProductListPage() {
                       </button>
                     ))}
                   </div>
-                  <label className="plv2-sort" htmlFor="product-sort-filter-mobile">
-                    <ArrowUpDown size={14} aria-hidden="true" />
-                    <select id="product-sort-filter-mobile" aria-label="Sort products" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-                      <option value="newest">Newest</option>
-                      <option value="oldest">Oldest</option>
-                      <option value="name_asc">A-Z</option>
-                      <option value="name_desc">Z-A</option>
-                    </select>
-                  </label>
+                  <div className="plv2-sort">
+                    <FilterSelect
+                      id="product-sort-filter-mobile"
+                      ariaLabel="Sort products"
+                      icon={<ArrowUpDown size={14} aria-hidden="true" />}
+                      value={sortBy}
+                      onChange={setSortBy}
+                      options={MOBILE_SORT_SELECT_OPTIONS}
+                    />
+                  </div>
                   <button
                     type="button"
                     className={mobileFiltersOpen ? "plv2-filter active" : "plv2-filter"}
@@ -496,44 +549,50 @@ function ProductListPage() {
                     {typeFilter !== "all" || categoryFilter !== "all" || statusFilter === "draft" ? <i className="plv2-filter-dot" aria-hidden="true" /> : null}
                   </button>
                 </div>
+                <div className="plv2-desktop-bar" style={filterThemeStyle}>
+                  <div className="plv2-d-chips" role="group" aria-label="Status">
+                    {[
+                      ["all", "All", statusCounts.all],
+                      ["active", "Active", statusCounts.active],
+                      ["inactive", "Inactive", statusCounts.inactive],
+                      ["draft", "Draft", statusCounts.draft],
+                    ].map(([value, label, count]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={statusFilter === value ? "plv2-d-chip active" : "plv2-d-chip"}
+                        onClick={() => setStatusFilter(value)}
+                      >
+                        {label}
+                        <span>{count}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <span className="plv2-d-divider" aria-hidden="true" />
+                  <FilterSelect className="plv2-d-select" ariaLabel="Type" value={typeFilter} onChange={setTypeFilter} options={TYPE_SELECT_OPTIONS} />
+                  <FilterSelect className="plv2-d-select" ariaLabel="Category" searchable value={categoryFilter} onChange={setCategoryFilter} options={categorySelectOptions} />
+                  <FilterSelect className="plv2-d-select" ariaLabel="Sort" value={sortBy} onChange={setSortBy} options={SORT_SELECT_OPTIONS} />
+                  <button type="button" className="plv2-d-reset" onClick={resetFilters} title="Reset filters" aria-label="Reset filters">
+                    <RotateCcw size={18} />
+                  </button>
+                </div>
                 <div className="products-filter-row">
-                  <label className="products-filter-field" htmlFor="product-status-filter">
+                  <div className="products-filter-field">
                     <span>Status</span>
-                    <select id="product-status-filter" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-                      <option value="all">All Status</option>
-                      <option value="active">Active</option>
-                      <option value="draft">Draft</option>
-                      <option value="inactive">Inactive</option>
-                    </select>
-                  </label>
-                  <label className="products-filter-field" htmlFor="product-type-filter">
+                    <FilterSelect id="product-status-filter" ariaLabel="Status" value={statusFilter} onChange={setStatusFilter} options={STATUS_SELECT_OPTIONS} />
+                  </div>
+                  <div className="products-filter-field">
                     <span>Type</span>
-                    <select id="product-type-filter" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-                      <option value="all">All Types</option>
-                      <option value="product">Products</option>
-                      <option value="subscription">Subscriptions</option>
-                    </select>
-                  </label>
-                  <label className="products-filter-field products-filter-field-category" htmlFor="product-category-filter">
+                    <FilterSelect id="product-type-filter" ariaLabel="Type" value={typeFilter} onChange={setTypeFilter} options={TYPE_SELECT_OPTIONS} />
+                  </div>
+                  <div className="products-filter-field products-filter-field-category">
                     <span>Category</span>
-                    <select id="product-category-filter" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-                      <option value="all">All Categories</option>
-                      {categoryFilterOptions.map((category) => (
-                        <option key={category.id} value={category.id}>
-                          {category.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="products-filter-field products-filter-sort-field" htmlFor="product-sort-filter">
+                    <FilterSelect id="product-category-filter" ariaLabel="Category" searchable value={categoryFilter} onChange={setCategoryFilter} options={categorySelectOptions} />
+                  </div>
+                  <div className="products-filter-field products-filter-sort-field">
                     <span>Sort</span>
-                    <select id="product-sort-filter" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-                      <option value="newest">Newest</option>
-                      <option value="oldest">Oldest</option>
-                      <option value="name_asc">Name A-Z</option>
-                      <option value="name_desc">Name Z-A</option>
-                    </select>
-                  </label>
+                    <FilterSelect id="product-sort-filter" ariaLabel="Sort" value={sortBy} onChange={setSortBy} options={SORT_SELECT_OPTIONS} />
+                  </div>
                   <button type="button" className="products-filter-reset" onClick={resetFilters} title="Reset filters" aria-label="Reset filters">
                     <RotateCcw size={16} />
                   </button>
@@ -596,17 +655,10 @@ function ProductListPage() {
                         ))}
                       </div>
                     </div>
-                    <label className="products-filter-field" htmlFor="product-category-filter-mobile">
+                    <div className="products-filter-field">
                       <span>Category</span>
-                      <select id="product-category-filter-mobile" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-                        <option value="all">All Categories</option>
-                        {categoryFilterOptions.map((category) => (
-                          <option key={category.id} value={category.id}>
-                            {category.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                      <FilterSelect id="product-category-filter-mobile" ariaLabel="Category" searchable value={categoryFilter} onChange={setCategoryFilter} options={categorySelectOptions} />
+                    </div>
                   </div>
 
                   <div className="products-mobile-filter-footer">
@@ -618,17 +670,7 @@ function ProductListPage() {
               </div>
             ) : null}
 
-            {loading ? (
-              <div className="products-loading-card">
-                <div className="products-icon-loader">
-                  <Package className="products-icon-loader-item" style={{ animationDelay: "0s" }} />
-                  <ShoppingBag className="products-icon-loader-item" style={{ animationDelay: "1s" }} />
-                  <Tag className="products-icon-loader-item" style={{ animationDelay: "2s" }} />
-                  <Boxes className="products-icon-loader-item" style={{ animationDelay: "3s" }} />
-                </div>
-                <span>Loading products...</span>
-              </div>
-            ) : null}
+            {loading ? <BoxLoader title="Loading products" steps={PRODUCT_LOADER_STEPS} style={filterThemeStyle} /> : null}
             {!loading && error ? <div className="products-error">{error}</div> : null}
             {!loading && !error && (snapshot.products || []).length === 0 ? (
               <div className="products-list-grid">
@@ -853,26 +895,6 @@ function ProductListPage() {
                     : null}
 
                   <div className="pm2-grid">
-                    <div>
-                      <span>Type</span>
-                      <strong>
-                        {previewDetails?.product_type
-                          ? String(previewDetails.product_type).charAt(0).toUpperCase() + String(previewDetails.product_type).slice(1)
-                          : "Not set"}
-                      </strong>
-                    </div>
-                    <div>
-                      <span>Code</span>
-                      <strong className={previewDetails?.code ? "" : "muted"}>{previewDetails?.code || "Not set"}</strong>
-                    </div>
-                    <div>
-                      <span>Alias name</span>
-                      <strong className={previewDetails?.alias_name ? "" : "muted"}>{previewDetails?.alias_name || "Not set"}</strong>
-                    </div>
-                    <div>
-                      <span>Sort order</span>
-                      <strong>{previewDetails?.sort_order ?? "Not set"}</strong>
-                    </div>
                     {(previewDetails?.specs || []).map((spec) => (
                       <div key={spec.attribute_id}>
                         <span>{attributeNameById.get(String(spec.attribute_id)) || "Attribute"}</span>

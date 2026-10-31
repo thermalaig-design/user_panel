@@ -344,7 +344,7 @@ function CategoryDetailPage() {
     { key: "name", title: "Name & image", subtitle: imageLine, icon: Pencil, tone: "orange", onClick: openNameSheet },
     { key: "display", title: "Show in app", subtitle: displayLine, icon: Smartphone, tone: "green", accent: entries.length === 0, onClick: openDisplaySheet },
     { key: "attributes", title: "Attributes", subtitle: attributeLine, icon: Tag, tone: "purple", onClick: () => setSheet("attributes") },
-    { key: "products", title: "Products", subtitle: `${products.length} product${products.length === 1 ? "" : "s"}`, icon: Package, tone: "teal", onClick: () => setSheet("products") }
+    { key: "products", title: "Products", subtitle: `${products.length} product${products.length === 1 ? "" : "s"}`, icon: Package, tone: "teal", badge: products.length, onClick: () => setSheet("products") }
   ];
 
   return (
@@ -363,9 +363,20 @@ function CategoryDetailPage() {
             <span>Back</span>
           </button>
           <div className="module-page-copy">
+            <span className="cd2-crumb">Products · Categories</span>
             <h2>{category?.name || "Category"}</h2>
-            <p>Manage this category</p>
+            <p className="cd2-header-sub">Manage this category</p>
           </div>
+          <button
+            type="button"
+            className="cd2-header-add" style={themeStyle}
+            onClick={goToAddProduct}
+            disabled={!permissions.can_add}
+            title={!permissions.can_add ? "You do not have add access for products" : ""}
+          >
+            <Plus size={16} />
+            Add product
+          </button>
           <button type="button" className="module-page-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
             <Menu size={18} />
           </button>
@@ -375,15 +386,21 @@ function CategoryDetailPage() {
       <section className="cd2" style={themeStyle}>
         <ToastContainer position="top-center" />
 
-        {loading ? <div className="products-loading-card"><span>Loading category...</span></div> : null}
+        {loading ? <div className="products-loading-card" style={getLoaderColor() ? { "--loader-color": getLoaderColor() } : undefined}><span>Loading category...</span></div> : null}
         {!loading && error ? <div className="products-error">{error}</div> : null}
         {!loading && !error && !category ? <div className="products-empty">This category no longer exists.</div> : null}
 
         {!loading && !error && category ? (
           <>
             <article className="cd2-card cd2-summary">
-              <div className="cd2-tile">
+              <div
+                className={category.image_url ? "cd2-tile" : "cd2-tile empty"}
+                onClick={() => {
+                  if (window.matchMedia("(min-width: 901px)").matches) openNameSheet();
+                }}
+              >
                 {category.image_url ? <img src={category.image_url} alt="" /> : <ImageIcon size={32} />}
+                {category.image_url ? null : <span className="cd2-tile-label">Add image</span>}
               </div>
               <h2>{category.name}</h2>
               <p>
@@ -410,8 +427,10 @@ function CategoryDetailPage() {
               </div>
             </article>
 
+            <div className="cd2-main">
+            <h3 className="cd2-manage-title">Manage this category</h3>
             <article className="cd2-card cd2-rows">
-              {rows.map(({ key, title, subtitle, icon: Icon, tone, accent, onClick }) => (
+              {rows.map(({ key, title, subtitle, icon: Icon, tone, accent, badge, onClick }) => (
                 <button key={key} type="button" className="cd2-row" onClick={onClick}>
                   <span className={`cd2-row-icon tone-${tone}`}>
                     <Icon size={18} />
@@ -420,10 +439,12 @@ function CategoryDetailPage() {
                     <strong>{title}</strong>
                     <span className={accent ? "accent" : ""}>{subtitle}</span>
                   </span>
+                  {badge ? <span className="cd2-row-badge">{badge}</span> : null}
                   <ChevronRight size={18} className="cd2-chevron" />
                 </button>
               ))}
             </article>
+            </div>
 
             <div className="cd2-add-bar">
               <button
@@ -600,6 +621,7 @@ function CategoryDetailPage() {
       {cropFile ? (
         <CategoryPhotoCropModal
           file={cropFile}
+          categoryName={category?.name || ""}
           onConfirm={handleUploadImage}
           onCancel={() => setCropFile(null)}
           onError={(message) => toast.error(message, { autoClose: 3000 })}

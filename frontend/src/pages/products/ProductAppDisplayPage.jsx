@@ -9,6 +9,7 @@ import { getCachedSnapshot, setCachedSnapshot, invalidateSnapshotCache } from ".
 import { getCachedPageData, setCachedPageData } from "../../lib/trustPageDataCache";
 import { usePermissions } from "../../context/PermissionsContext";
 import "./ProductsPage.css";
+import BoxLoader from "../../components/common/BoxLoader";
 import { goBack } from "../../utils/navigation";
 import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 
@@ -1005,39 +1006,8 @@ function ProductAppDisplayPage() {
           </div>
         ) : null}
         <div className="products-display-section products-display-section--compact">
-          <div className="products-display-tabs-row">
-            <div className="app-display-links" role="group" aria-label="Go to">
-              <button type="button" className="app-display-link amber" onClick={() => navigate("/products/category-hierarchy")}>
-                <span className="app-display-link-icon">
-                  <LayoutGrid size={20} />
-                </span>
-                <span className="app-display-link-copy">
-                  <strong>Categories</strong>
-                  <span>Add or edit</span>
-                </span>
-              </button>
-              <button type="button" className="app-display-link teal" onClick={() => navigate("/products/list")}>
-                <span className="app-display-link-icon">
-                  <Package size={20} />
-                </span>
-                <span className="app-display-link-copy">
-                  <strong>Products</strong>
-                  <span>Add or edit</span>
-                </span>
-              </button>
-            </div>
-          </div>
-
           {loading ? (
-            <div className="products-loading-card">
-              <div className="products-icon-loader">
-                <Package className="products-icon-loader-item" style={{ animationDelay: "0s" }} />
-                <ShoppingBag className="products-icon-loader-item" style={{ animationDelay: "1s" }} />
-                <Tag className="products-icon-loader-item" style={{ animationDelay: "2s" }} />
-                <Boxes className="products-icon-loader-item" style={{ animationDelay: "3s" }} />
-              </div>
-              <span>Loading display order...</span>
-            </div>
+            <BoxLoader title="Loading display order" steps={["Fetching display settings…", "Loading product images…", "Arranging display order…"]} style={modalThemeColor ? { "--ta": modalThemeColor } : undefined} />
           ) : null}
           {!loading && loadError ? <div className="products-error">{loadError}</div> : null}
 
@@ -1170,6 +1140,29 @@ function ProductAppDisplayPage() {
               })}
             </>
           ) : null}
+
+          <div className="products-display-tabs-row products-display-tabs-row--bottom">
+            <div className="app-display-links" role="group" aria-label="Go to">
+              <button type="button" className="app-display-link amber" onClick={() => navigate("/products/category-hierarchy")}>
+                <span className="app-display-link-icon">
+                  <LayoutGrid size={20} />
+                </span>
+                <span className="app-display-link-copy">
+                  <strong>Categories</strong>
+                  <span>Add or edit</span>
+                </span>
+              </button>
+              <button type="button" className="app-display-link teal" onClick={() => navigate("/products/list")}>
+                <span className="app-display-link-icon">
+                  <Package size={20} />
+                </span>
+                <span className="app-display-link-copy">
+                  <strong>Products</strong>
+                  <span>Add or edit</span>
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
       </section>
     </PageShell>
