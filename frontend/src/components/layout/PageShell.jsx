@@ -16,7 +16,6 @@ import {
   Settings2
 } from "lucide-react";
 import { createContext, useContext, useEffect, useState } from "react";
-import { fetchTrustPanelDetails, updateTrustAppVisibility } from "../../services/trustService";
 import { fetchTrustOptions, logoutSession } from "../../services/authService";
 import { hasVisibleQuickActionsModules } from "../../services/quickActionsService";
 import { canViewModule, usePermissions } from "../../context/PermissionsContext";
@@ -26,7 +25,7 @@ import "./PageShell.css";
 
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: "grid" },
-  { to: "/members", label: "Add Members", icon: "users" },
+  { to: "/members", label: "Members", icon: "users" },
   {
     to: "/home",
     label: "Home",
@@ -47,8 +46,7 @@ const navItems = [
       { to: "/facilities", label: "Facilities", moduleId: "facilities" },
       { to: "/achievements", label: "Achievements", moduleId: "achievements" },
       { to: "/donations", label: "Donations", moduleId: "donations" },
-      { to: "/executive-body", label: "Executive Bodies", moduleId: "executive-bodies" },
-      { to: "/directory-display", label: "Directory Display", moduleId: "directory-display" }
+      { to: "/executive-body", label: "Executive Bodies", moduleId: "executive-bodies" }
     ]
   },
   {
@@ -121,21 +119,6 @@ function getSelectedTrustId() {
   }
 }
 
-// Seeds the Private/Public toggle from the last-known value cached in
-// localStorage (updateStoredSelectedTrust in trustService.js keeps this in
-// sync after every fetch/update) so the toggle paints correctly on first
-// render instead of always flashing "Public" until the network call resolves.
-function getCachedAppIsPublic() {
-  try {
-    const raw = localStorage.getItem("selectedTrust");
-    if (!raw) return true;
-    const trust = JSON.parse(raw);
-    return String(trust?.app_visibility || "public").toLowerCase() !== "private";
-  } catch {
-    return true;
-  }
-}
-
 // Shared between PageShellLayout (which owns the sidebar/header chrome and is
 // mounted once as a layout route) and PageShell (which pages still render
 // per-route) so the chrome doesn't unmount/remount on every navigation - that
@@ -152,9 +135,6 @@ function PageShellLayout() {
   const [switchingTrust, setSwitchingTrust] = useState(false);
   const [quickActionsTabVisible, setQuickActionsTabVisible] = useState(true);
   const [canSwitchTrust, setCanSwitchTrust] = useState(false);
-  const [isAppPublic, setIsAppPublic] = useState(getCachedAppIsPublic);
-  const [appPrivacyLoaded, setAppPrivacyLoaded] = useState(false);
-  const [appPrivacySaving, setAppPrivacySaving] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(() => typeof window !== "undefined" && window.innerWidth <= 900);
   const [expandedNavSections, setExpandedNavSections] = useState({});
   // Set via ref callback once the header DOM node mounts (this layout only
@@ -207,51 +187,6 @@ function PageShellLayout() {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    const trustId = getSelectedTrustId();
-    setAppPrivacyLoaded(false);
-    if (!trustId) return undefined;
-
-    fetchTrustPanelDetails(trustId)
-      .then((trust) => {
-        if (cancelled) return;
-        setIsAppPublic(String(trust?.app_visibility || "public").toLowerCase() !== "private");
-        setAppPrivacyLoaded(true);
-      })
-      .catch(() => {
-        if (!cancelled) setAppPrivacyLoaded(true);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedTrust.name, selectedTrust.iconUrl]);
-
-  useEffect(() => {
-    const onChange = (event) => setIsAppPublic(Boolean(event.detail?.isPublic));
-    window.addEventListener("app-visibility-changed", onChange);
-    return () => window.removeEventListener("app-visibility-changed", onChange);
-  }, []);
-
-  const handleTogglePrivacy = async () => {
-    const trustId = getSelectedTrustId();
-    if (!trustId || appPrivacySaving || !appPrivacyLoaded) return;
-
-    const nextIsPublic = !isAppPublic;
-    setIsAppPublic(nextIsPublic);
-    setAppPrivacySaving(true);
-
-    try {
-      await updateTrustAppVisibility(trustId, nextIsPublic ? "public" : "private");
-    } catch (error) {
-      setIsAppPublic(!nextIsPublic);
-      console.error("[trust] failed to update app privacy:", error?.message || error);
-    } finally {
-      setAppPrivacySaving(false);
-    }
-  };
 
   const homeTabVisible = homeSectionModuleIds.some((moduleId) => (
     (flagsLoading || isModuleEnabled(flags, moduleId)) &&
@@ -314,23 +249,6 @@ function PageShellLayout() {
           <div className="brand-text">
             <h2>{selectedTrust.name}</h2>
             <p>User Panel</p>
-          </div>
-        </div>
-
-        <div className="brand-privacy-row">
-          <div className="brand-privacy-toggle-group">
-            <span className={isAppPublic ? "brand-privacy-word" : "brand-privacy-word active"}>Private</span>
-            <button
-              type="button"
-              className={`brand-privacy-toggle ${isAppPublic ? "on" : ""}`}
-              aria-label={isAppPublic ? "Switch app to private" : "Switch app to public"}
-              aria-pressed={isAppPublic}
-              disabled={!appPrivacyLoaded || appPrivacySaving}
-              onClick={handleTogglePrivacy}
-            >
-              <span className="brand-privacy-toggle-knob" />
-            </button>
-            <span className={isAppPublic ? "brand-privacy-word active" : "brand-privacy-word"}>Public</span>
           </div>
         </div>
 
