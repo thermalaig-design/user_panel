@@ -374,6 +374,175 @@
   gap: 10px;
 }
 
+/* Desktop-only bits (hidden on phones). */
+.fc2-filter-count {
+  display: none;
+}
+
+/* Desktop only: two-column card grid on the left, details panel on the right. */
+@media (min-width: 901px) {
+  .features-control-shell.fc2 {
+    width: 100%;
+    max-width: 1200px;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 16px 20px;
+    align-items: start;
+  }
+
+  .fc2 > .features-control-alert,
+  .fc2 > .features-control-loader,
+  .fc2 > .features-control-empty,
+  .fc2 > .fc2-tools {
+    grid-column: 1 / -1;
+  }
+
+  .fc2-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .fc2-empty {
+    grid-column: 1 / -1;
+  }
+
+  .fc2-header-sub {
+    display: none;
+  }
+
+  .fc2-filter-count {
+    display: inline;
+    margin-left: 6px;
+    font-weight: 600;
+    opacity: 0.75;
+  }
+
+  /* Cards select instead of expanding. */
+  .fc2-chevron {
+    display: none;
+  }
+
+  .fc2-card {
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .fc2-card.selected {
+    border-color: var(--fc-accent, #2563eb);
+    box-shadow: 0 0 0 1px var(--fc-accent, #2563eb);
+  }
+
+  .fc2-panel {
+    position: sticky;
+    top: 16px;
+    display: grid;
+    gap: 16px;
+    padding: 18px;
+    border: 1px solid #e8e1d4;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  }
+
+  .fc2-panel-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #f0ebe0;
+  }
+
+  .fc2-panel-head .fc2-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+  }
+
+  .fc2-panel-head.off .fc2-icon {
+    background: #ece7dc !important;
+    color: #78716c !important;
+  }
+
+  .fc2-panel-head > div {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .fc2-panel-head strong {
+    font-size: 1.1rem;
+    color: #0f172a;
+    overflow-wrap: anywhere;
+  }
+
+  .fc2-panel small {
+    font-size: 0.74rem;
+    color: #8b6f55;
+  }
+
+  .fc2-place {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .fc2-place button {
+    display: grid;
+    justify-items: start;
+    gap: 4px;
+    padding: 12px;
+    border: 1px solid #e0d8c8;
+    border-radius: 12px;
+    background: #fffdf9;
+    color: #57534e;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .fc2-place button strong {
+    font-size: 0.85rem;
+    color: #0f172a;
+  }
+
+  .fc2-place button span {
+    font-size: 0.72rem;
+    color: #78716c;
+  }
+
+  .fc2-place button.active {
+    border-color: var(--fc-accent, #2563eb);
+    background: color-mix(in srgb, var(--fc-accent, #2563eb) 8%, #fff);
+    color: var(--fc-accent, #2563eb);
+    box-shadow: 0 0 0 1px var(--fc-accent, #2563eb);
+  }
+
+  .fc2-place button:disabled {
+    cursor: not-allowed;
+  }
+
+  .fc2-place button:disabled:not(.active) {
+    opacity: 0.5;
+  }
+
+  .fc2-save {
+    min-height: 44px;
+    border: 0;
+    border-radius: 12px;
+    background: #2563eb;
+    background: var(--fc-accent, #2563eb);
+    color: #fff;
+    color: var(--fc-accent-text, #fff);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .fc2-save:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
 .fc2-empty {
   margin: 8px 0;
   text-align: center;
@@ -552,4 +721,12 @@
 
 .fc2-switch.features-control-toggle.on i {
   background: #fff;
+}
+
+/* Desktop only: cards just select; the on/off toggle lives in the side panel. */
+@media (min-width: 901px) {
+  .fc2-card .fc2-row .fc2-chevron,
+  .fc2-card .fc2-row .fc2-switch {
+    display: none;
+  }
 }

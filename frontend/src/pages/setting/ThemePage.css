@@ -860,6 +860,7 @@
 }
 
 .theme-editor-field input[type="text"],
+.theme-editor-field input[type="number"],
 .theme-editor-field select,
 .theme-editor-field textarea {
   border: 1px solid rgba(168, 138, 102, 0.3);
@@ -872,6 +873,7 @@
 }
 
 .theme-editor-field input[type="text"]:focus,
+.theme-editor-field input[type="number"]:focus,
 .theme-editor-field select:focus,
 .theme-editor-field textarea:focus {
   outline: none;
@@ -1489,7 +1491,7 @@
   display: none;
 }
 
-@media (max-width: 640px) {
+@media all {
   .page-shell-header .theme-page-header.module-page-header {
     grid-template-columns: 44px minmax(0, 1fr) 44px;
     grid-template-areas: "back copy menu";
@@ -1519,17 +1521,32 @@
     color: #0f172a;
   }
 
+  .theme-mobile-head-copy {
+    min-width: 0;
+  }
+
+  .theme-applied-hint {
+    margin: 2px 0 0;
+    font-size: 0.8rem;
+    color: #57534e;
+  }
+
+  .theme-applied-hint strong {
+    color: #047857;
+    font-weight: 800;
+  }
+
   .theme-mobile-create {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 9px 14px;
+    gap: 7px;
+    padding: 12px 20px;
     border: 1px solid #e0d8c8;
-    border-radius: 12px;
+    border-radius: 14px;
     background: #fff;
     color: #0f172a;
     font: inherit;
-    font-size: 0.82rem;
+    font-size: 0.95rem;
     font-weight: 700;
     cursor: pointer;
   }
@@ -1537,6 +1554,8 @@
   .theme-filter-bar {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
+    width: 100%;
+    max-width: 360px;
     gap: 2px;
     padding: 4px;
     border-radius: 16px;
@@ -1581,8 +1600,30 @@
   }
 
   .theme-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
+  }
+
+  /* Browser zoom above ~110% shrinks the viewport below this width. */
+  @media (max-width: 1450px) {
+    .theme-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 900px) {
+    .theme-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .theme-card-preview-live {
+    width: 150px;
+    height: 190px;
+  }
+
+  .theme-card-preview-live .tlp-wrap {
+    transform: scale(0.478);
   }
 
   .theme-card {
@@ -1792,7 +1833,7 @@
   display: none;
 }
 
-@media (max-width: 640px) {
+@media all {
   .theme-card-title-row {
     display: flex;
     align-items: flex-start;
@@ -1829,7 +1870,7 @@
   font-family: inherit;
 }
 
-@media (max-width: 640px) {
+@media all {
   .theme-filter-btn {
     font-size: 0.88rem;
     font-weight: 700;
@@ -1853,4 +1894,355 @@
   .theme-card-actions .theme-action {
     font-family: inherit;
   }
+}
+
+/* Desktop: no back button, title at the far left, same size as other pages. */
+@media (min-width: 641px) {
+  .page-shell-header .theme-page-header.module-page-header {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "copy";
+  }
+
+  .theme-page-header .module-page-back {
+    display: none;
+  }
+
+  .theme-page-header .module-page-copy {
+    text-align: left;
+  }
+
+  .page-shell-header .theme-page-header .module-page-copy h2 {
+    font-size: clamp(1.2rem, 1.8vw, 1.65rem);
+    font-weight: 700;
+  }
+}
+
+/* View modal: Apply / Applied sits beside the close button, styled like the card buttons. */
+.theme-detail-apply {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #1e3a8a;
+  background: var(--ta, #1e3a8a);
+  color: #fff;
+  color: var(--ta-text, #fff);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.theme-detail-apply.applied {
+  background: #d1fae5;
+  color: #047857;
+  cursor: default;
+}
+
+/* Create theme button hover. */
+.theme-mobile-create {
+  transition: transform 160ms ease, box-shadow 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+
+.theme-mobile-create:hover {
+  transform: translateY(-2px);
+  background: #fffaf0;
+  border-color: #cdb998;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
+}
+
+.theme-mobile-create:active {
+  transform: translateY(0);
+  box-shadow: none;
+}
+
+/* Entrance animation when the page loads (replays after a different trust is selected). */
+@keyframes theme-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.theme-mobile-head,
+.theme-filter-bar {
+  animation: theme-fade-up 420ms ease both;
+}
+
+.theme-filter-bar {
+  animation-delay: 80ms;
+}
+
+.theme-card {
+  animation: theme-fade-up 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.theme-card:nth-child(1) { animation-delay: 120ms; }
+.theme-card:nth-child(2) { animation-delay: 180ms; }
+.theme-card:nth-child(3) { animation-delay: 240ms; }
+.theme-card:nth-child(4) { animation-delay: 300ms; }
+.theme-card:nth-child(n + 5) { animation-delay: 360ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-mobile-head,
+  .theme-filter-bar,
+  .theme-card {
+    animation: none;
+  }
+}
+
+/* Applied-theme hint under the heading is hidden. */
+.theme-applied-hint {
+  display: none;
+}
+
+/* Create theme button: white tinted with the Apply button colour (follows the applied theme). */
+.theme-mobile-create {
+  background: #e8edf8;
+  background: color-mix(in srgb, var(--ta, #1e3a8a) 14%, #fff);
+  border-color: #c9d3ec;
+  border-color: color-mix(in srgb, var(--ta, #1e3a8a) 28%, #fff);
+}
+
+.theme-mobile-create:hover {
+  background: #dbe3f4;
+  background: color-mix(in srgb, var(--ta, #1e3a8a) 22%, #fff);
+  border-color: color-mix(in srgb, var(--ta, #1e3a8a) 40%, #fff);
+}
+
+/* Card buttons: View and Apply share the row equally. */
+@media (max-width: 640px) {
+  .theme-card-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .theme-card-actions .theme-action {
+    width: 100%;
+    min-width: 0;
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+
+  .theme-card-actions.single,
+  .theme-card-actions > :only-child {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Create / Edit theme modal heading. */
+.theme-editor-modal-head h3 {
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+@media (max-width: 640px) {
+  .theme-editor-modal-head h3 {
+    font-size: 1.2rem;
+  }
+}
+
+/* Editor toast: top-centre so it's seen while the modal is open. */
+.theme-float-toast--top {
+  top: 24px;
+  bottom: auto;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  padding: 12px 22px;
+  font-size: 1rem;
+  font-weight: 700;
+  z-index: 100;
+  animation: theme-toast-drop 220ms ease both;
+}
+
+@keyframes theme-toast-drop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -12px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* Draft banner: clearly shows an unsaved draft was restored. */
+.theme-draft-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #f5d38a;
+  border-left: 4px solid #f59e0b;
+  border-radius: 12px;
+  background: #fff7e0;
+  color: #5b4318;
+}
+
+.theme-draft-banner-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #fde7a6;
+  color: #92600a;
+}
+
+.theme-draft-banner-copy {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.theme-draft-banner-copy strong {
+  color: #3f2d0d;
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+.theme-draft-discard {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border: 1px solid #f1b4b4;
+  border-radius: 10px;
+  background: #fff;
+  color: #b42318;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.theme-draft-discard:hover {
+  background: #fef0ef;
+}
+
+.theme-draft-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #e7f6ec;
+  color: #047857;
+  font-size: 0.76rem;
+  font-weight: 700;
+  justify-self: start;
+}
+
+@media (max-width: 640px) {
+  .theme-draft-banner {
+    flex-wrap: wrap;
+  }
+
+  .theme-draft-discard {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* Create / Edit modal: save button lives in the header beside the close button. */
+.theme-editor-save-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: #1e3a8a;
+  background: var(--ta, #1e3a8a);
+  color: #fff;
+  color: var(--ta-text, #fff);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+  transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
+}
+
+.theme-editor-save-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.24);
+}
+
+.theme-editor-save-btn:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+}
+
+.theme-editor-save-btn:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+@media (max-width: 640px) {
+  .theme-editor-save-btn {
+    padding: 0 12px;
+    font-size: 0.82rem;
+  }
+}
+
+/* Content / Box toggle: segmented control in the same style as the theme filter tabs. */
+.theme-editor-mode-toggle {
+  gap: 2px;
+  padding: 3px;
+  border: 0;
+  border-radius: 12px;
+  background: #ece3d3;
+}
+
+.theme-editor-mode-toggle button {
+  min-width: 64px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  background: transparent;
+  color: #57534e;
+  font: inherit;
+  font-size: 0.925rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.theme-editor-mode-toggle button:hover:not(.active) {
+  color: #0f172a;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.theme-editor-mode-toggle button.active {
+  background: #1e3a8a;
+  background: var(--ta, #1e3a8a);
+  color: #fff;
+  color: var(--ta-text, #fff);
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+}
+
+/* Theme name on the cards. */
+.theme-card-top h3 {
+  font-size: 1.12rem;
+  line-height: 1.25;
 }
