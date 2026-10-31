@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Eye, Loader2, Menu, Palette, Pencil, Plus } from "lucide-react";
+import { syncLoaderColor } from "../../utils/loaderTheme";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Eye, Loader2, Menu, Palette, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { fetchTrustDetails, fetchTrustPanelDetails } from "../../services/trustService";
@@ -259,7 +260,20 @@ const DEFAULT_THEME_CONFIG = {
   marquee: { bg_color_1: "#1d4ed8", bg_color_2: "#06b6d4", text_color: "#ffffff", gradient_type: "linear" },
   page_bg: { bg_color_1: "#f8fafc", bg_color_2: "#e0f2fe", gradient_type: "linear" },
   app_buttons: { bg_color_1: "#2563eb", bg_color_2: "#06b6d4", icon_color: "#ffffff", text_color: "#ffffff", gradient_type: "linear" },
-  quick_actions: { bg_color_1: "#ffffff", bg_color_2: "#dbeafe", text_color: "#1e3a8a", icon_bg_color: "#2563eb", gradient_type: "linear" }
+  quick_actions: { bg_color_1: "#ffffff", bg_color_2: "#dbeafe", text_color: "#1e3a8a", icon_bg_color: "#2563eb", gradient_type: "linear" },
+  advertisement: {
+    bg_color: "#6B0F2A",
+    bg_opacity: 0,
+    title_color: "#FFFFFF",
+    card_bg_color: "#6B0F2A",
+    badge_bg_color: "#FFFFFF",
+    subtitle_color: "#FFD6E0",
+    badge_dot_color: "#FF4D6D",
+    badge_text_color: "#6B0F2A",
+    card_border_color: "#FF6B8A",
+    card_shadow_color: "#3D0015",
+    description_color: "#F9A8C0"
+  }
 };
 
 const COLOR_GROUPS = [
@@ -269,7 +283,24 @@ const COLOR_GROUPS = [
   { group: "marquee", title: "Marquee", fields: [["bg_color_1", "BG 1"], ["bg_color_2", "BG 2"], ["text_color", "Text"]] },
   { group: "page_bg", title: "Page Background", fields: [["bg_color_1", "BG 1"], ["bg_color_2", "BG 2"]] },
   { group: "app_buttons", title: "App Buttons", fields: [["bg_color_1", "BG 1"], ["bg_color_2", "BG 2"], ["icon_color", "Icon"], ["text_color", "Text"]] },
-  { group: "quick_actions", title: "Quick Actions", fields: [["bg_color_1", "BG 1"], ["bg_color_2", "BG 2"], ["text_color", "Text"], ["icon_bg_color", "Icon BG"]] }
+  { group: "quick_actions", title: "Quick Actions", fields: [["bg_color_1", "BG 1"], ["bg_color_2", "BG 2"], ["text_color", "Text"], ["icon_bg_color", "Icon BG"]] },
+  {
+    group: "advertisement",
+    title: "Advertisement",
+    fields: [
+      ["bg_color", "Section Background"],
+      ["title_color", "Title Color"],
+      ["card_bg_color", "Card Background"],
+      ["badge_bg_color", "Badge Background"],
+      ["subtitle_color", "Subtitle Color"],
+      ["badge_dot_color", "Badge Dot Color"],
+      ["badge_text_color", "Badge Text Color"],
+      ["card_border_color", "Card Border Color"],
+      ["card_shadow_color", "Card Shadow Color"],
+      ["description_color", "Description Color"]
+    ],
+    numericFields: [["bg_opacity", "Section Transparency", { min: 0, max: 1, step: 0.01 }]]
+  }
 ];
 
 // Merges only the groups/fields present in an existing theme's config over
@@ -345,6 +376,40 @@ function deriveThemeColors(primary, secondary, text) {
   };
 }
 
+// Advertisement colors from the four base colors. bg_opacity is not derived;
+// the saved/default value is kept.
+function deriveAdvertisementColors(primary, secondary, text, accent) {
+  return {
+    bg_color: mixColors(primary, "#ffffff", 0.94),
+    title_color: primary,
+    card_bg_color: mixColors(primary, "#ffffff", 0.86),
+    badge_bg_color: "#ffffff",
+    subtitle_color: secondary,
+    badge_dot_color: accent || primary,
+    badge_text_color: primary,
+    card_border_color: primary,
+    card_shadow_color: mixColors(primary, "#000000", 0.7),
+    description_color: text
+  };
+}
+
+// Re-derives the Advertisement colors, leaving "advertisement.<field>" keys in `manual` alone.
+function applyAdvertisementColors(config, manual) {
+  const derived = deriveAdvertisementColors(config.primary_color, config.secondary_color, config.text_color, config.accent_color);
+  const advertisement = { ...(config.advertisement || {}) };
+  for (const [field, value] of Object.entries(derived)) {
+    if (!manual.includes(`advertisement.${field}`)) advertisement[field] = value;
+  }
+  return { ...config, advertisement };
+}
+
+// Saved Advertisement colors count as manual so opening a saved theme never recolors them.
+function savedAdvertisementKeys(theme) {
+  const saved = theme?.theme_config?.advertisement;
+  if (!saved || typeof saved !== "object") return [];
+  return Object.keys(deriveAdvertisementColors("#000000", "#000000", "#000000", "#000000")).map((field) => `advertisement.${field}`);
+}
+
 // Every field the base colors drive, as "accent_color" / "group.field" keys.
 function allDerivedFieldKeys() {
   const derived = deriveThemeColors("#000000", "#000000", "#000000");
@@ -367,7 +432,7 @@ function applyDerivedColors(config, manual) {
       if (!manual.includes(`${group}.${field}`)) next[group][field] = value;
     }
   }
-  return next;
+  return applyAdvertisementColors(next, manual);
 }
 
 function draftStorageKey(key) {
@@ -392,6 +457,13 @@ function saveThemeDraft(key, draft) {
   } catch {
     // storage unavailable/full - the draft just isn't kept
   }
+}
+
+function formatDraftTime(timestamp) {
+  const minutes = Math.floor((Date.now() - timestamp) / 60000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  return new Date(timestamp).toLocaleString([], { hour: "numeric", minute: "2-digit", day: "numeric", month: "short" });
 }
 
 function clearThemeDraft(key) {
@@ -528,7 +600,7 @@ const EMPTY_THEME_FORM = {
   name: "",
   description: "",
   templateKey: TEMPLATE_KEY_OPTIONS[0] || "",
-  themeConfig: mergeThemeConfig(null),
+  themeConfig: applyAdvertisementColors(mergeThemeConfig(null), []),
   homeLayout: DEFAULT_HOME_LAYOUT,
   homeLayoutModes: {},
   animations: {},
@@ -542,7 +614,10 @@ function themeToFormValues(theme) {
     name: theme.name || "",
     description: theme.description || "",
     templateKey: theme.template_key || TEMPLATE_KEY_OPTIONS[0] || "",
-    themeConfig: mergeThemeConfig(theme.theme_config),
+    // A theme saved without Advertisement colors gets them derived from its base colors.
+    themeConfig: theme.theme_config?.advertisement
+      ? mergeThemeConfig(theme.theme_config)
+      : applyAdvertisementColors(mergeThemeConfig(theme.theme_config), []),
     // Older saves (or a feature getting re-matched under a different alias)
     // could leave the same section key in here twice, which doubles its tile
     // in the editor/preview - dedupe on load so re-saving cleans it up.
@@ -603,7 +678,7 @@ function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeature
   // Fields the user picked by hand; everything else follows the base colors.
   // A saved theme starts with all of them manual so opening it never recolors it.
   const [manualFields, setManualFields] = useState(() =>
-    restoredDraft && Array.isArray(restoredDraft.manualFields) ? restoredDraft.manualFields : mode === "edit" ? allDerivedFieldKeys() : []
+    restoredDraft && Array.isArray(restoredDraft.manualFields) ? restoredDraft.manualFields : mode === "edit" ? [...allDerivedFieldKeys(), ...savedAdvertisementKeys(initialTheme)] : []
   );
   const [draftRestored, setDraftRestored] = useState(Boolean(restoredDraft));
   const [advancedJson, setAdvancedJson] = useState("");
@@ -616,6 +691,20 @@ function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeature
 
   const isDirty = draftSignature(form) !== baselineRef.current;
 
+  const [draftSavedAt, setDraftSavedAt] = useState(restoredDraft?.savedAt || null);
+  const editorColor = getLoaderColor();
+  const editorThemeStyle = editorColor ? { "--ta": editorColor, "--ta-text": readableTextOn(editorColor) } : undefined;
+  const [editorToast, setEditorToast] = useState("");
+  const toastTimerRef = useRef(null);
+  const draftSkipFirstRef = useRef(Boolean(restoredDraft));
+  const nameInputRef = useRef(null);
+
+  const showEditorToast = (message) => {
+    setEditorToast(message);
+    clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setEditorToast(""), 2200);
+  };
+
   // Keep the work-in-progress in localStorage so closing the modal by accident
   // doesn't lose it.
   useEffect(() => {
@@ -623,9 +712,21 @@ function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeature
       clearThemeDraft(draftKey);
       return undefined;
     }
-    const timer = setTimeout(() => saveThemeDraft(draftKey, { form, manualFields }), 300);
+    const timer = setTimeout(() => {
+      const savedAt = Date.now();
+      saveThemeDraft(draftKey, { form, manualFields, savedAt });
+      setDraftSavedAt(savedAt);
+      // Don't announce the save that just re-writes a restored draft on open.
+      if (draftSkipFirstRef.current) {
+        draftSkipFirstRef.current = false;
+        return;
+      }
+      showEditorToast("Draft saved");
+    }, 300);
     return () => clearTimeout(timer);
   }, [form, manualFields, isDirty, draftKey]);
+
+  useEffect(() => () => clearTimeout(toastTimerRef.current), []);
 
   const discardDraft = () => {
     clearThemeDraft(draftKey);
@@ -636,7 +737,7 @@ function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeature
       base.homeLayoutModes = withBoxDefaults(layout, base.homeLayoutModes);
     }
     setForm(base);
-    setManualFields(mode === "edit" ? allDerivedFieldKeys() : []);
+    setManualFields(mode === "edit" ? [...allDerivedFieldKeys(), ...savedAdvertisementKeys(initialTheme)] : []);
     setDraftRestored(false);
   };
 
@@ -721,7 +822,11 @@ function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeature
 
   const setFlatColor = (field, value) => {
     markManual(field);
-    setForm((prev) => ({ ...prev, themeConfig: { ...prev.themeConfig, [field]: value } }));
+    setForm((prev) => {
+      const themeConfig = { ...prev.themeConfig, [field]: value };
+      // Accent is the fourth source for the Advertisement colors only.
+      return { ...prev, themeConfig: field === "accent_color" ? applyAdvertisementColors(themeConfig, manualFields) : themeConfig };
+    });
   };
 
   const setGroupColor = (group, field, value) => {
@@ -774,7 +879,12 @@ function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeature
 
   const handleSubmit = (event) => {
     event.preventDefault();
-    if (!form.name.trim() || saving) return;
+    if (saving) return;
+    if (!form.name.trim()) {
+      showEditorToast("Theme name is mandatory");
+      nameInputRef.current?.focus();
+      return;
+    }
 
     let themeConfig = form.themeConfig;
     if (advancedJson.trim()) {
@@ -801,31 +911,49 @@ function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeature
 
   return (
     <>
-    <div className="theme-modal-overlay" role="presentation" onClick={isDirty ? undefined : onClose}>
+    <div className="theme-modal-overlay" role="presentation" style={editorThemeStyle} onClick={isDirty ? undefined : onClose}>
       <div className="theme-modal theme-editor-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
         <div className="theme-modal-head theme-editor-modal-head">
           <div>
             <h3>{mode === "edit" ? "Edit Theme" : "Create Theme"}</h3>
-            <p>Design colors, home sections and animations for this app.</p>
           </div>
           <div className="theme-modal-head-actions">
             <button type="button" className="theme-mobile-preview-btn" onClick={() => setShowMobilePreview(true)}>
               <Eye size={14} />
               Live preview
             </button>
+            <button type="submit" form="theme-editor-form" className="theme-editor-save-btn" disabled={saving}>
+              {saving ? <Loader2 className="theme-editor-spin" size={16} /> : <Check size={16} />}
+              {saving ? "Saving..." : mode === "edit" ? "Save Changes" : "Create Theme"}
+            </button>
             <button type="button" className="theme-modal-close" onClick={onClose} aria-label="Close">x</button>
           </div>
         </div>
 
         <div className="theme-editor-modal-body">
-        <form className="theme-editor-form" onSubmit={handleSubmit}>
+        <form id="theme-editor-form" className="theme-editor-form" onSubmit={handleSubmit}>
           {error ? <div className="theme-error">{error}</div> : null}
           {draftRestored ? (
-            <div className="theme-editor-layout-note">
-              Restored your unsaved draft.
-              <button type="button" className="theme-editor-add-btn" onClick={discardDraft}>
+            <div className="theme-draft-banner" role="status">
+              <span className="theme-draft-banner-icon">
+                <Save size={18} />
+              </span>
+              <div className="theme-draft-banner-copy">
+                <strong>Unsaved draft restored</strong>
+                <span>
+                  {draftSavedAt ? `Last auto-saved ${formatDraftTime(draftSavedAt)}. ` : ""}
+                  Your earlier changes are back. Keep editing, or start fresh.
+                </span>
+              </div>
+              <button type="button" className="theme-draft-discard" onClick={discardDraft}>
+                <Trash2 size={14} />
                 Discard draft
               </button>
+            </div>
+          ) : isDirty && draftSavedAt ? (
+            <div className="theme-draft-status" role="status">
+              <Save size={13} />
+              Draft auto-saved {formatDraftTime(draftSavedAt)}
             </div>
           ) : null}
           {advancedJsonError ? <div className="theme-error">{advancedJsonError}</div> : null}
@@ -835,11 +963,11 @@ function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeature
               <label className="theme-editor-field">
                 <span>Theme name</span>
                 <input
+                  ref={nameInputRef}
                   type="text"
                   value={form.name}
                   onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
                   placeholder="e.g. Festive Blue"
-                  required
                 />
               </label>
 
@@ -913,6 +1041,23 @@ function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeature
                             />
                           </label>
                         ))}
+                        {(groupDef.numericFields || []).map(([field, label, range]) => (
+                          <label className="theme-editor-field" key={field}>
+                            <span>{label}</span>
+                            <input
+                              type="number"
+                              min={range.min}
+                              max={range.max}
+                              step={range.step}
+                              value={form.themeConfig[groupDef.group]?.[field] ?? 0}
+                              onChange={(e) => {
+                                const parsed = Number(e.target.value);
+                                if (e.target.value === "" || Number.isNaN(parsed)) return;
+                                setGroupColor(groupDef.group, field, Math.min(range.max, Math.max(range.min, parsed)));
+                              }}
+                            />
+                          </label>
+                        ))}
                       </div>
                     </details>
                   ))}
@@ -963,12 +1108,13 @@ function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeature
                             </div>
 
                             {hasModeChoice(option) ? (
-                              <div className="theme-editor-mode-toggle">
+                              <div className="theme-editor-mode-toggle" role="group" aria-label="Section display mode">
                                 {LAYOUT_MODE_OPTIONS.map((opt) => (
                                   <button
                                     type="button"
                                     key={opt.value}
                                     className={mode === opt.value ? "active" : ""}
+                                    aria-pressed={mode === opt.value}
                                     onClick={() => setSectionMode(key, opt.value)}
                                   >
                                     {opt.label}
@@ -1042,19 +1188,12 @@ function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeature
             </div>
           </div>
 
-          <div className="theme-detail-actions">
-            <button type="button" className="theme-action ghost" onClick={onClose} disabled={saving}>
-              Cancel
-            </button>
-            <button type="submit" className="theme-action apply" disabled={saving || !form.name.trim()}>
-              {saving ? <Loader2 className="theme-editor-spin" size={16} /> : null}
-              {saving ? "Saving..." : mode === "edit" ? "Save Changes" : "Create Theme"}
-            </button>
-          </div>
         </form>
         </div>
       </div>
     </div>
+
+    {editorToast ? <div className="theme-float-toast theme-float-toast--top" role="status">{editorToast}</div> : null}
 
     {showMobilePreview ? (
       <div className="theme-modal-overlay theme-mobile-preview-overlay" role="presentation" onClick={() => setShowMobilePreview(false)}>
@@ -1207,6 +1346,8 @@ export default function ThemePage() {
   const isThemeApplied = (theme) =>
     String(activeTemplateId || "") === String(theme.id || "") || Boolean(theme.is_applied);
 
+  const appliedTheme = [...myThemes, ...otherThemes].find(isThemeApplied);
+
   const sortAppliedFirst = (list) => {
     const applied = list.filter(isThemeApplied);
     const rest = list.filter((theme) => !isThemeApplied(theme));
@@ -1323,9 +1464,16 @@ export default function ThemePage() {
         </div>
       )}
     >
-      <section className="theme-root-panel" style={themeStyle}>
+      <section className="theme-root-panel" style={themeStyle} key={trustId}>
         <div className="theme-mobile-head">
-          <h2>Choose a theme</h2>
+          <div className="theme-mobile-head-copy">
+            <h2>Choose a theme</h2>
+            {appliedTheme ? (
+              <p className="theme-applied-hint">
+                {resolveTrustName(trust)} is using <strong>{appliedTheme.name || "Unnamed Theme"}</strong>
+              </p>
+            ) : null}
+          </div>
           <button type="button" className="theme-mobile-create" onClick={openCreateEditor}>
             <Plus size={14} />
             Create theme
@@ -1406,6 +1554,7 @@ export default function ThemePage() {
         <div
           className="theme-modal-overlay"
           role="presentation"
+          style={themeStyle}
           onClick={closeDetailTheme}
         >
           <div className="theme-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
@@ -1413,14 +1562,29 @@ export default function ThemePage() {
               <div>
                 <h3>{detailTheme.name}</h3>
               </div>
-              <button
-                type="button"
-                className="theme-modal-close"
-                onClick={closeDetailTheme}
-                aria-label="Close"
-              >
-                x
-              </button>
+              <div className="theme-modal-head-actions">
+                {(() => {
+                  const detailApplied = String(activeTemplateId || "") === String(detailTheme.id || "");
+                  return (
+                    <button
+                      type="button"
+                      className={detailApplied ? "theme-detail-apply applied" : "theme-detail-apply"}
+                      onClick={() => handleAssign(detailTheme)}
+                    >
+                      {detailApplied ? <Check size={16} /> : null}
+                      {detailApplied ? "Applied" : "Apply"}
+                    </button>
+                  );
+                })()}
+                <button
+                  type="button"
+                  className="theme-modal-close"
+                  onClick={closeDetailTheme}
+                  aria-label="Close"
+                >
+                  x
+                </button>
+              </div>
             </div>
 
             {(() => {
@@ -1443,12 +1607,6 @@ export default function ThemePage() {
               );
             })()}
 
-            <div className="theme-detail-actions">
-              <button type="button" className={String(activeTemplateId || "") === String(detailTheme.id || "") ? "theme-action applied" : "theme-action apply"} onClick={() => handleAssign(detailTheme)}>
-                {String(activeTemplateId || "") === String(detailTheme.id || "") ? <Check size={16} /> : null}
-                {String(activeTemplateId || "") === String(detailTheme.id || "") ? "Applied" : "Apply"}
-              </button>
-            </div>
           </div>
         </div>
       ) : null}

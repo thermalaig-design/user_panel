@@ -18,7 +18,7 @@ function getSelectedTrust() {
 
 // "Editing: <app>" bar (opens Switch App) + "You're editing your app" banner
 // (with Share), as shown at the top of the dashboard.
-function EditingHeader({ showBanner = true }) {
+function EditingHeader({ showBanner = true, actions = null }) {
   const navigate = useNavigate();
   const [trust] = useState(getSelectedTrust);
   const trustId = String(trust?.id || "").trim();
@@ -114,6 +114,7 @@ function EditingHeader({ showBanner = true }) {
           <ArrowLeftRight size={14} className="dashboard-hero-switch-icon" aria-hidden="true" />
         </div>
         <div className="dashboard-hero-actions">
+          {actions}
           <button type="button" className="dashboard-share-app-btn" onClick={handleShareApp} disabled={!shareUrl} title={shareTitle}>
             <span className="dashboard-share-app-glow" aria-hidden="true" />
             <Share2 size={18} />

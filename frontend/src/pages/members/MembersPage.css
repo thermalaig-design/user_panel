@@ -200,7 +200,7 @@
 
 /* ---- Membership: summary, actions, at a glance ---- */
 .mp2 {
-  max-width: 760px;
+  max-width: 1160px;
   gap: 14px;
   align-content: start;
 }
@@ -279,15 +279,25 @@
   color: #0f172a;
 }
 
+.mp2-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+
 .mp2-actions {
   display: grid;
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
 }
 
 .mp2-action {
-  display: flex;
-  align-items: center;
+  position: relative;
+  display: grid;
+  align-content: start;
   gap: 14px;
+  min-height: 110px;
   padding: 16px;
   border: 1px solid #e8e1d4;
   border-radius: 18px;
@@ -329,7 +339,9 @@
 }
 
 .mp2-chevron {
-  flex: 0 0 auto;
+  position: absolute;
+  top: 14px;
+  right: 14px;
   color: #78716c;
 }
 
@@ -366,24 +378,30 @@
 .mp2-tile.rose { background: #fde2e4; }
 .mp2-tile.mint { background: #d6f5e2; }
 
-.mp2-tile.report {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border: 1px solid #e8e1d4;
+.mp2-tile.rate {
   background: #fff;
-  cursor: pointer;
 }
 
-.mp2-tile.report span {
-  font-size: 0.88rem;
+.mp2-report-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 18px;
+  border: 1px solid #e8e1d4;
+  border-radius: 16px;
+  background: #fff;
+  color: #be123c;
+  font: inherit;
   font-weight: 800;
-  color: #be123c;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
-.mp2-tile.report svg {
-  flex: 0 0 auto;
-  color: #be123c;
+@media (max-width: 900px) {
+  .mp2-top {
+    grid-template-columns: 1fr;
+  }
 }
 
 .mp2-report-options {
@@ -419,4 +437,64 @@
   .mp2-action {
     padding: 14px;
   }
+
+  .mp2-report-btn {
+    min-height: 42px;
+    padding: 0 14px;
+    border-radius: 12px;
+    font-size: 0.85rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .mp2-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Header: plain row with an "Editing: <app>" pill button on the left and the
+   action buttons on the right, instead of the dashboard's gradient hero. */
+.mp2 .dashboard-hero {
+  align-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #0f172a;
+}
+
+.mp2 .dashboard-hero-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid #d3e1f7;
+  border-radius: 999px;
+  background: #eaf1fc;
+  cursor: pointer;
+}
+
+.mp2 .dashboard-hero h2 {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.mp2 .dashboard-hero h2::before {
+  content: "Editing: ";
+  font-weight: 400;
+}
+
+.mp2 .dashboard-hero-switch-icon {
+  color: #44506a;
+}
+
+.mp2 .dashboard-hero-actions .dashboard-share-app-btn,
+.mp2 .mp2-report-btn {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 12px;
+  font-size: 0.85rem;
 }

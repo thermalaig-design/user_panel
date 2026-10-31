@@ -7,6 +7,8 @@ import {
   fetchMemberProfileList,
   fetchMembersDirectory,
   fetchMembersFullDetailsByTrustId,
+  fetchMembersPage,
+  fetchMembersPageFacets,
   fetchRegisteredMembersDirectory,
   searchMembersByMobile,
   deleteRegisteredMember,
@@ -23,6 +25,8 @@ router.get("/", fetchMemberProfile);
 router.get("/list", fetchMemberProfileList);
 router.get("/members-directory", fetchMembersDirectory);
 router.get("/directory", fetchRegisteredMembersDirectory);
+router.get("/members-page", fetchMembersPage);
+router.get("/members-page-facets", fetchMembersPageFacets);
 router.get("/search-by-mobile", searchMembersByMobile);
 router.get("/get_members_full_details_by_trust_id", fetchMembersFullDetailsByTrustId);
 router.post("/create-member", createMember);

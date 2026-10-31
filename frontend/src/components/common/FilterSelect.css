@@ -1,0 +1,123 @@
+.fsel {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.fsel-trigger {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(168, 138, 102, 0.22);
+  background: rgba(255, 252, 247, 0.96);
+  color: #2a1a12;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+
+.fsel-trigger:focus-visible,
+.fsel-trigger.open {
+  border-color: #b87a33;
+  border-color: var(--ta, #b87a33);
+  box-shadow: 0 0 0 3px rgba(184, 122, 51, 0.12);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ta, #b87a33) 16%, transparent);
+}
+
+.fsel-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fsel-chevron {
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.fsel-trigger.open .fsel-chevron {
+  transform: rotate(180deg);
+}
+
+.fsel-menu {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: min(360px, 90vw);
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid rgba(168, 138, 102, 0.28);
+  background: #fffcf7;
+  box-shadow: 0 12px 28px rgba(60, 38, 16, 0.16);
+}
+
+.fsel-search:focus {
+  border-color: var(--ta, #b87a33);
+}
+
+.fsel-search {
+  width: 100%;
+  min-height: 38px;
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(168, 138, 102, 0.28);
+  background: #fff;
+  color: #2a1a12;
+  font: inherit;
+  font-size: 0.88rem;
+  outline: none;
+}
+
+.fsel-list {
+  max-height: 240px;
+  overflow-y: auto;
+  display: grid;
+  gap: 2px;
+}
+
+.fsel-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #2a1a12;
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fsel-option.active {
+  background: rgba(184, 122, 51, 0.12);
+  background: color-mix(in srgb, var(--ta, #b87a33) 10%, transparent);
+}
+
+.fsel-option.selected {
+  font-weight: 800;
+  color: #8b5c1f;
+  color: var(--ta, #8b5c1f);
+  background: rgba(184, 122, 51, 0.16);
+  background: color-mix(in srgb, var(--ta, #b87a33) 16%, transparent);
+}
+
+.fsel-empty {
+  padding: 10px;
+  color: #8b6f55;
+  font-size: 0.85rem;
+}

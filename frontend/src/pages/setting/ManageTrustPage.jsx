@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronRight, Image, Loader2, Lock, LogOut, Save, Share2, Trash2, Upload, Users, Menu } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Copy, Eye, Loader2, Lock, LogOut, MessageCircle, Save, Share2, Trash2, Upload, Users, Menu, X } from "lucide-react";
 import { FaFacebookF, FaInstagram, FaLinkedinIn, FaWhatsapp, FaYoutube } from "react-icons/fa";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
-import { fetchTemplates } from "../../services/themeService";
+import { fetchCustomThemes, fetchTemplates } from "../../services/themeService";
 import { fetchTrustPanelDetails, updateTrustPanelDetails } from "../../services/trustService";
 import { prepareImageFileForUpload } from "../../utils/imageUpload";
 import { getCachedPageData, setCachedPageData, invalidateCachedPageData } from "../../lib/trustPageDataCache";
@@ -11,6 +11,33 @@ import "./ManageTrustPage.css";
 import { goBack } from "../../utils/navigation";
 
 const MANAGE_TRUST_CACHE_NS = "manage-trust-page";
+const DESKTOP_QUERY = "(min-width: 901px)";
+
+// Desktop gets the card layout; phones keep the original single form.
+function useIsDesktop() {
+  const [isDesktop, setIsDesktop] = useState(() => typeof window !== "undefined" && window.matchMedia(DESKTOP_QUERY).matches);
+  useEffect(() => {
+    const media = window.matchMedia(DESKTOP_QUERY);
+    const onChange = () => setIsDesktop(media.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+  return isDesktop;
+}
+
+const DESKTOP_SOCIAL_ICONS = {
+  instagramLink: FaInstagram,
+  facebookLink: FaFacebookF,
+  linkedinLink: FaLinkedinIn,
+  youtubeUrl: FaYoutube
+};
+
+const DESKTOP_SOCIAL_PLACEHOLDERS = {
+  instagramLink: "https://instagram.com/yourpage",
+  facebookLink: "https://facebook.com/yourpage",
+  linkedinLink: "https://linkedin.com/company/...",
+  youtubeUrl: "https://youtube.com/@yourchannel"
+};
 
 function getStoredTrust() {
   try {
@@ -131,31 +158,22 @@ const DEFAULT_WHATSAPP_MESSAGE = "Hi, I’d like to know more about your service
 
 const STORAGE_THEME_KEY = "selectedThemeTemplateId";
 
+// Same sidebar colours the Theme page's live preview uses.
 function getAppPreviewPalette(theme) {
   const config = theme?.theme_config || {};
   const sidebar = config.sidebar || {};
-  const navbar = config.navbar || {};
-  const pageBg = config.page_bg || {};
-  const footer = config.footer || {};
-  const heading = config.heading || {};
-  const quickActions = config.quick_actions || {};
-  const quickActionText = config.quick_actions_text || {};
-  const appButtons = config.app_buttons || {};
-  const buttons = config.buttons || {};
-  const accent = config.accent || {};
-
-  const panel = sidebar.bg_color_1 || sidebar.background || footer.bg_color_1 || footer.background || "#211f2a";
-  const accentColor = appButtons.bg_color_1 || buttons.bg_color_1 || accent.bg_color_1 || navbar.bg_color_1 || "#d9a62c";
-  const mutedAccent = appButtons.bg_color_2 || buttons.bg_color_2 || accent.bg_color_2 || "#8f6b19";
-  const textColor = appButtons.text_color || quickActionText.color || quickActionText.text_color || heading.color || "#f4c044";
+  const primary = config.primary_color || "#2563eb";
+  const panel = sidebar.bg_color_1 || "#0f172a";
+  const button = sidebar.button_color || primary;
 
   return {
     panel,
-    panelAlt: footer.bg_color_1 || footer.background || pageBg.bg_color_1 || panel,
-    accent: accentColor,
-    mutedAccent,
-    text: textColor,
-    chipBg: quickActions.bg_color_1 || quickActions.background || "rgba(167, 124, 34, 0.18)"
+    panelAlt: sidebar.bg_color_2 || panel,
+    accent: button,
+    mutedAccent: button,
+    text: sidebar.text_color || "#ffffff",
+    chipBg: button,
+    chipText: sidebar.button_text_color || "#ffffff"
   };
 }
 
@@ -395,7 +413,7 @@ function RemoveLogoConfirmModal({ open, saving, onCancel, onConfirm }) {
   );
 }
 
-function AppSidePreview({ socials, palette }) {
+function AppSidePreview({ socials, palette, desktop = false }) {
   const [previewPrivacyEnabled, setPreviewPrivacyEnabled] = useState(false);
   const socialItems = [
     { key: "instagram", active: socials.instagramLink, Icon: FaInstagram },
@@ -410,12 +428,20 @@ function AppSidePreview({ socials, palette }) {
     "--app-preview-accent": palette.accent,
     "--app-preview-muted-accent": palette.mutedAccent,
     "--app-preview-text": palette.text,
-    "--app-preview-chip-bg": palette.chipBg
+    "--app-preview-chip-bg": palette.chipBg,
+    "--app-preview-chip-text": palette.chipText
   };
 
   return (
     <aside className="manage-trust-app-preview" aria-label="In app preview">
-      <h2>In app preview</h2>
+      {desktop ? (
+        <div className="mt2-preview-head">
+          <strong>Live preview</strong>
+          <span>Updates as you type</span>
+        </div>
+      ) : (
+        <h2>In app preview</h2>
+      )}
       <div className="manage-trust-phone" style={previewStyle}>
         <div className="manage-trust-phone-accent" />
         <div className="manage-trust-phone-close">x</div>
@@ -534,6 +560,10 @@ export default function ManageTrustPage() {
   const [notice, setNotice] = useState("");
   const [imageFailed, setImageFailed] = useState(false);
   const [activeTheme, setActiveTheme] = useState(null);
+  const [dirty, setDirty] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const isDesktop = useIsDesktop();
   const logoInputRef = useRef(null);
 
   useEffect(() => {
@@ -544,13 +574,19 @@ export default function ManageTrustPage() {
     setTrustId(locationTrustId);
   }, [locationTrustId, navigate]);
 
-  const applyTrustData = (data, templateData) => {
+  const applyTrustData = (data, templateData, customThemes = []) => {
     const storedTrust = getStoredTrust();
     const mergedTrust = String(storedTrust?.id || "") === String(locationTrustId || "")
       ? { ...storedTrust, ...data }
       : data;
     const activeTemplateId = mergedTrust?.template_id || localStorage.getItem(STORAGE_THEME_KEY) || "";
-    const matchedTheme = (templateData || []).find((item) => String(item?.id || "") === String(activeTemplateId || ""));
+    // Same resolution order as the loader colour: applied custom theme, then a
+    // custom theme matching the template id, then the preset template.
+    const sameId = (item) => activeTemplateId && String(item?.id || "") === String(activeTemplateId);
+    const matchedTheme =
+      (customThemes || []).find((item) => item?.is_applied) ||
+      (customThemes || []).find(sameId) ||
+      (templateData || []).find(sameId);
     const loadedWhatsappLink = data?.whatsapp_link || "";
     const parsedWhatsapp = parseWhatsAppLink(loadedWhatsappLink);
     setTrust(mergedTrust);
@@ -570,6 +606,7 @@ export default function ManageTrustPage() {
       message: parsedWhatsapp.message || DEFAULT_WHATSAPP_MESSAGE
     });
     setImageFailed(false);
+    setDirty(false);
   };
 
   useEffect(() => {
@@ -582,20 +619,21 @@ export default function ManageTrustPage() {
 
       const cached = getCachedPageData(MANAGE_TRUST_CACHE_NS, locationTrustId);
       if (cached) {
-        applyTrustData(cached.data, cached.templateData);
+        applyTrustData(cached.data, cached.templateData, cached.customThemes);
         setLoading(false);
         return;
       }
 
       setLoading(true);
       try {
-        const [data, templateData] = await Promise.all([
+        const [data, templateData, customThemes] = await Promise.all([
           fetchTrustPanelDetails(locationTrustId),
-          fetchTemplates().catch(() => [])
+          fetchTemplates().catch(() => []),
+          fetchCustomThemes(locationTrustId).catch(() => [])
         ]);
         if (!active) return;
-        applyTrustData(data, templateData);
-        setCachedPageData(MANAGE_TRUST_CACHE_NS, locationTrustId, { data, templateData });
+        applyTrustData(data, templateData, customThemes);
+        setCachedPageData(MANAGE_TRUST_CACHE_NS, locationTrustId, { data, templateData, customThemes });
       } catch (err) {
         if (active) setError(err.message || "Unable to load trust details.");
       } finally {
@@ -618,6 +656,7 @@ export default function ManageTrustPage() {
 
   const handleChange = (field) => (event) => {
     setForm((current) => ({ ...current, [field]: event.target.value }));
+    setDirty(true);
     setError("");
     setNotice("");
   };
@@ -631,6 +670,7 @@ export default function ManageTrustPage() {
     setWhatsappDetails(next);
     setWhatsappTouched(true);
     setForm((currentForm) => ({ ...currentForm, whatsappLink: generatedLink }));
+    setDirty(true);
     setError("");
     setNotice("");
   };
@@ -674,6 +714,7 @@ export default function ManageTrustPage() {
       const croppedDataUrl = await createSquareLogoDataUrl(logoCrop);
       setSelectedLogoFile(logoCrop.file);
       setLogoDataUrl(croppedDataUrl);
+      setDirty(true);
       setLogoCrop(null);
       setImageFailed(false);
     } catch (err) {
@@ -696,6 +737,7 @@ export default function ManageTrustPage() {
 
   const confirmRemoveLogo = () => {
     setForm((current) => ({ ...current, iconUrl: "" }));
+    setDirty(true);
     setSelectedLogoFile(null);
     setLogoDataUrl("");
     setImageFailed(false);
@@ -706,6 +748,19 @@ export default function ManageTrustPage() {
       logoInputRef.current.value = "";
     }
   };
+
+  const handleCopyWhatsappLink = async () => {
+    if (!form.whatsappLink) return;
+    try {
+      await navigator.clipboard.writeText(form.whatsappLink);
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 1600);
+    } catch {
+      window.prompt("Copy WhatsApp link", form.whatsappLink);
+    }
+  };
+
+  const socialAddedCount = SOCIAL_FIELDS.filter((field) => String(form[field.key] || "").trim()).length;
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -763,6 +818,7 @@ export default function ManageTrustPage() {
       setSelectedLogoFile(null);
       setLogoDataUrl("");
       setImageFailed(false);
+      setDirty(false);
       setNotice("Trust details updated.");
     } catch (err) {
       setError(err.message || "Unable to update trust details.");
@@ -782,12 +838,13 @@ export default function ManageTrustPage() {
           </button>
           <div className="module-page-copy">
             <h2>Manage App</h2>
-            <p>{loading ? "Loading..." : trust?.name || "Selected app"}</p>
+            <p className="mt2-header-sub">{loading ? "Loading..." : trust?.name || "Selected app"}</p>
           </div>
           <button type="button" className="module-page-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
             <Menu size={18} />
           </button>
           <div className="manage-trust-header-actions">
+            {!loading ? <span className={dirty ? "mt2-save-state dirty" : "mt2-save-state"}>{dirty ? "Unsaved changes" : "All changes saved"}</span> : null}
             <button type="submit" form="manage-trust-form" className="manage-trust-primary" disabled={!canSave}>
               {saving ? <Loader2 className="manage-trust-spin" size={17} /> : <Save size={17} />}
               {saving ? "Saving..." : "Save changes"}
@@ -807,109 +864,178 @@ export default function ManageTrustPage() {
           </div>
         ) : (
         <div className="manage-trust-content">
-          <form id="manage-trust-form" className="manage-trust-form" onSubmit={handleSubmit}>
-            <div className="manage-trust-preview-panel">
-              <div className="manage-trust-logo-frame">
-                {previewLogoUrl && !imageFailed ? (
-                  <img src={previewLogoUrl} alt={`${trimmedName || "App"} logo`} onError={() => setImageFailed(true)} />
-                ) : (
-                  <div className="manage-trust-logo-empty">
-                    <Image size={30} />
-                  </div>
-                )}
-              </div>
-              <div className="manage-trust-field manage-trust-logo-controls">
-                <span>Logo image</span>
-                <div className="manage-trust-upload-row">
-                  <label className="manage-trust-upload-btn">
-                    <Upload size={17} />
-                    Choose logo
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp,image/gif"
-                      onChange={handleLogoSelect}
-                      disabled={loading || saving}
-                      ref={logoInputRef}
-                    />
-                  </label>
-                  {previewLogoUrl ? (
-                    <button type="button" className="manage-trust-remove-logo" onClick={handleRemoveLogo} disabled={saving}>
-                      <Trash2 size={16} />
-                      Remove logo
+          <form id="manage-trust-form" className="manage-trust-form mt2-form" onSubmit={handleSubmit}>
+              <>
+                <section className="mt2-card">
+                  <div className="mt2-card-head">
+                    <div>
+                      <h3>App identity</h3>
+                      <p>The logo and name members see on their phone.</p>
+                    </div>
+                    <button type="button" className="mt2-preview-btn" onClick={() => setPreviewOpen(true)}>
+                      <Eye size={16} />
+                      Preview
                     </button>
-                  ) : null}
-                </div>
-              </div>
-            </div>
+                  </div>
+                  <div className="mt2-identity">
+                    <div className="mt2-logo">
+                      {previewLogoUrl && !imageFailed ? (
+                        <img src={previewLogoUrl} alt={`${trimmedName || "App"} logo`} onError={() => setImageFailed(true)} />
+                      ) : (
+                        <span>{(trimmedName || "A").charAt(0).toUpperCase()}</span>
+                      )}
+                    </div>
+                    <div className="mt2-identity-fields">
+                      <label className="mt2-field">
+                        <span>
+                          App name <em>*</em>
+                        </span>
+                        <input
+                          type="text"
+                          value={form.name}
+                          onChange={handleChange("name")}
+                          placeholder="Enter app name"
+                          disabled={loading || saving}
+                          maxLength={120}
+                        />
+                      </label>
+                      <div className="mt2-logo-actions">
+                        <label className="mt2-btn">
+                          <Upload size={15} />
+                          {previewLogoUrl ? "Change logo" : "Add logo"}
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            onChange={handleLogoSelect}
+                            disabled={loading || saving}
+                            ref={logoInputRef}
+                          />
+                        </label>
+                        {previewLogoUrl ? (
+                          <button type="button" className="mt2-link-danger" onClick={handleRemoveLogo} disabled={saving}>
+                            Remove<span className="mt2-phone-only"> logo</span>
+                          </button>
+                        ) : null}
+                        <small>Square image · PNG or JPG</small>
+                      </div>
+                    </div>
+                  </div>
+                </section>
 
-            <div className="manage-trust-fields">
-              <label className="manage-trust-field">
-                <span>App name</span>
-                <input
-                  type="text"
-                  value={form.name}
-                  onChange={handleChange("name")}
-                  placeholder="Enter app name"
-                  disabled={loading || saving}
-                  maxLength={120}
-                />
-              </label>
+                <section className="mt2-card">
+                  <div className="mt2-card-head">
+                    <div>
+                      <h3>Social links</h3>
+                      <p>Only the links you fill in show up in the app.</p>
+                    </div>
+                    <span className="mt2-badge">
+                      {socialAddedCount} of {SOCIAL_FIELDS.length} added
+                    </span>
+                  </div>
+                  <div className="mt2-grid">
+                    {SOCIAL_FIELDS.map((field) => {
+                      const SocialIcon = DESKTOP_SOCIAL_ICONS[field.key];
+                      return (
+                        <label className="mt2-field" key={field.key}>
+                          <span>{field.label.replace(/ (link|URL)$/i, "")}</span>
+                          <div className="mt2-input-icon">
+                            {SocialIcon ? (
+                              <i aria-hidden="true">
+                                <SocialIcon />
+                              </i>
+                            ) : null}
+                            <input
+                              type="url"
+                              value={form[field.key]}
+                              onChange={handleChange(field.key)}
+                              placeholder={DESKTOP_SOCIAL_PLACEHOLDERS[field.key] || field.placeholder}
+                              disabled={loading || saving}
+                            />
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </section>
 
-              <div className="manage-trust-social-grid">
-                {SOCIAL_FIELDS.map((field) => (
-                  <label className="manage-trust-field" key={field.key}>
-                    <span>{field.label}</span>
-                    <input
-                      type="url"
-                      value={form[field.key]}
-                      onChange={handleChange(field.key)}
-                      placeholder={field.placeholder}
-                      disabled={loading || saving}
-                    />
-                  </label>
-                ))}
-                <label className="manage-trust-field">
-                  <span>WhatsApp number</span>
-                  <input
-                    type="tel"
-                    value={whatsappDetails.number}
-                    onChange={handleWhatsappChange("number")}
-                    placeholder="919876543210"
-                    disabled={loading || saving}
-                    inputMode="tel"
-                  />
-                </label>
-                <label className="manage-trust-field">
-                  <span>WhatsApp message</span>
-                  <textarea
-                    value={whatsappDetails.message}
-                    onChange={handleWhatsappChange("message")}
-                    placeholder={DEFAULT_WHATSAPP_MESSAGE}
-                    disabled={loading || saving}
-                    rows={3}
-                  />
-                </label>
-                <label className="manage-trust-field manage-trust-whatsapp-link-field">
-                  <span>WhatsApp link</span>
-                  <input
-                    type="url"
-                    value={form.whatsappLink}
-                    placeholder="Enter your number and message in above fields"
-                    readOnly
-                    disabled={loading || saving}
-                  />
-                </label>
-              </div>
-
-            </div>
+                <section className="mt2-card">
+                  <div className="mt2-card-head">
+                    <div className="mt2-card-title-icon">
+                      <span className="mt2-wa-icon" aria-hidden="true">
+                        <MessageCircle size={18} />
+                      </span>
+                      <div>
+                        <h3>WhatsApp contact</h3>
+                        <p>Members tap a button in the app to message you with this text.</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt2-grid">
+                    <label className="mt2-field">
+                      <span>WhatsApp number</span>
+                      <input
+                        type="tel"
+                        value={whatsappDetails.number}
+                        onChange={handleWhatsappChange("number")}
+                        placeholder="919876543210"
+                        disabled={loading || saving}
+                        inputMode="tel"
+                      />
+                      <small>Country code first, no + or spaces</small>
+                    </label>
+                    <label className="mt2-field">
+                      <span>First message</span>
+                      <textarea
+                        value={whatsappDetails.message}
+                        onChange={handleWhatsappChange("message")}
+                        placeholder={DEFAULT_WHATSAPP_MESSAGE}
+                        disabled={loading || saving}
+                        rows={3}
+                      />
+                    </label>
+                  </div>
+                  <div className="mt2-wa-link">
+                    <div>
+                      <strong>Link made for you</strong>
+                      <span>{form.whatsappLink || "Add a number above and the link appears here"}</span>
+                    </div>
+                    <button type="button" className="mt2-btn" onClick={handleCopyWhatsappLink} disabled={!form.whatsappLink}>
+                      {linkCopied ? <Check size={15} /> : <Copy size={15} />}
+                      {linkCopied ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                </section>
+              </>
           </form>
-          <AppSidePreview
-            socials={form}
-            palette={getAppPreviewPalette(activeTheme)}
-          />
+          {isDesktop ? (
+            <AppSidePreview
+              socials={form}
+              palette={getAppPreviewPalette(activeTheme)}
+              desktop
+            />
+          ) : null}
         </div>
         )}
       </section>
+      {!loading ? (
+        <div className="mt2-mobile-bar">
+          <span className={dirty ? "dirty" : ""}>{dirty ? "Unsaved changes" : "All saved"}</span>
+          <button type="submit" form="manage-trust-form" className="manage-trust-primary" disabled={!canSave}>
+            {saving ? <Loader2 className="manage-trust-spin" size={17} /> : null}
+            {saving ? "Saving..." : "Save changes"}
+          </button>
+        </div>
+      ) : null}
+      {previewOpen && !isDesktop ? (
+        <div className="mt2-preview-sheet" role="dialog" aria-modal="true" aria-label="App preview" onClick={() => setPreviewOpen(false)}>
+          <div className="mt2-preview-sheet-body" onClick={(event) => event.stopPropagation()}>
+            <button type="button" className="mt2-preview-close" onClick={() => setPreviewOpen(false)} aria-label="Close preview">
+              <X size={18} />
+            </button>
+            <AppSidePreview socials={form} palette={getAppPreviewPalette(activeTheme)} />
+          </div>
+        </div>
+      ) : null}
       <LogoAdjustModal
         crop={logoCrop}
         saving={preparingLogo}

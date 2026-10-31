@@ -9,6 +9,7 @@ import { api } from "../../lib/apiClient";
 import { getCachedSnapshot, setCachedSnapshot } from "../../lib/catalogSnapshotCache";
 import { usePermissions } from "../../context/PermissionsContext";
 import "./ProductsPage.css";
+import BoxLoader from "../../components/common/BoxLoader";
 import { goBack } from "../../utils/navigation";
 import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 
@@ -900,15 +901,7 @@ function ProductCategoryHierarchyPage() {
         </div>
 
         {loading ? (
-          <div className="products-loading-card">
-            <div className="products-icon-loader">
-              <Package className="products-icon-loader-item" style={{ animationDelay: "0s" }} />
-              <ShoppingBag className="products-icon-loader-item" style={{ animationDelay: "1s" }} />
-              <Tag className="products-icon-loader-item" style={{ animationDelay: "2s" }} />
-              <Boxes className="products-icon-loader-item" style={{ animationDelay: "3s" }} />
-            </div>
-            <span>Loading hierarchy...</span>
-          </div>
+          <BoxLoader title="Loading categories" steps={["Fetching categories…", "Building hierarchy…", "Arranging categories…"]} style={getLoaderColor() ? { "--ta": getLoaderColor() } : undefined} />
         ) : null}
         {!loading && error ? <div className="products-error">{error}</div> : null}
         {!loading && !error && roots.length === 0 ? <div className="products-empty">No categories yet.</div> : null}

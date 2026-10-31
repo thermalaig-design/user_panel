@@ -69,14 +69,6 @@ const quickActionCards = [
     accentClass: "ocean",
     icon: UsersRound,
     path: "/executive-body"
-  },
-  {
-    id: "directory-display",
-    title: "Directory Display",
-    description: "Manage directory display names",
-    accentClass: "blue",
-    icon: ClipboardList,
-    path: "/directory-display"
   }
 ];
 

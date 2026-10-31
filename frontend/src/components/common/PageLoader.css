@@ -1,20 +1,92 @@
-.page-loader {
+.ld-overlay,
+.ld-inline {
   display: grid;
   place-items: center;
+  font-family: "Nunito Sans", system-ui, sans-serif;
+}
+
+.ld-inline {
   min-height: 50vh;
   width: 100%;
 }
 
-.page-loader-overlay {
+.ld-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1000;
-  min-height: 0;
-  background: rgba(245, 235, 222, 0.72);
-  background: color-mix(in srgb, var(--loader-color, #f5ebde) 14%, rgba(245, 235, 222, 0.78));
-  backdrop-filter: blur(2px);
+  z-index: 9999;
+  background: rgba(236, 238, 246, 0.6);
+  background: color-mix(in srgb, var(--loader-color, #2563eb) 9%, rgba(255, 255, 255, 0.62));
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
+.ld-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.ld-text {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #4b5280;
+  color: color-mix(in srgb, var(--loader-color, #4b5280) 60%, #1f2937);
+  letter-spacing: 0.02em;
+}
+
+.ld-morph {
+  width: 46px;
+  height: 46px;
+  background: linear-gradient(135deg, #2563eb, #7c9cf5);
+  background: linear-gradient(135deg, var(--loader-color, #2563eb), color-mix(in srgb, var(--loader-color, #2563eb) 55%, #fff));
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--loader-color, #2563eb) 25%, transparent);
+  animation: ld-morph 2.8s ease-in-out infinite;
+}
+
+.ld-line {
+  position: relative;
+  width: 160px;
+  height: 4px;
+  border-radius: 4px;
+  background: #d5def8;
+  background: color-mix(in srgb, var(--loader-color, #2563eb) 20%, #fff);
+  overflow: hidden;
+}
+
+.ld-line::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  border-radius: 4px;
+  background: #2563eb;
+  background: var(--loader-color, #2563eb);
+  animation: ld-line 1.8s ease-in-out infinite;
+}
+
+@keyframes ld-morph {
+  0%, 100% { border-radius: 12px; transform: rotate(0); }
+  33% { border-radius: 50%; transform: rotate(120deg) scale(0.85); }
+  66% { border-radius: 50% 12px 50% 12px; transform: rotate(240deg); }
+}
+
+@keyframes ld-line {
+  from { left: -40%; }
+  to { left: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ld-overlay *,
+  .ld-inline * {
+    animation-duration: 3s !important;
+  }
+}
+
+/* Small bouncing-dot loader still used by the App Manager splash. */
 .loader {
   width: 40px;
   height: 26px;
