@@ -1,4 +1,4 @@
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { lazyPage } from "../utils/lazyPage";
 import { MODULE_FLAGS } from "../config/moduleFlags";
@@ -7,6 +7,7 @@ import { canViewModule, usePermissions } from "../context/PermissionsContext";
 import { isModuleEnabled, useModuleFlags } from "../context/ModuleFlagsContext";
 import { PageShellLayout } from "../components/layout/PageShell";
 import PageLoader from "../components/common/PageLoader";
+import { syncLoaderColor } from "../utils/loaderTheme";
 
 const LoginPage = lazyPage(() => import("../pages/auth/LoginPage"));
 const SelectTrustPage = lazyPage(() => import("../pages/auth/SelectTrustPage"));
@@ -113,6 +114,11 @@ function ProtectedRoute({ children, moduleId, moduleIds }) {
   const { permissions, loading: permissionsLoading } = usePermissions();
   const { flags, loading: flagsLoading } = useModuleFlags();
   const gatedModuleIds = moduleIds || (moduleId ? [moduleId] : []);
+
+  // Resolve the trust theme color early so loaders match it on any page, not just the dashboard.
+  useEffect(() => {
+    if (hasAuthSession()) syncLoaderColor(window.localStorage.getItem("trustId"));
+  }, []);
 
   if (!hasAuthSession()) return <Navigate to="/auth/login" replace />;
   if (gatedModuleIds.length > 0) {
