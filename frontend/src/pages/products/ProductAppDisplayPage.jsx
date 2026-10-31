@@ -529,7 +529,7 @@ function ProductAppDisplayPage() {
         </div>
       )}
     >
-      <section className="products-shell">
+      <section className="products-shell app-display-shell">
         <EditingHeader showBanner={false} />
         <ToastContainer position="top-center" />
         {alertMessage ? (
@@ -1026,9 +1026,9 @@ function ProductAppDisplayPage() {
                     type="button"
                     className="sd2-circle add"
                     role="listitem"
-                    onClick={() => openAddModal("slider")}
+                    onClick={() => navigate("/products/create", { state: { returnTo: "/products/app-display", productMode: "product" } })}
                     disabled={!permissions.can_add}
-                    title={!permissions.can_add ? "You do not have add access for products" : "Add to Slider"}
+                    title={!permissions.can_add ? "You do not have add access for products" : "Add Product"}
                   >
                     <span className="sd2-circle-thumb">
                       <Plus size={22} />
@@ -1063,12 +1063,12 @@ function ProductAppDisplayPage() {
                 <button
                   type="button"
                   className="sd2-add-section"
-                  onClick={() => openAddModal("cards")}
+                  onClick={() => navigate("/products/create", { state: { returnTo: "/products/app-display", productMode: "product" } })}
                   disabled={!permissions.can_add}
-                  title={!permissions.can_add ? "You do not have add access for products" : "Add to Cards"}
+                  title={!permissions.can_add ? "You do not have add access for products" : "Add Product"}
                 >
                   <Plus size={16} />
-                  Add a section
+                  Add
                 </button>
               ) : null}
 
@@ -1083,9 +1083,9 @@ function ProductAppDisplayPage() {
                   <button
                     type="button"
                     className="sd2-empty-add"
-                    onClick={() => openAddModal("cards")}
+                    onClick={() => navigate("/products/create", { state: { returnTo: "/products/app-display", productMode: "product" } })}
                     disabled={!permissions.can_add}
-                    title={!permissions.can_add ? "You do not have add access for products" : "Add to Cards"}
+                    title={!permissions.can_add ? "You do not have add access for products" : "Add Product"}
                   >
                     <Plus size={22} />
                     <strong>Add your first card</strong>
