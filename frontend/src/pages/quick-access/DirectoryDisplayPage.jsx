@@ -5,6 +5,7 @@ import PageShell from "../../components/layout/PageShell";
 import { fetchDirectoryDisplayRoles, updateDirectoryDisplayRole } from "../../services/directoryDisplayService";
 import "./DirectoryDisplayPage.css";
 import { goBack } from "../../utils/navigation";
+import { getLoaderColor } from "../../utils/loaderTheme";
 
 function getSelectedTrust() {
   try {
@@ -25,6 +26,7 @@ function DirectoryDisplayPage() {
   const [savingId, setSavingId] = useState("");
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const themeColor = getLoaderColor();
 
   useEffect(() => {
     let ignore = false;
@@ -78,7 +80,7 @@ function DirectoryDisplayPage() {
       title="Directory Display"
       headerContent={({ openMobileSidebar }) => (
         <div className="directory-display-header module-page-header">
-          <button type="button" className="directory-display-back module-page-back" aria-label="Go back" onClick={() => goBack(navigate, "/quick-access")}>
+          <button type="button" className="directory-display-back module-page-back" aria-label="Go back" onClick={() => goBack(navigate, "/members")}>
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
@@ -91,7 +93,7 @@ function DirectoryDisplayPage() {
         </div>
       )}
     >
-      <section className="directory-display-shell">
+      <section className="directory-display-shell" style={themeColor ? { "--dd-accent": themeColor } : undefined}>
         <div className="directory-display-toolbar">
           <div className="directory-display-search">
             <Search size={18} />
