@@ -1676,39 +1676,7 @@ export default function ProductCreateWizard({
 
   return (
     <div className="pw2" style={wizardThemeStyle}>
-      {/* ── Progress (the 4 main steps) ── */}
-      {isSpecStep ? (
-        <div className="pw2-extra-pill">Product saved · optional extra step</div>
-      ) : (
-        <div className="pw2-progress">
-          <div className="pw2-progress-text">
-            <strong>{`Step ${step} of ${FLOW_STEPS}`}</strong>
-            <span>{STEP_NAMES[step - 1]}</span>
-          </div>
-          <div className="pw2-segments">
-            {STEP_NAMES.map((label, i) => {
-              const n = i + 1;
-              const state = step > n ? "done" : step === n ? "current" : "todo";
-              return (
-                <button
-                  key={label}
-                  type="button"
-                  className={`pw2-segment ${state}`}
-                  onClick={() => !stepSaving && n < step && goToStep(n)}
-                  disabled={n >= step}
-                  aria-label={`${label}${state === "done" ? " (done)" : ""}`}
-                >
-                  <i />
-                  <span>
-                    {state === "done" ? <Check size={12} aria-hidden="true" /> : null}
-                    {label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {isSpecStep ? <div className="pw2-extra-pill">Product saved · optional extra step</div> : null}
 
       {/* ── Step 1: Basics ── */}
       {step === 1 && (
