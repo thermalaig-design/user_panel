@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Calendar, Check, ChevronDown, Menu, LoaderCircle, Lock, Pencil, Phone, Plus, Search, SlidersHorizontal, Trash2, User, MapPin, ShieldCheck, Users, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
-import { createMemberFull, deleteRegisteredMember, fetchMembersFullDetailsByTrustId, registerExistingMember, searchMembersByMobile, updateMemberProfile, updateRegisteredMember } from "../../services/membersService";
+import { createMemberFull, deleteRegisteredMember, fetchMemberDetail, fetchMembersPage, fetchMembersPageFacets, registerExistingMember, searchMembersByMobile, updateMemberProfile, updateRegisteredMember } from "../../services/membersService";
 import { fetchTrustPanelDetails } from "../../services/trustService";
 import "./MemberDetailsPage.css";
 
@@ -343,22 +343,12 @@ function DetailSection({ title, subtitle, children, className = "" }) {
   );
 }
 
-function compareMembers(left = {}, right = {}, sortBy = "name_asc") {
-  const leftName = String(left.name || "").toLowerCase();
-  const rightName = String(right.name || "").toLowerCase();
-  const leftMembership = String(left.membership_no || "").toLowerCase();
-  const rightMembership = String(right.membership_no || "").toLowerCase();
+const MEMBERS_PAGE_SIZE = 50;
+const MEMBERS_SEARCH_DEBOUNCE_MS = 400;
+const EMPTY_FACETS = { counts: { all: 0, my: 0, others: 0, active: 0, inactive: 0 }, roles: [] };
 
-  if (sortBy === "name_desc") {
-    return rightName.localeCompare(leftName, undefined, { sensitivity: "base", numeric: true });
-  }
-  if (sortBy === "membership_asc") {
-    return leftMembership.localeCompare(rightMembership, undefined, { sensitivity: "base", numeric: true });
-  }
-  if (sortBy === "membership_desc") {
-    return rightMembership.localeCompare(leftMembership, undefined, { sensitivity: "base", numeric: true });
-  }
-  return leftName.localeCompare(rightName, undefined, { sensitivity: "base", numeric: true });
+function isAbortError(error) {
+  return error?.name === "AbortError";
 }
 
 function buildEditState(item = {}) {
@@ -403,11 +393,18 @@ function MemberDetailsPage() {
   const [error, setError] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [facets, setFacets] = useState(EMPTY_FACETS);
+  const [listReloadToken, setListReloadToken] = useState(0);
   const [memberScope, setMemberScope] = useState("my");
   const [sortBy, setSortBy] = useState("name_asc");
   const [roleFilter, setRoleFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  const [detail, setDetail] = useState({ key: "", data: null, error: "" });
+  const [detailReloadToken, setDetailReloadToken] = useState(0);
+  const focusMemberIdRef = useRef("");
   const [editMode, setEditMode] = useState(false);
   const [showMoreDetails, setShowMoreDetails] = useState(false);
   const [subscriptionType, setSubscriptionType] = useState(() => trust.subscription_type || null);
@@ -435,7 +432,6 @@ function MemberDetailsPage() {
   const [isMobileDetailOpen, setIsMobileDetailOpen] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const detailScrollTimerRef = useRef(null);
-  const pageSize = 10;
   const resolveMemberTrustId = (item = {}) => String(item.member_trust_id || "").trim();
   const isPremiumSubscription = String(subscriptionType || "").trim().toLowerCase() === "premium";
   const showSelectedFullDetails = isPremiumSubscription && (showMoreDetails || editMode);
@@ -479,66 +475,120 @@ function MemberDetailsPage() {
     };
   }, []);
 
-  useEffect(() => {
-    let active = true;
+  const memberKeyOf = (item = {}) => String(item.member_id || item.reg_id || "");
 
-    const load = async () => {
-      if (!trust.id) {
-        setLoading(false);
-        setError("No trust selected.");
-        return;
-      }
-      try {
-        setLoading(true);
-        setError("");
-        const payload = await fetchMembersFullDetailsByTrustId(trust.id);
-        if (!active) return;
-        const nextItems = payload.items || [];
-        if (import.meta.env?.MODE !== "production") {
-          console.log("[MemberDetailsPage] load result", {
-            selectedTrustId: trust.id,
-            totalRows: nextItems.length,
-            sample: nextItems[0]
-              ? {
-                  reg_id: nextItems[0].reg_id || null,
-                  member_id: nextItems[0].member_id || null,
-                  trust_id: nextItems[0].trust_id || null,
-                  reg_members_trust_id: nextItems[0].reg_members_trust_id || null,
-                  member_trust_id: nextItems[0].member_trust_id || null,
-                  members_trust_id: nextItems[0].members_trust_id || null,
-                  base_trust_id: nextItems[0].base_trust_id || null,
-                  resolvedTrustId: resolveMemberTrustId(nextItems[0])
-                }
-              : null,
-            missingMemberTrustIdCount: nextItems.filter((item) => !String(item.member_trust_id || "").trim()).length
-          });
+  // Search is debounced and always runs across the whole trust (all scopes), as before.
+  useEffect(() => {
+    if (searchInput === search) return undefined;
+    const timer = window.setTimeout(() => {
+      setSearch(searchInput);
+      setCurrentPage(1);
+    }, MEMBERS_SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, search]);
+  const effectiveScope = search.trim() ? "all" : memberScope;
+
+  // One page of lightweight rows from the backend; every filter/sort/search is applied server-side.
+  useEffect(() => {
+    if (!trust.id) {
+      setLoading(false);
+      setError("No trust selected.");
+      return undefined;
+    }
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    fetchMembersPage({
+      trustId: trust.id,
+      limit: MEMBERS_PAGE_SIZE,
+      offset: (currentPage - 1) * MEMBERS_PAGE_SIZE,
+      search,
+      role: roleFilter,
+      status: statusFilter,
+      scope: effectiveScope,
+      sortBy,
+      signal: controller.signal
+    })
+      .then(({ items: nextItems, meta }) => {
+        if (controller.signal.aborted) return;
+        const pages = Math.max(1, Number(meta.totalPages) || 1);
+        if (currentPage > pages) {
+          // Page no longer exists (e.g. last row deleted): step back, which refetches.
+          setCurrentPage(pages);
+          return;
         }
+        const focusId = focusMemberIdRef.current;
+        focusMemberIdRef.current = "";
         setItems(nextItems);
-        setSelectedId((prev) => prev || nextItems[0]?.member_id || nextItems[0]?.reg_id || "");
-        setCurrentPage(1);
-        setMemberScope("my");
-      } catch (fetchError) {
-        if (!active) return;
+        setTotalPages(pages);
+        setSelectedId((prev) => {
+          if (focusId && nextItems.some((item) => memberKeyOf(item) === focusId)) return focusId;
+          if (prev && nextItems.some((item) => memberKeyOf(item) === String(prev))) return prev;
+          return nextItems[0] ? memberKeyOf(nextItems[0]) : "";
+        });
+        setLoading(false);
+      })
+      .catch((fetchError) => {
+        if (isAbortError(fetchError) || controller.signal.aborted) return;
         const rawMessage = String(fetchError?.message || "Unable to load member details.");
         const safeMessage = /<[^>]+>/.test(rawMessage) || rawMessage.includes("Request-URI Too Large")
           ? "Member details could not be loaded right now."
           : rawMessage;
+        setItems([]);
+        setSelectedId("");
+        setTotalPages(1);
         setError(safeMessage);
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
+        setLoading(false);
+      });
+    return () => controller.abort();
+  }, [trust.id, currentPage, search, roleFilter, statusFilter, effectiveScope, sortBy, listReloadToken]);
 
-    load();
-    return () => {
-      active = false;
-    };
-  }, [trust.id]);
+  // Trust-wide counts and role options (independent of the current filters).
+  useEffect(() => {
+    if (!trust.id) return undefined;
+    const controller = new AbortController();
+    fetchMembersPageFacets(trust.id, { signal: controller.signal })
+      .then((nextFacets) => {
+        if (!controller.signal.aborted) setFacets(nextFacets);
+      })
+      .catch((facetsError) => {
+        if (isAbortError(facetsError)) return;
+        if (import.meta.env?.MODE !== "production") console.warn("[MemberDetailsPage] facets failed", facetsError);
+      });
+    return () => controller.abort();
+  }, [trust.id, listReloadToken]);
 
-  const selected = useMemo(
-    () => items.find((item) => String(item.member_id || item.reg_id || "") === String(selectedId || "")) || items[0] || null,
+  const selectedBase = useMemo(
+    () => items.find((item) => memberKeyOf(item) === String(selectedId || "")) || items[0] || null,
     [items, selectedId]
   );
+  const selectedKey = selectedBase ? memberKeyOf(selectedBase) : "";
+  const selectedRegId = selectedBase?.reg_id || "";
+  const selectedMemberId = selectedBase?.member_id || "";
+
+  // Full details are fetched only for the member that is currently selected.
+  useEffect(() => {
+    if (!selectedKey) return undefined;
+    const controller = new AbortController();
+    fetchMemberDetail({ regId: selectedRegId, memberId: selectedMemberId, trustId: trust.id, signal: controller.signal })
+      .then((data) => {
+        if (!controller.signal.aborted) setDetail({ key: selectedKey, data, error: "" });
+      })
+      .catch((detailFetchError) => {
+        if (isAbortError(detailFetchError) || controller.signal.aborted) return;
+        setDetail({ key: selectedKey, data: null, error: detailFetchError?.message || "Unable to load member details." });
+      });
+    return () => controller.abort();
+  }, [selectedKey, selectedRegId, selectedMemberId, trust.id, detailReloadToken]);
+
+  const detailMatches = detail.key === selectedKey;
+  const detailLoading = Boolean(selectedBase) && (!detailMatches || (!detail.data && !detail.error));
+  const detailError = detailMatches ? detail.error : "";
+  const selected = useMemo(
+    () => (selectedBase ? { ...selectedBase, ...(detailMatches && detail.data ? detail.data : {}) } : null),
+    [selectedBase, detail, detailMatches]
+  );
+  const refreshMembers = () => setListReloadToken((token) => token + 1);
   const showMobileListView = !isMobileView || (!addMode && !isMobileDetailOpen);
   const showMobileDetailView = !isMobileView || addMode || isMobileDetailOpen;
   const isMyMember = selected
@@ -546,40 +596,10 @@ function MemberDetailsPage() {
       String(selected.member_type || "").trim().toLowerCase() === "my" ||
       resolveMemberTrustId(selected) === String(trust.id || "")
     : false;
-  const myMembers = useMemo(
-    () =>
-      items.filter((item) => resolveMemberTrustId(item) === String(trust.id || "")),
-    [items, trust.id]
-  );
-  const otherMembers = useMemo(
-    () =>
-      items.filter((item) => resolveMemberTrustId(item) !== String(trust.id || "")),
-    [items, trust.id]
-  );
-  const roleOptions = useMemo(() => {
-    const counts = new Map();
-    for (const item of items) {
-      const role = String(item.member_role || "").trim();
-      if (!role) continue;
-      counts.set(role, (counts.get(role) || 0) + 1);
-    }
-    return [...counts.entries()]
-      .sort(([left], [right]) => left.localeCompare(right, undefined, { sensitivity: "base", numeric: true }))
-      .map(([role, count]) => ({ role, count }));
-  }, [items]);
-  const roleSelectOptions = useMemo(() => roleOptions.map((item) => item.role), [roleOptions]);
-  const statusCounts = useMemo(
-    () =>
-      items.reduce(
-        (counts, item) => {
-          if (item.is_active === false) counts.inactive += 1;
-          else counts.active += 1;
-          return counts;
-        },
-        { all: items.length, active: 0, inactive: 0 }
-      ),
-    [items]
-  );
+  const roleOptions = facets.roles;
+  const roleKey = roleOptions.map((item) => item.role).join("\u0001");
+  const roleSelectOptions = useMemo(() => (roleKey ? roleKey.split("\u0001") : []), [roleKey]);
+  const statusCounts = facets.counts;
   const scrollToTop = () => {
     if (typeof window === "undefined") return;
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -602,85 +622,11 @@ function MemberDetailsPage() {
     detailScrollTimerRef.current = window.setTimeout(scrollToTop, 0);
   };
 
-  useEffect(() => {
-    if (import.meta.env?.MODE === "production") return;
-    console.log("[MemberDetailsPage] selection state", {
-      selectedId,
-      selectedName: selected?.name || "",
-      selectedMemberId: selected?.member_id || null,
-      selectedRegId: selected?.reg_id || null,
-      selectedMemberTrustId: selected?.member_trust_id || null,
-      selectedMemberType: selected?.member_type || null,
-      selectedIsMy: selected?.is_my === true,
-      currentTrustId: trust.id || "",
-      isMyMember,
-      editMode,
-      showPhotoPanel: Boolean(editMode && isMyMember)
-    });
-  }, [selectedId, selected?.member_id, selected?.reg_id, selected?.member_trust_id, trust.id, isMyMember, editMode]);
-
-  const searchFilteredItems = useMemo(() => {
-    const query = String(search || "").trim().toLowerCase();
-    const scopeItems = query ? items : memberScope === "my" ? myMembers : otherMembers;
-    const searchedItems = !query ? scopeItems : scopeItems.filter((item) =>
-      [
-        item.name,
-        item.mobile,
-        item.membership_no,
-        item.member_role,
-        item.home_address,
-        item.nationality
-      ]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(query))
-    );
-    const roleQuery = String(roleFilter || "").trim().toLowerCase();
-    const roleFilteredItems =
-      roleQuery === "all"
-        ? searchedItems
-        : searchedItems.filter((item) => String(item.member_role || "").trim().toLowerCase() === roleQuery);
-    if (statusFilter === "active") return roleFilteredItems.filter((item) => item.is_active !== false);
-    if (statusFilter === "inactive") return roleFilteredItems.filter((item) => item.is_active === false);
-    return roleFilteredItems;
-  }, [items, memberScope, myMembers, otherMembers, search, roleFilter, statusFilter]);
-  const visibleItems = useMemo(() => {
-    return [...searchFilteredItems].sort((left, right) => compareMembers(left, right, sortBy));
-  }, [searchFilteredItems, sortBy]);
-  const totalPages = Math.max(1, Math.ceil(visibleItems.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
-  const pagedItems = useMemo(() => {
-    const start = (safePage - 1) * pageSize;
-    return visibleItems.slice(start, start + pageSize);
-  }, [visibleItems, safePage]);
-
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
 
   useEffect(() => {
     setShowMoreDetails(false);
   }, [selectedId]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [memberScope, search, roleFilter, statusFilter, sortBy]);
-
-  useEffect(() => {
-    const firstVisible = visibleItems[0] || null;
-    if (!firstVisible) {
-      setSelectedId("");
-      return;
-    }
-    const hasSelectedInScope = visibleItems.some(
-      (item) => String(item.member_id || item.reg_id || "") === String(selectedId || "")
-    );
-    if (!hasSelectedInScope) {
-      setSelectedId(firstVisible.member_id || firstVisible.reg_id || "");
-      setCurrentPage(1);
-    }
-  }, [visibleItems, selectedId]);
 
   useEffect(() => {
     setShowDeleteConfirm(false);
@@ -692,13 +638,18 @@ function MemberDetailsPage() {
       setCustomRole("");
       return;
     }
+    // The edit form is seeded from the full details, so wait until they have loaded.
+    if (detailLoading) {
+      setEditMode(false);
+      return;
+    }
     setEditForm(buildEditState(selected));
     setPhotoPreview(selected.profile_photo_url || "");
     const currentRole = String(selected.member_role || "").trim();
     setRoleInputMode(currentRole && !roleSelectOptions.includes(currentRole) ? "custom" : "existing");
     setCustomRole(currentRole && !roleSelectOptions.includes(currentRole) ? currentRole : "");
     setEditMode(false);
-  }, [selected?.member_id, selected?.reg_id, roleSelectOptions]);
+  }, [selected?.member_id, selected?.reg_id, roleSelectOptions, detailLoading]);
 
   function handleMoreDetailsClick() {
     if (!isPremiumSubscription) {
@@ -960,17 +911,16 @@ function MemberDetailsPage() {
             : item
         )
       );
+      setDetail((current) =>
+        current.key === optimisticSelectedId && current.data
+          ? { ...current, data: { ...current.data, ...optimisticPatch } }
+          : current
+      );
       setEditMode(false);
       setError("");
-      const payload = await fetchMembersFullDetailsByTrustId(trust.id);
-      if (import.meta.env?.MODE !== "production") {
-        console.log("[MemberDetailsPage] refetched after save", {
-          trustId: trust.id,
-          totalRows: payload.items?.length || 0,
-          firstRow: payload.items?.[0] || null
-        });
-      }
-      setItems(payload.items || []);
+      // Re-sync the page rows, trust-wide counts and this member's details from the backend.
+      refreshMembers();
+      setDetailReloadToken((token) => token + 1);
     } catch (saveError) {
       if (import.meta.env?.MODE !== "production") {
         console.error("[MemberDetailsPage] save failed", {
@@ -1119,16 +1069,13 @@ function MemberDetailsPage() {
           joined_date: addForm.joined_date,
           is_active: addForm.is_active
         });
-        const payload = await fetchMembersFullDetailsByTrustId(trust.id);
-        setItems(payload.items || []);
         setAddMode(false);
         setAddForm(buildEditState({}));
         setAddPhotoPreview("");
         setAddSelectedCandidate(null);
-        setMemberScope("others");
         setError("");
-        if (registration?.id) setSelectedId(addSelectedCandidate.members_id);
         if (candidateMobile) setAddMobileSearch(candidateMobile);
+        resetListToFirstPage("others", registration?.id ? addSelectedCandidate.members_id : "");
       } else {
         const phoneFields = [
           { key: "mobile", label: "Mobile" },
@@ -1182,12 +1129,7 @@ function MemberDetailsPage() {
         setAddPhotoPreview("");
         setError("");
 
-        const payload = await fetchMembersFullDetailsByTrustId(trust.id);
-        setItems(payload.items || []);
-        if (newMemberId) {
-          setMemberScope("my");
-          setSelectedId(newMemberId);
-        }
+        resetListToFirstPage(newMemberId ? "my" : memberScope, newMemberId);
         setAddSelectedCandidate(null);
       }
     } catch (createError) {
@@ -1195,6 +1137,18 @@ function MemberDetailsPage() {
     } finally {
       setAddSaving(false);
     }
+  }
+
+  // After add/register: clear filters, go to page 1 of the scope, and focus the new member if it is on that page.
+  function resetListToFirstPage(scope, focusMemberId = "") {
+    focusMemberIdRef.current = focusMemberId;
+    setSearchInput("");
+    setSearch("");
+    setRoleFilter("all");
+    setStatusFilter("all");
+    setMemberScope(scope);
+    setCurrentPage(1);
+    refreshMembers();
   }
 
   function handleDeleteMember() {
@@ -1213,6 +1167,7 @@ function MemberDetailsPage() {
       setSelectedId("");
       setError("");
       setShowDeleteConfirm(false);
+      refreshMembers();
     } catch (deleteError) {
       setError(deleteError.message || "Unable to delete member.");
       setShowDeleteConfirm(false);
@@ -1220,24 +1175,6 @@ function MemberDetailsPage() {
       setDeleting(false);
     }
   }
-
-  useEffect(() => {
-    if (import.meta.env?.MODE === "production") return;
-    const unresolvedCount = items.filter((item) => !resolveMemberTrustId(item)).length;
-    console.log("[MemberDetailsPage] scope counts", {
-      selectedTrustId: trust.id,
-      items: items.length,
-      myMembers: myMembers.length,
-      otherMembers: otherMembers.length,
-      unresolvedCount,
-      sampleResolved: items.slice(0, 5).map((item) => ({
-        name: item.name,
-        member_trust_id: item.member_trust_id || null,
-        resolvedTrustId: resolveMemberTrustId(item),
-        bucket: resolveMemberTrustId(item) === String(trust.id || "") ? "my" : "others"
-      }))
-    });
-  }, [items, myMembers.length, otherMembers.length, trust.id]);
 
   const showInitialLoader = loading && items.length === 0 && !error;
 
@@ -1275,7 +1212,7 @@ function MemberDetailsPage() {
         <aside className={showMobileListView ? "member-details-list-panel" : "member-details-list-panel mobile-hidden"}>
           <div className="member-details-panel-head">
             <h3>All Members</h3>
-            <span className="member-details-count">{items.length}</span>
+            <span className="member-details-count">{statusCounts.all}</span>
           </div>
 
           <div className="member-details-member-toolbar">
@@ -1293,7 +1230,7 @@ function MemberDetailsPage() {
                   setCurrentPage(1);
                 }}
               >
-                My <span>{myMembers.length}</span>
+                My <span>{facets.counts.my}</span>
               </button>
               <button
                 type="button"
@@ -1303,7 +1240,7 @@ function MemberDetailsPage() {
                   setCurrentPage(1);
                 }}
               >
-                Others <span>{otherMembers.length}</span>
+                Others <span>{facets.counts.others}</span>
               </button>
             </div>
           </div>
@@ -1313,11 +1250,8 @@ function MemberDetailsPage() {
               <Search size={18} />
               <input
                 type="text"
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  setCurrentPage(1);
-                }}
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
                 placeholder="Search member..."
                 aria-label="Search members"
               />
@@ -1364,7 +1298,7 @@ function MemberDetailsPage() {
             <div className="member-details-role-row">
               <label className="member-details-role-count">
                 <span>Role</span>
-                <strong>{roleFilter === "all" ? items.length : (roleOptions.find((item) => item.role === roleFilter)?.count || 0)}</strong>
+                <strong>{roleFilter === "all" ? statusCounts.all : (roleOptions.find((item) => item.role === roleFilter)?.count || 0)}</strong>
               </label>
               <label className="member-details-role-select">
                 <select
@@ -1457,14 +1391,14 @@ function MemberDetailsPage() {
             </div>
           </div>
 
-          {loading && !showInitialLoader ? <div className="member-details-empty-inline">Loading member details...</div> : null}
+          {loading && !showInitialLoader ? <div className="member-details-empty-inline" role="status">Loading members...</div> : null}
           {!loading && error ? <div className="member-details-empty-inline error">{error}</div> : null}
-          {!loading && !error && visibleItems.length === 0 ? (
-            <div className="member-details-empty-inline">No member details found.</div>
+          {!loading && !error && items.length === 0 ? (
+            <div className="member-details-empty-inline">No members found.</div>
           ) : null}
 
-          <div className="member-details-list">
-            {pagedItems.map((item) => (
+          <div className="member-details-list" aria-busy={loading} style={loading && items.length > 0 ? { opacity: 0.55, pointerEvents: "none" } : undefined}>
+            {items.map((item) => (
               <MemberCard
                 key={item.member_id || item.reg_id || item.name}
                 item={item}
@@ -1477,11 +1411,11 @@ function MemberDetailsPage() {
           </div>
 
           <div className="member-details-pagination">
-            <button type="button" onClick={() => setCurrentPage((value) => Math.max(1, value - 1))} disabled={safePage <= 1}>
+            <button type="button" onClick={() => setCurrentPage((value) => Math.max(1, value - 1))} disabled={safePage <= 1 || loading}>
               Prev
             </button>
             <span>Page {safePage} / {totalPages}</span>
-            <button type="button" onClick={() => setCurrentPage((value) => Math.min(totalPages, value + 1))} disabled={safePage >= totalPages}>
+            <button type="button" onClick={() => setCurrentPage((value) => Math.min(totalPages, value + 1))} disabled={safePage >= totalPages || loading}>
               Next
             </button>
           </div>
@@ -1711,7 +1645,7 @@ function MemberDetailsPage() {
                           <span className="member-details-edit-btn-label">{deleting ? "Deleting..." : "Delete Member"}</span>
                         </button>
                       ) : null}
-                      <button type="button" className="member-details-edit-btn" onClick={() => setEditMode(true)} aria-label="Edit Details">
+                      <button type="button" className="member-details-edit-btn" onClick={() => setEditMode(true)} disabled={detailLoading || Boolean(detailError)} aria-label="Edit Details">
                         <Pencil size={16} />
                         <span className="member-details-edit-btn-label">Edit Details</span>
                       </button>
@@ -1731,6 +1665,30 @@ function MemberDetailsPage() {
                 </div>
               </div>
 
+              {detailLoading || detailError ? (
+                <div
+                  className={detailError ? "member-details-empty-inline error" : "member-details-empty-inline"}
+                  role="status"
+                  aria-live="polite"
+                >
+                  {detailError ? (
+                    <>
+                      {detailError}{" "}
+                      <button type="button" className="member-details-edit-btn secondary" onClick={() => {
+                          setDetail({ key: selectedKey, data: null, error: "" });
+                          setDetailReloadToken((token) => token + 1);
+                        }}>
+                        Retry
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <LoaderCircle size={16} className="spin" /> Loading member details...
+                    </>
+                  )}
+                </div>
+              ) : (
+              <>
               <DetailSection
                 title="Member Details"
                 subtitle={showSelectedFullDetails ? "Core contact and address information" : "Quick summary"}
@@ -1944,6 +1902,8 @@ function MemberDetailsPage() {
 
                 </>
               ) : null}
+              </>
+              )}
 
             </>
           ) : (
