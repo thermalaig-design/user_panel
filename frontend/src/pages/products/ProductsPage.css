@@ -235,6 +235,10 @@
   flex-wrap: wrap;
 }
 
+.products-display-tabs-row--bottom {
+  margin-top: 20px;
+}
+
 .app-display-status-toggle {
   display: inline-flex;
   flex-wrap: wrap;
@@ -335,7 +339,7 @@
 
 .products-display-name-input {
   flex: 1 1 180px;
-  min-width: 140px;
+  min-width: 0;
   height: 42px;
   border-radius: 12px;
   background: rgba(255, 252, 247, 0.98);
@@ -939,6 +943,7 @@
   border: 1px solid rgba(168, 138, 102, 0.2);
   box-shadow: 0 18px 44px rgba(80, 62, 38, 0.08);
   color: #a66a25;
+  color: var(--loader-color, #a66a25);
   display: grid;
   place-items: center;
   align-content: center;
@@ -968,6 +973,7 @@
   width: 100%;
   height: 100%;
   color: #b87a33;
+  color: var(--loader-color, #b87a33);
   opacity: 0;
   transform: scale(0.65) rotate(-6deg);
   animation: products-icon-cycle 4s ease-in-out infinite;
@@ -1353,6 +1359,26 @@
   display: inline-flex;
   align-items: center;
   white-space: nowrap;
+}
+
+.products-list-card-head > div:not(.products-list-icon) {
+  min-width: 0;
+}
+
+.products-list-card h3 {
+  overflow-wrap: anywhere;
+}
+
+.products-list-meta {
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+
+.products-list-meta span {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .products-list-price {
@@ -2474,6 +2500,35 @@
 .products-search-field {
   display: grid;
   gap: 6px;
+}
+
+.products-search-field.plv2-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 1px solid #e5ddcf;
+  border-radius: 14px;
+  background: #fff;
+  color: #78716c;
+}
+
+.products-search-field.plv2-search > svg {
+  flex-shrink: 0;
+}
+
+.plv2-search .products-search-input {
+  min-height: 46px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 0.92rem;
+}
+
+.plv2-search .products-search-input:focus {
+  outline: none;
+  box-shadow: none;
 }
 
 .products-search-field label {
@@ -5785,14 +5840,20 @@
     color: #44403c;
   }
 
-  .plv2-sort select {
+  .plv2-sort .fsel-trigger {
+    min-height: 0;
+    padding: 0;
     border: 0;
-    outline: 0;
+    box-shadow: none;
     background: transparent;
-    font: inherit;
     font-size: 0.8rem;
     font-weight: 700;
     color: #1c1917;
+  }
+
+  .plv2-sort .fsel-menu {
+    left: auto;
+    right: 0;
   }
 
   .plv2-filter {
@@ -6396,5 +6457,368 @@
   .pd-page {
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
     align-items: start;
+  }
+}
+
+/* Manage Categories, desktop only: the list spans the full width of the
+   summary header (the inline detail pane is turned off). */
+@media (min-width: 901px) {
+  .product-hierarchy-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- Category detail, desktop only: profile card on the left, 2x2 manage
+   tiles on the right, Add product in the header (phones keep the list). ---- */
+.cd2-crumb,
+.cd2-header-add,
+.cd2-manage-title,
+.cd2-row-badge,
+.cd2-tile-label {
+  display: none;
+}
+
+@media (min-width: 901px) {
+  .cd2 {
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 18px 24px;
+    align-items: start;
+    max-width: 1160px;
+    padding-bottom: 0;
+  }
+
+  .cd2 > .products-loading-card,
+  .cd2 > .products-error,
+  .cd2 > .products-empty {
+    grid-column: 1 / -1;
+  }
+
+  /* The (empty) toast wrapper would otherwise take the first grid cell and
+     push the card/tiles out of place; its toasts are position: fixed anyway. */
+  .cd2 > .Toastify {
+    display: contents;
+  }
+
+  /* Heading spans the top row; card on the left, tiles on the right. */
+  .cd2 > .cd2-main {
+    display: contents;
+  }
+
+  .cd2 .cd2-manage-title {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .cd2 > .cd2-summary {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .cd2 .cd2-rows {
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+  }
+
+  .cd2-add-bar {
+    display: none;
+  }
+
+  .cd2-crumb {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #b45309;
+  }
+
+  .cd2-header-sub {
+    display: none;
+  }
+
+  .cd2-header-add {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    min-height: 42px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 12px;
+    background: #2563eb;
+    background: var(--ta, #2563eb);
+    color: #fff;
+    color: var(--ta-text, #fff);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .cd2-header-add:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .cd2-tile.empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-sizing: border-box;
+    width: 120px;
+    height: 120px;
+    border: 1.5px dashed #93b4f5;
+    cursor: pointer;
+  }
+
+  .cd2-tile-label {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 700;
+  }
+
+  .cd2-manage-title {
+    display: block;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 800;
+    color: #0f172a;
+  }
+
+  .cd2-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .cd2-row {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    min-height: 110px;
+    border: 1px solid #e8e1d4;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  }
+
+  .cd2-row:last-child {
+    border-bottom: 1px solid #e8e1d4;
+  }
+
+  .cd2-chevron {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+  }
+
+  .cd2-row-badge {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    display: grid;
+    place-items: center;
+    min-width: 26px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: #d1fae5;
+    color: #0f766e;
+    font-size: 0.78rem;
+    font-weight: 800;
+  }
+
+  .cd2-row-badge + .cd2-chevron {
+    display: none;
+  }
+}
+
+/* ---- Product list: desktop toolbar (search, status chips and dropdowns on one wrapping row) ---- */
+.plv2-desktop-bar {
+  display: none;
+}
+
+@media (min-width: 721px) {
+  .products-view-toolbar-list {
+    padding: 14px;
+    border: 1px solid rgba(168, 138, 102, 0.18);
+    border-radius: 18px;
+    background: rgba(255, 252, 247, 0.9);
+  }
+
+  .products-view-toolbar-list .products-search-panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .products-view-toolbar-list .products-search-field.plv2-search {
+    flex: 0 1 260px;
+    min-width: 240px;
+    padding: 0 16px;
+    border: 0;
+    background: rgba(168, 138, 102, 0.14);
+  }
+
+  .products-view-toolbar-list .plv2-search .products-search-input {
+    min-height: 40px;
+    font-size: 0.9rem;
+  }
+
+  .products-view-toolbar-list .plv2-controls,
+  .products-view-toolbar-list .products-filter-row {
+    display: none;
+  }
+
+  .plv2-desktop-bar {
+    display: contents;
+  }
+
+  .plv2-d-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .plv2-d-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border: 1px solid rgba(168, 138, 102, 0.25);
+    border-radius: 999px;
+    background: #fffaf3;
+    color: #2a1a12;
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .plv2-d-chip span {
+    color: #8b6f55;
+    font-size: 0.78rem;
+    font-weight: 800;
+  }
+
+  .plv2-d-chip.active {
+    border-color: var(--ta, #2563eb);
+    background: var(--ta, #2563eb);
+    color: var(--ta-text, #fff);
+  }
+
+  .plv2-d-chip.active span {
+    color: inherit;
+    opacity: 0.85;
+  }
+
+  .plv2-d-divider {
+    width: 1px;
+    height: 24px;
+    background: rgba(168, 138, 102, 0.3);
+  }
+
+  .plv2-desktop-bar .plv2-d-select.fsel {
+    width: auto;
+    min-width: 0;
+    flex: 0 0 auto;
+  }
+
+  .plv2-desktop-bar .plv2-d-select .fsel-trigger {
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 12px;
+    background: #fffaf3;
+    font-size: 0.9rem;
+    font-weight: 700;
+  }
+
+  .plv2-desktop-bar .plv2-d-select .fsel-menu {
+    min-width: 220px;
+  }
+
+  .plv2-d-reset {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid rgba(168, 138, 102, 0.25);
+    border-radius: 12px;
+    background: #fffaf3;
+    color: #8b5c1f;
+    cursor: pointer;
+  }
+}
+
+/* ---- Product list: desktop stat tiles replace the side "Catalogs Snapshot" card ---- */
+.plv2-stats {
+  display: none;
+}
+
+@media (min-width: 721px) {
+  .products-list-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .products-list-aside {
+    display: none;
+  }
+
+  .plv2-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .plv2-stats > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 18px;
+    border: 1px solid rgba(168, 138, 102, 0.18);
+    border-radius: 16px;
+    background: rgba(255, 250, 244, 0.9);
+  }
+
+  .plv2-stats span {
+    color: #8b6f55;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+
+  .plv2-stats strong {
+    color: #151a3d;
+    font-size: 1.2rem;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+}
+
+/* Product list cards per row follow the available width (so browser zoom changes it):
+   3 by default, 4 from 800px of content (100%-110% zoom), 5 from 1060px (below 100% zoom). */
+@media (min-width: 721px) {
+  .products-shell:has(.products-list-layout) {
+    width: 100%;
+    max-width: none;
+    container: products-shell / inline-size;
+  }
+}
+
+@container products-shell (min-width: 800px) {
+  .products-list-layout .products-list-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container products-shell (min-width: 1060px) {
+  .products-list-layout .products-list-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Move, RotateCcw } from "lucide-react";
+import { Check, ImageIcon, Info, Move, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 import { CROP_MAX_ZOOM, CROP_MIN_ZOOM, clampCropDraft, drawCroppedCanvas, getCropPreviewStyle } from "./cropMath";
 import "./ProductCreateWizard.css";
@@ -74,7 +74,7 @@ async function createCroppedCategoryImage({ file, previewUrl, offsetX, offsetY, 
 // "Adjust Category Photo" modal. Mount it only while a file is being cropped;
 // it owns the crop state and calls onConfirm(croppedFile) / onCancel().
 // A rejected onConfirm promise keeps the modal open and is reported via onError.
-function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
+function CategoryPhotoCropModal({ file, categoryName = "", onConfirm, onCancel, onError }) {
   const [cropDraft, setCropDraft] = useState(null);
   const [cropViewMode, setCropViewMode] = useState("cards");
   const [cropSaving, setCropSaving] = useState(false);
@@ -232,6 +232,14 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
     setCropDraft((prev) => (prev ? updateCropDraft(prev, { ratio: CARDS_RATIO, offsetX: 0, offsetY: 0, zoom: 1 }) : prev));
   };
 
+  const viewLabel = cropViewMode === "slider" ? "Slider" : "Cards";
+  const outputSize = getCropOutputSize(cropDraft.ratio);
+  const previewImageStyle = getCropPreviewStyle({ ...cropDraft, ...getCropOutputDims(cropDraft.ratio) });
+  const setZoom = (value) => {
+    if (cropSaving) return;
+    setCropDraft((prev) => (prev ? updateCropDraft(prev, { zoom: clamp(Number(value), CROP_MIN_ZOOM, CROP_MAX_ZOOM) }) : prev));
+  };
+
   const themeColor = getLoaderColor();
   const themeStyle = themeColor ? { "--ta": themeColor, "--ta-text": readableTextOn(themeColor) } : undefined;
 
@@ -261,7 +269,11 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
         <div className="category-modal-header">
           <div>
             <h3>Adjust Category Photo</h3>
-            <p>{getCropViewModeCopy(cropViewMode)}</p>
+            <p className="crop-mobile-sub">{getCropViewModeCopy(cropViewMode)}</p>
+            <p className="crop-desk-sub">
+              Set the crop shown in <strong>{viewLabel}</strong>
+              {categoryName ? ` for the “${categoryName}” category` : ""}.
+            </p>
           </div>
           <button className="category-modal-close" type="button" onClick={() => !cropSaving && setConfirmClose(true)} aria-label="Close">
             ✕
@@ -314,6 +326,7 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
                 <Move size={16} />
               </span>
             </div>
+            <p className="crop-hint">Drag the photo to reposition · scroll or use the slider to zoom</p>
           </div>
 
           <div className="crop-guidance-panel">
@@ -326,6 +339,86 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
               <span>Keep the subject centered with a little breathing room</span>
             </div>
           </div>
+
+          {/* Desktop-only side panel (hidden on phones, which keep the layout above). */}
+          <div className="crop-side">
+            <p className="crop-side-label">Where it shows</p>
+            <div className="crop-view-toggle crop-side-toggle" role="group" aria-label="Where it shows">
+              {["cards", "slider"].map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={cropViewMode === mode ? "crop-view-toggle-btn active" : "crop-view-toggle-btn"}
+                  onClick={() => switchCropViewMode(mode)}
+                  disabled={cropSaving}
+                >
+                  {mode === "slider" ? "Slider" : "Cards"}
+                </button>
+              ))}
+            </div>
+
+            <div className="crop-side-card">
+              <strong>Upload standard</strong>
+              <div className="crop-side-specs">
+                <div>
+                  <span>Size</span>
+                  <b>
+                    {outputSize.width} × {outputSize.height} px
+                  </b>
+                </div>
+                <div>
+                  <span>Ratio</span>
+                  <b>{getCropRatioLabel(cropDraft.ratio)}</b>
+                </div>
+              </div>
+              <p className="crop-side-tip">
+                <Info size={14} aria-hidden="true" />
+                Keep the subject centered with a little breathing room
+              </p>
+            </div>
+
+            <div className="crop-side-zoom">
+              <div className="crop-side-zoom-head">
+                <p className="crop-side-label">Zoom</p>
+                <span>{Math.round(Number(cropDraft.zoom || 1) * 100)}%</span>
+              </div>
+              <div className="crop-side-zoom-row">
+                <ZoomOut size={16} aria-hidden="true" />
+                <input
+                  type="range"
+                  min={CROP_MIN_ZOOM}
+                  max={CROP_MAX_ZOOM}
+                  step="0.01"
+                  value={Number(cropDraft.zoom || 1)}
+                  onChange={(e) => setZoom(e.target.value)}
+                  disabled={cropSaving}
+                  aria-label="Zoom"
+                />
+                <ZoomIn size={16} aria-hidden="true" />
+              </div>
+            </div>
+
+            <p className="crop-side-label">Preview in app</p>
+            <div className="crop-side-preview-card">
+              <span
+                className={cropViewMode === "slider" ? "crop-side-thumb is-circle" : "crop-side-thumb"}
+                style={{ aspectRatio: cropDraft.ratio }}
+              >
+                {cropDraft.naturalWidth ? (
+                  <>
+                    <img className="crop-side-thumb-bg" src={cropDraft.previewUrl} alt="" aria-hidden="true" />
+                    <img src={cropDraft.previewUrl} alt="" aria-hidden="true" style={previewImageStyle} />
+                  </>
+                ) : (
+                  <ImageIcon size={18} />
+                )}
+              </span>
+              <div>
+                <strong>{categoryName || "Category"}</strong>
+                <span>How members see it in {viewLabel}</span>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="crop-modal-actions">
@@ -333,7 +426,13 @@ function CategoryPhotoCropModal({ file, onConfirm, onCancel, onError }) {
             <RotateCcw size={15} />
             Reset
           </button>
+          <button className="crop-cancel-btn" type="button" onClick={() => !cropSaving && setConfirmClose(true)} disabled={cropSaving}>
+            Cancel
+          </button>
           <button className="btn-primary" type="button" onClick={handleConfirm} disabled={cropSaving}>
+            <span className="crop-save-icon" aria-hidden="true">
+              <Check size={16} />
+            </span>
             {cropSaving ? "Saving..." : "Save image"}
           </button>
         </div>

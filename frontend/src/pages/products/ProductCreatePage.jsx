@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Menu } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
+import { getLoaderColor } from "../../utils/loaderTheme";
 import PageLoader from "../../components/common/PageLoader";
 import PageShell from "../../components/layout/PageShell";
 import ProductCreateWizard from "../../components/products/ProductCreateWizard";
@@ -220,7 +221,17 @@ function ProductCreatePage() {
           />
         )}
       </section>
-      <ToastContainer />
+      <ToastContainer
+        position="top-center"
+        autoClose={3000}
+        icon={false}
+        closeButton={false}
+        newestOnTop
+        limit={2}
+        className="pw2-toast-container"
+        toastClassName="pw2-toast-shell"
+        style={getLoaderColor() ? { "--toast-accent": getLoaderColor() } : undefined}
+      />
     </PageShell>
   );
 }
