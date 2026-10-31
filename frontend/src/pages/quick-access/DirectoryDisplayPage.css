@@ -166,6 +166,7 @@
 
 .directory-toggle.on {
   background: #34a866;
+  background: var(--dd-accent, #34a866);
 }
 
 .directory-toggle:disabled {

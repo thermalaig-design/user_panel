@@ -201,3 +201,62 @@
     gap: 12px 6px;
   }
 }
+
+/* Desktop only: plain header row, full-width banner and three cards per row
+   (phones keep the layout above). */
+@media (min-width: 901px) {
+  /* Same width cap as the Settings page so it doesn't stretch at low zoom. */
+  .quick-actions-shell {
+    width: min(100%, 1160px);
+    max-width: 1160px;
+  }
+
+  .quick-actions-shell .dashboard-hero {
+    align-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: #0f172a;
+  }
+
+  .quick-actions-shell .dashboard-hero-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid #d3e1f7;
+    border-radius: 999px;
+    background: #eaf1fc;
+    cursor: pointer;
+  }
+
+  .quick-actions-shell .dashboard-hero-switch-icon {
+    color: #44506a;
+  }
+
+  .quick-actions-shell .dashboard-hero h2 {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  .quick-actions-shell .dashboard-hero h2::before {
+    content: "Editing: ";
+    font-weight: 400;
+  }
+
+  .quick-actions-shell .dashboard-share-app-btn {
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: 12px;
+    font-size: 0.85rem;
+  }
+
+  .quick-actions-shell .quick-actions-grid {
+    max-width: none;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

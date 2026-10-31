@@ -11,8 +11,7 @@ const QUICK_ACTION_MODULE_IDS = [
   "facilities",
   "achievements",
   "donations",
-  "executive-bodies",
-  "directory-display"
+  "executive-bodies"
 ];
 const VISIBILITY_CACHE_TTL_MS = 60 * 1000;
 let visibilityCache = { trustId: null, value: true, timestamp: 0 };
