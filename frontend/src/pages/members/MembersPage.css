@@ -498,3 +498,22 @@
   border-radius: 12px;
   font-size: 0.85rem;
 }
+
+/* Phones: the "Editing: <app>" pill spans the full width. */
+@media (max-width: 640px) {
+  .mp2 .dashboard-hero {
+    align-items: stretch;
+  }
+
+  .mp2 .dashboard-hero-switch {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 14px;
+  }
+
+  .mp2 .dashboard-hero h2 {
+    font-size: 0.9rem;
+  }
+}
