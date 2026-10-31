@@ -12,6 +12,8 @@ function getSelectedTrustId() {
   }
 }
 
+export const MODULE_FLAGS_CHANGED_EVENT = "module-flags-changed";
+
 const ModuleFlagsContext = createContext({ flags: {}, loading: true });
 
 // Trust-level admin on/off switch for a module, independent of any one
@@ -43,6 +45,22 @@ export function ModuleFlagsProvider({ children }) {
         if (lastTrustIdRef.current === trustId) setState({ flags: {}, loading: false });
       });
   }, [location.pathname]);
+
+  // Features Control dispatches this after a toggle so the new flags apply
+  // immediately instead of waiting for a full reload.
+  useEffect(() => {
+    const refresh = () => {
+      const trustId = getSelectedTrustId();
+      if (!trustId) return;
+      fetchModuleFlags(trustId)
+        .then((flags) => {
+          if (getSelectedTrustId() === trustId) setState({ flags, loading: false });
+        })
+        .catch(() => {});
+    };
+    window.addEventListener(MODULE_FLAGS_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(MODULE_FLAGS_CHANGED_EVENT, refresh);
+  }, []);
 
   return <ModuleFlagsContext.Provider value={state}>{children}</ModuleFlagsContext.Provider>;
 }
