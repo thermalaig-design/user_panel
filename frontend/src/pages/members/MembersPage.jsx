@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { BadgeInfo, BarChart3, ChevronRight, Download, Lock, UserRound, Users } from "lucide-react";
+import { BadgeInfo, BarChart3, ChevronRight, ClipboardList, Download, Lock, UserRound, Users } from "lucide-react";
 import EditingHeader from "../../components/common/EditingHeader";
 import PremiumFeatureModal from "../../components/common/PremiumFeatureModal";
 import PageShell from "../../components/layout/PageShell";
@@ -100,7 +100,8 @@ function MembersPage() {
       ? [{ key: "profile", title: "Member profile", subtitle: "Open and edit member profiles", icon: UserRound, tone: "blue", path: "/member-profile" }]
       : []),
     { key: "details", title: "Member details", subtitle: "View and manage member records", icon: BadgeInfo, tone: "teal", path: "/member-details" },
-    { key: "analytics", title: "Member analytics", subtitle: "See member insights and trends", icon: BarChart3, tone: "purple", path: "/member-analytics" }
+    { key: "analytics", title: "Member analytics", subtitle: "See member insights and trends", icon: BarChart3, tone: "purple", path: "/member-analytics" },
+    { key: "directory", title: "Directory", subtitle: "Manage directory display names", icon: ClipboardList, tone: "blue", path: "/directory-display" }
   ];
 
   return (
@@ -109,8 +110,31 @@ function MembersPage() {
       headerContent={({ openMobileSidebar }) => <RootTopbar title="Membership" openMobileSidebar={openMobileSidebar} />}
     >
       <section className="members-page mp2" style={themeStyle}>
-        <EditingHeader showBanner={false} />
+        <EditingHeader
+          showBanner={false}
+          actions={(
+            <button type="button" className="mp2-report-btn" onClick={() => setReportOpen((open) => !open)} aria-expanded={reportOpen}>
+              {isPremium ? <Download size={16} /> : <Lock size={16} />}
+              <span>Download report</span>
+            </button>
+          )}
+        />
 
+        {reportOpen ? (
+          <div className="mp2-report-options">
+            <button type="button" onClick={() => handleReport("downloaded")}>
+              <Download size={15} />
+              Downloaded members
+            </button>
+            <button type="button" onClick={() => handleReport("not_downloaded")}>
+              <Download size={15} />
+              Not downloaded members
+            </button>
+          </div>
+        ) : null}
+        {reportError ? <p className="mp2-error">{reportError}</p> : null}
+
+        <div className="mp2-top">
         <article className="mp2-hero">
           <div className="mp2-hero-top">
             <span className="mp2-hero-icon" aria-hidden="true">
@@ -133,6 +157,26 @@ function MembersPage() {
           </p>
         </article>
 
+        <div className="mp2-glance">
+          <div className="mp2-tile teal">
+            <span>Downloaded</span>
+            <strong>{show(downloaded)}</strong>
+          </div>
+          <div className="mp2-tile rose">
+            <span>Not downloaded</span>
+            <strong>{show(notDownloaded)}</strong>
+          </div>
+          <div className="mp2-tile mint">
+            <span>Panel users</span>
+            <strong>{show(panelUsers)}</strong>
+          </div>
+          <div className="mp2-tile rate">
+            <span>Download rate</span>
+            <strong>{downloaded === null ? "—" : `${percent}%`}</strong>
+          </div>
+        </div>
+        </div>
+
         <h3 className="mp2-title">What would you like to do?</h3>
         <div className="mp2-actions">
           {actions.map(({ key, title, subtitle, icon: Icon, tone, path }) => (
@@ -148,40 +192,6 @@ function MembersPage() {
             </button>
           ))}
         </div>
-
-        <h3 className="mp2-title">At a glance</h3>
-        <div className="mp2-glance">
-          <div className="mp2-tile teal">
-            <span>Downloaded</span>
-            <strong>{show(downloaded)}</strong>
-          </div>
-          <div className="mp2-tile rose">
-            <span>Not downloaded</span>
-            <strong>{show(notDownloaded)}</strong>
-          </div>
-          <div className="mp2-tile mint">
-            <span>Panel users</span>
-            <strong>{show(panelUsers)}</strong>
-          </div>
-          <button type="button" className="mp2-tile report" onClick={() => setReportOpen((open) => !open)} aria-expanded={reportOpen}>
-            <span>Download report</span>
-            {isPremium ? <Download size={18} /> : <Lock size={18} />}
-          </button>
-        </div>
-
-        {reportOpen ? (
-          <div className="mp2-report-options">
-            <button type="button" onClick={() => handleReport("downloaded")}>
-              <Download size={15} />
-              Downloaded members
-            </button>
-            <button type="button" onClick={() => handleReport("not_downloaded")}>
-              <Download size={15} />
-              Not downloaded members
-            </button>
-          </div>
-        ) : null}
-        {reportError ? <p className="mp2-error">{reportError}</p> : null}
       </section>
 
       <PremiumFeatureModal open={premiumOpen} onClose={() => setPremiumOpen(false)} />

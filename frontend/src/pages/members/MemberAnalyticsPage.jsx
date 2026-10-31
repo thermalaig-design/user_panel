@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, CalendarDays, CirclePlus, LoaderCircle, Menu, UserRound, Users } from "lucide-react";
+import { ArrowLeft, CalendarDays, ChevronRight, CirclePlus, LoaderCircle, Menu, Users } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { fetchMembersFullDetailsByTrustId } from "../../services/membersService";
@@ -38,6 +38,15 @@ const getCreatedDate = (item) => {
 };
 const formatDay = (date) => date.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 const formatFullDate = (date) => date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+const MOBILE_RANGE_LABELS = { today: "Today", "7d": "7D", "30d": "30D", "3m": "3M", custom: "Custom" };
+const MOBILE_PAGE_STEP = 10;
+const formatShortDay = (date) => date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const formatTime = (date) => date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+// "9315782150" -> "93157 82150" for easier reading on phones.
+const formatPhone = (value) => {
+  const digits = String(value || "").replace(/\D/g, "");
+  return digits.length === 10 ? `${digits.slice(0, 5)} ${digits.slice(5)}` : String(value || "-");
+};
 const formatDateTime = (date) =>
   `${date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}, ${date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}`;
 
@@ -53,6 +62,7 @@ function MemberAnalyticsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0]);
   const [isMobile, setIsMobile] = useState(() => window.matchMedia("(max-width: 640px)").matches);
+  const [mobileLimit, setMobileLimit] = useState(MOBILE_PAGE_STEP);
 
   useEffect(() => {
     const query = window.matchMedia("(max-width: 640px)");
@@ -107,6 +117,7 @@ function MemberAnalyticsPage() {
 
   useEffect(() => {
     setPage(1);
+    setMobileLimit(MOBILE_PAGE_STEP);
   }, [rangeId, customFrom, customTo, pageSize]);
 
   const todayCount = useMemo(() => {
@@ -134,19 +145,57 @@ function MemberAnalyticsPage() {
   const lastMember = members.find((item) => item.createdDate);
   const periodLabel = RANGES.find((range) => range.id === rangeId)?.label.toLowerCase();
 
-  const stats = [
-    { tone: "teal", icon: Users, label: "Total Members", value: members.length, note: "Members in your trust" },
-    { tone: "green", icon: CirclePlus, label: "Created Today", value: todayCount, note: "New members since midnight" },
-    { tone: "amber", icon: CalendarDays, label: "Selected Period", value: periodMembers.length, note: `Members added in ${periodLabel}` },
-    {
-      tone: "violet",
-      icon: UserRound,
-      label: "Last Member Created",
-      value: lastMember ? formatDateTime(lastMember.createdDate) : "-",
-      note: lastMember?.name || "No members yet",
-      small: true
-    }
-  ];
+  const periodHeading =
+    rangeId === "today" ? "New today" : rangeId === "custom" ? "New in this period" : `New in the ${periodLabel}`;
+  const periodShare = members.length ? Math.round((periodMembers.length / members.length) * 100) : 0;
+  const rangeText = `${formatShortDay(from)}${from.getTime() === to.getTime() ? "" : ` – ${formatShortDay(to)}`} ${to.getFullYear()}`;
+
+  const chart = (
+    <div className="member-analytics-chart-scroll">
+      <div className={`member-analytics-chart${chartData.length > 14 ? " dense" : ""}`} style={{ minWidth: chartMinWidth }}>
+        <div className="member-analytics-yaxis">
+          {yTicks.map((tick) => (
+            <span key={tick}>{tick}</span>
+          ))}
+        </div>
+        <div className="member-analytics-plot">
+          <div className="member-analytics-grid">
+            {yTicks.map((tick) => (
+              <div key={tick} />
+            ))}
+          </div>
+          <div className="member-analytics-bars">
+            {chartData.map((point, index) => (
+              <div key={point.date.getTime()} className="member-analytics-bar-col" title={`${formatDay(point.date)}: ${point.count}`}>
+                <div className="member-analytics-bar-slot">
+                  {point.count > 0 ? (
+                    <div className="member-analytics-bar" style={{ height: `${(point.count / maxCount) * 100}%` }}>
+                      <em>{point.count}</em>
+                    </div>
+                  ) : null}
+                </div>
+                <span>{index % labelStep === 0 ? formatDay(point.date) : ""}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  const customInputs =
+    rangeId === "custom" ? (
+      <div className="member-analytics-custom">
+        <label>
+          From
+          <input type="date" value={customFrom} max={customTo} onChange={(event) => setCustomFrom(event.target.value)} />
+        </label>
+        <label>
+          To
+          <input type="date" value={customTo} min={customFrom} onChange={(event) => setCustomTo(event.target.value)} />
+        </label>
+      </div>
+    ) : null;
 
   return (
     <PageShell
@@ -166,31 +215,133 @@ function MemberAnalyticsPage() {
         </div>
       )}
     >
-      <section className="member-analytics">
-        <div className="member-analytics-filters">
-          {RANGES.map((range) => (
-            <button key={range.id} type="button" className={rangeId === range.id ? "active" : ""} onClick={() => setRangeId(range.id)}>
-              {range.label}
-            </button>
-          ))}
-        </div>
-        <p className="member-analytics-range-note">
-          {formatFullDate(from)}
-          {from.getTime() === to.getTime() ? "" : ` - ${formatFullDate(to)}`}
-        </p>
-
-        {rangeId === "custom" ? (
-          <div className="member-analytics-custom">
-            <label>
-              From
-              <input type="date" value={customFrom} max={customTo} onChange={(event) => setCustomFrom(event.target.value)} />
-            </label>
-            <label>
-              To
-              <input type="date" value={customTo} min={customFrom} onChange={(event) => setCustomTo(event.target.value)} />
-            </label>
+      {isMobile ? (
+        <section className="member-analytics ma2">
+          <div className="ma2-ranges" role="tablist" aria-label="Period">
+            {RANGES.map((range) => (
+              <button
+                key={range.id}
+                type="button"
+                role="tab"
+                aria-selected={rangeId === range.id}
+                className={rangeId === range.id ? "active" : ""}
+                onClick={() => setRangeId(range.id)}
+              >
+                {MOBILE_RANGE_LABELS[range.id]}
+              </button>
+            ))}
           </div>
-        ) : null}
+          <p className="ma2-range-text">
+            <CalendarDays size={14} aria-hidden="true" />
+            {rangeText}
+          </p>
+          {customInputs}
+
+          {loading ? (
+            <div className="member-analytics-state">
+              <LoaderCircle size={26} className="member-analytics-spin" />
+              <p>Loading member analytics...</p>
+            </div>
+          ) : error ? (
+            <div className="member-analytics-state error">{error}</div>
+          ) : (
+            <>
+              <article className="ma2-hero">
+                <div className="ma2-hero-top">
+                  <div>
+                    <span>{periodHeading}</span>
+                    <strong>{periodMembers.length}</strong>
+                  </div>
+                  <em>+{periodShare}% of all members</em>
+                </div>
+                <div className="ma2-hero-tiles">
+                  <div>
+                    <span>Total members</span>
+                    <strong>{members.length}</strong>
+                  </div>
+                  <div>
+                    <span>Joined today</span>
+                    <strong>{todayCount}</strong>
+                  </div>
+                </div>
+                <div className="ma2-last">
+                  <span className="ma2-avatar tone-0">{(lastMember?.name || "?").charAt(0).toUpperCase()}</span>
+                  <div>
+                    <span>Last member added</span>
+                    <strong>
+                      {lastMember ? `${lastMember.name || "Member"} · ${formatShortDay(lastMember.createdDate)}, ${formatTime(lastMember.createdDate)}` : "No members yet"}
+                    </strong>
+                  </div>
+                </div>
+              </article>
+
+              <article className="ma2-card">
+                <h3>New members</h3>
+                <p>Members added each day.</p>
+                {chart}
+              </article>
+
+              <article className="ma2-card">
+                <div className="ma2-list-head">
+                  <h3>
+                    Added in this period <span>{periodMembers.length}</span>
+                  </h3>
+                  <button type="button" onClick={() => navigate("/member-details")}>
+                    All members <ChevronRight size={15} />
+                  </button>
+                </div>
+                {periodMembers.length === 0 ? (
+                  <div className="member-analytics-state">No members were added in this period.</div>
+                ) : (
+                  <ul className="ma2-list">
+                    {periodMembers.slice(0, mobileLimit).map((item, index) => (
+                      <li key={item.reg_id || item.member_id || item.mobile || index}>
+                        <span className={`ma2-avatar tone-${index % 5}`}>{(item.name || "?").charAt(0).toUpperCase()}</span>
+                        <div className="ma2-list-main">
+                          <strong>{item.name || "-"}</strong>
+                          <span>{formatPhone(item.mobile)}</span>
+                        </div>
+                        <div className="ma2-list-when">
+                          <strong>{formatShortDay(item.createdDate)}</strong>
+                          <span>{formatTime(item.createdDate)}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {periodMembers.length > mobileLimit ? (
+                  <button type="button" className="ma2-more" onClick={() => setMobileLimit((limit) => limit + MOBILE_PAGE_STEP)}>
+                    Show more
+                  </button>
+                ) : null}
+              </article>
+            </>
+          )}
+        </section>
+      ) : (
+      <section className="member-analytics ma3">
+        <div className="ma3-toolbar">
+          <p className="ma3-range-text">
+            <CalendarDays size={14} aria-hidden="true" />
+            {rangeText}
+          </p>
+          <div className="ma3-ranges" role="tablist" aria-label="Period">
+            {RANGES.map((range) => (
+              <button
+                key={range.id}
+                type="button"
+                role="tab"
+                aria-selected={rangeId === range.id}
+                className={rangeId === range.id ? "active" : ""}
+                onClick={() => setRangeId(range.id)}
+              >
+                {range.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {customInputs}
 
         {loading ? (
           <div className="member-analytics-state">
@@ -201,129 +352,86 @@ function MemberAnalyticsPage() {
           <div className="member-analytics-state error">{error}</div>
         ) : (
           <>
-            <div className="member-analytics-stats">
-              {stats.map(({ tone, icon: Icon, label, value, note, small }) => (
-                <article key={label} className={`member-analytics-stat ${tone}`}>
-                  <div className="member-analytics-stat-icon">
-                    <Icon size={22} />
-                  </div>
-                  <div>
-                    <span>{label}</span>
-                    <strong className={small ? "small" : ""}>{value}</strong>
-                    <p>{note}</p>
-                  </div>
-                </article>
-              ))}
+            <div className="ma3-stats">
+              <article className="ma3-stat ma3-hero">
+                <span>{periodHeading}</span>
+                <strong>{periodMembers.length}</strong>
+                <em>{periodShare}% of all members</em>
+              </article>
+              <article className="ma3-stat">
+                <div className="ma3-stat-label">
+                  <i className="teal"><Users size={15} /></i>
+                  <span>Total members</span>
+                </div>
+                <strong>{members.length}</strong>
+                <p>In your trust</p>
+              </article>
+              <article className="ma3-stat">
+                <div className="ma3-stat-label">
+                  <i className="green"><CirclePlus size={15} /></i>
+                  <span>Joined today</span>
+                </div>
+                <strong>{todayCount}</strong>
+                <p>Since midnight</p>
+              </article>
+              <article className="ma3-stat">
+                <div className="ma3-stat-label">
+                  <span className="ma2-avatar tone-0">{(lastMember?.name || "?").charAt(0).toUpperCase()}</span>
+                  <span>Last member added</span>
+                </div>
+                <strong>{lastMember?.name || "-"}</strong>
+                <p>{lastMember ? formatDateTime(lastMember.createdDate) : "No members yet"}</p>
+              </article>
             </div>
 
-            <article className="member-analytics-panel">
-              <div className="member-analytics-panel-head">
-                <div>
-                  <h3>Member Creation Trend</h3>
-                  <p>Number of new members added each day in the selected period.</p>
-                </div>
-                <span className="member-analytics-legend">
-                  <i /> Members Created
-                </span>
-              </div>
-              <div className="member-analytics-chart-scroll">
-              <div className={`member-analytics-chart${chartData.length > 14 ? " dense" : ""}`} style={{ minWidth: chartMinWidth }}>
-                <div className="member-analytics-yaxis">
-                  {yTicks.map((tick) => (
-                    <span key={tick}>{tick}</span>
-                  ))}
-                </div>
-                <div className="member-analytics-plot">
-                  <div className="member-analytics-grid">
-                    {yTicks.map((tick) => (
-                      <div key={tick} />
-                    ))}
+            <div className="ma3-main">
+              <article className="ma3-card">
+                <div className="ma3-card-head">
+                  <div>
+                    <h3>New members</h3>
+                    <p>Members added each day.</p>
                   </div>
-                  <div className="member-analytics-bars">
-                    {chartData.map((point, index) => (
-                      <div key={point.date.getTime()} className="member-analytics-bar-col" title={`${formatDay(point.date)}: ${point.count}`}>
-                        <div className="member-analytics-bar-slot">
-                          {point.count > 0 ? (
-                            <div className="member-analytics-bar" style={{ height: `${(point.count / maxCount) * 100}%` }}>
-                              <em>{point.count}</em>
-                            </div>
-                          ) : null}
-                        </div>
-                        <span>{index % labelStep === 0 ? formatDay(point.date) : ""}</span>
-                      </div>
-                    ))}
-                  </div>
+                  <span className="member-analytics-legend">
+                    <i /> Members added
+                  </span>
                 </div>
-              </div>
-              </div>
-            </article>
+                {chart}
+              </article>
 
-            <article className="member-analytics-panel">
-              <div className="member-analytics-panel-head">
-                <div>
-                  <h3>Recent Members</h3>
-                  <p>Latest members added to your trust in the selected period.</p>
+              <article className="ma3-card">
+                <div className="ma2-list-head">
+                  <h3>
+                    Added in this period <span>{periodMembers.length}</span>
+                  </h3>
+                  <button type="button" onClick={() => navigate("/member-details")}>
+                    All members <ChevronRight size={15} />
+                  </button>
                 </div>
-                <button type="button" className="member-analytics-viewall" onClick={() => navigate("/member-details")}>
-                  View All Members <ArrowRight size={15} />
-                </button>
-              </div>
-              {periodMembers.length === 0 ? (
-                <div className="member-analytics-state">No members were added in this period.</div>
-              ) : (
-                <div className="member-analytics-table-wrap">
-                  <table className="member-analytics-table">
-                    <thead>
-                      <tr>
-                        <th>Created At</th>
-                        <th>Phone</th>
-                        <th>Member Name</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pageMembers.map((item) => (
-                        <tr key={item.reg_id || item.member_id || item.mobile}>
-                          <td data-label="Created At">{formatDateTime(item.createdDate)}</td>
-                          <td data-label="Phone">{item.mobile || "-"}</td>
-                          <td data-label="Member">
-                            {item.name || "-"}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              {periodMembers.length > 0 ? (
-                <div className="member-analytics-pagination">
-                  <label className="member-analytics-pagesize">
-                    Show
-                    <select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
-                      {PAGE_SIZE_OPTIONS.map((size) => (
-                        <option key={size} value={size}>
-                          {size}
-                        </option>
-                      ))}
-                    </select>
-                    per page
-                  </label>
-                  <div className="member-analytics-pager">
-                    <button type="button" onClick={() => setPage(currentPage - 1)} disabled={currentPage === 1}>
-                      ‹ Previous
-                    </button>
-                    <span>
-                      Page {currentPage} of {totalPages}
-                    </span>
-                    <button type="button" onClick={() => setPage(currentPage + 1)} disabled={currentPage === totalPages}>
-                      Next ›
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-            </article>
+                {periodMembers.length === 0 ? (
+                  <div className="member-analytics-state">No members were added in this period.</div>
+                ) : (
+                  <ul className="ma2-list ma3-list">
+                    {periodMembers.map((item, index) => (
+                      <li key={item.reg_id || item.member_id || item.mobile || index}>
+                        <span className={`ma2-avatar tone-${index % 5}`}>{(item.name || "?").charAt(0).toUpperCase()}</span>
+                        <div className="ma2-list-main">
+                          <strong>{item.name || "-"}</strong>
+                          <span>{formatPhone(item.mobile)}</span>
+                        </div>
+                        <div className="ma2-list-when">
+                          <strong>{formatShortDay(item.createdDate)}</strong>
+                          <span>{formatTime(item.createdDate)}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+            </div>
           </>
         )}
       </section>
+      )}
     </PageShell>
   );
 }

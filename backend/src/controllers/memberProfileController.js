@@ -221,6 +221,11 @@ async function fetchMemberProfileByMemberId(memberId) {
   if (!normalizedMemberId) return null;
 
   for (const table of MEMBER_PROFILE_TABLE_CANDIDATES) {
+    // Targeted lookup first so a single member never downloads the whole profile table.
+    const targeted = await supabase.from(table).select("*").eq("members_id", normalizedMemberId).limit(1);
+    if (!targeted.error && targeted.data?.length) return normalizeMemberProfileRow(targeted.data[0]);
+    if (!targeted.error) return null;
+
     const { data, error } = await supabase.from(table).select("*");
     if (error) {
       if (isMissingTableError(error)) continue;
@@ -537,6 +542,53 @@ function buildRegisteredMemberUpdatePayload(body = {}, namePayloadBuilder = getN
   return payload;
 }
 
+const MEMBERS_PAGE_DEFAULT_LIMIT = 50;
+const MEMBERS_PAGE_MAX_LIMIT = 100;
+const MEMBERS_PAGE_SELECT = 'id, trust_id, members_id, Name, Mobile, "Membership number", role, is_active, joined_date, created_at, Members!inner(trust_id, Name)';
+const MEMBERS_PAGE_SORTS = {
+  name_asc: [{ column: "Name", ascending: true }],
+  name_desc: [{ column: "Name", ascending: false }],
+  membership_asc: [{ column: "Membership number", ascending: true }],
+  membership_desc: [{ column: "Membership number", ascending: false }]
+};
+const MEMBER_FACETS_TTL_MS = 5 * 60 * 1000;
+const MEMBER_FACETS_PARALLEL_BATCHES = 6;
+const memberFacetsCache = new Map();
+
+function clearMemberFacetsCache() {
+  memberFacetsCache.clear();
+}
+
+// Applies trust isolation plus search / role / status / scope to a reg_members query.
+// Mobile is numeric in the DB, so digit searches match as a prefix range instead of a substring.
+function applyMembersPageFilters(query, { trustId, search = "", role = "", status = "all", scope = "all" } = {}) {
+  let next = query.eq("trust_id", trustId);
+
+  const term = cleanText(search).replace(/[,()%*\\"]/g, " ").replace(/\s+/g, " ").trim();
+  if (term) {
+    const conditions = [`Name.ilike.%${term}%`, `"Membership number".ilike.%${term}%`, `role.ilike.%${term}%`];
+    const digits = term.replace(/\D/g, "");
+    if (digits && digits === term.replace(/\s/g, "") && digits.length <= 10) {
+      const scale = 10 ** (10 - digits.length);
+      conditions.push(`and(Mobile.gte.${Number(digits) * scale},Mobile.lt.${(Number(digits) + 1) * scale})`);
+    }
+    next = next.or(conditions.join(","));
+  }
+
+  const roleValue = cleanText(role);
+  if (roleValue && roleValue.toLowerCase() !== "all") next = next.eq("role", roleValue);
+
+  const statusValue = cleanText(status).toLowerCase();
+  if (statusValue === "active") next = next.or("is_active.is.null,is_active.eq.true");
+  else if (statusValue === "inactive") next = next.eq("is_active", false);
+
+  const scopeValue = cleanText(scope).toLowerCase();
+  if (scopeValue === "my") next = next.eq("Members.trust_id", trustId);
+  else if (scopeValue === "others") next = next.or(`trust_id.is.null,trust_id.neq.${trustId}`, { foreignTable: "Members" });
+
+  return next;
+}
+
 async function getMemberPermissions(userId) {
   const cleanUserId = cleanText(userId);
   if (!cleanUserId) {
@@ -566,11 +618,21 @@ export async function fetchMemberProfile(req, res) {
     let regMember = null;
     if (regId) regMember = await fetchRegMemberById(regId);
 
+    // Optional trust isolation: a caller scoped to a trust can only open that trust's registrations.
+    const scopedTrustId = cleanText(req.query?.trustId || req.query?.trust_id);
+    if (scopedTrustId && regMember && cleanText(regMember.trust_id).toLowerCase() !== scopedTrustId.toLowerCase()) {
+      return res.status(404).json({ success: false, message: "Member not found in this trust" });
+    }
+
     const resolvedMemberId = memberId || regMember?.members_id || "";
-    const member = resolvedMemberId ? await fetchMemberById(resolvedMemberId) : null;
-    const profile = resolvedMemberId ? await fetchMemberProfileByMemberId(resolvedMemberId) : null;
-    const otherMemberships = resolvedMemberId ? await fetchOtherMemberships(resolvedMemberId, regMember?.id || regId) : [];
-    const familyMembers = resolvedMemberId ? await fetchFamilyMembers(resolvedMemberId) : [];
+    const [member, profile, otherMemberships, familyMembers] = resolvedMemberId
+      ? await Promise.all([
+          fetchMemberById(resolvedMemberId),
+          fetchMemberProfileByMemberId(resolvedMemberId),
+          fetchOtherMemberships(resolvedMemberId, regMember?.id || regId),
+          fetchFamilyMembers(resolvedMemberId)
+        ])
+      : [null, null, [], []];
 
     return res.status(200).json({
       success: true,
@@ -919,6 +981,171 @@ export async function fetchMembersFullDetailsByTrustId(req, res) {
   }
 }
 
+// Paginated, server-side filtered list for the Member Details page. Only the
+// columns needed to render the list are selected; full details are loaded per member.
+export async function fetchMembersPage(req, res) {
+  try {
+    const trustId = cleanText(req.query?.trustId || req.query?.trust_id);
+    const userId = cleanText(req.query?.userId || req.query?.user_id);
+    const permissions = await getMemberPermissions(userId);
+    if (!permissions.can_view) {
+      return res.status(403).json({ success: false, message: "You do not have view access for members" });
+    }
+    if (!trustId) {
+      return res.status(400).json({ success: false, message: "trustId is required" });
+    }
+
+    const requestedLimit = Math.floor(Number(req.query?.limit));
+    const limit = Number.isFinite(requestedLimit) && requestedLimit > 0
+      ? Math.min(requestedLimit, MEMBERS_PAGE_MAX_LIMIT)
+      : MEMBERS_PAGE_DEFAULT_LIMIT;
+    const requestedOffset = Math.floor(Number(req.query?.offset));
+    const offset = Number.isFinite(requestedOffset) && requestedOffset > 0 ? requestedOffset : 0;
+    const filters = {
+      trustId,
+      search: req.query?.search,
+      role: req.query?.role,
+      status: req.query?.status,
+      scope: req.query?.scope
+    };
+    const sort = MEMBERS_PAGE_SORTS[cleanText(req.query?.sortBy)] || MEMBERS_PAGE_SORTS.name_asc;
+
+    let listQuery = applyMembersPageFilters(
+      supabase.from(REG_MEMBERS_TABLE).select(MEMBERS_PAGE_SELECT, { count: "exact" }),
+      filters
+    );
+    for (const { column, ascending } of sort) {
+      listQuery = listQuery.order(column, { ascending, nullsFirst: false });
+    }
+    listQuery = listQuery.order("id", { ascending: true }).range(offset, offset + limit - 1);
+
+    let { data, error, count } = await listQuery;
+    if (error && error.code === "PGRST103") {
+      // Offset is past the last row: report the real total with an empty page.
+      const countResult = await applyMembersPageFilters(
+        supabase.from(REG_MEMBERS_TABLE).select(MEMBERS_PAGE_SELECT, { count: "exact", head: true }),
+        filters
+      );
+      if (countResult.error) throw new Error(countResult.error.message);
+      data = [];
+      error = null;
+      count = countResult.count;
+    }
+    if (error) throw new Error(error.message);
+
+    const total = Number(count) || 0;
+    const items = (data || []).map((row) => {
+      const memberTrustId = cleanText(row.Members?.trust_id);
+      const isMy = memberTrustId.toLowerCase() === trustId.toLowerCase();
+      return {
+        reg_id: row.id || null,
+        member_id: row.members_id || null,
+        trust_id: row.trust_id || trustId,
+        reg_members_trust_id: row.trust_id || trustId,
+        member_trust_id: memberTrustId,
+        members_trust_id: memberTrustId,
+        name: cleanDisplayText(row.Name || row.Members?.Name || ""),
+        mobile: normalizeMobileValue(row.Mobile),
+        membership_no: cleanDisplayText(row["Membership number"]),
+        member_role: cleanDisplayText(row.role),
+        joined_date: row.joined_date || null,
+        created_at: row.created_at || null,
+        is_active: row.is_active !== false,
+        member_type: isMy ? "my" : "others",
+        is_my: isMy,
+        is_editable: isMy
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: items,
+      meta: {
+        total,
+        limit,
+        offset,
+        page: Math.floor(offset / limit) + 1,
+        totalPages: Math.max(1, Math.ceil(total / limit))
+      },
+      permissions
+    });
+  } catch (error) {
+    console.error("fetchMembersPage failed:", { message: error?.message });
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+// Trust-wide counts and role options for the Member Details filters. Cached briefly
+// because PostgREST has no GROUP BY here, so roles are collected by a narrow column scan.
+export async function fetchMembersPageFacets(req, res) {
+  try {
+    const trustId = cleanText(req.query?.trustId || req.query?.trust_id);
+    const userId = cleanText(req.query?.userId || req.query?.user_id);
+    const permissions = await getMemberPermissions(userId);
+    if (!permissions.can_view) {
+      return res.status(403).json({ success: false, message: "You do not have view access for members" });
+    }
+    if (!trustId) {
+      return res.status(400).json({ success: false, message: "trustId is required" });
+    }
+
+    const cacheKey = trustId.toLowerCase();
+    const cached = memberFacetsCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < MEMBER_FACETS_TTL_MS) {
+      return res.status(200).json({ success: true, data: cached.data, permissions });
+    }
+
+    const countFor = async (extraFilters = {}) => {
+      const { count, error } = await applyMembersPageFilters(
+        supabase.from(REG_MEMBERS_TABLE).select(MEMBERS_PAGE_SELECT, { count: "exact", head: true }),
+        { trustId, ...extraFilters }
+      );
+      if (error) throw new Error(error.message);
+      return count || 0;
+    };
+    const [all, my, others, active, inactive] = await Promise.all([
+      countFor(),
+      countFor({ scope: "my" }),
+      countFor({ scope: "others" }),
+      countFor({ status: "active" }),
+      countFor({ status: "inactive" })
+    ]);
+
+    const roleCounts = new Map();
+    const batchCount = Math.ceil(all / REG_MEMBERS_FETCH_BATCH_SIZE);
+    for (let batch = 0; batch < batchCount; batch += MEMBER_FACETS_PARALLEL_BATCHES) {
+      const results = await Promise.all(
+        Array.from({ length: Math.min(MEMBER_FACETS_PARALLEL_BATCHES, batchCount - batch) }, (_, index) => {
+          const start = (batch + index) * REG_MEMBERS_FETCH_BATCH_SIZE;
+          return supabase
+            .from(REG_MEMBERS_TABLE)
+            .select("role")
+            .eq("trust_id", trustId)
+            .order("id", { ascending: true })
+            .range(start, start + REG_MEMBERS_FETCH_BATCH_SIZE - 1);
+        })
+      );
+      for (const { data, error } of results) {
+        if (error) throw new Error(error.message);
+        for (const row of data || []) {
+          const role = cleanDisplayText(row.role);
+          if (role) roleCounts.set(role, (roleCounts.get(role) || 0) + 1);
+        }
+      }
+    }
+    const roles = [...roleCounts.entries()]
+      .sort(([left], [right]) => left.localeCompare(right, undefined, { sensitivity: "base", numeric: true }))
+      .map(([role, count]) => ({ role, count }));
+
+    const data = { counts: { all, my, others, active, inactive }, roles };
+    memberFacetsCache.set(cacheKey, { at: Date.now(), data });
+    return res.status(200).json({ success: true, data, permissions });
+  } catch (error) {
+    console.error("fetchMembersPageFacets failed:", { message: error?.message });
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
 export async function searchMembersByMobile(req, res) {
   try {
     const trustId = cleanText(req.query?.trustId || req.query?.trust_id);
@@ -1059,6 +1286,7 @@ export async function registerExistingMember(req, res) {
     }
     const { data, error } = result;
     if (error) throw new Error(error.message);
+    clearMemberFacetsCache();
     return res.status(200).json({ success: true, data: normalizeRegMemberRow(data || payload) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -1092,6 +1320,7 @@ export async function updateRegisteredMember(req, res) {
     }
     const { data, error } = result;
     if (error) throw new Error(error.message);
+    clearMemberFacetsCache();
     return res.status(200).json({ success: true, data: normalizeRegMemberRow(data || payload) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -1135,6 +1364,7 @@ export async function deleteRegisteredMember(req, res) {
       }
     }
 
+    clearMemberFacetsCache();
     return res.status(200).json({ success: true, data: { id: regId, memberId: membersId || null, wasMyMember: isMyMember } });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -1313,6 +1543,7 @@ export async function createMemberFull(req, res) {
       .maybeSingle();
     if (profileError) throw new Error(profileError.message);
 
+    clearMemberFacetsCache();
     return res.status(200).json({
       success: true,
       data: {

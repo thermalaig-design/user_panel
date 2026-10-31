@@ -198,6 +198,94 @@ export async function fetchMembersDirectory({ limit = 0, offset = 0, userId = ""
   };
 }
 
+// Server-side paginated/filtered list for the Member Details page (lightweight rows only).
+export async function fetchMembersPage({
+  trustId = "",
+  limit = 50,
+  offset = 0,
+  search = "",
+  role = "all",
+  status = "all",
+  scope = "all",
+  sortBy = "name_asc",
+  signal
+} = {}) {
+  const params = new URLSearchParams({ trustId, limit: String(limit), offset: String(offset), sortBy, scope });
+  if (String(search || "").trim()) params.set("search", String(search).trim());
+  if (role && role !== "all") params.set("role", role);
+  if (status && status !== "all") params.set("status", status);
+  const res = await fetch(`${API_BASE_URL}/member-profile/members-page?${params.toString()}`, {
+    cache: "no-store",
+    headers: getAuthHeaders(),
+    signal
+  });
+  const payload = await readPayload(res, "Failed to fetch members");
+  return {
+    items: payload.data || [],
+    meta: payload.meta || {},
+    permissions: payload.permissions || {}
+  };
+}
+
+// Trust-wide counts (my/others/active/inactive) and role options for the filters.
+export async function fetchMembersPageFacets(trustId = "", { signal } = {}) {
+  const params = new URLSearchParams({ trustId });
+  const res = await fetch(`${API_BASE_URL}/member-profile/members-page-facets?${params.toString()}`, {
+    cache: "no-store",
+    headers: getAuthHeaders(),
+    signal
+  });
+  const payload = await readPayload(res, "Failed to fetch member filters");
+  return {
+    counts: { all: 0, my: 0, others: 0, active: 0, inactive: 0, ...(payload.data?.counts || {}) },
+    roles: payload.data?.roles || []
+  };
+}
+
+// Full details for one selected member, shaped like the fields the details panel reads.
+export async function fetchMemberDetail({ regId = "", memberId = "", trustId = "", signal } = {}) {
+  const params = new URLSearchParams();
+  if (regId) params.set("regId", regId);
+  if (memberId) params.set("memberId", memberId);
+  if (trustId) params.set("trustId", trustId);
+  const res = await fetch(`${API_BASE_URL}/member-profile?${params.toString()}`, {
+    cache: "no-store",
+    headers: getAuthHeaders(),
+    signal
+  });
+  const payload = await readPayload(res, "Failed to fetch member details");
+  const reg = payload.data?.regMember || {};
+  const member = payload.data?.member || {};
+  const profile = payload.data?.profile || {};
+  return {
+    name: reg.name || member.name || "",
+    mobile: reg.mobile || member.mobile || "",
+    email: member.email || "",
+    home_address: member.address_home || "",
+    office_address: member.address_office || "",
+    company_name: member.company_name || "",
+    resident_landline: member.resident_landline || "",
+    office_landline: member.office_landline || "",
+    gender: profile.gender || "",
+    dob: profile.date_of_birth || null,
+    blood_group: profile.blood_group || "",
+    marital_status: profile.marital_status || "",
+    nationality: profile.nationality || "",
+    aadhaar_id: profile.aadhaar_id || "",
+    whatsapp: profile.whatsapp || "",
+    instagram: profile.instagram || "",
+    linkedin: profile.linkedin || "",
+    facebook: profile.facebook || "",
+    twitter: profile.twitter || "",
+    emergency_name: profile.emergency_contact_name || "",
+    emergency_number: profile.emergency_contact_number || "",
+    spouse_name: profile.spouse_name || "",
+    spouse_contact: profile.spouse_contact || "",
+    no_of_children: profile.no_of_children ?? "",
+    profile_photo_url: profile.profile_photo_url || ""
+  };
+}
+
 export async function searchMembersByMobile({ mobile = "", trustId = "", userId = "" } = {}) {
   const params = new URLSearchParams();
   if (mobile) params.set("mobile", String(mobile || "").trim());
