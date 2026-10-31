@@ -3,6 +3,7 @@ import { fetchTrustDetails } from "../services/trustService";
 import { safeGetItem, safeSetItem } from "./safeStorage";
 
 const LOADER_COLOR_KEY = "loaderThemeColor";
+const LOADER_COLOR_EVENT = "loader-color-change";
 const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 // Last-used trust's theme color, so the select-trust loader can match it
@@ -10,6 +11,13 @@ const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 export function getLoaderColor() {
   const value = String(safeGetItem(LOADER_COLOR_KEY) || "").trim();
   return HEX_COLOR.test(value) ? value : "";
+}
+
+// Lets mounted loaders pick up a theme color that arrives after they rendered.
+export function subscribeLoaderColor(listener) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(LOADER_COLOR_EVENT, listener);
+  return () => window.removeEventListener(LOADER_COLOR_EVENT, listener);
 }
 
 // White or near-black text, whichever reads better on the given hex color.
@@ -29,9 +37,10 @@ function pickThemeColor(config = {}) {
 const syncedTrustIds = new Set();
 
 // Resolves the trust's applied theme (custom or preset) and remembers its primary color.
-export async function syncLoaderColor(trustId) {
+// Pass { force: true } after the trust applies a different theme.
+export async function syncLoaderColor(trustId, { force = false } = {}) {
   const id = String(trustId || "").trim();
-  if (!id || syncedTrustIds.has(id)) return;
+  if (!id || (syncedTrustIds.has(id) && !force)) return;
   syncedTrustIds.add(id);
 
   try {
@@ -46,7 +55,10 @@ export async function syncLoaderColor(trustId) {
       (customThemes || []).find((theme) => templateId && String(theme?.id) === templateId) ||
       (templates || []).find((theme) => templateId && String(theme?.id) === templateId);
     const color = pickThemeColor(applied?.theme_config);
-    if (color) safeSetItem(LOADER_COLOR_KEY, color);
+    if (color && color !== getLoaderColor()) {
+      safeSetItem(LOADER_COLOR_KEY, color);
+      window.dispatchEvent(new Event(LOADER_COLOR_EVENT));
+    }
   } catch {
     syncedTrustIds.delete(id);
   }
