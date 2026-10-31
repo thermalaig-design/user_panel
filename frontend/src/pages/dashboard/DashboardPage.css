@@ -1371,7 +1371,7 @@ button.dashboard-kpi-pill {
 .dashboard-kpi-card.teal { background: #def6f3; border-color: #c4ece7; --kpi-accent: #0f766e; }
 
 .dashboard-kpi-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 @media (max-width: 980px) {

@@ -15,6 +15,7 @@ import {
 import { fetchTrustOptions } from "../../services/authService";
 import { fetchTrustPanelDetails } from "../../services/trustService";
 import { syncLoaderColor } from "../../utils/loaderTheme";
+import { hasVisibleQuickActionsModules } from "../../services/quickActionsService";
 import { peekCachedQuery, peekStaleCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./DashboardPage.css";
 
@@ -22,12 +23,12 @@ import "./DashboardPage.css";
 const SHOW_DETAIL_SECTIONS = false;
 
 const UPDATE_ACTIONS = [
+  { key: "products", title: "Products", subtitle: "Add or manage products", icon: Package, tone: "teal", to: "/products/app-display", moduleId: "products" },
   { key: "look", title: "App Look", subtitle: "Logo, name, theme", icon: Palette, tone: "purple", to: "/setting" },
   { key: "home", title: "Home Screen", subtitle: "Banners, gallery, sponsors", icon: House, tone: "red", to: "/home" },
   { key: "post", title: "Post Update", subtitle: "Notice, event, achievement", icon: SquarePen, tone: "green", to: "/quick-access" },
   { key: "members", title: "Members", subtitle: "Add or manage members", icon: Users, tone: "blue", to: "/members" },
   { key: "features", title: "Features", subtitle: "Show or hide sections", icon: LayoutGrid, tone: "amber", to: "/setting/features-control" },
-  { key: "products", title: "Products", subtitle: "Add or manage products", icon: Package, tone: "teal", to: "/products/app-display", moduleId: "products" },
   { key: "sales", title: "Sales Engine", subtitle: "Campaigns and outreach", icon: Rocket, tone: "pink", to: "/sales-engine", moduleId: "sales-engine" }
 ];
 
@@ -324,6 +325,19 @@ function DashboardPage() {
 
   useEffect(() => {
     if (activeTrustId) syncLoaderColor(activeTrustId);
+  }, [activeTrustId]);
+
+  // "Post Update" only makes sense when at least one of its modules is enabled for the trust.
+  const [postUpdateVisible, setPostUpdateVisible] = useState(true);
+  useEffect(() => {
+    let cancelled = false;
+    if (!activeTrustId) return undefined;
+    hasVisibleQuickActionsModules(activeTrustId).then((visible) => {
+      if (!cancelled) setPostUpdateVisible(visible);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [activeTrustId]);
 
   useEffect(() => {
@@ -634,7 +648,7 @@ function DashboardPage() {
         <section className="dashboard-update-section">
           <h3 className="dashboard-update-title">What would you like to update?</h3>
           <div className="dashboard-update-grid">
-            {UPDATE_ACTIONS.filter((item) => !item.moduleId || moduleFlagsLoading || isModuleEnabled(flags, item.moduleId)).map(({ key, title, subtitle, icon: Icon, tone, to }) => (
+            {UPDATE_ACTIONS.filter((item) => (item.key !== "post" || postUpdateVisible) && (!item.moduleId || moduleFlagsLoading || isModuleEnabled(flags, item.moduleId))).map(({ key, title, subtitle, icon: Icon, tone, to }) => (
               <button
                 key={key}
                 type="button"
@@ -702,23 +716,6 @@ function DashboardPage() {
                 pillIcon={isPremiumSubscription ? Download : Lock}
                 onClick={() => handleDownload("not_downloaded")}
                 locked={!isPremiumSubscription && !subscriptionLoading}
-              />
-              <KpiCard
-                icon={CalendarClock}
-                tone="orange"
-                label="Live Events"
-                value={displayValue(dashboard?.live_events || 0, showLoadingState)}
-                animate={animateCounts && !showLoadingState}
-                pill={`${(dashboard?.upcoming_events || []).length} upcoming`}
-              />
-              <KpiCard
-                icon={FileText}
-                tone="purple"
-                label="Notices"
-                value={displayValue(dashboard?.announcements_sent || 0, showLoadingState)}
-                animate={animateCounts && !showLoadingState}
-                pill={`${(dashboard?.recent_notices || []).length} recent`}
-                onClick={() => navigate("/quick-access/noticeboard")}
               />
             </section>
 
