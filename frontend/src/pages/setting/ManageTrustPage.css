@@ -197,15 +197,15 @@
   min-height: 26px;
   padding: 5px 12px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--app-preview-chip-bg) 72%, transparent);
-  color: var(--app-preview-text);
+  background: var(--app-preview-chip-bg);
+  color: var(--app-preview-chip-text);
   font-size: 0.72rem;
   font-weight: 900;
 }
 
 .manage-trust-phone-copy p {
   margin: 7px 0 0;
-  color: var(--app-preview-text);
+  color: var(--app-preview-accent);
   font-size: 0.88rem;
   font-weight: 900;
 }
@@ -980,5 +980,483 @@
 @media (max-width: 640px), (pointer: coarse) {
   .manage-trust-crop-controls {
     display: none;
+  }
+}
+
+/* ---- Manage app: identity / social / WhatsApp cards. Desktop shows the live
+   preview on the right; phones open it from a Preview button and save from a
+   sticky bottom bar. ---- */
+.mt2-save-state,
+.mt2-mobile-bar,
+.mt2-preview-btn {
+  display: none;
+}
+
+.mt2-header-sub {
+  display: none;
+}
+
+.manage-trust-form.mt2-form {
+  gap: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.mt2-card {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid #e8e1d4;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+.mt2-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mt2-card-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: #0f172a;
+}
+
+.mt2-card-head p {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  color: #8b6f55;
+}
+
+.mt2-card-title-icon {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.mt2-wa-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.mt2-badge {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f5ede1;
+  color: #8b5a2b;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mt2-identity {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.mt2-logo {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 112px;
+  height: 112px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #dbe6f5;
+  color: #1e3a8a;
+}
+
+.mt2-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mt2-logo span {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 3rem;
+  font-weight: 700;
+}
+
+.mt2-identity-fields {
+  display: grid;
+  flex: 1;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mt2-logo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.mt2-logo-actions small,
+.mt2-field small {
+  font-size: 0.72rem;
+  color: #8b6f55;
+}
+
+.mt2-phone-only {
+  display: none;
+}
+
+.mt2-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid #e0d8c8;
+  border-radius: 10px;
+  background: #fff;
+  color: #1c1917;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mt2-btn input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.mt2-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.mt2-link-danger {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mt2-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
+.mt2-field {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mt2-field > span {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #1c1917;
+}
+
+.mt2-field > span em {
+  font-style: normal;
+  color: #b91c1c;
+}
+
+.mt2-field input,
+.mt2-field textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #e0d8c8;
+  border-radius: 10px;
+  background: #fffdf9;
+  color: #1c1917;
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+.mt2-field input {
+  height: 42px;
+}
+
+.mt2-field textarea {
+  min-height: 74px;
+  resize: vertical;
+}
+
+.mt2-field input:focus,
+.mt2-field textarea:focus {
+  outline: none;
+  border-color: #b57a38;
+}
+
+.mt2-input-icon {
+  position: relative;
+}
+
+.mt2-input-icon i {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  display: grid;
+  place-items: center;
+  color: #a8a29e;
+  font-size: 0.9rem;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.mt2-input-icon input {
+  padding-left: 36px;
+}
+
+.mt2-wa-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px dashed #e0d8c8;
+  border-radius: 12px;
+  background: #faf6ef;
+}
+
+.mt2-wa-link > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mt2-wa-link strong {
+  font-size: 0.78rem;
+  color: #1c1917;
+}
+
+.mt2-wa-link span {
+  overflow: hidden;
+  font-size: 0.78rem;
+  color: #78716c;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 901px) {
+  .manage-trust-header-actions {
+    align-items: center;
+    gap: 14px;
+  }
+
+  .mt2-save-state {
+    display: inline;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #78716c;
+  }
+
+  .mt2-save-state.dirty {
+    color: #b45309;
+  }
+
+  .manage-trust-content {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 24px;
+  }
+
+  .mt2-preview-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    width: min(100%, 340px);
+  }
+
+  .mt2-preview-head strong {
+    font-size: 0.95rem;
+    color: #20160f;
+  }
+
+  .mt2-preview-head span {
+    font-size: 0.72rem;
+    color: #8b6f55;
+  }
+}
+
+/* Phones / tablets */
+@media (max-width: 900px) {
+  /* Save moves to the bottom bar; Preview sits in the App identity card. */
+  .page-shell-header .manage-trust-header > .manage-trust-header-actions {
+    display: none;
+  }
+
+  .mt2-preview-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 0 12px;
+    border: 1px solid #e0d8c8;
+    border-radius: 12px;
+    background: #f7efe4;
+    color: #5f4935;
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    flex: 0 0 auto;
+  }
+
+  .manage-trust-shell {
+    padding-bottom: 84px;
+  }
+
+  .mt2-card {
+    gap: 14px;
+    padding: 16px;
+  }
+
+  /* Identity: logo beside the logo buttons, app name underneath. */
+  .mt2-identity {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .mt2-identity-fields {
+    display: contents;
+  }
+
+  .mt2-logo {
+    grid-column: 1;
+    grid-row: 1;
+    width: 96px;
+    height: 96px;
+    border-radius: 18px;
+  }
+
+  .mt2-logo span {
+    font-size: 2.5rem;
+  }
+
+  .mt2-logo-actions {
+    grid-column: 2;
+    grid-row: 1;
+    display: grid;
+    justify-items: stretch;
+    gap: 8px;
+  }
+
+  .mt2-logo-actions .mt2-btn {
+    min-height: 42px;
+  }
+
+  .mt2-logo-actions small {
+    display: none;
+  }
+
+  .mt2-phone-only {
+    display: inline;
+  }
+
+  .mt2-identity .mt2-field {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .mt2-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .mt2-mobile-bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid #e8e1d4;
+    background: #fffaf3;
+  }
+
+  .mt2-mobile-bar > span {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #78716c;
+  }
+
+  .mt2-mobile-bar > span.dirty {
+    color: #b45309;
+  }
+
+  .mt2-mobile-bar .manage-trust-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: auto;
+    min-height: 44px;
+    padding: 0 22px;
+    border-radius: 12px;
+    font: inherit;
+    font-weight: 700;
+  }
+
+  .mt2-preview-sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    overflow-y: auto;
+    background: rgba(20, 16, 12, 0.55);
+  }
+
+  .mt2-preview-sheet-body {
+    position: relative;
+    width: min(100%, 360px);
+  }
+
+  .mt2-preview-sheet .manage-trust-app-preview h2 {
+    color: #fff;
+  }
+
+  .mt2-preview-close {
+    position: absolute;
+    top: -4px;
+    right: 0;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 50%;
+    background: #fff;
+    color: #1c1917;
+    cursor: pointer;
   }
 }

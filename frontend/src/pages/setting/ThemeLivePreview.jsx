@@ -84,6 +84,14 @@ function tileIcon(key) {
 // instead of getting their own single-item row when set to box.
 const BOX_MODE_QUICK_ACTION_SECTIONS = ["App Gallery", "Product", "Directory"];
 
+// These sections stay in the layout editor but are not drawn in the live preview.
+const PREVIEW_HIDDEN_SECTIONS = ["quick action", "trust list", "trustlist"];
+
+function isHiddenInPreview(key, optionByKey) {
+  const normalize = (value) => String(value || "").trim().toLowerCase();
+  return PREVIEW_HIDDEN_SECTIONS.includes(normalize(key)) || PREVIEW_HIDDEN_SECTIONS.includes(normalize(optionByKey.get(key)?.label));
+}
+
 // Splits the layout into render blocks, merging consecutive tile-type
 // features (Achievements, Events...) into one 2-column grid like the app.
 // Deduped defensively: a saved layout with the same key twice would
@@ -91,6 +99,7 @@ const BOX_MODE_QUICK_ACTION_SECTIONS = ["App Gallery", "Product", "Directory"];
 function groupLayout(homeLayout, optionByKey, homeLayoutModes) {
   const blocks = [];
   for (const key of new Set(homeLayout || [])) {
+    if (isHiddenInPreview(key, optionByKey)) continue;
     const isTile =
       optionByKey.get(key)?.kind === "tile" ||
       (BOX_MODE_QUICK_ACTION_SECTIONS.includes(key) && homeLayoutModes?.[key] === "box");
@@ -99,6 +108,14 @@ function groupLayout(homeLayout, optionByKey, homeLayoutModes) {
     else blocks.push(isTile ? { type: "tiles", keys: [key] } : { type: "section", key });
   }
   return blocks;
+}
+
+function hexToRgba(hex, alpha) {
+  let value = String(hex || "").replace("#", "").trim();
+  if (value.length === 3) value = value.split("").map((ch) => ch + ch).join("");
+  if (!/^[0-9a-f]{6}$/i.test(value)) return hex;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(value.slice(i, i + 2), 16));
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOptions, homeLayoutModes, animations, trustName, memberBannerEnabled = true, compact = false }) {
@@ -111,17 +128,72 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
   const pageBg = config.page_bg || {};
   const appButtons = config.app_buttons || {};
   const quickActions = config.quick_actions || {};
+  const advertisement = config.advertisement || {};
   const primary = config.primary_color || "#2563eb";
   const secondary = config.secondary_color || "#06b6d4";
   const accent = config.accent_color || primary;
   const accentBg = config.accent_bg || "#dbeafe";
   const name = trustName || "Org Name";
   const [view, setView] = useState("home");
+  // "directory" shows the Directory page (own navbar + content) instead of the home layout.
+  const [page, setPage] = useState(null);
+  const openDirectory = compact ? undefined : () => setPage("directory");
   const sidebarText = sidebar.text_color || "#ffffff";
   const sidebarButton = sidebar.button_color || primary;
   const sidebarButtonText = sidebar.button_text_color || "#ffffff";
 
   const boxClass = (key) => (homeLayoutModes?.[key] === "box" ? "tlp-section tlp-box" : "tlp-section");
+
+  const renderDirectoryContent = () => (
+    <>
+            <div className="tlp-directory-search" style={{ borderColor: primary }}>
+              <Search size={12} />
+              <span className="tlp-directory-search-text">Search by name, company...</span>
+              <span className="tlp-directory-sort" style={{ background: primary }}>
+                <ArrowUpDown size={11} />
+              </span>
+            </div>
+            <div className="tlp-directory-filters">
+              {DIRECTORY_FILTERS.map((label, index) => (
+                <span
+                  key={label}
+                  className="tlp-directory-chip"
+                  style={
+                    index === 0
+                      ? { background: primary, borderColor: primary, color: "#ffffff" }
+                      : { borderColor: primary, color: primary }
+                  }
+                >
+                  {label}
+                </span>
+              ))}
+            </div>
+            <div className={`tlp-directory-list ${animClass(animations, "cards")}`} key={`directory-list-${animations?.cards || ""}`}>
+              {DIRECTORY_MEMBERS.map((member) => (
+                <div className="tlp-directory-card" key={member.name} style={{ borderColor: primary }}>
+                  <span className="tlp-directory-avatar" style={{ background: accentBg, color: primary }}>
+                    <User size={16} />
+                  </span>
+                  <div className="tlp-directory-info">
+                    <strong style={{ color: primary }}>{member.name}</strong>
+                    <span className="tlp-directory-badge" style={{ borderColor: primary, color: primary }}>{member.badge}</span>
+                    {member.company ? (
+                      <span className="tlp-directory-line">
+                        <Building2 size={10} />
+                        {member.company}
+                      </span>
+                    ) : null}
+                    <span className="tlp-directory-line">
+                      <Mail size={10} />
+                      {member.email}
+                    </span>
+                  </div>
+                  <span className="tlp-directory-private" style={{ borderColor: primary, color: primary }}>Private</span>
+                </div>
+              ))}
+            </div>
+    </>
+  );
 
   const renderSection = (key) => {
     switch (key) {
@@ -129,23 +201,33 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
         if (homeLayoutModes?.[key] === "box") {
           return (
             <div className={boxClass(key)} key={key}>
-              <div className={`tlp-hero ${animClass(animations, "cards")}`} key={`hero-${animations?.cards || ""}`} style={{ background: accentBg }}>
-                <div className="tlp-hero-photo" style={{ borderColor: primary }}>
+              <div
+                className={`tlp-hero ${animClass(animations, "cards")}`}
+                key={`hero-${animations?.cards || ""}`}
+                style={{
+                  background: advertisement.card_bg_color || accentBg,
+                  ...(advertisement.card_shadow_color ? { boxShadow: `0 6px 16px ${hexToRgba(advertisement.card_shadow_color, 0.18)}` } : {})
+                }}
+              >
+                <div className="tlp-hero-photo" style={{ borderColor: advertisement.card_border_color || primary }}>
                   <User size={22} />
                   <span>Upload Photo</span>
                 </div>
                 <div className="tlp-hero-info">
-                  <span className="tlp-hero-pill" style={{ color: primary }}>
-                    <i style={{ background: accent }} />
+                  <span
+                    className="tlp-hero-pill"
+                    style={{ color: advertisement.badge_text_color || primary, ...(advertisement.badge_bg_color ? { background: advertisement.badge_bg_color } : {}) }}
+                  >
+                    <i style={{ background: advertisement.badge_dot_color || accent }} />
                     General Secretary
                   </span>
-                  <strong style={{ color: primary }}>General Secretary</strong>
-                  <em style={{ color: secondary }}>Enter the name</em>
-                  <p>Supporting our community with care and commitment.</p>
+                  <strong style={{ color: advertisement.title_color || primary }}>General Secretary</strong>
+                  <em style={{ color: advertisement.subtitle_color || secondary }}>Enter the name</em>
+                  <p style={advertisement.description_color ? { color: advertisement.description_color } : undefined}>Supporting our community with care and commitment.</p>
                 </div>
               </div>
               <div className="tlp-dots">
-                <span style={{ background: accent }} />
+                <span style={{ background: advertisement.badge_dot_color || accent }} />
                 <span />
                 <span />
               </div>
@@ -280,7 +362,14 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
         );
       case "Directory":
         return (
-          <div className="tlp-section" key={key}>
+          <div
+            className="tlp-section"
+            key={key}
+            onClick={openDirectory}
+            style={compact ? undefined : { cursor: "pointer" }}
+            role={compact ? undefined : "button"}
+            aria-label={compact ? undefined : "Open directory page"}
+          >
             <div className="tlp-directory-search" style={{ borderColor: primary }}>
               <Search size={12} />
               <span className="tlp-directory-search-text">Search by name, company...</span>
@@ -359,7 +448,8 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
           <div
             className={`tlp-qa-card ${animClass(animations, "cards")}`}
             key={`${key}-${animations?.cards || ""}`}
-            style={{ background: groupBackground(quickActions, "#ffffff", 180), color: quickActions.text_color || "#1e3a8a", borderTopColor: quickActions.text_color || "#1e3a8a" }}
+            onClick={String(key).toLowerCase() === "directory" ? openDirectory : undefined}
+            style={{ ...(String(key).toLowerCase() === "directory" && !compact ? { cursor: "pointer" } : {}), background: groupBackground(quickActions, "#ffffff", 180), color: quickActions.text_color || "#1e3a8a", borderTopColor: quickActions.text_color || "#1e3a8a" }}
           >
             <span className="tlp-qa-icon" style={{ background: quickActions.icon_bg_color || primary }}>
               <Icon size={13} />
@@ -392,6 +482,17 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
           key={`nav-${animations?.navbar || ""}`}
           style={{ background: groupBackground(navbar, config.navbar_bg || "#0f172a"), color: navbar.text_color || "#ffffff" }}
         >
+          {page === "directory" ? (
+            <div className="tlp-header-row">
+              <button type="button" className="tlp-icon-btn" onClick={() => setView("sidebar")} aria-label="Open sidebar preview">
+                <Menu size={16} />
+              </button>
+              <strong>Directory</strong>
+              <button type="button" className="tlp-icon-btn" onClick={() => setPage(null)} aria-label="Back to home">
+                <House size={16} />
+              </button>
+            </div>
+          ) : (
           <div className="tlp-header-row">
             <button
               type="button"
@@ -409,7 +510,8 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
               <Bell size={15} />
             </div>
           </div>
-          {memberBannerEnabled ? (
+          )}
+          {memberBannerEnabled && page !== "directory" ? (
             <div className="tlp-member">
               <span className="tlp-member-avatar">
                 <User size={14} />
@@ -426,9 +528,13 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
         </header>
 
         <div className="tlp-body">
-          {groupLayout(homeLayout, optionByKey, homeLayoutModes).map((block) => (
-            block.type === "tiles" ? renderTiles(block.keys) : renderSection(block.key)
-          ))}
+          {page === "directory" ? (
+            <div className="tlp-section">{renderDirectoryContent()}</div>
+          ) : (
+            groupLayout(homeLayout, optionByKey, homeLayoutModes).map((block) => (
+              block.type === "tiles" ? renderTiles(block.keys) : renderSection(block.key)
+            ))
+          )}
         </div>
 
         <footer className="tlp-footer" style={{ background: groupBackground(footer, "#0f172a", 90), color: footer.text_color || "#ffffff" }}>

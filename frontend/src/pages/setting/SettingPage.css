@@ -340,3 +340,106 @@
 .setting-switch.on .setting-switch-knob {
   transform: translateX(20px);
 }
+
+/* Desktop only: each setting is its own card, three per row (phones keep the
+   grouped list above). */
+@media (min-width: 901px) {
+  .setting-groups {
+    max-width: 1160px;
+  }
+
+  .setting-group-card {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .setting-row {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: 14px;
+    min-height: 110px;
+    border: 1px solid #e8e1d4;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  }
+
+  .setting-row:last-child {
+    border-bottom: 1px solid #e8e1d4;
+  }
+
+  /* A lone card in a group (Features control) spans the full row. */
+  .setting-row:only-child {
+    grid-column: 1 / -1;
+  }
+
+  .setting-row-chevron {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+  }
+
+  .setting-privacy-row .setting-switch {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+  }
+
+  .setting-privacy-row:hover {
+    background: #fff;
+  }
+}
+
+/* Desktop only: plain header row with the "Editing: <app>" pill. */
+@media (min-width: 901px) {
+  .setting-groups .dashboard-hero {
+    align-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: #0f172a;
+  }
+
+  .setting-groups .dashboard-hero-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid #d3e1f7;
+    border-radius: 999px;
+    background: #eaf1fc;
+    cursor: pointer;
+  }
+
+  .setting-groups .dashboard-hero-switch-icon {
+    color: #44506a;
+  }
+
+  .setting-groups .dashboard-hero h2 {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  .setting-groups .dashboard-hero h2::before {
+    content: "Editing: ";
+    font-weight: 400;
+  }
+
+  .setting-groups .dashboard-share-app-btn {
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: 12px;
+    font-size: 0.85rem;
+  }
+}
