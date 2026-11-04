@@ -66,6 +66,7 @@ function flattenCatalogSnapshot(snapshot) {
         attributes: product.attributes ?? {},
         status: product.status ?? null,
         sortOrder: product.sort_order ?? 0,
+        rootProductId: product.root_product_id ?? null,
         created_at: product.created_at ?? null,
         imageUrl: activeImages[0]?.image_url ?? null,
         imageSizeKb: activeImages[0]?.size ?? null,
