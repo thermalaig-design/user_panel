@@ -9,7 +9,7 @@
 // of trusting a stale route->page_id map forever.
 
 export const PAGE_TRACKING_PLATFORM = "user_panel";
-export const MANIFEST_VERSION = "1";
+export const MANIFEST_VERSION = "2";
 
 export const PAGE_TRACKING_MANIFEST = [
   { route: "/home", name: "Home", module: "Home" },

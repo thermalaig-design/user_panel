@@ -17,7 +17,7 @@ async function request(path, options = {}) {
     // The browser reports both "server unreachable" and "server rejected the
     // request before it could attach CORS headers" (e.g. a proxy-level 413)
     // as this same opaque failure — there is no way to tell them apart here.
-    const error = new Error(fetchError?.message || "Could not reach the server.");
+    const error = new Error("Could not reach the server. Please try again.");
     error.isNetworkError = true;
     throw error;
   }
@@ -68,6 +68,24 @@ export const api = {
     }),
 
   getProduct: (id) => request(`/products/${encodePathSegment(id)}`),
+
+  getProductVariants: (parentId) => request(`/products/${encodePathSegment(parentId)}/variants`),
+  getProductVariantCount: (parentId) => request(`/products/${encodePathSegment(parentId)}/variants/count`),
+
+  // One multipart request for every dirty variant row: `variants` carries the
+  // row data as JSON, and each row's new images go under variantImages__<rowKey>
+  // (rowKey = variant_id for saved rows, tempId for new ones). Content-Type is
+  // left unset so the browser adds the multipart boundary.
+  saveProductVariantsBulk: (parentId, rows) => {
+    const formData = new FormData();
+    const serializable = rows.map(({ newImageFiles, dirty, ...row }) => row);
+    formData.append("variants", JSON.stringify(serializable));
+    rows.forEach((row) => {
+      const rowKey = row.variant_id || row.tempId;
+      (row.newImageFiles || []).forEach((file) => formData.append(`variantImages__${rowKey}`, file));
+    });
+    return request(`/products/${encodePathSegment(parentId)}/variants/bulk`, { method: "POST", body: formData });
+  },
 
   saveProductSpecs: (id, specs, removedSpecIds = []) =>
     request(`/products/${encodePathSegment(id)}/specs`, {

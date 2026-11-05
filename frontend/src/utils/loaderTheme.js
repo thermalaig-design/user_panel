@@ -34,6 +34,24 @@ function pickThemeColor(config = {}) {
   return candidates.map((value) => String(value || "").trim()).find((value) => HEX_COLOR.test(value)) || "";
 }
 
+// The trust's applied theme: custom theme first, then the preset template it points at.
+export async function fetchAppliedTheme(trustId) {
+  const id = String(trustId || "").trim();
+  if (!id) return null;
+  const [trust, customThemes, templates] = await Promise.all([
+    fetchTrustDetails(id),
+    fetchCustomThemes(id).catch(() => []),
+    fetchTemplates().catch(() => [])
+  ]);
+  const templateId = String(trust?.template_id || "");
+  return (
+    (customThemes || []).find((theme) => theme?.is_applied) ||
+    (customThemes || []).find((theme) => templateId && String(theme?.id) === templateId) ||
+    (templates || []).find((theme) => templateId && String(theme?.id) === templateId) ||
+    null
+  );
+}
+
 const syncedTrustIds = new Set();
 
 // Resolves the trust's applied theme (custom or preset) and remembers its primary color.
@@ -44,16 +62,7 @@ export async function syncLoaderColor(trustId, { force = false } = {}) {
   syncedTrustIds.add(id);
 
   try {
-    const [trust, customThemes, templates] = await Promise.all([
-      fetchTrustDetails(id),
-      fetchCustomThemes(id).catch(() => []),
-      fetchTemplates().catch(() => [])
-    ]);
-    const templateId = String(trust?.template_id || "");
-    const applied =
-      (customThemes || []).find((theme) => theme?.is_applied) ||
-      (customThemes || []).find((theme) => templateId && String(theme?.id) === templateId) ||
-      (templates || []).find((theme) => templateId && String(theme?.id) === templateId);
+    const applied = await fetchAppliedTheme(id);
     const color = pickThemeColor(applied?.theme_config);
     if (color && color !== getLoaderColor()) {
       safeSetItem(LOADER_COLOR_KEY, color);
