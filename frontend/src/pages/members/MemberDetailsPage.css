@@ -1649,3 +1649,42 @@
     justify-content: flex-start;
   }
 }
+
+.member-details-download-tiles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.member-details-download-tile {
+  border: 0;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 16px;
+}
+
+.member-details-download-tile span {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #44506a;
+}
+
+.member-details-download-tile strong {
+  font-size: 1.7rem;
+  line-height: 1;
+  color: #0f172a;
+}
+
+.member-details-download-tile.teal { background: #d5f3ee; }
+.member-details-download-tile.rose { background: #fde2e4; }
+
+.member-details-download-lock {
+  margin-left: 8px;
+  vertical-align: middle;
+  color: #64748b;
+}
