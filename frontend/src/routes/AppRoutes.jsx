@@ -41,6 +41,7 @@ const ProductCategoryCreatePage = lazyPage(() => import("../pages/products/Produ
 const ProductCategoryHierarchyPage = lazyPage(() => import("../pages/products/ProductCategoryHierarchyPage"));
 const CategoryDetailPage = lazyPage(() => import("../pages/products/CategoryDetailPage"));
 const ProductListPage = lazyPage(() => import("../pages/products/ProductListPage"));
+const ProductVariantsPage = lazyPage(() => import("../pages/products/ProductVariantsPage"));
 const ProductDetailPage = lazyPage(() => import("../pages/products/ProductDetailPage"));
 const ProductAppDisplayPage = lazyPage(() => import("../pages/products/ProductAppDisplayPage"));
 const PurchaseDetailsPage = lazyPage(() => import("../pages/products/PurchaseDetailsPage"));
@@ -57,9 +58,9 @@ function RouteFallback() {
   return <PageLoader overlay />;
 }
 
-function withSuspense(PageComponent) {
+function withSuspense(PageComponent, fallback = <RouteFallback />) {
   return (
-    <Suspense fallback={<RouteFallback />}>
+    <Suspense fallback={fallback}>
       <PageComponent />
     </Suspense>
   );
@@ -211,7 +212,8 @@ function AppRoutes() {
       <Route path="/products/category/:categoryId" element={<ProtectedRoute moduleId="products">{withSuspense(CategoryDetailPage)}</ProtectedRoute>} />
       <Route path="/products/category-hierarchy" element={<ProtectedRoute moduleId="products">{withSuspense(ProductCategoryHierarchyPage)}</ProtectedRoute>} />
       <Route path="/products/list" element={<ProtectedRoute moduleId="products">{withSuspense(ProductListPage)}</ProtectedRoute>} />
-      <Route path="/products/detail/:productId" element={<ProtectedRoute moduleId="products">{withSuspense(ProductDetailPage)}</ProtectedRoute>} />
+      <Route path="/products/:parentId/variants" element={<ProtectedRoute moduleId="products">{withSuspense(ProductVariantsPage)}</ProtectedRoute>} />
+      <Route path="/products/detail/:productId" element={<ProtectedRoute moduleId="products">{withSuspense(ProductDetailPage, null)}</ProtectedRoute>} />
       <Route path="/products/app-display" element={<ProtectedRoute moduleId="products">{withSuspense(ProductAppDisplayPage)}</ProtectedRoute>} />
       <Route path="/products/purchase-details" element={<ProtectedRoute moduleId="order-history">{withSuspense(PurchaseDetailsPage)}</ProtectedRoute>} />
       <Route path="/sales-engine" element={<ProtectedRoute moduleId="sales-engine">{withSuspense(SalesEnginePage)}</ProtectedRoute>} />
