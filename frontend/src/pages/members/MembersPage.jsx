@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { BadgeInfo, BarChart3, ChevronRight, ClipboardList, Download, Lock, UserRound, Users } from "lucide-react";
+import { BadgeInfo, BarChart3, ChevronRight, Download, Lock, UserRound, Users } from "lucide-react";
 import EditingHeader from "../../components/common/EditingHeader";
 import PremiumFeatureModal from "../../components/common/PremiumFeatureModal";
 import PageShell from "../../components/layout/PageShell";
@@ -100,8 +100,7 @@ function MembersPage() {
       ? [{ key: "profile", title: "Member profile", subtitle: "Open and edit member profiles", icon: UserRound, tone: "blue", path: "/member-profile" }]
       : []),
     { key: "details", title: "Member details", subtitle: "View and manage member records", icon: BadgeInfo, tone: "teal", path: "/member-details" },
-    { key: "analytics", title: "Member analytics", subtitle: "See member insights and trends", icon: BarChart3, tone: "purple", path: "/member-analytics" },
-    { key: "directory", title: "Directory", subtitle: "Manage directory display names", icon: ClipboardList, tone: "blue", path: "/directory-display" }
+    { key: "analytics", title: "Member analytics", subtitle: "See member insights and trends", icon: BarChart3, tone: "purple", path: "/member-analytics" }
   ];
 
   return (
