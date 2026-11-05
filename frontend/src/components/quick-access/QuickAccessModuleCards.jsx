@@ -15,7 +15,7 @@ import { fetchEventsByTrust } from "../../services/eventsService";
 import { fetchExecutiveBodyByTrust } from "../../services/executiveBodyService";
 import { fetchFacilitiesByTrust } from "../../services/facilitiesService";
 import { fetchNoticeboard } from "../../services/noticeboardService";
-import { fetchQuickActionsByTrust } from "../../services/quickActionsService";
+import { fetchQuickActionsByTrust, getCachedQuickActions } from "../../services/quickActionsService";
 import { useNavigate } from "react-router-dom";
 import PermissionDeniedModal from "../common/PermissionDeniedModal";
 import { canViewModule, usePermissions } from "../../context/PermissionsContext";
@@ -69,6 +69,14 @@ const quickActionCards = [
     accentClass: "ocean",
     icon: UsersRound,
     path: "/executive-body"
+  },
+  {
+    id: "directory-display",
+    title: "Directory",
+    description: "Manage directory display names",
+    accentClass: "blue",
+    icon: ClipboardList,
+    path: "/directory-display"
   }
 ];
 
@@ -113,7 +121,7 @@ function getSelectedTrustState() {
 
 function QuickAccessModuleCards() {
   const navigate = useNavigate();
-  const [cardStates, setCardStates] = useState(null);
+  const [cardStates, setCardStates] = useState(() => getCachedQuickActions(getSelectedTrustState().trustId));
   const { permissions, loading: permissionsLoading } = usePermissions();
   const [deniedCard, setDeniedCard] = useState(null);
 
