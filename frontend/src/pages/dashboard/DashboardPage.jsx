@@ -1,10 +1,11 @@
-import { ArrowLeftRight, CalendarClock, ChevronRight, Download, CloudDownload, FileText, FolderHeart, House, LayoutGrid, Lock, Megaphone, Package, Palette, Rocket, Share2, ShieldCheck, SquarePen, Users, UserSquare2, X } from "lucide-react";
+import { ArrowLeftRight, CalendarClock, ChevronRight, Download, FileText, FolderHeart, History, House, LayoutGrid, Lock, Megaphone, Package, Palette, Rocket, Share2, ShieldCheck, SquarePen, Users, UserSquare2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageLoader from "../../components/common/PageLoader";
 import PremiumFeatureModal from "../../components/common/PremiumFeatureModal";
 import PageShell from "../../components/layout/PageShell";
 import { isModuleEnabled, useModuleFlags } from "../../context/ModuleFlagsContext";
+import { canViewModule, usePermissions } from "../../context/PermissionsContext";
 import {
   downloadAppDownloadsCsv,
   fetchAppDownloadsSummary,
@@ -22,12 +23,14 @@ import "./DashboardPage.css";
 // Temporarily hides Products Overview, Recent Notices, Upcoming Events and Community Highlights.
 const SHOW_DETAIL_SECTIONS = false;
 
+// Same modules PageShell uses to decide whether the Home tab shows in the sidebar.
+const HOME_MODULE_IDS = ["sponsor", "gallery", "notifications"];
+
 const UPDATE_ACTIONS = [
   { key: "products", title: "Products", subtitle: "Add or manage products", icon: Package, tone: "teal", to: "/products/app-display", moduleId: "products" },
   { key: "look", title: "App Look", subtitle: "Logo, name, theme", icon: Palette, tone: "purple", to: "/setting" },
   { key: "home", title: "Home Screen", subtitle: "Banners, gallery, sponsors", icon: House, tone: "red", to: "/home" },
   { key: "post", title: "Post Update", subtitle: "Notice, event, achievement", icon: SquarePen, tone: "green", to: "/quick-access" },
-  { key: "members", title: "Members", subtitle: "Add or manage members", icon: Users, tone: "blue", to: "/members" },
   { key: "features", title: "Features", subtitle: "Show or hide sections", icon: LayoutGrid, tone: "amber", to: "/setting/features-control" },
   { key: "sales", title: "Sales Engine", subtitle: "Campaigns and outreach", icon: Rocket, tone: "pink", to: "/sales-engine", moduleId: "sales-engine" }
 ];
@@ -319,6 +322,12 @@ function DashboardPage() {
   const countAnimationPlayedRef = useRef(false);
   const productsOverviewEnabled = isModuleEnabled(flags, "products");
   const showProductsOverview = !moduleFlagsLoading && productsOverviewEnabled;
+  const { permissions, loading: permissionsLoading } = usePermissions();
+  const homeVisible = HOME_MODULE_IDS.some((moduleId) => (
+    (moduleFlagsLoading || isModuleEnabled(flags, moduleId)) &&
+    (permissionsLoading || canViewModule(permissions, moduleId))
+  ));
+  const showOrderHistory =!moduleFlagsLoading && isModuleEnabled(flags, "order-history");
   const executiveBodyEnabled = isModuleEnabled(flags, "executive-bodies");
   const showExecutiveBodyInsights = !moduleFlagsLoading && executiveBodyEnabled;
   const isPremiumSubscription = String(subscriptionType || "").trim().toLowerCase() === "premium";
@@ -416,7 +425,7 @@ function DashboardPage() {
     let active = true;
 
     async function loadProductsOverview() {
-      if (!activeTrustId || !showProductsOverview) {
+      if (!activeTrustId || !(showProductsOverview || showOrderHistory)) {
         if (active) {
           setProductsOverview(null);
           setProductsOverviewLoading(false);
@@ -445,7 +454,7 @@ function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [activeTrustId, showProductsOverview]);
+  }, [activeTrustId, showProductsOverview, showOrderHistory]);
 
   useEffect(() => {
     let active = true;
@@ -648,7 +657,7 @@ function DashboardPage() {
         <section className="dashboard-update-section">
           <h3 className="dashboard-update-title">What would you like to update?</h3>
           <div className="dashboard-update-grid">
-            {UPDATE_ACTIONS.filter((item) => (item.key !== "post" || postUpdateVisible) && (!item.moduleId || moduleFlagsLoading || isModuleEnabled(flags, item.moduleId))).map(({ key, title, subtitle, icon: Icon, tone, to }) => (
+            {UPDATE_ACTIONS.filter((item) => (item.key !== "post" || postUpdateVisible) && (item.key !== "home" || homeVisible) &&(!item.moduleId || moduleFlagsLoading || isModuleEnabled(flags, item.moduleId))).map(({ key, title, subtitle, icon: Icon, tone, to }) => (
               <button
                 key={key}
                 type="button"
@@ -682,6 +691,7 @@ function DashboardPage() {
                 value={displayValue(dashboard?.total_members || 0, showLoadingState)}
                 animate={animateCounts && !showLoadingState}
                 pill="Registered"
+                onClick={() => navigate("/member-details")}
               />
               <KpiCard
                 icon={UserSquare2}
@@ -702,21 +712,19 @@ function DashboardPage() {
                     ? `${Math.round((Number(appDownloads?.downloaded_count || 0) / Number(dashboard.total_members)) * 100)}% of members`
                     : "Report"
                 }
-                pillIcon={isPremiumSubscription ? Download : Lock}
-                onClick={() => handleDownload("downloaded")}
-                locked={!isPremiumSubscription && !subscriptionLoading}
+                onClick={() => navigate("/member-analytics")}
               />
-              <KpiCard
-                icon={CloudDownload}
-                tone="rose"
-                label="Not Downloaded"
-                value={displayValue(appDownloads?.not_downloaded_count ?? 0, showLoadingState || downloadsLoading)}
-                animate={animateCounts && !showLoadingState}
-                pill="Download report"
-                pillIcon={isPremiumSubscription ? Download : Lock}
-                onClick={() => handleDownload("not_downloaded")}
-                locked={!isPremiumSubscription && !subscriptionLoading}
-              />
+              {showOrderHistory ? (
+                <KpiCard
+                  icon={History}
+                  tone="rose"
+                  label="Order History"
+                  value={displayValue(productsOverview?.orders_this_month || 0, showLoadingState || productsOverviewLoading)}
+                  animate={animateCounts && !showLoadingState}
+                  pill="Orders this month"
+                  onClick={() => navigate("/products/purchase-details")}
+                />
+              ) : null}
             </section>
 
             {SHOW_DETAIL_SECTIONS ? (

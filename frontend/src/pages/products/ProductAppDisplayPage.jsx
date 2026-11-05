@@ -10,7 +10,6 @@ import { getCachedPageData, setCachedPageData } from "../../lib/trustPageDataCac
 import { usePermissions } from "../../context/PermissionsContext";
 import "./ProductsPage.css";
 import BoxLoader from "../../components/common/BoxLoader";
-import { goBack } from "../../utils/navigation";
 import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 
 const APP_DISPLAY_ITEMS_CACHE_NS = "app-display-items";
@@ -512,9 +511,9 @@ function ProductAppDisplayPage() {
         <div className="module-page-header">
           <button
             type="button"
-            className="module-page-back products-back-btn"
-            aria-label="Back to products"
-            onClick={() => goBack(navigate, "/products")}
+            className="module-page-back products-back-btn app-display-back-btn"
+            aria-label="Back to dashboard"
+            onClick={() => navigate("/dashboard")}
           >
             <ArrowLeft size={16} />
             <span>Back</span>

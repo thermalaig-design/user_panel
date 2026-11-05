@@ -3,6 +3,7 @@ import { ArrowLeft, Check, ChevronRight, Copy, Eye, Loader2, Lock, LogOut, Messa
 import { FaFacebookF, FaInstagram, FaLinkedinIn, FaWhatsapp, FaYoutube } from "react-icons/fa";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
+import ThemeLivePreview from "./ThemeLivePreview";
 import { fetchCustomThemes, fetchTemplates } from "../../services/themeService";
 import { fetchTrustPanelDetails, updateTrustPanelDetails } from "../../services/trustService";
 import { prepareImageFileForUpload } from "../../utils/imageUpload";
@@ -157,25 +158,6 @@ const SOCIAL_FIELDS = [
 const DEFAULT_WHATSAPP_MESSAGE = "Hi, I’d like to know more about your services.";
 
 const STORAGE_THEME_KEY = "selectedThemeTemplateId";
-
-// Same sidebar colours the Theme page's live preview uses.
-function getAppPreviewPalette(theme) {
-  const config = theme?.theme_config || {};
-  const sidebar = config.sidebar || {};
-  const primary = config.primary_color || "#2563eb";
-  const panel = sidebar.bg_color_1 || "#0f172a";
-  const button = sidebar.button_color || primary;
-
-  return {
-    panel,
-    panelAlt: sidebar.bg_color_2 || panel,
-    accent: button,
-    mutedAccent: button,
-    text: sidebar.text_color || "#ffffff",
-    chipBg: button,
-    chipText: sidebar.button_text_color || "#ffffff"
-  };
-}
 
 const LOGO_MIN_ZOOM = 0.1;
 const LOGO_MAX_ZOOM = 6;
@@ -413,25 +395,8 @@ function RemoveLogoConfirmModal({ open, saving, onCancel, onConfirm }) {
   );
 }
 
-function AppSidePreview({ socials, palette, desktop = false }) {
-  const [previewPrivacyEnabled, setPreviewPrivacyEnabled] = useState(false);
-  const socialItems = [
-    { key: "instagram", active: socials.instagramLink, Icon: FaInstagram },
-    { key: "facebook", active: socials.facebookLink, Icon: FaFacebookF },
-    { key: "whatsapp", active: socials.whatsappLink, Icon: FaWhatsapp },
-    { key: "linkedin", active: socials.linkedinLink, Icon: FaLinkedinIn },
-    { key: "youtube", active: socials.youtubeUrl, Icon: FaYoutube }
-  ].filter((item) => String(item.active || "").trim());
-  const previewStyle = {
-    "--app-preview-panel": palette.panel,
-    "--app-preview-panel-alt": palette.panelAlt,
-    "--app-preview-accent": palette.accent,
-    "--app-preview-muted-accent": palette.mutedAccent,
-    "--app-preview-text": palette.text,
-    "--app-preview-chip-bg": palette.chipBg,
-    "--app-preview-chip-text": palette.chipText
-  };
-
+function AppSidePreview({ socials, theme, trustName, desktop = false }) {
+  // Same sidebar preview the Theme page shows, so both pages always agree.
   return (
     <aside className="manage-trust-app-preview" aria-label="In app preview">
       {desktop ? (
@@ -442,85 +407,13 @@ function AppSidePreview({ socials, palette, desktop = false }) {
       ) : (
         <h2>In app preview</h2>
       )}
-      <div className="manage-trust-phone" style={previewStyle}>
-        <div className="manage-trust-phone-accent" />
-        <div className="manage-trust-phone-close">x</div>
-
-        <div className="manage-trust-phone-profile">
-          <div className="manage-trust-phone-avatar">
-            <span>M</span>
-            <i />
-          </div>
-          <div className="manage-trust-phone-copy">
-            <h3>Member Name</h3>
-            <div className="manage-trust-phone-chips">
-              <span>BACKUP</span>
-              <span>tg+</span>
-            </div>
-            <p>View & Edit Profile</p>
-          </div>
-          <ChevronRight size={18} className="manage-trust-phone-chevron" />
-        </div>
-
-        <div className="manage-trust-completion">
-          <div>
-            <span>Profile Completion</span>
-            <strong>43%</strong>
-          </div>
-          <div className="manage-trust-progress">
-            <span />
-          </div>
-        </div>
-
-        <div className="manage-trust-phone-divider" />
-
-        <div className="manage-trust-phone-menu">
-          <div className="manage-trust-phone-row">
-            <Users size={23} />
-            <span>Other Membership Details</span>
-            <em>6</em>
-            <ChevronRight size={17} />
-          </div>
-          <div className="manage-trust-phone-row">
-            <Lock size={23} />
-            <span>Privacy Mode</span>
-            <button
-              type="button"
-              className={`manage-trust-phone-toggle ${previewPrivacyEnabled ? "on" : ""}`}
-              aria-label="Privacy mode toggle"
-              aria-pressed={previewPrivacyEnabled}
-              onClick={() => setPreviewPrivacyEnabled((current) => !current)}
-            >
-              <i />
-            </button>
-          </div>
-          <div className="manage-trust-phone-row">
-            <Share2 size={23} />
-            <span>Share App</span>
-          </div>
-        </div>
-
-        <div className="manage-trust-phone-footer">
-          {socialItems.length > 0 ? (
-            <div className="manage-trust-phone-socials">
-              {socialItems.map(({ key, Icon }) => (
-                <span className={`active ${key}`} key={key}>
-                  <Icon aria-hidden="true" />
-                </span>
-              ))}
-            </div>
-          ) : null}
-          <div className="manage-trust-phone-version">
-            <span>VERSION 1.2</span>
-            <span>Development Organization</span>
-          </div>
-          <div className="manage-trust-phone-logout">
-            <LogOut size={22} />
-            <strong>Logout</strong>
-            <ChevronRight size={17} />
-          </div>
-        </div>
-      </div>
+      <ThemeLivePreview
+        themeConfig={theme?.theme_config}
+        trustName={trustName}
+        initialView="sidebar"
+        lockView
+        socials={socials}
+      />
     </aside>
   );
 }
@@ -1010,7 +903,8 @@ export default function ManageTrustPage() {
           {isDesktop ? (
             <AppSidePreview
               socials={form}
-              palette={getAppPreviewPalette(activeTheme)}
+              theme={activeTheme}
+              trustName={form.name || trust?.name}
               desktop
             />
           ) : null}
@@ -1032,7 +926,7 @@ export default function ManageTrustPage() {
             <button type="button" className="mt2-preview-close" onClick={() => setPreviewOpen(false)} aria-label="Close preview">
               <X size={18} />
             </button>
-            <AppSidePreview socials={form} palette={getAppPreviewPalette(activeTheme)} />
+            <AppSidePreview socials={form} theme={activeTheme} trustName={form.name || trust?.name} />
           </div>
         </div>
       ) : null}

@@ -158,6 +158,112 @@
   margin: 0 10px;
 }
 
+/* Product detail screen (product preview in the product wizard). */
+.tlp-pd {
+  display: grid;
+  align-content: start;
+}
+
+.tlp-pd-category {
+  padding: 6px 12px;
+  color: #6b7280;
+  font-size: 0.6rem;
+}
+
+.tlp-pd-hero {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+}
+
+.tlp-pd-hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tlp-pd-fav {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.15);
+}
+
+.tlp-pd-info {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+}
+
+.tlp-pd-name {
+  color: #4b4036;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.tlp-pd-price {
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.3);
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.tlp-pd-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.tlp-pd-buy,
+.tlp-pd-cart {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border-radius: 8px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.tlp-pd-cart {
+  border: 1px solid;
+  background: #ffffff;
+}
+
+.tlp-pd-heart {
+  position: relative;
+  display: inline-flex;
+}
+
+.tlp-pd-heart i {
+  position: absolute;
+  top: -6px;
+  right: -7px;
+  display: grid;
+  place-items: center;
+  min-width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: #ea580c;
+  color: #ffffff;
+  font-size: 0.5rem;
+  font-style: normal;
+  font-weight: 800;
+}
+
 .tlp-box {
   padding: 8px;
   border-radius: 14px;
@@ -997,4 +1103,22 @@
   .tlp-anim-zoomIn {
     animation: none;
   }
+}
+
+.tlp-drawer-socials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 6px 6px;
+}
+
+.tlp-drawer-socials span {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  background: transparent;
+  font-size: 0.6rem;
 }

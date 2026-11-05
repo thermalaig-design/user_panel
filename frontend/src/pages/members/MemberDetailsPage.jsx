@@ -5,6 +5,7 @@ import PageShell from "../../components/layout/PageShell";
 import PageLoader from "../../components/common/PageLoader";
 import { createMemberFull, deleteRegisteredMember, fetchMemberDetail, fetchMembersPage, fetchMembersPageFacets, registerExistingMember, searchMembersByMobile, updateMemberProfile, updateRegisteredMember } from "../../services/membersService";
 import { fetchTrustPanelDetails } from "../../services/trustService";
+import { downloadAppDownloadsCsv, fetchAppDownloadsSummary } from "../../services/dashboardService";
 import "./MemberDetailsPage.css";
 
 const GENDER_OPTIONS = ["Male", "Female", "Other"];
@@ -389,6 +390,25 @@ function buildEditState(item = {}) {
 function MemberDetailsPage() {
   const navigate = useNavigate();
   const trust = useMemo(() => getSelectedTrust(), []);
+  const [downloadCounts, setDownloadCounts] = useState({ downloaded: null, notDownloaded: null });
+
+  useEffect(() => {
+    if (!trust.id) return undefined;
+    let active = true;
+    fetchAppDownloadsSummary(trust.id)
+      .then((payload) => {
+        if (!active) return;
+        setDownloadCounts({
+          downloaded: Number(payload?.data?.downloaded_count || 0),
+          notDownloaded: Number(payload?.data?.not_downloaded_count || 0)
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [trust.id]);
+
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -435,6 +455,31 @@ function MemberDetailsPage() {
   const detailScrollTimerRef = useRef(null);
   const resolveMemberTrustId = (item = {}) => String(item.member_trust_id || "").trim();
   const isPremiumSubscription = String(subscriptionType || "").trim().toLowerCase() === "premium";
+
+  const handleDownload = async (group) => {
+    if (!isPremiumSubscription) {
+      setPremiumModalOpen(true);
+      return;
+    }
+
+    try {
+      const blob = await downloadAppDownloadsCsv(group);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = group === "downloaded" ? "downloaded_members.csv" : "not_downloaded_members.csv";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      if (err?.message === "This is a premium feature") {
+        setPremiumModalOpen(true);
+        return;
+      }
+      setError(err.message || "Unable to download CSV.");
+    }
+  };
   const showSelectedFullDetails = isPremiumSubscription && (showMoreDetails || editMode);
 
   useEffect(() => {
@@ -1201,6 +1246,16 @@ function MemberDetailsPage() {
         {showInitialLoader ? <PageLoader overlay /> : null}
 
         <aside className={showMobileListView ? "member-details-list-panel" : "member-details-list-panel mobile-hidden"}>
+          <div className="member-details-download-tiles">
+            <button type="button" className="member-details-download-tile teal" onClick={() => handleDownload("downloaded")}>
+              <span>Downloaded</span>
+              <strong>
+                {downloadCounts.downloaded ?? "—"}
+                {!isPremiumSubscription ? <Lock size={14} className="member-details-download-lock" aria-label="Premium" /> : null}
+              </strong>
+            </button>
+          </div>
+
           <div className="member-details-panel-head">
             <h3>All Members</h3>
             <span className="member-details-count">{statusCounts.all}</span>

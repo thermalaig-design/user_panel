@@ -36,7 +36,25 @@ function ProductCreatePage() {
   const initialCategoryId = location.state?.initialCategoryId ?? null;
   const editProductId = location.state?.editProductId ?? null;
   const returnTo = location.state?.returnTo ?? "/products/category-hierarchy";
-  const [initialProduct, setInitialProduct] = useState(null);
+  // Lets another page (e.g. Product variants) send the user back to a specific wizard step.
+  const [wizardStep, setWizardStep] = useState(location.state?.initialStep ?? null);
+  // Keep the current step in the history entry so a refresh reopens the same step. The seeded
+  // product is dropped from it: after saving it is stale, so a refresh refetches the product.
+  const rememberWizardState = (patch) => {
+    const { initialProduct: _stale, ...rest } = location.state || {};
+    navigate(location.pathname, { replace: true, state: { ...rest, ...patch } });
+  };
+  const handleStepChange = (nextStep) => {
+    setWizardStep(nextStep);
+    if (editProductId) rememberWizardState({ initialStep: nextStep });
+  };
+  const handleFinalReviewChange = (value) => {
+    if (editProductId) rememberWizardState({ initialFinalReview: value });
+  };
+  // Edit launched from the detail page already holds the full product, so reuse it
+  // instead of refetching behind a loader.
+  const seededProduct = location.state?.initialProduct ?? null;
+  const [initialProduct, setInitialProduct] = useState(seededProduct);
   // In edit mode there is no navigation-state productMode (the Edit link never sets
   // one), so creationMode must come from the loaded product's own product_type
   // instead — otherwise a Subscription product silently loses its Subscription
@@ -48,7 +66,7 @@ function ProductCreatePage() {
     return location.state?.productMode === "subscription" ? "subscription" : "product";
   }, [editProductId, initialProduct, location.state?.productMode]);
   const [productError, setProductError] = useState("");
-  const [productLoading, setProductLoading] = useState(Boolean(editProductId));
+  const [productLoading, setProductLoading] = useState(Boolean(editProductId) && !seededProduct);
 
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
 
@@ -101,6 +119,7 @@ function ProductCreatePage() {
         setProductError("");
         return;
       }
+      if (seededProduct && String(seededProduct.id) === String(editProductId)) return;
 
       setProductLoading(true);
       setProductError("");
@@ -217,6 +236,11 @@ function ProductCreatePage() {
             creationMode={creationMode}
             onCloseEditor={() => navigate(returnTo, { replace: true })}
             onGoToProductList={() => navigate("/products/list", { replace: true })}
+            currentStep={wizardStep}
+            onStepChange={handleStepChange}
+            initialFinalReview={Boolean(location.state?.initialFinalReview)}
+            onFinalReviewChange={handleFinalReviewChange}
+            onAddVariant={(productId) => navigate(`/products/${encodeURIComponent(productId)}/variants`, { state: { productId, returnTo: "/products/list" } })}
             {...wizardHandlers}
           />
         )}

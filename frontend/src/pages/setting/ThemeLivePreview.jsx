@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   ArrowUpDown,
   Bell,
   Building2,
@@ -7,6 +8,9 @@ import {
   ClipboardList,
   Crown,
   FolderOpen,
+  Heart,
+  ShoppingCart,
+  Sparkles,
   House,
   Image,
   LayoutGrid,
@@ -39,6 +43,7 @@ const DIRECTORY_MEMBERS = [
   { name: "Member Name", badge: "A-27", company: "", email: "member@email.com" }
 ];
 import { useState } from "react";
+import { FaFacebookF, FaInstagram, FaLinkedinIn, FaWhatsapp, FaYoutube } from "react-icons/fa";
 import "./ThemeLivePreview.css";
 
 // Builds a CSS background from a theme color group (bg_color_1/bg_color_2 +
@@ -118,7 +123,7 @@ function hexToRgba(hex, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOptions, homeLayoutModes, animations, trustName, memberBannerEnabled = true, compact = false }) {
+export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOptions, homeLayoutModes, animations, trustName, memberBannerEnabled = true, compact = false, initialView = "home", lockView = false, socials = null, productPreview = null }) {
   const optionByKey = new Map((layoutOptions || []).map((opt) => [opt.key, opt]));
   const config = themeConfig || {};
   const navbar = config.navbar || {};
@@ -134,13 +139,27 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
   const accent = config.accent_color || primary;
   const accentBg = config.accent_bg || "#dbeafe";
   const name = trustName || "Org Name";
-  const [view, setView] = useState("home");
+  // lockView pins the preview to initialView (no Home/Sidebar toggle, drawer can't be dismissed).
+  const [view, setViewState] = useState(initialView);
+  const setView = (next) => {
+    if (!lockView) setViewState(next);
+  };
   // "directory" shows the Directory page (own navbar + content) instead of the home layout.
   const [page, setPage] = useState(null);
   const openDirectory = compact ? undefined : () => setPage("directory");
   const sidebarText = sidebar.text_color || "#ffffff";
   const sidebarButton = sidebar.button_color || primary;
   const sidebarButtonText = sidebar.button_text_color || "#ffffff";
+
+  const socialIcons = socials
+    ? [
+        { key: "instagram", link: socials.instagramLink, Icon: FaInstagram, brand: "#E4405F" },
+        { key: "facebook", link: socials.facebookLink, Icon: FaFacebookF, brand: "#1877F2" },
+        { key: "whatsapp", link: socials.whatsappLink, Icon: FaWhatsapp, brand: "#25D366" },
+        { key: "linkedin", link: socials.linkedinLink, Icon: FaLinkedinIn, brand: "#0A66C2" },
+        { key: "youtube", link: socials.youtubeUrl, Icon: FaYoutube, brand: "#FF0000" }
+      ].filter((item) => String(item.link || "").trim())
+    : [];
 
   const boxClass = (key) => (homeLayoutModes?.[key] === "box" ? "tlp-section tlp-box" : "tlp-section");
 
@@ -440,6 +459,38 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
     }
   };
 
+  // A product shown the way the app's product detail screen draws it, in the theme colors.
+  const renderProduct = () => {
+    const { name: productName, images = [], category, price } = productPreview;
+    const cover = images[0];
+    const buttonBg = groupBackground(appButtons, primary, 90);
+    return (
+      <div className={`tlp-pd ${animClass(animations, "cards")}`}>
+        <span className="tlp-pd-category">{category || "All"}</span>
+        <div className="tlp-pd-hero" style={{ background: accentBg, color: primary }}>
+          {cover ? <img src={cover} alt={productName || "Product"} /> : <Package size={34} />}
+          <span className="tlp-pd-fav" style={{ color: primary }}>
+            <Heart size={13} />
+          </span>
+        </div>
+        <div className="tlp-pd-info">
+          <strong className="tlp-pd-name">{productName || "Untitled product"}</strong>
+          {price != null ? <strong className="tlp-pd-price" style={{ color: primary }}>₹{Number(price).toLocaleString("en-IN", { maximumFractionDigits: 2 })}</strong> : null}
+          <div className="tlp-pd-actions">
+            <span className="tlp-pd-buy" style={{ background: buttonBg, color: appButtons.text_color || "#fff" }}>
+              <Sparkles size={11} />
+              Buy Now
+            </span>
+            <span className="tlp-pd-cart" style={{ color: secondary, borderColor: hexToRgba(primary, 0.25) }}>
+              <ShoppingCart size={11} />
+              Add to Cart
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const renderTiles = (keys) => (
     <div className="tlp-section tlp-qa-grid" key={`tiles-${keys.join("|")}`}>
       {keys.map((key) => {
@@ -466,7 +517,7 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
 
   return (
     <div className={compact ? "tlp-wrap tlp-compact" : "tlp-wrap"}>
-      {!compact ? (
+      {!compact && !lockView ? (
         <div className="tlp-view-toggle">
           {["home", "sidebar"].map((v) => (
             <button type="button" key={v} className={view === v ? "active" : ""} onClick={() => setView(v)}>
@@ -482,7 +533,21 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
           key={`nav-${animations?.navbar || ""}`}
           style={{ background: groupBackground(navbar, config.navbar_bg || "#0f172a"), color: navbar.text_color || "#ffffff" }}
         >
-          {page === "directory" ? (
+          {productPreview ? (
+            <div className="tlp-header-row">
+              <span className="tlp-icon-btn" aria-hidden="true">
+                <ArrowLeft size={16} />
+              </span>
+              <strong>Product</strong>
+              <div className="tlp-header-actions">
+                <span className="tlp-pd-heart">
+                  <Heart size={15} />
+                  <i>1</i>
+                </span>
+                <ShoppingCart size={15} />
+              </div>
+            </div>
+          ) : page === "directory" ? (
             <div className="tlp-header-row">
               <button type="button" className="tlp-icon-btn" onClick={() => setView("sidebar")} aria-label="Open sidebar preview">
                 <Menu size={16} />
@@ -511,7 +576,7 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
             </div>
           </div>
           )}
-          {memberBannerEnabled && page !== "directory" ? (
+          {memberBannerEnabled && page !== "directory" && !productPreview ? (
             <div className="tlp-member">
               <span className="tlp-member-avatar">
                 <User size={14} />
@@ -528,7 +593,9 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
         </header>
 
         <div className="tlp-body">
-          {page === "directory" ? (
+          {productPreview ? (
+            renderProduct()
+          ) : page === "directory" ? (
             <div className="tlp-section">{renderDirectoryContent()}</div>
           ) : (
             groupLayout(homeLayout, optionByKey, homeLayoutModes).map((block) => (
@@ -543,7 +610,7 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
           <span><User size={14} />Profile</span>
         </footer>
 
-        {!compact && view === "sidebar" ? (
+        {!compact && !productPreview && view === "sidebar" ? (
           <div className="tlp-drawer-overlay" onClick={() => setView("home")}>
             <aside
               className="tlp-drawer"
@@ -590,6 +657,15 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
               </div>
 
               <div className="tlp-drawer-foot">
+                {socialIcons.length > 0 ? (
+                  <div className="tlp-drawer-socials">
+                    {socialIcons.map(({ key, Icon, brand }) => (
+                      <span key={key} className={key} style={{ borderColor: sidebarButton, color: brand }}>
+                        <Icon aria-hidden="true" />
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
                 <div className="tlp-drawer-version">
                   <span>VERSION 1.2</span>
                   <span>{name}</span>

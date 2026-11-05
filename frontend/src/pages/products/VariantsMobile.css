@@ -1,0 +1,609 @@
+/* Product variants page - mobile (<768px). The desktop table is untouched; at 768px and up
+   everything here is hidden and the desktop-only parts are shown as before. */
+.pvm,
+.pvm-overlay {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .pv-desktop-only,
+  .pv-header-desc {
+    display: none !important;
+  }
+
+  .pvm {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    /* room for the sticky bar so the last card is never hidden behind it */
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .pvm-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .pvm-section-head h3 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #1a1a1a;
+  }
+
+  .pvm-draft {
+    padding: 4px 10px;
+    border: 1px solid #f3dca2;
+    border-radius: 999px;
+    background: #fff7dc;
+    color: #8a5a00;
+    font-size: 0.72rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .pvm-card {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid #efe6d8;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(60, 40, 10, 0.06);
+  }
+
+  .pvm-card.unsaved {
+    border-color: #e8a43a;
+  }
+
+  .pvm-card-top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .pvm-thumb {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 52px;
+    height: 52px;
+    overflow: hidden;
+    border-radius: 12px;
+    background: #f1ebde;
+    color: #a8a29e;
+  }
+
+  .pvm-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .pvm-card-title {
+    display: grid;
+    flex: 1;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .pvm-card-title strong {
+    overflow: hidden;
+    color: #1a1a1a;
+    font-size: 0.95rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pvm-tag {
+    justify-self: start;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #e8dfcf;
+    color: #57534e;
+    font-size: 0.7rem;
+    font-weight: 700;
+  }
+
+  .pvm-card.unsaved .pvm-tag {
+    background: #fff7dc;
+    color: #8a5a00;
+  }
+
+  .pvm-lock {
+    flex: none;
+    margin-right: 4px;
+    color: #78716c;
+  }
+
+  .pvm-icon-btn {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: #57534e;
+    cursor: pointer;
+  }
+
+  .pvm-icon-btn.danger {
+    background: #fef2f2;
+    color: #b91c1c;
+  }
+
+  .pvm-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .pvm-stat {
+    display: grid;
+    gap: 2px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    background: #faf6ee;
+  }
+
+  .pvm-stat span,
+  .pvm-price span {
+    color: #78716c;
+    font-size: 0.7rem;
+    font-weight: 700;
+  }
+
+  .pvm-stat strong {
+    color: #1a1a1a;
+    font-size: 0.85rem;
+  }
+
+  .pvm-stat.pays strong {
+    color: #0f6b4d;
+    font-size: 0.95rem;
+    font-weight: 800;
+  }
+
+  .pvm-price {
+    display: grid;
+    gap: 2px;
+  }
+
+  .pvm-price strong {
+    color: #0f6b4d;
+    font-size: 1.4rem;
+    font-weight: 800;
+    line-height: 1.15;
+  }
+
+  .pvm-price small {
+    color: #78716c;
+    font-size: 0.75rem;
+  }
+
+  .pvm-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pvm-chip {
+    max-width: 100%;
+    padding: 4px 10px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #f6efe3;
+    color: #44403c;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pvm-more {
+    min-height: 44px;
+    padding: 0 6px;
+    border: 0;
+    background: none;
+    color: var(--ta, #2563eb);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .pvm-warning {
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: #fff7dc;
+    color: #8a5a00;
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+
+  .pvm-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 48px;
+    padding: 0 18px;
+    border: 1px solid #d6cdb8;
+    border-radius: 12px;
+    background: #fff;
+    color: #1a1a1a;
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .pvm-btn.primary {
+    border-color: var(--ta, #2563eb);
+    background: var(--ta, #2563eb);
+    color: var(--ta-text, #fff);
+  }
+
+  .pvm-btn.full {
+    width: 100%;
+  }
+
+  .pvm-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .pvm-add {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 52px;
+    border: 1px dashed #d6cdb8;
+    border-radius: 16px;
+    background: #fffdf8;
+    color: #57534e;
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .pvm-bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid #efe6d8;
+    background: #fff;
+    box-shadow: 0 -4px 14px rgba(60, 40, 10, 0.08);
+  }
+
+  /* Cancel + Save sit together on the right; the copy takes the remaining width. */
+  .pvm-bar-copy {
+    flex: 1;
+  }
+
+  .pvm-bar .pvm-btn {
+    flex-shrink: 0;
+    padding: 0 14px;
+  }
+
+  .pvm-bar-copy {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .pvm-bar-copy strong {
+    color: #1a1a1a;
+    font-size: 0.85rem;
+  }
+
+  .pvm-bar-copy span {
+    color: #78716c;
+    font-size: 0.72rem;
+  }
+
+  /* Edit bottom sheet */
+  .pvm-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: flex-end;
+    background: rgba(28, 25, 23, 0.5);
+  }
+
+  .pvm-sheet {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 92%;
+    border-radius: 22px 22px 0 0;
+    background: #fff;
+    animation: pvm-rise 0.22s ease-out;
+  }
+
+  @keyframes pvm-rise {
+    from {
+      transform: translateY(40px);
+      opacity: 0;
+    }
+  }
+
+  .pvm-handle {
+    align-self: center;
+    width: 40px;
+    height: 4px;
+    margin: 10px 0 2px;
+    border-radius: 999px;
+    background: #d6cdb8;
+  }
+
+  .pvm-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 8px 10px 16px;
+    border-bottom: 1px solid #efe6d8;
+  }
+
+  .pvm-sheet-head h3 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 800;
+  }
+
+  .pvm-sheet-head p {
+    margin: 2px 0 0;
+    color: #78716c;
+    font-size: 0.78rem;
+  }
+
+  .pvm-sheet-body {
+    display: grid;
+    flex: 1;
+    align-content: start;
+    gap: 16px;
+    padding: 16px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .pvm-field {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .pvm-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .pvm-label {
+    color: #44403c;
+    font-size: 0.8rem;
+    font-weight: 800;
+  }
+
+  .pvm-hint {
+    margin: 0;
+    color: #78716c;
+    font-size: 0.74rem;
+  }
+
+  .pvm-helper {
+    color: #b45309;
+    font-size: 0.74rem;
+    font-weight: 700;
+  }
+
+  .pvm-input {
+    width: 100%;
+    height: 48px;
+    padding: 0 14px;
+    border: 1px solid #e2d8c4;
+    border-radius: 12px;
+    background: #fff;
+    color: #1a1a1a;
+    font: inherit;
+    font-size: 1rem; /* 16px keeps iOS from zooming on focus */
+  }
+
+  .pvm-input:focus {
+    outline: 2px solid var(--ta, #2563eb);
+    outline-offset: -1px;
+  }
+
+  .pvm-input.warn {
+    border-color: #e8a43a;
+    background: #fffbf0;
+  }
+
+  .pvm-prefixed {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .pvm-prefixed > span {
+    color: #57534e;
+    font-weight: 800;
+  }
+
+  .pvm-gst {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .pvm-gst-btn {
+    min-width: 56px;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid #e2d8c4;
+    border-radius: 12px;
+    background: #fff;
+    color: #44403c;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .pvm-gst-btn.on {
+    border-color: var(--ta, #2563eb);
+    background: var(--ta, #2563eb);
+    color: var(--ta-text, #fff);
+  }
+
+  .pvm-pay {
+    display: grid;
+    gap: 2px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: #dcfce7;
+  }
+
+  .pvm-pay span,
+  .pvm-pay small {
+    color: #166534;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+
+  .pvm-pay strong {
+    color: #0f6b4d;
+    font-size: 1.5rem;
+    font-weight: 800;
+  }
+
+  .pvm-section {
+    margin: 4px 0 -4px;
+    color: #78716c;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .pvm-photos {
+    display: flex;
+    gap: 12px;
+    padding: 16px 16px 4px 2px;
+    overflow-x: auto;
+  }
+
+  .pvm-photo {
+    position: relative;
+    flex: none;
+    width: 92px;
+    height: 92px;
+  }
+
+  .pvm-photo-img {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 14px;
+    background: #f1ebde;
+    cursor: pointer;
+  }
+
+  .pvm-photo-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .pvm-cover {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: var(--ta, #2563eb);
+    color: var(--ta-text, #fff);
+    font-size: 0.68rem;
+    font-weight: 800;
+  }
+
+  /* 44x44 tap area around a visually small remove badge */
+  .pvm-photo-x {
+    position: absolute;
+    top: -16px;
+    right: -16px;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+
+  .pvm-photo-x span {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #1a1a1a;
+    color: #fff;
+  }
+
+  .pvm-photo-add {
+    display: grid;
+    flex: none;
+    place-content: center;
+    justify-items: center;
+    gap: 4px;
+    width: 92px;
+    height: 92px;
+    border: 1px dashed #d6cdb8;
+    border-radius: 14px;
+    background: #fffdf8;
+    color: #57534e;
+    font: inherit;
+    font-size: 0.74rem;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .pvm-sheet-foot {
+    display: flex;
+    gap: 10px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid #efe6d8;
+    background: #fff;
+  }
+
+  .pvm-sheet-foot .pvm-btn.secondary {
+    flex: 1;
+  }
+
+  .pvm-sheet-foot .pvm-btn.primary {
+    flex: 2;
+  }
+}

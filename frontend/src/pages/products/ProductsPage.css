@@ -38,6 +38,16 @@
   max-width: 1160px;
 }
 
+/* Centre the product-detail loader in the visible area on mobile. */
+@media (max-width: 768px) {
+  .pd-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: calc(100dvh - 150px);
+  }
+}
+
 .products-list-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
@@ -6867,5 +6877,205 @@
     padding: 0 16px;
     border-radius: 12px;
     font-size: 0.85rem;
+  }
+}
+
+/* Add Product card, desktop hover: follows the selected app's theme colour. */
+@media (min-width: 901px) {
+  .products-list-card-add {
+    transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .products-list-card-add .products-list-add-icon {
+    transition: background 0.2s ease, color 0.2s ease, transform 0.25s ease, border-color 0.2s ease;
+  }
+
+  .products-list-card-add:not(:disabled):hover {
+    border-color: var(--ta, #b87a33);
+    border-style: solid;
+    background: color-mix(in srgb, var(--ta, #b87a33) 10%, #fff);
+    color: var(--ta, #b87a33);
+    transform: translateY(-3px);
+    box-shadow: 0 12px 26px color-mix(in srgb, var(--ta, #b87a33) 22%, transparent);
+  }
+
+  .products-list-card-add:not(:disabled):hover .products-list-add-icon {
+    background: var(--ta, #b87a33);
+    border-color: var(--ta, #b87a33);
+    color: var(--ta-text, #fff);
+    transform: scale(1.08) rotate(90deg);
+  }
+
+  .products-list-card-add:not(:disabled):active {
+    transform: translateY(-1px);
+  }
+}
+
+/* Add Product card, desktop resting state: stronger theme tint for visibility. */
+@media (min-width: 901px) {
+  .products-list-card-add {
+    border-color: color-mix(in srgb, var(--ta, #b87a33) 75%, transparent);
+    background: color-mix(in srgb, var(--ta, #b87a33) 14%, #fff);
+    color: var(--ta, #b87a33);
+  }
+
+  .products-list-card-add .products-list-add-icon {
+    background: color-mix(in srgb, var(--ta, #b87a33) 18%, #fff);
+    border-color: color-mix(in srgb, var(--ta, #b87a33) 55%, transparent);
+  }
+
+  .products-list-card-add:not(:disabled):hover {
+    background: color-mix(in srgb, var(--ta, #b87a33) 22%, #fff);
+  }
+}
+
+/* Product list (phone): keep the status chips from running under the sort button. */
+@media (max-width: 720px) {
+  .plv2-chips {
+    flex: 1 1 auto;
+    gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .plv2-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .plv2-chip {
+    flex: 0 0 auto;
+    padding: 8px 11px;
+    font-size: 0.78rem;
+  }
+}
+
+/* Narrow phones: tighter sizing so chips, sort and filter all stay on one row. */
+@media (max-width: 400px) {
+  .plv2-controls {
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+
+  .plv2-chips {
+    flex: 1 1 0;
+    gap: 4px;
+  }
+
+  .plv2-chip {
+    padding: 7px 9px;
+    font-size: 0.74rem;
+  }
+
+  .plv2-sort {
+    padding: 0 6px;
+    gap: 2px;
+  }
+
+  .plv2-sort .fsel-trigger {
+    font-size: 0.74rem;
+    gap: 4px;
+  }
+
+  .plv2-filter {
+    width: 36px;
+  }
+}
+
+/* Product list pagination (phone): Prev | page numbers | Next in one tidy row. */
+@media (max-width: 720px) {
+  .products-pagination {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    overflow: visible;
+    padding: 10px 0 4px;
+  }
+
+  .products-pagination-pages {
+    display: flex;
+    justify-content: center;
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .products-pagination-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 38px;
+    min-width: 38px;
+    padding: 0 10px;
+    border-radius: 12px;
+    font-size: 0.82rem;
+    box-shadow: 0 1px 2px rgba(60, 45, 20, 0.06);
+  }
+
+  /* Prev and Next share one width so the page numbers sit centred between them. */
+  .products-pagination > .products-pagination-btn {
+    min-width: 58px;
+  }
+
+  .products-pagination-ellipsis {
+    min-width: 16px;
+    padding: 0;
+  }
+}
+
+/* Product list pagination: follows the selected app's theme colour. */
+.products-pagination-btn {
+  border-color: color-mix(in srgb, var(--ta, #b87a33) 28%, transparent);
+  color: var(--ta, #8b5c1f);
+}
+
+.products-pagination-btn:not(:disabled):not(.active):hover {
+  background: color-mix(in srgb, var(--ta, #b87a33) 10%, #fff);
+  border-color: var(--ta, #b87a33);
+}
+
+.products-pagination-btn.active {
+  background: var(--ta, #b87a33);
+  border-color: var(--ta, #b87a33);
+  color: var(--ta-text, #fff7ef);
+}
+
+.products-pagination-ellipsis {
+  color: color-mix(in srgb, var(--ta, #b29475) 60%, #fff);
+}
+
+.pd-variants-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.pd-variants-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ta, #2563eb);
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.pd-variants-link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* App Display: back button is for phones only; desktop uses the sidebar. */
+@media (min-width: 901px) {
+  .page-shell-header .module-page-back.app-display-back-btn {
+    display: none;
+  }
+
+  .page-shell-header .module-page-header:has(> .app-display-back-btn) {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 }
