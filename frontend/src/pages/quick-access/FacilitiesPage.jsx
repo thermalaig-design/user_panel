@@ -1,8 +1,9 @@
-import { ArrowLeft, House } from "lucide-react";
+import { ArrowLeft, Menu } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import FacilitiesWorkspace from "../../components/quick-access/FacilitiesWorkspace";
 import "./QuickAccessPage.css";
+import { goBack } from "../../utils/navigation";
 
 function FacilitiesPage() {
   const navigate = useNavigate();
@@ -14,7 +15,7 @@ function FacilitiesPage() {
       title="Facilities"
       headerContent={({ openMobileSidebar }) => (
         <div className="sponsor-topbar module-page-header">
-          <button type="button" className="sponsor-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/quick-access")}>
+          <button type="button" className="sponsor-back-btn module-page-back" aria-label="Go back" onClick={() => goBack(navigate, "/quick-access")}>
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
@@ -22,7 +23,7 @@ function FacilitiesPage() {
             <p>Manage facility records from your trust database.</p>
           </div>
           <button type="button" className="quick-access-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
-            <House size={18} />
+            <Menu size={18} />
           </button>
         </div>
       )}

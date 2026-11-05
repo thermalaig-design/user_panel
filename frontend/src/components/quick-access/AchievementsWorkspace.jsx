@@ -32,8 +32,24 @@ function getUserId() {
   return String(localStorage.getItem("userId") || "").trim();
 }
 
+function getSelectedTrustId() {
+  try {
+    const raw = localStorage.getItem("selectedTrust");
+    if (!raw) return "";
+    return String(JSON.parse(raw)?.id || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+// Falls back to the selected-trust in localStorage when the route was
+// entered without navigation state — e.g. the sidebar's Achievements link
+// navigates straight to "/achievements" with no state, unlike the Quick
+// Access card which passes { trustId } explicitly. Without this fallback,
+// trustId resolves empty and the "no trustId" effect below immediately
+// redirects to the dashboard right after the page renders.
 function getTrustIdFromLocation(location) {
-  return String(location.state?.trustId || location.state?.trust?.id || "").trim();
+  return String(location.state?.trustId || location.state?.trust?.id || getSelectedTrustId() || "").trim();
 }
 
 function formatDate(value) {
@@ -179,9 +195,6 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
   const [previewImage, setPreviewImage] = useState(null);
   const [previewAchievement, setPreviewAchievement] = useState(null);
   const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 720);
-  const [mobileStep, setMobileStep] = useState(1);
-  const [mobileGateOpen, setMobileGateOpen] = useState(true);
-  const [mobileDraftStatus, setMobileDraftStatus] = useState("");
 
   const persistSummaryList = (nextAchievements, nextPermissions = permissions) => {
     primeCachedQuery(
@@ -214,23 +227,6 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
   useEffect(() => {
     if (!isMobileLayout || !selectedAchievementId || isFormRoute) return;
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [selectedAchievementId, isFormRoute, isMobileLayout]);
-
-  useEffect(() => {
-    if (!isMobileLayout) {
-      setMobileGateOpen(false);
-      return;
-    }
-    setMobileGateOpen(true);
-    setMobileStep(1);
-    setMobileDraftStatus("");
-  }, [isMobileLayout]);
-
-  useEffect(() => {
-    if (!isMobileLayout || isFormRoute) return;
-    if (selectedAchievementId) {
-      setMobileGateOpen(false);
-    }
   }, [selectedAchievementId, isFormRoute, isMobileLayout]);
 
   useEffect(() => {
@@ -299,8 +295,7 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
     () => summaryAchievements.reduce((sum, item) => sum + (Number(item?.size) || 0), 0),
     [summaryAchievements]
   );
-  const showMobileWizard = isMobileLayout && !isFormRoute && mobileGateOpen;
-  const showMobileListScreen = isMobileLayout && !isFormRoute && !mobileGateOpen && !selectedAchievementId;
+  const showMobileListScreen = isMobileLayout && !isFormRoute && !selectedAchievementId;
   const totalPages = Math.max(1, Math.ceil(achievements.length / ITEMS_PER_PAGE));
   const paginatedAchievements = useMemo(() => {
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -531,18 +526,13 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
           <form className="noticeboard-inline-form" onSubmit={handleSubmit}>
             <section className="noticeboard-form-section">
               <h4>BASIC INFO</h4>
-              <div className="noticeboard-form-grid">
+              <div className="noticeboard-form-grid facilities-basic-info-grid">
                 <label className="noticeboard-name-field">
                   <span>Name *</span>
                   <input type="text" placeholder="Enter achievement name" value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} />
                 </label>
 
-                <div className="noticeboard-type-field">
-                  <span>Type</span>
-                  <input type="text" value="vip" readOnly />
-                </div>
-
-                <label>
+                <label className="noticeboard-status-field">
                   <span>Status</span>
                   <input type="text" value="active" readOnly />
                 </label>
@@ -621,58 +611,26 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
 
       {!isFormRoute ? (
         <div>
-          {!loading && showMobileWizard ? (
-            <section className="noticeboard-mobile-flow">
-          <div className="noticeboard-mobile-flow-head">
-            <h3>Achievements</h3>
-            <p>Manage achievement records from your trust database.</p>
-          </div>
-          <button type="button" className="noticeboard-add-btn facilities-add-btn" onClick={() => navigate("/achievements/create_achievement", { state: routeState })} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for achievements" : ""}>
-            <span>Add Achievement</span>
-          </button>
-          <div className="noticeboard-mobile-stepper" aria-hidden="true">
-            <span className={mobileStep >= 1 ? "active" : ""}>1</span>
-          </div>
-          {mobileStep === 1 ? (
-            <>
-              <div className="noticeboard-mobile-section">
-                <h4>Select Status</h4>
-                <p>Choose one status to continue.</p>
-              </div>
-              <button type="button" className={mobileDraftStatus === "all" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("all")}><span>All</span><b>{counts.all}</b></button>
-              <button type="button" className={mobileDraftStatus === "active" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("active")}><span>Active</span><b>{counts.active}</b></button>
-              <button type="button" className={mobileDraftStatus === "paused" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setMobileDraftStatus("paused")}><span>Paused</span><b>{counts.paused}</b></button>
-              <button type="button" className="noticeboard-add-btn" disabled={!mobileDraftStatus} onClick={() => {
-                if (!mobileDraftStatus) return;
-                setStatusFilter(mobileDraftStatus);
-                setMobileGateOpen(false);
-              }}>View Achievements</button>
-            </>
-          ) : null}
-        </section>
-      ) : null}
-
       {showMobileListScreen ? (
         <div className="noticeboard-layout">
           <aside className="noticeboard-sidebar">
             <div className="noticeboard-sidebar-top">
-              <div className="noticeboard-selected-filters noticeboard-selected-filters-inline">
-                <strong>Selected Filters</strong>
-                <button type="button" className="noticeboard-reset-link" onClick={() => {
-                  setStatusFilter("all");
-                  setSearch("");
-                  setMobileGateOpen(true);
-                  setMobileStep(1);
-                  setMobileDraftStatus("");
-                  navigate("/achievements", { replace: true, state: routeState });
-                }}>
-                  Reset
+              <div className="noticeboard-mobile-chip-row">
+                <button type="button" className={statusFilter === "all" ? "noticeboard-mobile-chip is-active" : "noticeboard-mobile-chip"} onClick={() => setStatusFilter("all")}>
+                  All <span>{counts.all}</span>
+                </button>
+                <button type="button" className={statusFilter === "active" ? "noticeboard-mobile-chip is-green is-active" : "noticeboard-mobile-chip is-green"} onClick={() => setStatusFilter("active")}>
+                  Active <span>{counts.active}</span>
+                </button>
+                <button type="button" className={statusFilter === "paused" ? "noticeboard-mobile-chip is-green is-active" : "noticeboard-mobile-chip is-green"} onClick={() => setStatusFilter("paused")}>
+                  Paused <span>{counts.paused}</span>
                 </button>
               </div>
-              <div className="noticeboard-active-path">
-                <span className="ev-filter-chip">{statusFilter === "all" ? "All" : "Active"}</span>
-                <span className="ev-filter-chip">{statusFilter === "paused" ? "Paused" : "Active"}</span>
-              </div>
+
+              <button type="button" className="noticeboard-add-btn facilities-add-btn" onClick={() => navigate("/achievements/create_achievement", { state: routeState })} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for achievements" : ""}>
+                <span>Add Achievement</span>
+              </button>
+
               <label className="noticeboard-search-box">
                 <Search size={16} />
                 <input type="search" placeholder="Search achievement..." value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -740,7 +698,6 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                   <h3>{selectedAchievement.name}</h3>
                   <div className="noticeboard-hero-actions">
                     <span className={`noticeboard-status-pill ${getStatusTone(selectedAchievement.status)}`}>{selectedAchievement.status}</span>
-                    <button type="button" className="noticeboard-view-btn facilities-view-btn" onClick={() => setPreviewAchievement(selectedAchievement)}>View Details</button>
                     <div className="noticeboard-card-menu facilities-card-menu">
                       <button type="button" className="noticeboard-pencil-btn facilities-pencil-btn" onClick={() => setOpenActionMenuId((value) => (value === selectedAchievement.id ? "" : selectedAchievement.id))} disabled={!permissions.can_edit && !permissions.can_delete} aria-label="Open achievement actions">
                         <Pencil size={14} />
@@ -767,10 +724,6 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                 <div className="noticeboard-detail-box">
                   <span>Status</span>
                   <strong>{selectedAchievement.status}</strong>
-                </div>
-                <div className="noticeboard-detail-box">
-                  <span>Type</span>
-                  <strong>{selectedAchievement.type}</strong>
                 </div>
                 <div className="noticeboard-detail-box">
                   <span>Created Date</span>
@@ -913,7 +866,6 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                     <h3>{selectedAchievement.name}</h3>
                     <div className="noticeboard-hero-actions">
                       <span className={`noticeboard-status-pill ${getStatusTone(selectedAchievement.status)}`}>{selectedAchievement.status}</span>
-                      <button type="button" className="noticeboard-view-btn facilities-view-btn" onClick={() => setPreviewAchievement(selectedAchievement)}>View Details</button>
                     </div>
                   </div>
                   <div className="noticeboard-card-menu facilities-card-menu">
@@ -941,10 +893,6 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
                   <div className="noticeboard-detail-box">
                     <span>Status</span>
                     <strong>{selectedAchievement.status}</strong>
-                  </div>
-                  <div className="noticeboard-detail-box">
-                    <span>Type</span>
-                    <strong>{selectedAchievement.type}</strong>
                   </div>
                   <div className="noticeboard-detail-box">
                     <span>Created Date</span>

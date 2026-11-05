@@ -16,6 +16,13 @@ const QUICK_ACTION_MODULE_IDS = [
 ];
 const VISIBILITY_CACHE_TTL_MS = 60 * 1000;
 let visibilityCache = { trustId: null, value: true, timestamp: 0 };
+// Last card states per trust, so the Quick Actions page can paint instantly on
+// revisits and refresh in the background.
+const cardStatesCache = new Map();
+
+export function getCachedQuickActions(trustId) {
+  return cardStatesCache.get(String(trustId || "").trim()) || null;
+}
 
 export async function fetchQuickActionsByTrust(trustId) {
   const cleanTrustId = String(trustId || "").trim();
@@ -29,15 +36,17 @@ export async function fetchQuickActionsByTrust(trustId) {
     throw new Error(body.message || "Failed to fetch quick actions");
   }
 
-  return body.data || {};
+  const data = body.data || {};
+  cardStatesCache.set(cleanTrustId, data);
+  return data;
 }
 
-export async function hasVisibleQuickActionsModules(trustId) {
+export async function hasVisibleQuickActionsModules(trustId, { force = false } = {}) {
   const cleanTrustId = String(trustId || "").trim();
   if (!cleanTrustId) return true;
 
   const now = Date.now();
-  if (visibilityCache.trustId === cleanTrustId && now - visibilityCache.timestamp < VISIBILITY_CACHE_TTL_MS) {
+  if (!force && visibilityCache.trustId === cleanTrustId && now - visibilityCache.timestamp < VISIBILITY_CACHE_TTL_MS) {
     return visibilityCache.value;
   }
 

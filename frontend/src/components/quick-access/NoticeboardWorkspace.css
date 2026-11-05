@@ -1538,6 +1538,11 @@
   gap: 6px;
 }
 
+.facilities-basic-info-grid .noticeboard-name-field,
+.facilities-basic-info-grid .noticeboard-status-field {
+  grid-column: auto;
+}
+
 .noticeboard-start-date-field {
   grid-column: 1 / 2;
 }
@@ -2138,6 +2143,56 @@
   font-weight: 800;
 }
 
+.noticeboard-mobile-chip-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.noticeboard-mobile-chip {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 0 6px;
+  border: 1px solid #d8e3ff;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #3d4a61;
+  font-weight: 700;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.noticeboard-mobile-chip span {
+  background: #eef1fb;
+  color: #3d4a61;
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 0.72rem;
+  flex: 0 0 auto;
+}
+
+.noticeboard-mobile-chip.is-active {
+  background: #3551e8;
+  border-color: #3551e8;
+  color: #fff;
+}
+
+.noticeboard-mobile-chip.is-active span {
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+
+.noticeboard-mobile-chip.is-green.is-active {
+  background: #1f9d55;
+  border-color: #1f9d55;
+}
+
 .facilities-search-box {
   min-height: 46px;
   border-radius: 12px;
@@ -2516,6 +2571,12 @@
     grid-column: 1 / -1;
   }
 
+  .noticeboard-mobile-selected-filters {
+    display: grid;
+    gap: 10px;
+    padding: 12px 0 2px;
+  }
+
   .noticeboard-mobile-flow {
     display: grid;
     gap: 10px;
@@ -2589,77 +2650,6 @@
     color: #7b88a6;
   }
 
-  .noticeboard-mobile-selected-filters {
-    display: grid;
-    gap: 10px;
-    padding: 12px 0 2px;
-  }
-
-  .noticeboard-mobile-selected-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-
-  .noticeboard-mobile-selected-head h3 {
-    margin: 0;
-    font-size: 0.98rem;
-    color: #22335d;
-  }
-
-  .noticeboard-mobile-reset {
-    border: 0;
-    background: transparent;
-    color: #6a74e9;
-    font-weight: 800;
-    font-size: 0.84rem;
-    padding: 0;
-  }
-
-  .noticeboard-mobile-selected-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .selected-pill {
-    min-height: 30px;
-    padding: 0 10px;
-    border-radius: 999px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.74rem;
-    font-weight: 800;
-    border: 1px solid transparent;
-  }
-
-  .selected-pill.is-purple {
-    background: #eef0ff;
-    color: #5c53ea;
-    border-color: #cfd4ff;
-  }
-
-  .selected-pill.is-indigo {
-    background: #eef2ff;
-    color: #5165dd;
-    border-color: #d7defe;
-  }
-
-  .selected-pill.is-green {
-    background: #e9fff0;
-    color: #12914d;
-    border-color: #93dfb1;
-  }
-
-  .selected-crumb {
-    color: #94a0c4;
-    font-weight: 800;
-  }
-
-  .noticeboard-mobile-step,
   .noticeboard-mobile-option {
     min-height: 56px;
     border-radius: 16px;
@@ -2672,62 +2662,13 @@
     gap: 12px;
     font-weight: 700;
     color: #455d95;
+    cursor: pointer;
   }
 
   .noticeboard-mobile-option.is-active {
     background: #e9fff0;
     border-color: #93dfb1;
     color: #159447;
-  }
-
-  .noticeboard-mobile-option {
-    cursor: pointer;
-  }
-
-  .noticeboard-mobile-option-icon {
-    width: 34px;
-    height: 34px;
-    border-radius: 12px;
-    display: grid;
-    place-items: center;
-    font-size: 0.92rem;
-    flex: 0 0 auto;
-    background: #eef2ff;
-    color: #5165dd;
-  }
-
-  .noticeboard-mobile-option-icon.is-green {
-    background: #e8f9ef;
-    color: #12914d;
-  }
-
-  .noticeboard-mobile-option-icon.is-orange {
-    background: #fff0e4;
-    color: #ff8a1d;
-  }
-
-  .noticeboard-mobile-option-copy {
-    display: grid;
-    gap: 2px;
-    flex: 1 1 auto;
-    text-align: left;
-    min-width: 0;
-  }
-
-  .noticeboard-mobile-option-copy strong {
-    font-size: 0.92rem;
-    color: #22335d;
-  }
-
-  .noticeboard-mobile-option-copy small {
-    font-size: 0.76rem;
-    color: #7b88a6;
-  }
-
-  .noticeboard-mobile-option b {
-    min-width: 18px;
-    text-align: right;
-    color: inherit;
   }
 
 .noticeboard-flow-actions {
