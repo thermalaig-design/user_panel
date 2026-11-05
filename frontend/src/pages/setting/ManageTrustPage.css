@@ -1278,7 +1278,7 @@
   }
 
   .manage-trust-content {
-    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-columns: minmax(0, 1fr) 380px;
     gap: 24px;
   }
 
@@ -1459,4 +1459,30 @@
     color: #1c1917;
     cursor: pointer;
   }
+}
+
+/* Wider phone for the sidebar preview (the Theme page keeps its own size). */
+.manage-trust-app-preview .tlp-phone {
+  max-width: 360px;
+}
+
+.manage-trust-app-preview h2,
+.mt2-preview-sheet-body {
+  max-width: 100%;
+}
+
+@media (max-width: 480px) {
+  .mt2-preview-sheet-body {
+    width: min(100%, 380px);
+  }
+}
+
+/* The preview sits in a centred grid, which shrinks it to its content; give it the full column. */
+.manage-trust-app-preview .tlp-wrap {
+  width: 100%;
+  max-width: 295px;
+}
+
+.manage-trust-app-preview .tlp-phone {
+  max-width: none;
 }

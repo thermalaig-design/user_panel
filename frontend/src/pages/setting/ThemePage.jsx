@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { syncLoaderColor } from "../../utils/loaderTheme";
+import PageLoader from "../../components/common/PageLoader";
 import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Eye, Loader2, Menu, Palette, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
@@ -39,8 +40,12 @@ const FEATURE_LAYOUT_KEYS = {
   sponsors: "sponsors",
   marquee: "marquee",
   "app gallery": "App Gallery",
-  products: "Product"
+  products: "Product",
+  trustlist: "trustList"
 };
+// Keys older themes were saved with, mapped to the current key.
+const LEGACY_LAYOUT_KEYS = { Trustlist: "trustList" };
+const normalizeLayoutKey = (key) => LEGACY_LAYOUT_KEYS[key] || key;
 // Layout keys rendered as full-width home sections; any other feature is a
 // quick-action style tile.
 const SECTION_LAYOUT_KEYS = ["gallery", "sponsors", "marquee", "App Gallery", "Product", "Directory", "Member banner"];
@@ -159,7 +164,7 @@ function ThemeCard({ theme, active, trustName, layoutOptions, onView, onApply, o
   const orgName = trustName || "Org Name";
   const canEdit = theme.is_custom && theme.is_my;
   const optionKeys = new Set((layoutOptions || []).map((opt) => opt.key));
-  const cardHomeLayout = [...new Set(theme.home_layout || [])].filter((key) => optionKeys.has(key));
+  const cardHomeLayout = [...new Set((theme.home_layout || []).map(normalizeLayoutKey))].filter((key) => optionKeys.has(key));
 
   return (
     <article
@@ -621,8 +626,10 @@ function themeToFormValues(theme) {
     // Older saves (or a feature getting re-matched under a different alias)
     // could leave the same section key in here twice, which doubles its tile
     // in the editor/preview - dedupe on load so re-saving cleans it up.
-    homeLayout: [...new Set(savedLayout)],
-    homeLayoutModes: theme.home_layout_modes || {},
+    homeLayout: [...new Set(savedLayout.map(normalizeLayoutKey))],
+    homeLayoutModes: Object.fromEntries(
+      Object.entries(theme.home_layout_modes || {}).map(([key, value]) => [normalizeLayoutKey(key), value])
+    ),
     animations: theme.animations || {},
     customCss: theme.custom_css || ""
   };
@@ -1436,6 +1443,9 @@ export default function ThemePage() {
     }
   };
 
+  // Keep the loader up until the themes and the section options the cards use are both ready.
+  const pageLoading = loading || featuresStatus === "loading";
+
   const themeColor = getLoaderColor();
   const themeStyle = themeColor ? { "--ta": themeColor, "--ta-text": readableTextOn(themeColor) } : undefined;
 
@@ -1482,9 +1492,9 @@ export default function ThemePage() {
 
         {error ? <div className="theme-error">{error}</div> : null}
 
-        {loading ? <div className="theme-loading">Loading themes...</div> : null}
+        {pageLoading ? <PageLoader overlay /> : null}
 
-        {!loading && customThemes.length === 0 ? (
+        {!pageLoading && customThemes.length === 0 ? (
           <div className="theme-empty">
             <Palette size={24} />
             <h3>No themes found</h3>
@@ -1522,7 +1532,7 @@ export default function ThemePage() {
             <span>{formatTemplateCount(visibleThemes.length)}</span>
           </div>
           <div className="theme-grid">
-            {!loading
+            {!pageLoading
               ? visibleThemes.map((theme) => (
                   <ThemeCard
                     key={theme.id}
@@ -1537,7 +1547,7 @@ export default function ThemePage() {
                 ))
               : null}
           </div>
-          {!loading && visibleThemes.length === 0 ? (
+          {!pageLoading && visibleThemes.length === 0 ? (
             <div className="theme-empty-inline">
               {themeFilter === "all"
                 ? "No themes are available yet."
@@ -1590,9 +1600,10 @@ export default function ThemePage() {
             {(() => {
               const detailLayoutOptions = buildLayoutOptions(featuresStatus === "error" ? null : homeFeatures || []);
               const detailOptionKeys = new Set(detailLayoutOptions.map((opt) => opt.key));
+              const detailSavedLayout = [...new Set((detailTheme.home_layout || []).map(normalizeLayoutKey))];
               const detailHomeLayout = featuresStatus === "error"
-                ? detailTheme.home_layout || []
-                : (detailTheme.home_layout || []).filter((key) => detailOptionKeys.has(key));
+                ? detailSavedLayout
+                : detailSavedLayout.filter((key) => detailOptionKeys.has(key));
               return (
                 <div className="theme-detail-preview">
                   <ThemeLivePreview
