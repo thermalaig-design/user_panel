@@ -2,6 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Edit2, Image as ImageIcon, Menu } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
+import BoxLoader from "../../components/common/BoxLoader";
+
+// Warm the edit page's chunk so Edit opens without the route loader.
+const preloadCreatePage = () => import("./ProductCreatePage");
 import { api } from "../../lib/apiClient";
 import { getCachedSnapshot, setCachedSnapshot } from "../../lib/catalogSnapshotCache";
 import { usePermissions } from "../../context/PermissionsContext";
@@ -66,6 +70,10 @@ function ProductDetailPage() {
   const [heroIndex, setHeroIndex] = useState(0);
 
   useEffect(() => {
+    preloadCreatePage();
+  }, []);
+
+  useEffect(() => {
     let active = true;
     async function load() {
       setLoading(true);
@@ -119,6 +127,8 @@ function ProductDetailPage() {
   const images = useMemo(() => (product?.images || []).filter((img) => img?.image_url && img.status !== "inactive"), [product]);
   const activeIndex = images.length ? Math.min(heroIndex, images.length - 1) : 0;
   const isActive = String(product?.status || "").toLowerCase() === "active";
+  const isVariantProduct = Boolean((snapshot.products || []).find((item) => String(item.id) === String(productId))?.rootProductId);
+  const variantCount = (snapshot.products || []).filter((item) => String(item.rootProductId ?? "") === String(productId)).length;
   const pricing = product?.pricing;
   const breakdown = pricing ? calcPriceBreakdown(pricing) : null;
   const memberPrice = pricing?.member_price ? parseFloat(pricing.member_price) : null;
@@ -150,7 +160,11 @@ function ProductDetailPage() {
       )}
     >
       <section className="products-shell" style={themeStyle}>
-        {loading ? <div className="products-empty">Loading details...</div> : null}
+        {loading ? (
+          <div className="pd-loading">
+            <BoxLoader title="Loading product" steps={["Fetching product details…", "Loading product images…", "Preparing details…"]} style={themeStyle} />
+          </div>
+        ) : null}
         {!loading && error ? <div className="products-error">{error}</div> : null}
 
         {!loading && !error && product ? (
@@ -185,9 +199,11 @@ function ProductDetailPage() {
                     className="pm2-btn primary pd-edit"
                     onClick={() =>
                       navigate("/products/create", {
-                        state: { editProductId: product.id ?? productId, returnTo: location.pathname },
+                        state: { editProductId: product.id ?? productId, initialProduct: product, returnTo: location.pathname },
                       })
                     }
+                    onMouseEnter={preloadCreatePage}
+                    onFocus={preloadCreatePage}
                     disabled={!permissions.can_edit}
                     title={!permissions.can_edit ? "You do not have edit access for products" : ""}
                   >
@@ -196,6 +212,19 @@ function ProductDetailPage() {
                   </button>
                 </div>
                 {categoryPath ? <p>{categoryPath}</p> : null}
+                {!isVariantProduct ? (
+                  <p className="pd-variants-line">
+                    Variants ({variantCount}){" "}
+                    <button
+                      type="button"
+                      className="pd-variants-link"
+                      onClick={() => navigate(`/products/${encodeURIComponent(product.id ?? productId)}/variants`, { state: { productId: product.id ?? productId, returnTo: location.pathname } })}
+                      disabled={!permissions.can_edit}
+                    >
+                      Manage variants
+                    </button>
+                  </p>
+                ) : null}
                 <span className={isActive ? "pm2-status on" : "pm2-status"}>
                   <i aria-hidden="true" />
                   {isActive ? "Active" : product.status || "Inactive"}
@@ -225,7 +254,7 @@ function ProductDetailPage() {
                     <strong>+ Rs {breakdown.gstAmt.toFixed(2)}</strong>
                   </div>
                   <div className="pm2-price-total">
-                    <span>Members pay</span>
+                    <span>Customer pays</span>
                     <strong>Rs {payable.toFixed(2)}</strong>
                   </div>
                 </div>

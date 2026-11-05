@@ -13,7 +13,24 @@ import "./ProductsPage.css";
 import { goBack } from "../../utils/navigation";
 import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 
-const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
+// Warm the edit page's chunk so Edit opens without the route loader.
+const preloadCreatePage = () => import("./ProductCreatePage");
+
+// One entry per attribute, with all of its values (size: M, L, XL), in first-seen order.
+function groupSpecsByAttribute(specs) {
+  const groups = new Map();
+  for (const spec of specs || []) {
+    const value = String(spec.value ?? "").trim();
+    if (!value) continue;
+    const key = String(spec.attribute_id);
+    if (!groups.has(key)) groups.set(key, { attributeId: spec.attribute_id, values: [] });
+    const { values } = groups.get(key);
+    if (!values.some((existing) => existing.toLowerCase() === value.toLowerCase())) values.push(value);
+  }
+  return [...groups.values()];
+}
+
+const DEFAULT_PERMISSIONS ={ can_view: true, can_add: true, can_edit: true, can_delete: true };
 
 function readSelectedTrust() {
   try {
@@ -149,8 +166,16 @@ function ProductListPage() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const [previewProduct, setPreviewProduct] = useState(null);
+
+  useEffect(() => {
+    if (previewProduct) preloadCreatePage();
+  }, [previewProduct]);
   const [previewDetails, setPreviewDetails] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  // Details already fetched this visit, so reopening a card shows them at once
+  // while a fresh copy loads in the background.
+  const previewCacheRef = useRef(new Map());
+  const previewIdRef = useRef(null);
   const [previewError, setPreviewError] = useState("");
   const [heroIndex, setHeroIndex] = useState(0);
   const [zoomIndex, setZoomIndex] = useState(null);
@@ -264,6 +289,8 @@ function ProductListPage() {
   );
 
   const productCards = useMemo(
+    // Variants (rootProductId set) are shown as their own cards for now.
+    // () => (snapshot.products || []).filter((product) => !product.rootProductId).map((product) => ({
     () => (snapshot.products || []).map((product) => ({
       ...product,
       categoryName: categoryShortNameById.get(String(product.categoryId)) || "Unassigned category",
@@ -357,20 +384,24 @@ function ProductListPage() {
       window.history.pushState({ productPreview: true }, "");
       modalHistoryPushedRef.current = true;
     }
+    const key = String(product.id);
+    const cached = previewCacheRef.current.get(key) || null;
+    previewIdRef.current = key;
     setPreviewProduct(product);
-    setPreviewDetails(null);
+    setPreviewDetails(cached);
     setPreviewError("");
     setHeroIndex(0);
     setZoomIndex(null);
-    setPreviewLoading(true);
+    setPreviewLoading(!cached);
     try {
       const result = await api.getProduct(product.id);
       if (!result?.ok) throw new Error(result?.message || "Failed to load product details.");
-      setPreviewDetails(result.product);
+      previewCacheRef.current.set(key, result.product);
+      if (previewIdRef.current === key) setPreviewDetails(result.product);
     } catch (e) {
-      setPreviewError(e.message || "Failed to load product details.");
+      if (previewIdRef.current === key && !cached) setPreviewError(e.message || "Failed to load product details.");
     } finally {
-      setPreviewLoading(false);
+      if (previewIdRef.current === key) setPreviewLoading(false);
     }
   };
 
@@ -379,6 +410,7 @@ function ProductListPage() {
       modalHistoryPushedRef.current = false;
       window.history.back();
     }
+    previewIdRef.current = null;
     setPreviewProduct(null);
     setPreviewDetails(null);
     setPreviewError("");
@@ -391,6 +423,7 @@ function ProductListPage() {
 
     const onPopState = () => {
       modalHistoryPushedRef.current = false;
+      previewIdRef.current = null;
       setPreviewProduct(null);
       setPreviewDetails(null);
       setPreviewError("");
@@ -440,6 +473,8 @@ function ProductListPage() {
       setPreviewDetails((prev) =>
         prev && String(prev.id) === String(product.id) ? { ...prev, status: updatedStatus } : prev,
       );
+      const cachedDetails = previewCacheRef.current.get(String(product.id));
+      if (cachedDetails) previewCacheRef.current.set(String(product.id), { ...cachedDetails, status: updatedStatus });
       invalidateSnapshotCache(trustId);
       toast.success(updatedIsActive ? "Product activated successfully." : "Product deactivated successfully.", STATUS_TOAST_OPTIONS);
     } catch (e) {
@@ -676,7 +711,7 @@ function ProductListPage() {
               <div className="products-list-grid">
                 <button
                   type="button"
-                  className="products-list-card products-list-card-add"
+                  className="products-list-card products-list-card-add" style={filterThemeStyle}
                   onClick={() => navigate("/products/create", { state: { returnTo: "/products/list" } })}
                   disabled={!permissions.can_add}
                   title={!permissions.can_add ? "You do not have add access for products" : "Add Product"}
@@ -704,7 +739,7 @@ function ProductListPage() {
                       {currentPage === 1 ? (
                         <button
                           type="button"
-                          className="products-list-card products-list-card-add"
+                          className="products-list-card products-list-card-add" style={filterThemeStyle}
                           onClick={() => navigate("/products/create", { state: { returnTo: "/products/list" } })}
                           disabled={!permissions.can_add}
                           title={!permissions.can_add ? "You do not have add access for products" : "Add Product"}
@@ -750,7 +785,7 @@ function ProductListPage() {
                         </article>
                       ))}
                     </div>
-                    <div className="products-pagination">
+                    <div className="products-pagination" style={filterThemeStyle}>
                       <button
                         type="button"
                         className="products-pagination-btn"
@@ -886,7 +921,7 @@ function ProductListPage() {
                               <strong>+ Rs {b.gstAmt.toFixed(2)}</strong>
                             </div>
                             <div className="pm2-price-total">
-                              <span>Members pay</span>
+                              <span>Customer pays</span>
                               <strong>Rs {pay.toFixed(2)}</strong>
                             </div>
                           </div>
@@ -895,10 +930,10 @@ function ProductListPage() {
                     : null}
 
                   <div className="pm2-grid">
-                    {(previewDetails?.specs || []).map((spec) => (
-                      <div key={spec.attribute_id}>
-                        <span>{attributeNameById.get(String(spec.attribute_id)) || "Attribute"}</span>
-                        <strong>{spec.value}</strong>
+                    {groupSpecsByAttribute(previewDetails?.specs).map((group) => (
+                      <div key={group.attributeId}>
+                        <span>{attributeNameById.get(String(group.attributeId)) || "Attribute"}</span>
+                        <strong>{group.values.join(", ")}</strong>
                       </div>
                     ))}
                     {previewDetails?.subscription ? (
@@ -944,6 +979,8 @@ function ProductListPage() {
                       state: { editProductId: previewProduct.id, returnTo: "/products/list" },
                     })
                   }
+                  onMouseEnter={preloadCreatePage}
+                  onFocus={preloadCreatePage}
                   disabled={!permissions.can_edit}
                   title={!permissions.can_edit ? "You do not have edit access for products" : ""}
                 >

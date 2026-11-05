@@ -1,0 +1,522 @@
+/* Product variants page (desktop table). */
+.products-shell.pv-shell {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: none;
+}
+
+.pv-card {
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid #efe6d8;
+  border-radius: 18px;
+  background: #fff;
+}
+
+.pv-card h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #1a1a1a;
+}
+
+.pv-card p {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: #57534e;
+}
+
+/* Parent product summary */
+.pv-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.pv-head-img,
+.pv-img {
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #f1ebde;
+  color: #a8a29e;
+}
+
+.pv-head-img {
+  width: 64px;
+  height: 64px;
+}
+
+.pv-img {
+  width: 44px;
+  height: 44px;
+}
+
+.pv-head-img img,
+.pv-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pv-head-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.pv-head-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pv-status {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #fde8e8;
+  color: #b42318;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.pv-status.on {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.pv-head-pay {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  text-align: right;
+}
+
+.pv-head-pay span {
+  font-size: 0.72rem;
+  color: #57534e;
+}
+
+.pv-head-pay strong {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #0f6b4d;
+}
+
+/* Toolbar */
+.pv-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.pv-toolbar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
+
+.pv-draft {
+  padding: 5px 12px;
+  border: 1px solid #f3dca2;
+  border-radius: 999px;
+  background: #fff7dc;
+  color: #8a5a00;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pv-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid #e2d6c3;
+  border-radius: 12px;
+  background: #fff;
+  color: #1a1a1a;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pv-btn.primary {
+  border-color: var(--ta, #2563eb);
+  background: var(--ta, #2563eb);
+  color: var(--ta-text, #fff);
+}
+
+.pv-cols {
+  position: relative;
+}
+
+.pv-cols-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: grid;
+  min-width: 190px;
+  max-height: 320px;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid #e2d6c3;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+}
+
+.pv-cols-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.pv-cols-item:hover {
+  background: #faf5ec;
+}
+
+.pv-cols-item.fixed {
+  color: #78716c;
+  cursor: default;
+}
+
+/* Table. The bottom padding leaves room for the GST dropdown on the last row. */
+.pv-table-wrap {
+  max-height: calc(100vh - 340px);
+  min-height: 320px;
+  overflow: auto;
+  padding-bottom: 110px;
+  overscroll-behavior: contain;
+}
+
+.pv-table {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: collapse;
+}
+
+.pv-table th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 10px 12px;
+  background: #f6efe3;
+  color: #57534e;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pv-table th:first-child {
+  border-radius: 10px 0 0 10px;
+}
+
+.pv-table th:last-child {
+  border-radius: 0 10px 10px 0;
+}
+
+.pv-table td {
+  min-width: 120px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #f1e9db;
+  font-size: 0.84rem;
+  vertical-align: middle;
+}
+
+.pv-table td:nth-child(2) {
+  min-width: 70px;
+}
+
+.pv-table td:last-child {
+  min-width: 48px;
+}
+
+.pv-base td {
+  background: #faf6ee;
+}
+
+.pv-chip {
+  display: block;
+  width: max-content;
+  margin-top: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #e8dfcf;
+  color: #57534e;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.pv-price-line,
+.pv-sub {
+  display: block;
+  margin-top: 2px;
+  color: #78716c;
+  font-size: 0.74rem;
+}
+
+.pv-pays,
+.pv-pays-inline {
+  color: #0f6b4d;
+  font-weight: 800;
+}
+
+.pv-pays {
+  display: block;
+  margin-top: 2px;
+}
+
+.pv-muted {
+  color: #a8a29e;
+}
+
+.pv-input {
+  width: 100%;
+  min-width: 100px;
+  padding: 9px 12px;
+  border: 1px solid #e2d6c3;
+  border-radius: 10px;
+  background: #fff;
+  color: #1a1a1a;
+  font: inherit;
+  font-size: 0.84rem;
+}
+
+.pv-input:focus {
+  border-color: var(--ta, #2563eb);
+  outline: none;
+}
+
+.pv-trash {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #b42318;
+  cursor: pointer;
+}
+
+.pv-trash:hover {
+  background: #fde8e8;
+}
+
+.pv-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1.5px dashed #d8cbb4;
+  border-radius: 12px;
+  background: #fffdf8;
+  color: #57534e;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pv-add:hover {
+  border-color: var(--ta, #2563eb);
+  color: var(--ta, #2563eb);
+}
+
+/* Keep the Name column in view while scrolling sideways. */
+.pv-table th:first-child,
+.pv-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #fff;
+}
+
+.pv-table th:first-child {
+  z-index: 4;
+  background: #f6efe3;
+}
+
+.pv-base td:first-child {
+  background: #faf6ee;
+}
+
+/* Image cell + manager */
+.pv-img-btn {
+  display: inline-block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.pv-img {
+  position: relative;
+}
+
+.pv-img-count {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 1px 5px;
+  border-radius: 8px 0 0 0;
+  background: rgba(28, 25, 23, 0.78);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.pv-row-error td {
+  background: #fff5f5;
+}
+
+.pv-save-error {
+  margin: 0 0 12px;
+}
+
+.pv-success {
+  width: min(360px, 100%);
+  text-align: center;
+}
+
+.pv-success-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 10px;
+  border-radius: 50%;
+  background: #e6f4ee;
+  color: #0f6b4d;
+}
+
+.pv-success h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+
+.pv-success p {
+  margin: 0 0 16px;
+  color: #6b6560;
+  font-size: 14px;
+}
+
+.pv-success-btn {
+  min-width: 120px;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ta, #0f6b4d);
+  color: var(--ta-text, #fff);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pv-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(28, 25, 23, 0.45);
+}
+
+.pv-modal {
+  width: min(560px, 100%);
+  max-height: 85vh;
+  overflow: auto;
+  padding: 18px;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.pv-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.pv-modal-head h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.pv-modal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
+}
+
+.pv-modal-item,
+.pv-modal-add {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #f1ebde;
+}
+
+.pv-modal-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pv-modal-item .pv-trash {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.pv-modal-badge {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--ta, #2563eb);
+  color: var(--ta-text, #fff);
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.pv-modal-add {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  border: 1px dashed #d6cdb8;
+  color: #57534e;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pv-modal-note {
+  margin: 12px 0 0;
+  color: #78716c;
+  font-size: 0.78rem;
+}
