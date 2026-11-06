@@ -2,6 +2,15 @@ import { Router } from "express";
 import multer from "multer";
 import { supabaseAdmin } from "../supabaseAdmin.js";
 import { processImage } from "../lib/imageProcessor.js";
+import {
+  BULK_RPC_NAME,
+  MAX_BULK_FILES,
+  groupBulkFiles,
+  mapBulkRpcResult,
+  parseBulkProducts,
+  toRpcProduct,
+  validateBulkProducts,
+} from "../lib/bulkProducts.js";
 import { requireAuth } from "../middleware/authMiddleware.js";
 import { ensureTrustAccess, getCategoryTrustId, getProductTrustId } from "../middleware/trustAccess.js";
 import { ensureFeatureAccess, ensureModuleEnabledForTrust, resolveFeatureId } from "../services/permissionService.js";
@@ -762,6 +771,134 @@ router.post("/:parentId/variants/bulk", uploadVariantImageFiles, async (req, res
   }
 });
 
+// ---------------------------------------------------------------------------
+// Bulk create of standalone products: POST /api/products/bulk (multipart)
+//   products                 JSON array of product rows, each with a unique tempId
+//   productImages__<tempId>  that product's images, primary first
+// ---------------------------------------------------------------------------
+
+// Same 5MB-per-image limit and image/* rule as `upload`, but a non-image is rejected
+// instead of silently dropped, and the total file count is capped.
+const bulkUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: MAX_BULK_FILES },
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype.startsWith("image/")) return cb(null, true);
+    cb(Object.assign(new Error(`${file.originalname}: only image files are allowed.`), { code: "INVALID_IMAGE_TYPE" }));
+  },
+});
+
+function uploadBulkProductFiles(req, res, next) {
+  bulkUpload.any()(req, res, (error) => {
+    if (!error) return next();
+    const message =
+      error.code === "LIMIT_FILE_SIZE" ? "Each image must be 5MB or smaller."
+      : error.code === "LIMIT_FILE_COUNT" ? `Too many images (at most ${MAX_BULK_FILES} per request).`
+      : error.message || "Invalid upload.";
+    res.status(400).json({ ok: false, success: false, message });
+  });
+}
+
+// The trust comes from the products' categories (same source the single-product create route
+// uses): every category must exist and belong to one trust the user can access.
+async function resolveBulkTrust(req, res, rows) {
+  const categoryIds = [...new Set(rows.map((row) => normalizeId(row.category_id)))];
+  const { data, error } = await supabaseAdmin.from("product_categories").select("id, trust_id").in("id", categoryIds);
+  if (error) {
+    res.status(500).json({ ok: false, success: false, message: error.message });
+    return null;
+  }
+  if ((data || []).length !== categoryIds.length) {
+    res.status(400).json({ ok: false, success: false, message: "One or more categories do not exist." });
+    return null;
+  }
+  const trustIds = [...new Set(data.map((category) => String(category.trust_id)))];
+  if (trustIds.length !== 1) {
+    res.status(400).json({ ok: false, success: false, message: "All products must belong to the same trust." });
+    return null;
+  }
+  if (!(await ensureTrustAccess(req, res, trustIds[0]))) return null;
+  return trustIds[0];
+}
+
+router.post("/bulk", uploadBulkProductFiles, async (req, res) => {
+  const fail = (status, message, extra = {}) => res.status(status).json({ ok: false, success: false, message, ...extra });
+  const pathsByTempId = new Map();
+  const allPaths = () => [...pathsByTempId.values()].flat();
+  try {
+    // Permission first: nothing is uploaded or sent to the RPC for a user who can't add products.
+    if (!(await ensureProductPermission(req, res, "add"))) return;
+
+    const { rows, error: parseError } = parseBulkProducts(req.body?.products);
+    if (parseError) return fail(400, parseError);
+    const validationError = validateBulkProducts(rows);
+    if (validationError) return fail(400, validationError);
+
+    const trustId = await resolveBulkTrust(req, res, rows);
+    if (!trustId) return;
+
+    const { filesByTempId, error: fileError } = groupBulkFiles(req.files, rows);
+    if (fileError) return fail(400, fileError);
+
+    console.log(
+      `Bulk product save: ${rows.length} product(s)`,
+      rows.map((row) => `${row.tempId.trim()}:${filesByTempId.get(row.tempId.trim()).length} image(s)`).join(", "),
+    );
+
+    const rpcProducts = [];
+    for (const [index, row] of rows.entries()) {
+      const tempId = row.tempId.trim();
+      const images = [];
+      pathsByTempId.set(tempId, []);
+      for (const [fileIndex, file] of filesByTempId.get(tempId).entries()) {
+        let processed;
+        try {
+          processed = await processImage(file);
+        } catch (processError) {
+          await removeStoragePaths(allPaths());
+          return fail(400, `${file.originalname}: ${processError.message || "Could not process image."}`);
+        }
+        const path = `products/bulk/${safePathSegment(tempId)}/${Date.now()}-${Math.random().toString(36).slice(2)}.${processed.ext}`;
+        const { error: uploadError } = await supabaseAdmin.storage
+          .from(PRODUCT_IMAGE_BUCKET)
+          .upload(path, processed.buffer, { contentType: processed.mimetype, upsert: false });
+        if (uploadError) {
+          await removeStoragePaths(allPaths());
+          return fail(500, `${file.originalname}: ${uploadError.message}`);
+        }
+        pathsByTempId.get(tempId).push(path);
+        const { data: urlData } = supabaseAdmin.storage.from(PRODUCT_IMAGE_BUCKET).getPublicUrl(path);
+        images.push({ image_url: urlData?.publicUrl, size: processed.sizeKb, sort_order: fileIndex, status: "active" });
+      }
+      rpcProducts.push(toRpcProduct(row, index, images));
+    }
+
+    // The single RPC call for the whole batch. No per-product fallback: if the function is
+    // missing or fails, that error is returned as is. Both a transport `error` and a logical
+    // `data.success === false` are failures and trigger the same cleanup.
+    const { data, error } = await supabaseAdmin.rpc(BULK_RPC_NAME, { p_trust_id: trustId, p_payload: { products: rpcProducts } });
+    if (error || data?.success === false) {
+      await removeStoragePaths(allPaths());
+      const detail = data?.error || error?.message;
+      console.error(`Bulk product save failed (${rows.length} product(s)): ${detail || data?.message}`);
+      const duplicate = isDuplicateCodeMessage(`${detail || ""} ${data?.message || ""}`);
+      return fail(duplicate ? 409 : 500, duplicate ? "A product code is already in use." : data?.message || detail || "Unable to save products", { error: detail });
+    }
+
+    const mapped = mapBulkRpcResult(data, rows);
+    if (mapped.failedCount > 0) {
+      // Only the images of products that did not save are orphaned.
+      await removeStoragePaths(mapped.results.filter((r) => r.status === "failed").flatMap((r) => pathsByTempId.get(r.tempId) || []));
+      return fail(422, "Some products could not be saved.", { savedCount: mapped.savedCount, failedCount: mapped.failedCount, results: mapped.results });
+    }
+    res.json({ ok: true, success: true, savedCount: mapped.savedCount, results: mapped.results });
+  } catch (error) {
+    await removeStoragePaths(allPaths());
+    console.error("Bulk product save failed:", error);
+    if (!res.headersSent) fail(500, error.message || "Unable to save products.");
+  }
+});
+
 router.get("/:parentId/variants", async (req, res) => {
   const parentId = normalizeId(req.params.parentId);
   const trustId = await resolveAccessibleProductTrust(req, res, parentId);
@@ -787,14 +924,17 @@ router.get("/:parentId/variants", async (req, res) => {
   });
   if (catalogError) return res.status(500).json({ ok: false, message: catalogError.message });
   if (!catalog?.success) return res.status(500).json({ ok: false, message: catalog?.error || "Failed to load attributes." });
-  const category = (catalog.categories || []).find((item) => String(item.id) === String(detail.product.category_id));
-  const attributes = (category?.attributes_schema || []).map((attr) => ({
-    id: attr.id,
-    category_id: category.id,
-    attribute_name: attr.attribute_name,
-    status: attr.status ?? "active",
-    attribute_type: attr.attribute_type ?? "display",
-  }));
+  // Spec values can point at attributes defined on any category in the hierarchy, so
+  // resolve names from every category, not just the product's own.
+  const attributes = (catalog.categories || []).flatMap((category) =>
+    (category.attributes_schema || []).map((attr) => ({
+      id: attr.id,
+      category_id: category.id,
+      attribute_name: attr.attribute_name,
+      status: attr.status ?? "active",
+      attribute_type: attr.attribute_type ?? "display",
+    })),
+  );
 
   const { data: children, error: childrenError } = await supabaseAdmin
     .from("product_catalog")
