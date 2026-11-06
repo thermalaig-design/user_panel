@@ -33,6 +33,7 @@ import purchasesRoutes from "./routes/purchases.js";
 import quickActionsRoutes from "./routes/quickActionsRoutes.js";
 import themeRoutes from "./routes/themeRoutes.js";
 import trustRoutes from "./routes/trustRoutes.js";
+import collaboratorsRoutes from "./routes/collaboratorsRoutes.js";
 
 dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
@@ -94,6 +95,7 @@ app.get("/api/health", (req, res) => {
 });
 
 app.use("/api/trusts", trustRoutes);
+app.use("/api/collaborators", collaboratorsRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/achievements", achievementsRoutes);
 app.use("/api/app-display", appDisplayRoutes);
