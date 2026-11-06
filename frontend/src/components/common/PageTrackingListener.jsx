@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { useLocation } from "react-router-dom";
+import { matchPath, useLocation } from "react-router-dom";
+import { PAGE_TRACKING_MANIFEST } from "../../config/pageTrackingManifest";
 import {
   ensureRoutesRegistered,
   flushActivityQueue,
@@ -18,6 +19,18 @@ function normalizeRoute(pathname) {
   if (!pathname) return "/";
   if (pathname.length > 1 && pathname.endsWith("/")) return pathname.slice(0, -1);
   return pathname;
+}
+
+// Exact pathname first; otherwise match dynamic patterns (":param") from the manifest.
+function resolvePageId(map, route) {
+  if (!map) return null;
+  if (map[route] != null) return map[route];
+  for (const entry of PAGE_TRACKING_MANIFEST) {
+    if (entry.route.includes(":") && map[entry.route] != null && matchPath({ path: entry.route, end: true }, route)) {
+      return map[entry.route];
+    }
+  }
+  return null;
 }
 
 // Always-mounted, renders nothing. Registers this panel's routes once, then
@@ -66,7 +79,7 @@ function PageTrackingListener() {
     lastTrackedRef.current = { route, at: now };
 
     const map = routeMapRef.current;
-    const pageId = map?.[route];
+    const pageId = resolvePageId(map, route);
     if (pageId != null) {
       queueActivity({ pageId, route });
     } else {
@@ -74,7 +87,7 @@ function PageTrackingListener() {
       // resolve it once and queue late rather than silently dropping the view.
       ensureRoutesRegistered().then((resolvedMap) => {
         routeMapRef.current = resolvedMap;
-        const resolvedPageId = resolvedMap?.[route];
+        const resolvedPageId = resolvePageId(resolvedMap, route);
         if (resolvedPageId != null) queueActivity({ pageId: resolvedPageId, route });
       });
     }
