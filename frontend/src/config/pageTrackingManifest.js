@@ -1,15 +1,16 @@
 // Static registry of every real (non-redirect, non-dynamic) route this panel
 // serves, used to self-register routes with the page_tracking_rpc backend and
 // to resolve the current location to a page_id for activity tracking. Dynamic
-// param routes (":noticeId", ":folderId", ...) are intentionally excluded —
-// activity tracking below only does exact pathname matches.
+// param routes are excluded unless listed here as a pattern (e.g.
+// "/products/:productId/variants"); the listener tries an exact pathname match
+// first, then falls back to matching these patterns.
 //
 // Keep in sync with frontend/src/routes/AppRoutes.jsx. Bump MANIFEST_VERSION
 // whenever a route is added/removed/renamed so cached clients resync instead
 // of trusting a stale route->page_id map forever.
 
 export const PAGE_TRACKING_PLATFORM = "user_panel";
-export const MANIFEST_VERSION = "2";
+export const MANIFEST_VERSION = "3";
 
 export const PAGE_TRACKING_MANIFEST = [
   { route: "/home", name: "Home", module: "Home" },
@@ -48,7 +49,11 @@ export const PAGE_TRACKING_MANIFEST = [
   { route: "/products/category-hierarchy", name: "Category Hierarchy", module: "Product" },
   { route: "/products/list", name: "Product List", module: "Product" },
   { route: "/products/app-display", name: "App Display", module: "Product" },
+  { route: "/products/bulk-upload", name: "Bulk Upload", module: "Product" },
+  // Dynamic: the listener matches real paths (e.g. /products/42/variants) against this pattern.
+  { route: "/products/:productId/variants", name: "Product Variants", module: "Product" },
   { route: "/products/purchase-details", name: "Purchase Details", module: "Order History" },
+  { route: "/collaborators", name: "Collaborators", module: "Collaborators" },
   { route: "/sales-engine", name: "Sales Engine", module: "Sales Engine" },
   { route: "/sales-engine/create", name: "Create Campaign", module: "Sales Engine" },
   { route: "/members", name: "Members", module: "Members" },
