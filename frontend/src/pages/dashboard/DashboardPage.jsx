@@ -29,7 +29,7 @@ const HOME_MODULE_IDS = ["sponsor", "gallery", "notifications"];
 const UPDATE_ACTIONS = [
   { key: "products", title: "Products", subtitle: "Add or manage products", icon: Package, tone: "teal", to: "/products/app-display", moduleId: "products" },
   { key: "look", title: "App Look", subtitle: "Logo, name, theme", icon: Palette, tone: "purple", to: "/setting" },
-  { key: "home", title: "Home Screen", subtitle: "Banners, gallery, sponsors", icon: House, tone: "red", to: "/home" },
+  { key: "home", title: "Home Screen", subtitle: "Notifications, gallery, sponsors", icon: House, tone: "red", to: "/home" },
   { key: "post", title: "Post Update", subtitle: "Notice, event, achievement", icon: SquarePen, tone: "green", to: "/quick-access" },
   { key: "features", title: "Features", subtitle: "Show or hide sections", icon: LayoutGrid, tone: "amber", to: "/setting/features-control" },
   { key: "sales", title: "Sales Engine", subtitle: "Campaigns and outreach", icon: Rocket, tone: "pink", to: "/sales-engine", moduleId: "sales-engine" }
@@ -696,10 +696,11 @@ function DashboardPage() {
               <KpiCard
                 icon={UserSquare2}
                 tone="teal"
-                label="Panel Users"
+                label="Collaborators"
                 value={displayValue(dashboard?.panel_users || 0, showLoadingState)}
                 animate={animateCounts && !showLoadingState}
-                pill="Linked to panel"
+                pill="App Manager Users"
+                onClick={() => navigate("/collaborators")}
               />
               <KpiCard
                 icon={Download}
