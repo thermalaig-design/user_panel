@@ -97,7 +97,7 @@ export default function FilterSelect({ id, value, options, onChange, ariaLabel, 
                   role="option"
                   aria-selected={isSelected}
                   data-active={index === activeIndex}
-                  className={`fsel-option ${isSelected ? "selected" : ""} ${index === activeIndex ? "active" : ""}`}
+                  className={`fsel-option ${isSelected ? "selected" : ""} ${index === activeIndex ? "active" : ""} ${option.className || ""}`}
                   onMouseEnter={() => setActiveIndex(index)}
                   onClick={() => choose(option)}
                 >
