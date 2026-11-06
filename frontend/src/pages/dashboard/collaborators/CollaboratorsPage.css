@@ -1081,3 +1081,35 @@
   color: #b3261e;
   font-size: 0.82rem;
 }
+
+/* Phone: keep the loading state compact so the page doesn't start tall and then shrink */
+@media (max-width: 768px) {
+  .collab-page {
+    min-height: 0;
+  }
+
+  .collab-list .ld-inline {
+    min-height: 0;
+    width: auto;
+    padding: 4px 0;
+  }
+
+  .collab-list .ld-stack {
+    flex-direction: row;
+    gap: 10px;
+  }
+
+  .collab-list .ld-morph {
+    width: 20px;
+    height: 20px;
+  }
+
+  .collab-list .ld-line {
+    display: none;
+  }
+
+  .collab-placeholder {
+    min-height: 0;
+    padding: 20px 16px;
+  }
+}
