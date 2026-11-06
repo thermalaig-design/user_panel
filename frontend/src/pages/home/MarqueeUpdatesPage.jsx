@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Menu, X } from "lucide-react";
+import { ArrowLeft, Megaphone, Menu, Pencil, Plus, Star, Trash2, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import {
@@ -12,6 +12,16 @@ import {
 import { readModuleCache, writeModuleCache } from "../../utils/moduleCache";
 import "./MarqueeUpdatesPage.css";
 import { goBack } from "../../utils/navigation";
+import { fetchAppliedTheme, getLoaderColor } from "../../utils/loaderTheme";
+
+// Same background rule the Theme page preview uses for the marquee strip.
+function marqueeBackground(group, fallback) {
+  const c1 = group?.bg_color_1 || fallback;
+  const c2 = group?.bg_color_2 || c1;
+  if (c1 === c2) return c1;
+  if (group?.gradient_type === "radial") return `radial-gradient(circle at top left, ${c1}, ${c2})`;
+  return `linear-gradient(90deg, ${c1}, ${c2})`;
+}
 
 function getSelectedTrustId() {
   try {
@@ -70,6 +80,27 @@ function MarqueeUpdatesPage() {
   const [formMode, setFormMode] = useState("create");
   const [formState, setFormState] = useState(initialForm);
   const overlayMouseDownRef = useRef(false);
+  const [themeConfig, setThemeConfig] = useState(null);
+
+  useEffect(() => {
+    if (!trustId) return undefined;
+    let cancelled = false;
+    fetchAppliedTheme(trustId)
+      .then((theme) => {
+        if (!cancelled) setThemeConfig(theme?.theme_config || null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [trustId]);
+
+  const themeColor = themeConfig?.primary_color || getLoaderColor() || "#15803d";
+  const marqueeConfig = themeConfig?.marquee || {};
+  const marqueeStyle = {
+    background: marqueeBackground(marqueeConfig, themeColor),
+    color: marqueeConfig.text_color || "#ffffff"
+  };
   const cacheKey = useMemo(() => `marquee:${trustId}:${userId}`, [trustId, userId]);
   const cachedPayload = useMemo(() => readModuleCache(cacheKey, MARQUEE_CACHE_AGE), [cacheKey]);
 
@@ -260,8 +291,9 @@ function MarqueeUpdatesPage() {
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
+            <span className="mq-dk mq-crumb">Home</span>
             <h2>Marquee</h2>
-            <p>Manage scrolling marquee announcements</p>
+            <p className="mq-m">Manage scrolling marquee announcements</p>
           </div>
           <button type="button" className="marquee-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
             <Menu size={18} />
@@ -272,29 +304,81 @@ function MarqueeUpdatesPage() {
             onClick={handleCreate}
             disabled={creating || !trustId || !permissions.can_add}
           >
-            {creating ? "Creating..." : "Create Marquee"}
+            <Plus size={16} /> {creating ? "Creating..." : "Add message"}
           </button>
         </div>
       )}
     >
       <section className="marquee-page">
-        <div className="marquee-hero">
-          <div className="hero-left">
-            <p className="hero-tag">LIVE BANNER FEED</p>
-            <h3>Marquee updates for {trustName || trustId || "Selected Trust"}</h3>
+        <div className="mq-m mq-hero">
+          <div className="mq-hero-top">
+            <span className="mq-hero-icon"><Megaphone size={20} /></span>
+            <div className="mq-hero-copy">
+              <strong>{stats.active} {stats.active === 1 ? "message" : "messages"} live</strong>
+              <p>Scrolling news on the home screen</p>
+            </div>
+            <button
+              type="button"
+              className="mq-add-btn"
+              onClick={handleCreate}
+              disabled={creating || !trustId || !permissions.can_add}
+            >
+              <Plus size={16} /> {creating ? "Adding..." : "Add"}
+            </button>
           </div>
-          <div className="hero-right">
+          {updates.some((item) => item.is_active) ? (
+            <div className="mq-members-see">
+              <span>Members see</span>
+              <div className="mq-members-see-bar" style={marqueeStyle}>
+                <div className="mq-marquee-track">
+                  {[0, 1, 2, 3].map((i) => (
+                    <span key={i}>
+                      <Star size={11} fill="currentColor" /> {updates.find((item) => item.is_active)?.message}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="mq-dk mq-dhero">
+          <div className="mq-dhero-main">
+            <div className="mq-dhero-head">
+              <span className="mq-dhero-icon"><Megaphone size={18} /></span>
+              <div>
+                <strong>Scrolling news banner</strong>
+                <p>Shown at the top of the home screen in the member app</p>
+              </div>
+            </div>
+            {updates.some((item) => item.is_active) ? (
+              <div className="mq-dhero-see">
+                <span>Members see right now</span>
+                <div className="mq-members-see-bar" style={marqueeStyle}>
+                  <div className="mq-marquee-track">
+                    {[0, 1, 2, 3].map((i) => (
+                      <span key={i}>
+                        <Star size={11} fill="currentColor" /> {updates.find((item) => item.is_active)?.message}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </div>
+          <div className="mq-dhero-stats">
             <article>
-              <p>Total Updates</p>
-              <strong>{stats.total}</strong>
+              <p>Live now</p>
+              <strong style={{ color: themeColor }}>{stats.active}</strong>
             </article>
             <article>
-              <p>Active</p>
-              <strong>{stats.active}</strong>
+              <p>Total messages</p>
+              <strong>{stats.total}</strong>
             </article>
           </div>
         </div>
 
+        <div className="mq-tabs-row">
         <div className="tab-wrap">
           <button
             type="button"
@@ -318,7 +402,18 @@ function MarqueeUpdatesPage() {
             Inactive <span>{stats.inactive}</span>
           </button>
         </div>
+          <p className="mq-dk mq-tabs-hint">Higher priority scrolls first · only active messages are shown</p>
+        </div>
         <div className="updates-list">
+          {!loading && !error && filteredUpdates.length > 0 ? (
+            <div className="mq-dk mq-table-head">
+              <span>MESSAGE</span>
+              <span>PRIORITY</span>
+              <span>SHOWING</span>
+              <span>LAST UPDATED</span>
+              <span className="end">ACTIONS</span>
+            </div>
+          ) : null}
           {loading ? <p className="state-line">Loading marquee updates...</p> : null}
           {error ? <p className="state-line error">{error}</p> : null}
           {!loading && !error && filteredUpdates.length === 0 ? (
@@ -326,41 +421,98 @@ function MarqueeUpdatesPage() {
           ) : null}
           {filteredUpdates.map((item) => (
             <article key={item.id} className="update-card">
-              <div className="update-top">
-                <span className={item.is_active ? "pill active" : "pill inactive"}>
-                  {item.is_active ? "Active" : "Inactive"}
-                </span>
-                <strong>Priority: {item.priority}</strong>
+              <div className="mq-m mq-card">
+                <div className="mq-card-row">
+                  <h4>{item.message}</h4>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(item.is_active)}
+                    aria-label={item.is_active ? "Set inactive" : "Set active"}
+                    className={item.is_active ? "mq-switch on" : "mq-switch"}
+                    style={item.is_active ? { background: themeColor } : undefined}
+                    onClick={() => handleToggleStatus(item)}
+                    disabled={Boolean(pendingActionId) || !permissions.can_edit}
+                  >
+                    <span />
+                  </button>
+                </div>
+                <div className="mq-card-pills">
+                  <span className={item.is_active ? "mq-pill on" : "mq-pill"}>
+                    <i /> {item.is_active ? "Active" : "Inactive"}
+                  </span>
+                  <span className="mq-pill">Priority{item.priority}</span>
+                </div>
+                <div className="mq-card-foot">
+                  <p>
+                    Updated {formatDate(item.updated_at)}
+                    <br />
+                    Created {formatDate(item.created_at)}
+                  </p>
+                  <div className="mq-card-actions">
+                    <button
+                      type="button"
+                      className="mq-edit"
+                      onClick={() => handleEdit(item)}
+                      disabled={Boolean(pendingActionId) || !permissions.can_edit}
+                    >
+                      <Pencil size={13} /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="mq-del"
+                      aria-label="Delete"
+                      onClick={() => handleDelete(item)}
+                      disabled={Boolean(pendingActionId) || !permissions.can_delete}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
               </div>
-              <h4>{item.message}</h4>
-              <p>
-                Created: {formatDate(item.created_at)} &nbsp; Updated: {formatDate(item.updated_at)}
-              </p>
-              <div className="card-actions">
-                <button
-                  type="button"
-                  className="soft-btn"
-                  onClick={() => handleToggleStatus(item)}
-                  disabled={Boolean(pendingActionId) || !permissions.can_edit}
-                >
-                  {item.is_active ? "Set Inactive" : "Set Active"}
-                </button>
-                <button
-                  type="button"
-                  className="edit-btn"
-                  onClick={() => handleEdit(item)}
-                  disabled={Boolean(pendingActionId) || !permissions.can_edit}
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  className="delete-btn"
-                  onClick={() => handleDelete(item)}
-                  disabled={Boolean(pendingActionId) || !permissions.can_delete}
-                >
-                  Delete
-                </button>
+              <div className="mq-dk mq-row">
+                <div className="mq-cell-msg">
+                  <strong>{item.message}</strong>
+                  <small>Created {formatDate(item.created_at)}</small>
+                </div>
+                <div>
+                  <span className="mq-prio">{item.priority}</span>
+                </div>
+                <div className="mq-cell-show">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(item.is_active)}
+                    aria-label={item.is_active ? "Set inactive" : "Set active"}
+                    className={item.is_active ? "mq-dswitch on" : "mq-dswitch"}
+                    style={item.is_active ? { background: themeColor } : undefined}
+                    onClick={() => handleToggleStatus(item)}
+                    disabled={Boolean(pendingActionId) || !permissions.can_edit}
+                  >
+                    <span />
+                  </button>
+                  <b style={item.is_active ? { color: themeColor } : undefined}>{item.is_active ? "Active" : "Inactive"}</b>
+                </div>
+                <div className="mq-cell-upd">{formatDate(item.updated_at)}</div>
+                <div className="mq-row-actions">
+                  <button
+                    type="button"
+                    className="mq-dedit"
+                    onClick={() => handleEdit(item)}
+                    disabled={Boolean(pendingActionId) || !permissions.can_edit}
+                  >
+                    <Pencil size={13} /> Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="mq-ddel"
+                    aria-label="Delete"
+                    onClick={() => handleDelete(item)}
+                    disabled={Boolean(pendingActionId) || !permissions.can_delete}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               </div>
             </article>
           ))}

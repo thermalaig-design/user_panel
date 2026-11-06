@@ -967,6 +967,9 @@ export default function ProductCreateWizard({
         if (!kept.has(key)) rememberRemovedSpec(spec);
       });
       const group = values.map((value) => existing.get(value.toLowerCase()) || { attribute_id: attributeId, value });
+      // While the first value is still being typed there are no committed values yet; keep an empty
+      // row for the attribute, otherwise the whole spec row disappears on the first keystroke.
+      if (!group.length) group.push({ attribute_id: attributeId, value: "" });
       const at = insertAt < 0 ? others.length : insertAt;
       return [...others.slice(0, at), ...group, ...others.slice(at)];
     });
@@ -2597,7 +2600,13 @@ export default function ProductCreateWizard({
                         ...(selectedInactiveAttr
                           ? [{ value: String(selectedInactiveAttr.id), label: `${selectedInactiveAttr.attribute_name} (Inactive)` }]
                           : []),
-                        ...attributes.map((a) => ({ value: String(a.id), label: a.attribute_name })),
+                        ...attributes
+                          .filter(
+                            (a) =>
+                              String(a.id) === String(spec.attribute_id) ||
+                              !specs.some((s, idx) => !group.specIndexes.includes(idx) && String(s.attribute_id) === String(a.id))
+                          )
+                          .map((a) => ({ value: String(a.id), label: a.attribute_name })),
                       ],
                     },
                   ].filter((g) => g.options.length > 0)}
@@ -2609,13 +2618,25 @@ export default function ProductCreateWizard({
                 />
               );
 
+              // The only row can't be deleted, but once a specification is picked it can be reset to the empty state.
+              const isOnlyRow = specGroups.length === 1;
+              const resetOnlyRow = () => {
+                setStepError("");
+                specs.forEach(rememberRemovedSpec);
+                setSpecs([{ attribute_id: "", value: "" }]);
+                setChipDrafts({});
+              };
               const removeButton =
-                specGroups.length > 1 ? (
+                !isOnlyRow || spec.attribute_id ? (
                   <button
                     type="button"
                     className="pw2-trash"
-                    aria-label="Remove this detail"
-                    onClick={() => (group.isMultiselect ? removeSpecIndexes(group.specIndexes) : removeSpec(i))}
+                    aria-label={isOnlyRow ? "Clear this detail" : "Remove this detail"}
+                    onClick={() => {
+                      if (isOnlyRow) resetOnlyRow();
+                      else if (group.isMultiselect) removeSpecIndexes(group.specIndexes);
+                      else removeSpec(i);
+                    }}
                   >
                     <Trash2 size={16} />
                   </button>
@@ -2670,7 +2691,13 @@ export default function ProductCreateWizard({
                           // Pull the last value back into the draft so it can be edited.
                           e.preventDefault();
                           const last = chipValues[chipValues.length - 1];
-                          removeSpec(last.idx);
+                          if (chipValues.length === 1) {
+                            // Last value: keep an empty row so the attribute row stays on screen.
+                            rememberRemovedSpec(specs[last.idx]);
+                            setSpecs((prev) => prev.map((s, idx) => (idx === last.idx ? { attribute_id: s.attribute_id, value: "" } : s)));
+                          } else {
+                            removeSpec(last.idx);
+                          }
                           setChipDrafts((prev) => ({ ...prev, [attributeId]: last.value.trim() }));
                         }
                       }}

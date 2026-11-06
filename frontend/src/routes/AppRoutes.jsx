@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { lazyPage } from "../utils/lazyPage";
 import { MODULE_FLAGS } from "../config/moduleFlags";
+import { MODULE_LABELS } from "../config/moduleLabels";
 import PermissionDeniedModal from "../components/common/PermissionDeniedModal";
 import { canViewModule, usePermissions } from "../context/PermissionsContext";
 import { isModuleEnabled, useModuleFlags } from "../context/ModuleFlagsContext";
@@ -42,6 +43,7 @@ const ProductCategoryHierarchyPage = lazyPage(() => import("../pages/products/Pr
 const CategoryDetailPage = lazyPage(() => import("../pages/products/CategoryDetailPage"));
 const ProductListPage = lazyPage(() => import("../pages/products/ProductListPage"));
 const ProductVariantsPage = lazyPage(() => import("../pages/products/ProductVariantsPage"));
+const ProductBulkUploadPage = lazyPage(() => import("../pages/products/ProductBulkUploadPage"));
 const ProductDetailPage = lazyPage(() => import("../pages/products/ProductDetailPage"));
 const ProductAppDisplayPage = lazyPage(() => import("../pages/products/ProductAppDisplayPage"));
 const PurchaseDetailsPage = lazyPage(() => import("../pages/products/PurchaseDetailsPage"));
@@ -52,6 +54,7 @@ const MemberDetailsPage = lazyPage(() => import("../pages/members/MemberDetailsP
 const MemberAnalyticsPage = lazyPage(() => import("../pages/members/MemberAnalyticsPage"));
 const MemberProfilePage = lazyPage(() => import("../pages/MemberProfilePage"));
 const ExecutiveBodyPage = lazyPage(() => import("../pages/members/ExecutiveBodyPage"));
+const CollaboratorsPage = lazyPage(() => import("../pages/dashboard/collaborators/CollaboratorsPage"));
 const DirectoryDisplayPage = lazyPage(() => import("../pages/quick-access/DirectoryDisplayPage"));
 
 function RouteFallback() {
@@ -74,27 +77,6 @@ function hasAuthSession() {
     || window.localStorage.getItem("userId")
   );
 }
-
-// Canonical module id -> display label, matching the ids MODULE_FEATURE_KEYS
-// (backend permissionService.js) and the tile grids already use.
-const MODULE_LABELS = {
-  noticeboard: "Noticeboard",
-  events: "Events",
-  facilities: "Facilities",
-  achievements: "Achievements",
-  donations: "Donations",
-  "executive-bodies": "Executive Bodies",
-  "directory-display": "Directory Display",
-  sponsor: "Sponsor",
-  gallery: "Gallery",
-  marquee: "Marquee",
-  notifications: "Notifications",
-  "contact-us": "Contact Us",
-  "member-profile": "Member Profile",
-  products: "Product",
-  "order-history": "Order History",
-  "sales-engine": "Sales Engine",
-};
 
 // Shown in place of the page when the route's moduleId is either disabled for
 // the trust or view-restricted for the current user; closing it sends them
@@ -212,6 +194,7 @@ function AppRoutes() {
       <Route path="/products/category/:categoryId" element={<ProtectedRoute moduleId="products">{withSuspense(CategoryDetailPage)}</ProtectedRoute>} />
       <Route path="/products/category-hierarchy" element={<ProtectedRoute moduleId="products">{withSuspense(ProductCategoryHierarchyPage)}</ProtectedRoute>} />
       <Route path="/products/list" element={<ProtectedRoute moduleId="products">{withSuspense(ProductListPage)}</ProtectedRoute>} />
+      <Route path="/products/bulk-upload" element={<ProtectedRoute moduleId="products">{withSuspense(ProductBulkUploadPage)}</ProtectedRoute>} />
       <Route path="/products/:parentId/variants" element={<ProtectedRoute moduleId="products">{withSuspense(ProductVariantsPage)}</ProtectedRoute>} />
       <Route path="/products/detail/:productId" element={<ProtectedRoute moduleId="products">{withSuspense(ProductDetailPage, null)}</ProtectedRoute>} />
       <Route path="/products/app-display" element={<ProtectedRoute moduleId="products">{withSuspense(ProductAppDisplayPage)}</ProtectedRoute>} />
@@ -220,6 +203,7 @@ function AppRoutes() {
       <Route path="/sales-engine/create" element={<ProtectedRoute moduleId="sales-engine">{withSuspense(SalesEngineCreateCampaignPage)}</ProtectedRoute>} />
       <Route path="/members" element={<ProtectedRoute>{withSuspense(MembersPage)}</ProtectedRoute>} />
       <Route path="/member-details" element={<ProtectedRoute>{withSuspense(MemberDetailsPage)}</ProtectedRoute>} />
+      <Route path="/collaborators" element={<ProtectedRoute>{withSuspense(CollaboratorsPage)}</ProtectedRoute>} />
       <Route path="/member-analytics" element={<ProtectedRoute>{withSuspense(MemberAnalyticsPage)}</ProtectedRoute>} />
       <Route path="/member-profile" element={<ProtectedRoute moduleId="member-profile"><ProfileModuleRoute>{withSuspense(MemberProfilePage)}</ProfileModuleRoute></ProtectedRoute>} />
       <Route path="/member/create_member" element={<ProtectedRoute moduleId="member-profile"><ProfileModuleRoute>{withSuspense(MemberProfilePage)}</ProfileModuleRoute></ProtectedRoute>} />

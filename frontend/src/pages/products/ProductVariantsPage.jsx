@@ -11,78 +11,20 @@ import { goBack } from "../../utils/navigation";
 import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 import VariantsMobile from "./VariantsMobile";
 import { appendNewFiles, dropNewFile, getRowImages, newImageOrders, useFileUrls } from "./variantRowImages";
+import { GST_OPTIONS, MAX_IMAGE_BYTES, calcPayable, formatAgo, formatMoney, getTrustId, parseMoney, readDraft, readSelectedTrust, text, validateImageFiles, writeDraft } from "./productFormUtils";
 import "./ProductsPage.css";
 import "./ProductVariantsPage.css";
 
-const GST_OPTIONS = ["0", "5", "12", "18", "28"].map((value) => ({ value, label: `${value}%` }));
 // Name, Image, Price and GST are always shown (plus Product code when the base
 // product has one); every other column comes from the parent product's specifications.
 const BASE_FIXED_COLUMNS = ["Name", "Image", "Price", "GST"];
 const CODE_COLUMN = "Product code";
 const AUTOSAVE_DELAY_MS = 500;
 
-function readSelectedTrust() {
-  try {
-    const raw = localStorage.getItem("selectedTrust");
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-function getTrustId(trust) {
-  if (!trust) return "";
-  return String(trust.id ?? trust.trust_id ?? trust.trustId ?? "").trim();
-}
-
-function readDraft(key) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeDraft(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function calcPayable({ mrp, gst, discountPct, transportFee }) {
-  const price = parseFloat(mrp) || 0;
-  const disc = parseFloat(discountPct) || 0;
-  const transport = parseFloat(transportFee) || 0;
-  const gstPct = parseFloat(gst) || 0;
-  const afterDisc = Math.round((price - (price * disc) / 100) * 100) / 100;
-  const gstAmt = Math.round((((afterDisc + transport) * gstPct) / 100) * 100) / 100;
-  return { mrp: price, gstAmt, total: Math.round((afterDisc + transport + gstAmt) * 100) / 100 };
-}
-
-function formatMoney(value) {
-  return Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function formatAgo(savedAt, now) {
-  if (!savedAt) return "Draft not saved yet";
-  const seconds = Math.max(0, Math.round((now - savedAt) / 1000));
-  if (seconds < 10) return "Draft auto-saved · just now";
-  if (seconds < 60) return `Draft auto-saved · ${seconds}s ago`;
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `Draft auto-saved · ${minutes}m ago`;
-  return `Draft auto-saved · ${Math.round(minutes / 60)}h ago`;
-}
-
 function newKey() {
   return `temp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // same per-file limit the product image upload enforces
-const text = (value) => (value == null ? "" : String(value));
 const rowKeyOf = (row) => row.variant_id || row.tempId;
 
 function emptyPricing(parentPricing) {
@@ -175,12 +117,6 @@ function normalizeDraftRow(draft, parentPricing) {
   };
 }
 
-function parseMoney(value) {
-  if (text(value).trim() === "") return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : NaN;
-}
-
 // Returns { [rowKey]: message } for the dirty rows. Duplicate checks run
 // against every row so an edited row can't collide with an untouched one.
 function validateRows(rows, specColumns) {
@@ -271,13 +207,7 @@ function ImageManager({ row, onChange, onClose }) {
   const addFiles = (event) => {
     const picked = [...(event.target.files || [])];
     event.target.value = "";
-    const accepted = [];
-    const rejected = [];
-    for (const file of picked) {
-      if (!file.type.startsWith("image/")) rejected.push(`${file.name}: not an image`);
-      else if (file.size > MAX_IMAGE_BYTES) rejected.push(`${file.name}: larger than 5MB`);
-      else accepted.push(file);
-    }
+    const { accepted, rejected } = validateImageFiles(picked);
     setMessage(rejected.length ? `Skipped ${rejected.join("; ")}.` : "");
     if (accepted.length) onChange(appendNewFiles(row, accepted));
   };

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, ArrowLeft, Boxes, ChevronDown, ChevronRight, CornerDownRight, Info, Image as ImageIcon, LayoutGrid, ListTree, Menu, Package, Pencil, Plus, ScreenShare, ShoppingBag, Tag, Trash2, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, Boxes, ChevronDown, ChevronRight, CornerDownRight, Info, Image as ImageIcon, LayoutGrid, ListTree, Menu, Package, Pencil, Plus, ScreenShare, ShoppingBag, Tag, Trash2, Upload, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
@@ -296,6 +296,8 @@ function ProductAppDisplayPage() {
 
   const modalThemeColor = getLoaderColor();
   const modalThemeStyle = modalThemeColor ? { "--ta": modalThemeColor, "--ta-text": readableTextOn(modalThemeColor) } : undefined;
+  const bulkThemeStyle = modalThemeStyle;
+  const goBulkUpload = () => navigate("/products/bulk-upload", { state: { returnTo: "/products/app-display" } });
 
   const closeModal = () => {
     setModal({ type: "closed" });
@@ -529,7 +531,22 @@ function ProductAppDisplayPage() {
       )}
     >
       <section className="products-shell app-display-shell">
-        <EditingHeader showBanner={false} />
+        <EditingHeader
+          showBanner={false}
+          actions={
+            <button
+              type="button"
+              className="sd2-bulk-top sd2-bulk-top--desktop"
+              style={bulkThemeStyle}
+              onClick={goBulkUpload}
+              disabled={!permissions.can_add}
+              title={!permissions.can_add ? "You do not have add access for products" : "Bulk Upload"}
+            >
+              <Upload size={16} />
+              Bulk Upload
+            </button>
+          }
+        />
         <ToastContainer position="top-center" />
         {alertMessage ? (
           <div className="products-modal-overlay app-display-overlay-top">
@@ -1012,7 +1029,20 @@ function ProductAppDisplayPage() {
 
           {!loading && !loadError ? (
             <>
-              <h3 className="sd2-label">Sections on the products page</h3>
+              <div className="sd2-label-row">
+                <h3 className="sd2-label">Product page layout</h3>
+                <button
+                  type="button"
+                  className="sd2-bulk-top sd2-bulk-top--mobile"
+                  style={bulkThemeStyle}
+                  onClick={goBulkUpload}
+                  disabled={!permissions.can_add}
+                  title={!permissions.can_add ? "You do not have add access for products" : "Bulk Upload"}
+                >
+                  <Upload size={15} />
+                  Bulk Upload
+                </button>
+              </div>
 
               <section className="sd2-card">
                 <div className="sd2-head">

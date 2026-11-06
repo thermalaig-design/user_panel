@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Boxes, ChevronLeft, ChevronRight, Edit2, Menu, Info, List, Package, Plus, Power, RotateCcw, Ruler, Receipt, RefreshCw, ShoppingBag, SlidersHorizontal, Tag, X, ArrowUpDown, Search, Image as ImageIcon } from "lucide-react";
+import { ArrowLeft, Boxes, ChevronLeft, ChevronRight, Edit2, Menu, Info, List, Package, Plus, Power, RotateCcw, Ruler, Receipt, RefreshCw, ShoppingBag, SlidersHorizontal, Tag, Upload, X, ArrowUpDown, Search, Image as ImageIcon } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
@@ -563,6 +563,17 @@ function ProductListPage() {
                       </button>
                     ))}
                   </div>
+                  <button
+                    type="button"
+                    className="plv2-bulk"
+                    onClick={() => navigate("/products/bulk-upload", { state: { returnTo: "/products/list" } })}
+                    disabled={!permissions.can_add}
+                    aria-label="Bulk Upload"
+                    title={!permissions.can_add ? "You do not have add access for products" : "Bulk Upload"}
+                    style={filterThemeStyle}
+                  >
+                    <Upload size={16} />
+                  </button>
                   <div className="plv2-sort">
                     <FilterSelect
                       id="product-sort-filter-mobile"
@@ -609,6 +620,16 @@ function ProductListPage() {
                   <FilterSelect className="plv2-d-select" ariaLabel="Sort" value={sortBy} onChange={setSortBy} options={SORT_SELECT_OPTIONS} />
                   <button type="button" className="plv2-d-reset" onClick={resetFilters} title="Reset filters" aria-label="Reset filters">
                     <RotateCcw size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className="plv2-d-bulk"
+                    onClick={() => navigate("/products/bulk-upload", { state: { returnTo: "/products/list" } })}
+                    disabled={!permissions.can_add}
+                    title={!permissions.can_add ? "You do not have add access for products" : "Bulk Upload"}
+                  >
+                    <Upload size={16} />
+                    <span>Bulk Upload</span>
                   </button>
                 </div>
                 <div className="products-filter-row">
