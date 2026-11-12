@@ -5,6 +5,7 @@
   align-items: start;
   gap: 14px;
   min-height: calc(100vh - 180px);
+  min-height: calc(100dvh - 180px);
 }
 
 .member-details-page-loader {
@@ -364,6 +365,7 @@
   display: grid;
   gap: 12px;
   max-height: calc(100vh - 340px);
+  max-height: calc(100dvh - 340px);
   overflow: auto;
   padding-right: 4px;
 }
