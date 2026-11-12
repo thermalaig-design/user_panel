@@ -1122,3 +1122,87 @@
   background: transparent;
   font-size: 0.6rem;
 }
+
+/* Interactive mode (mobile theme editor) */
+.tlp-hit {
+  position: relative;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.tlp-hit.selected,
+.tlp-qa-card.selected {
+  outline: 2px dashed #7c3aed;
+  outline-offset: 2px;
+}
+
+.tlp-hit.dragging,
+.tlp-qa-card.dragging {
+  opacity: 0.55;
+}
+
+.tlp-hit.over,
+.tlp-qa-card.over {
+  outline: 2px solid #7c3aed;
+  outline-offset: 2px;
+}
+
+.tlp-qa-card[data-tlp-key] {
+  position: relative;
+  cursor: pointer;
+}
+
+.tlp-handle {
+  position: absolute;
+  top: 6px;
+  right: -4px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: #fff;
+  color: #7c3aed;
+  border: 1px solid #ddd6fe;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+  cursor: grab;
+  touch-action: none;
+}
+
+.tlp-region {
+  cursor: pointer;
+}
+
+.tlp-region.selected {
+  outline: 2px dashed #7c3aed;
+  outline-offset: -2px;
+}
+
+/* Trust list: round avatar strip, like the app */
+.tlp-trusts {
+  display: flex;
+  gap: 8px;
+  overflow: hidden;
+  padding: 2px 0;
+}
+
+.tlp-trust-avatar {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1.5px solid rgba(15, 23, 42, 0.12);
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.tlp-trust-avatar.active {
+  border-width: 2px;
+}
+
+.tlp-bell-hit { cursor: pointer; border-radius: 50%; padding: 2px; margin: -2px; }
+.tlp-bell-hit.selected { outline: 1.5px dashed #7c3aed; outline-offset: 1px; }

@@ -8,11 +8,12 @@ import { fetchTrustDetails, fetchTrustPanelDetails } from "../../services/trustS
 import {
   assignTemplateToTrust,
   createCustomTheme,
-  fetchCustomTheme,
   fetchCustomThemes,
   updateCustomTheme
 } from "../../services/themeService";
 import ThemeLivePreview from "./ThemeLivePreview";
+import ThemeEditorMobile from "./ThemeEditorMobile";
+import ThemeEditorDesktop from "./ThemeEditorDesktop";
 import { getCachedPageData, setCachedPageData } from "../../lib/trustPageDataCache";
 import "./ThemePage.css";
 import { goBack } from "../../utils/navigation";
@@ -87,7 +88,7 @@ function formatTemplateCount(count) {
   return `${count} ${count === 1 ? "template" : "templates"}`;
 }
 
-function getStoredTrust() {
+export function getStoredTrust() {
   try {
     const raw = localStorage.getItem("selectedTrust");
     return raw ? JSON.parse(raw) : null;
@@ -96,7 +97,7 @@ function getStoredTrust() {
   }
 }
 
-function resolveTrustId(locationState) {
+export function resolveTrustId(locationState) {
   return (
     locationState?.trustId ||
     locationState?.trust?.id ||
@@ -106,7 +107,7 @@ function resolveTrustId(locationState) {
   );
 }
 
-function resolveTrustName(trust) {
+export function resolveTrustName(trust) {
   return trust?.name || "Selected Trust";
 }
 
@@ -265,7 +266,7 @@ const DEFAULT_THEME_CONFIG = {
   marquee: { bg_color_1: "#1d4ed8", bg_color_2: "#06b6d4", text_color: "#ffffff", gradient_type: "linear" },
   page_bg: { bg_color_1: "#f8fafc", bg_color_2: "#e0f2fe", gradient_type: "linear" },
   app_buttons: { bg_color_1: "#2563eb", bg_color_2: "#06b6d4", icon_color: "#ffffff", text_color: "#ffffff", gradient_type: "linear" },
-  quick_actions: { bg_color_1: "#ffffff", bg_color_2: "#dbeafe", text_color: "#1e3a8a", icon_bg_color: "#2563eb", gradient_type: "linear" },
+  quick_actions: { bg_color_1: "#ffffff", bg_color_2: "#dbeafe", text_color: "#1e3a8a", icon_color: "#ffffff", icon_bg_color: "#2563eb", gradient_type: "linear" },
   advertisement: {
     bg_color: "#6B0F2A",
     bg_opacity: 0,
@@ -288,7 +289,7 @@ const COLOR_GROUPS = [
   { group: "marquee", title: "Marquee", fields: [["bg_color_1", "BG 1"], ["bg_color_2", "BG 2"], ["text_color", "Text"]] },
   { group: "page_bg", title: "Page Background", fields: [["bg_color_1", "BG 1"], ["bg_color_2", "BG 2"]] },
   { group: "app_buttons", title: "App Buttons", fields: [["bg_color_1", "BG 1"], ["bg_color_2", "BG 2"], ["icon_color", "Icon"], ["text_color", "Text"]] },
-  { group: "quick_actions", title: "Quick Actions", fields: [["bg_color_1", "BG 1"], ["bg_color_2", "BG 2"], ["text_color", "Text"], ["icon_bg_color", "Icon BG"]] },
+  { group: "quick_actions", title: "Quick Actions", fields: [["bg_color_1", "BG 1"], ["bg_color_2", "BG 2"], ["text_color", "Text"], ["icon_color", "Icon"], ["icon_bg_color", "Icon BG"]] },
   {
     group: "advertisement",
     title: "Advertisement",
@@ -354,7 +355,7 @@ function readableOn(bg) {
 
 // Builds every color the guided editor knows about from just the three base
 // colors, so the user doesn't have to pick each element by hand.
-function deriveThemeColors(primary, secondary, text) {
+function deriveThemeColors(primary, secondary, text, accent = primary) {
   const dark1 = mixColors(primary, "#000000", 0.62);
   const dark2 = mixColors(primary, "#000000", 0.38);
   return {
@@ -376,7 +377,8 @@ function deriveThemeColors(primary, secondary, text) {
       marquee: { bg_color_1: primary, bg_color_2: secondary, text_color: readableOn(primary) },
       page_bg: { bg_color_1: mixColors(primary, "#ffffff", 0.96), bg_color_2: mixColors(secondary, "#ffffff", 0.9) },
       app_buttons: { bg_color_1: primary, bg_color_2: secondary, icon_color: readableOn(primary), text_color: readableOn(primary) },
-      quick_actions: { bg_color_1: "#ffffff", bg_color_2: mixColors(primary, "#ffffff", 0.88), text_color: text, icon_bg_color: primary }
+      // Tile label follows Primary, the tile icon glyph follows Text, the icon background follows Icon (accent).
+      quick_actions: { bg_color_1: "#ffffff", bg_color_2: mixColors(primary, "#ffffff", 0.88), text_color: primary, icon_color: text, icon_bg_color: accent }
     }
   };
 }
@@ -394,7 +396,7 @@ function deriveAdvertisementColors(primary, secondary, text, accent) {
     badge_text_color: primary,
     card_border_color: primary,
     card_shadow_color: mixColors(primary, "#000000", 0.7),
-    description_color: text
+    description_color: secondary
   };
 }
 
@@ -426,7 +428,8 @@ function allDerivedFieldKeys() {
 
 // Re-derives colors from the base colors, leaving fields in `manual` alone.
 function applyDerivedColors(config, manual) {
-  const derived = deriveThemeColors(config.primary_color, config.secondary_color, config.text_color);
+  const accent = manual.includes("accent_color") ? config.accent_color : config.primary_color;
+  const derived = deriveThemeColors(config.primary_color, config.secondary_color, config.text_color, accent);
   const next = { ...config };
   for (const [key, value] of Object.entries(derived.flat)) {
     if (!manual.includes(key)) next[key] = value;
@@ -672,7 +675,7 @@ function draftSignature(form) {
   return JSON.stringify([form.name, form.description, form.templateKey, form.themeConfig, form.animations, form.customCss]);
 }
 
-function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeatures, featuresStatus, saving, error, onClose, onSubmit }) {
+export function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeatures, featuresStatus, saving, error, onClose, onSubmit, onDirtyChange, asPage = false }) {
   const initialDraftRef = useRef(undefined);
   if (initialDraftRef.current === undefined) initialDraftRef.current = loadThemeDraft(draftKey);
   const restoredDraft = initialDraftRef.current;
@@ -693,10 +696,21 @@ function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeature
   const [showAddSection, setShowAddSection] = useState(false);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
   const [homeLayoutExpanded, setHomeLayoutExpanded] = useState(true);
+  const [isMobileEditor, setIsMobileEditor] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches);
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 767px)");
+    const onChange = (event) => setIsMobileEditor(event.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
   const layoutTouchedRef = useRef(Boolean(restoredDraft));
   const layoutSyncedRef = useRef(false);
 
   const isDirty = draftSignature(form) !== baselineRef.current;
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDirty]);
 
   const [draftSavedAt, setDraftSavedAt] = useState(restoredDraft?.savedAt || null);
   const editorColor = getLoaderColor();
@@ -832,7 +846,11 @@ function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeature
     setForm((prev) => {
       const themeConfig = { ...prev.themeConfig, [field]: value };
       // Accent is the fourth source for the Advertisement colors only.
-      return { ...prev, themeConfig: field === "accent_color" ? applyAdvertisementColors(themeConfig, manualFields) : themeConfig };
+      if (field !== "accent_color") return { ...prev, themeConfig };
+      const withAds = applyAdvertisementColors(themeConfig, manualFields);
+      // Icon colour also drives the quick-action tile icon background.
+      if (manualFields.includes("quick_actions.icon_bg_color")) return { ...prev, themeConfig: withAds };
+      return { ...prev, themeConfig: { ...withAds, quick_actions: { ...(withAds.quick_actions || {}), icon_bg_color: value } } };
     });
   };
 
@@ -842,6 +860,35 @@ function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeature
       ...prev,
       themeConfig: { ...prev.themeConfig, [group]: { ...(prev.themeConfig[group] || {}), [field]: value } }
     }));
+  };
+
+  // Back to the auto-derived colours for one group (mobile section sheet).
+  const resetGroupColors = (group) => {
+    const def = COLOR_GROUPS.find((item) => item.group === group);
+    if (!def) return;
+    const keys = def.fields.map(([field]) => `${group}.${field}`);
+    const nextManual = manualFields.filter((key) => !keys.includes(key));
+    setManualFields(nextManual);
+    setForm((prev) => ({ ...prev, themeConfig: applyDerivedColors(prev.themeConfig, nextManual) }));
+  };
+
+  // Hides a section; it can be brought back with Add section.
+  const removeSection = (key) => {
+    layoutTouchedRef.current = true;
+    setForm((prev) => ({ ...prev, homeLayout: prev.homeLayout.filter((item) => item !== key) }));
+  };
+
+  // Drag and drop: moves `fromKey` into `toKey`'s place in the full saved layout.
+  const reorderSection = (fromKey, toKey) => {
+    layoutTouchedRef.current = true;
+    setForm((prev) => {
+      if (!prev.homeLayout.includes(fromKey) || !prev.homeLayout.includes(toKey)) return prev;
+      const from = prev.homeLayout.indexOf(fromKey);
+      const to = prev.homeLayout.indexOf(toKey);
+      const next = prev.homeLayout.filter((item) => item !== fromKey);
+      next.splice(from < to ? next.indexOf(toKey) + 1 : next.indexOf(toKey), 0, fromKey);
+      return { ...prev, homeLayout: next };
+    });
   };
 
   const resetToAutoColors = () => {
@@ -916,14 +963,133 @@ function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeature
     });
   };
 
+  if (asPage && isMobileEditor) {
+    return (
+      <div style={editorThemeStyle}>
+        <ThemeEditorMobile
+          mode={mode}
+          form={form}
+          setForm={setForm}
+          nameInputRef={nameInputRef}
+          saving={saving}
+          error={error}
+          advancedJsonError={advancedJsonError}
+          onBack={onClose}
+          onSubmit={handleSubmit}
+          trustName={trustName}
+          colorGroups={COLOR_GROUPS}
+          animationTargets={ANIMATION_TARGETS}
+          animationOptions={ANIMATION_OPTIONS}
+          layoutModeOptions={LAYOUT_MODE_OPTIONS}
+          layoutOptions={layoutOptions}
+          optionByKey={optionByKey}
+          visibleLayout={visibleLayout}
+          effectiveModes={effectiveModes}
+          featuresLoading={featuresLoading}
+          memberBannerEnabled={memberBannerEnabled}
+          hasModeChoice={hasModeChoice}
+          setBaseColor={setBaseColor}
+          setFlatColor={setFlatColor}
+          setGroupColor={setGroupColor}
+          resetGroupColors={resetGroupColors}
+          setAnimation={setAnimation}
+          moveSection={moveSection}
+          reorderSection={reorderSection}
+          setSectionMode={setSectionMode}
+          removeSection={removeSection}
+          availableSections={availableSections}
+          onAddSection={addSection}
+        />
+        {showAddSection ? (
+          <AddSectionModal options={availableSections} onAdd={(key) => addSection(key)} onClose={() => setShowAddSection(false)} />
+        ) : null}
+        {editorToast ? <div className="theme-float-toast theme-float-toast--top" role="status">{editorToast}</div> : null}
+      </div>
+    );
+  }
+
+  if (asPage) {
+    return (
+      <div style={editorThemeStyle}>
+        <ThemeEditorDesktop
+          form={form}
+          setForm={setForm}
+          nameInputRef={nameInputRef}
+          saving={saving}
+          error={error}
+          advancedJsonError={advancedJsonError}
+          onSubmit={handleSubmit}
+          trustName={trustName}
+          colorGroups={COLOR_GROUPS}
+          animationTargets={ANIMATION_TARGETS}
+          animationOptions={ANIMATION_OPTIONS}
+          layoutModeOptions={LAYOUT_MODE_OPTIONS}
+          layoutOptions={layoutOptions}
+          optionByKey={optionByKey}
+          visibleLayout={visibleLayout}
+          effectiveModes={effectiveModes}
+          featuresLoading={featuresLoading}
+          memberBannerEnabled={memberBannerEnabled}
+          hasModeChoice={hasModeChoice}
+          setBaseColor={setBaseColor}
+          setFlatColor={setFlatColor}
+          setGroupColor={setGroupColor}
+          resetGroupColors={resetGroupColors}
+          resetAll={resetToAutoColors}
+          setAnimation={setAnimation}
+          moveSection={moveSection}
+          reorderSection={reorderSection}
+          setSectionMode={setSectionMode}
+          removeSection={removeSection}
+          availableSections={availableSections}
+          onAddSection={addSection}
+          draftRestored={draftRestored}
+          draftSavedAt={draftSavedAt}
+          draftTimeLabel={draftSavedAt ? formatDraftTime(draftSavedAt) : ""}
+          onDiscardDraft={discardDraft}
+        />
+        {editorToast ? <div className="theme-float-toast theme-float-toast--top" role="status">{editorToast}</div> : null}
+      </div>
+    );
+  }
+
   return (
     <>
-    <div className="theme-modal-overlay" role="presentation" style={editorThemeStyle} onClick={isDirty ? undefined : onClose}>
-      <div className="theme-modal theme-editor-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
+    <div
+      className={asPage ? "theme-modal-overlay theme-editor-as-page" : "theme-modal-overlay"}
+      role="presentation"
+      style={editorThemeStyle}
+      onClick={asPage || isDirty ? undefined : onClose}
+    >
+      <div
+        className="theme-modal theme-editor-modal"
+        role={asPage ? undefined : "dialog"}
+        aria-modal={asPage ? undefined : "true"}
+        onClick={(event) => event.stopPropagation()}
+      >
         <div className="theme-modal-head theme-editor-modal-head">
-          <div>
-            <h3>{mode === "edit" ? "Edit Theme" : "Create Theme"}</h3>
-          </div>
+          {asPage && draftRestored ? (
+            <div className="theme-draft-banner theme-draft-banner-inhead" role="status" style={{ flex: 1, minWidth: 0 }}>
+              <span className="theme-draft-banner-icon">
+                <Save size={18} />
+              </span>
+              <div className="theme-draft-banner-copy">
+                <strong>Unsaved draft restored</strong>
+                <span>
+                  {draftSavedAt ? `Last auto-saved ${formatDraftTime(draftSavedAt)}. ` : ""}
+                  Your earlier changes are back. Keep editing, or start fresh.
+                </span>
+              </div>
+              <button type="button" className="theme-draft-discard" onClick={discardDraft}>
+                <Trash2 size={14} />
+                Discard draft
+              </button>
+            </div>
+          ) : (
+            <div>
+              <h3>{mode === "edit" ? "Edit Theme" : "Create Theme"}</h3>
+            </div>
+          )}
           <div className="theme-modal-head-actions">
             <button type="button" className="theme-mobile-preview-btn" onClick={() => setShowMobilePreview(true)}>
               <Eye size={14} />
@@ -931,16 +1097,16 @@ function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, homeFeature
             </button>
             <button type="submit" form="theme-editor-form" className="theme-editor-save-btn" disabled={saving}>
               {saving ? <Loader2 className="theme-editor-spin" size={16} /> : <Check size={16} />}
-              {saving ? "Saving..." : mode === "edit" ? "Save Changes" : "Create Theme"}
+              {saving ? "Saving..." : mode === "edit" ? "Save Changes" : "Save Theme"}
             </button>
-            <button type="button" className="theme-modal-close" onClick={onClose} aria-label="Close">x</button>
+            <button type="button" className="theme-modal-close" onClick={onClose} aria-label={asPage ? "Cancel" : "Close"}>x</button>
           </div>
         </div>
 
         <div className="theme-editor-modal-body">
         <form id="theme-editor-form" className="theme-editor-form" onSubmit={handleSubmit}>
           {error ? <div className="theme-error">{error}</div> : null}
-          {draftRestored ? (
+          {draftRestored && asPage ? null : draftRestored ? (
             <div className="theme-draft-banner" role="status">
               <span className="theme-draft-banner-icon">
                 <Save size={18} />
@@ -1402,19 +1568,13 @@ export default function ThemePage() {
     }
   };
 
+  // Create now has its own page; the modal editor is still used for editing.
   const openCreateEditor = () => {
-    setEditorError("");
-    setEditorState({ mode: "create", theme: null });
+    navigate("/setting/theme/create", { state: { trustId, trust } });
   };
 
-  const openEditEditor = async (theme) => {
-    setEditorError("");
-    try {
-      const fullTheme = await fetchCustomTheme(trustId, theme.id);
-      setEditorState({ mode: "edit", theme: fullTheme });
-    } catch (err) {
-      setError(err.message || "Unable to load theme details.");
-    }
+  const openEditEditor = (theme) => {
+    navigate("/setting/theme/create", { state: { trustId, trust, themeId: theme.id } });
   };
 
   const closeEditor = () => {

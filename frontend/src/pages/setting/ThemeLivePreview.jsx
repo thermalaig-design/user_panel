@@ -25,6 +25,7 @@ import {
   Share2,
   Phone,
   Star,
+  GripVertical,
   Trophy,
   User,
   Users
@@ -90,10 +91,17 @@ function tileIcon(key) {
 const BOX_MODE_QUICK_ACTION_SECTIONS = ["App Gallery", "Product", "Directory"];
 
 // These sections stay in the layout editor but are not drawn in the live preview.
-const PREVIEW_HIDDEN_SECTIONS = ["quick action", "trust list", "trustlist"];
+const PREVIEW_HIDDEN_SECTIONS = ["quick action"];
+
+// Notifications is the bell in the preview navbar, not a home tile.
+function isNotificationKey(key, optionByKey) {
+  const text = (value) => String(value || "").toLowerCase();
+  return text(key).includes("notification") || text(optionByKey.get(key)?.label).includes("notification");
+}
 
 function isHiddenInPreview(key, optionByKey) {
   const normalize = (value) => String(value || "").trim().toLowerCase();
+  if (isNotificationKey(key, optionByKey)) return true;
   return PREVIEW_HIDDEN_SECTIONS.includes(normalize(key)) || PREVIEW_HIDDEN_SECTIONS.includes(normalize(optionByKey.get(key)?.label));
 }
 
@@ -105,9 +113,11 @@ function groupLayout(homeLayout, optionByKey, homeLayoutModes) {
   const blocks = [];
   for (const key of new Set(homeLayout || [])) {
     if (isHiddenInPreview(key, optionByKey)) continue;
+    // Trust list is always the avatar strip, never a tile.
     const isTile =
-      optionByKey.get(key)?.kind === "tile" ||
-      (BOX_MODE_QUICK_ACTION_SECTIONS.includes(key) && homeLayoutModes?.[key] === "box");
+      key !== "trustList" &&
+      (optionByKey.get(key)?.kind === "tile" ||
+      (BOX_MODE_QUICK_ACTION_SECTIONS.includes(key) && homeLayoutModes?.[key] === "box"));
     const last = blocks[blocks.length - 1];
     if (isTile && last?.type === "tiles") last.keys.push(key);
     else blocks.push(isTile ? { type: "tiles", keys: [key] } : { type: "section", key });
@@ -123,7 +133,7 @@ function hexToRgba(hex, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOptions, homeLayoutModes, animations, trustName, memberBannerEnabled = true, compact = false, initialView = "home", lockView = false, socials = null, productPreview = null }) {
+export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOptions, homeLayoutModes, animations, trustName, memberBannerEnabled = true, compact = false, initialView = "home", lockView = false, socials = null, productPreview = null, interactive = null }) {
   const optionByKey = new Map((layoutOptions || []).map((opt) => [opt.key, opt]));
   const config = themeConfig || {};
   const navbar = config.navbar || {};
@@ -139,6 +149,11 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
   const accent = config.accent_color || primary;
   const accentBg = config.accent_bg || "#dbeafe";
   const name = trustName || "Org Name";
+  // The bell follows the Notifications entry in the layout: eye off = no bell.
+  // Fails open when the trust has no such entry at all.
+  const notificationKeys = (layoutOptions || []).map((opt) => opt.key).filter((k) => isNotificationKey(k, optionByKey));
+  const bellVisible = notificationKeys.length === 0 || notificationKeys.some((k) => (homeLayout || []).includes(k));
+  const bellKey = notificationKeys[0];
   // lockView pins the preview to initialView (no Home/Sidebar toggle, drawer can't be dismissed).
   const [view, setViewState] = useState(initialView);
   const setView = (next) => {
@@ -160,6 +175,80 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
         { key: "youtube", link: socials.youtubeUrl, Icon: FaYoutube, brand: "#FF0000" }
       ].filter((item) => String(item.link || "").trim())
     : [];
+
+  // Interactive mode (mobile editor): "colors" selects the colour group a block uses,
+  // "layout" selects the section itself and lets its handle drag it to a new place.
+  const [dragKey, setDragKey] = useState(null);
+  const [overKey, setOverKey] = useState(null);
+  const colorTarget = (key) => {
+    const box = homeLayoutModes?.[key] === "box";
+    if (key === "marquee") return "marquee";
+    if (key === "sponsors") return "advertisement";
+    if (key === "Launch App") return "app_buttons";
+    if (key === "App Gallery") return box ? "quick_actions" : "app_buttons";
+    if (optionByKey.get(key)?.kind === "tile" || (BOX_MODE_QUICK_ACTION_SECTIONS.includes(key) && box)) return "quick_actions";
+    return "page_bg";
+  };
+  const labelFor = (key) => optionByKey.get(key)?.label || key;
+  const pick = (key) => {
+    if (!interactive) return;
+    if (interactive.mode === "layout") interactive.onSelect(key, labelFor(key));
+    else interactive.onSelect(colorTarget(key), labelFor(key));
+  };
+  const isPicked = (key) =>
+    interactive ? (interactive.mode === "layout" ? interactive.selected === key : interactive.selected === colorTarget(key)) : false;
+  const handleProps = (key) => ({
+    onPointerDown: (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      setDragKey(key);
+    },
+    onPointerMove: (e) => {
+      if (dragKey !== key) return;
+      const hit = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.dataset?.tlpKey && el.dataset.tlpKey !== key);
+      setOverKey(hit ? hit.dataset.tlpKey : null);
+    },
+    onPointerUp: () => {
+      if (dragKey === key && overKey && overKey !== key) interactive.onReorder(key, overKey);
+      setDragKey(null);
+      setOverKey(null);
+    },
+    onPointerCancel: () => {
+      setDragKey(null);
+      setOverKey(null);
+    },
+    onClick: (e) => e.stopPropagation()
+  });
+  const handle = (key) =>
+    interactive?.mode === "layout" ? (
+      <span className="tlp-handle" aria-label={`Drag ${labelFor(key)}`} {...handleProps(key)}>
+        <GripVertical size={12} />
+      </span>
+    ) : null;
+  const hitClass = (key) =>
+    `tlp-hit${isPicked(key) ? " selected" : ""}${dragKey === key ? " dragging" : ""}${overKey === key ? " over" : ""}`;
+  const wrapHit = (key, node) =>
+    interactive ? (
+      <div className={hitClass(key)} data-tlp-key={key} key={`hit-${key}`} onClick={() => pick(key)}>
+        {node}
+        {handle(key)}
+      </div>
+    ) : (
+      node
+    );
+  const regionProps = (group, label) =>
+    interactive?.mode === "colors"
+      ? {
+          onClick: (e) => {
+            e.stopPropagation();
+            interactive.onSelect(group, label);
+          },
+          "data-region": group,
+          style: undefined
+        }
+      : {};
+  const regionClass = (group) => (interactive?.mode === "colors" && interactive.selected === group ? " tlp-region selected" : interactive?.mode === "colors" ? " tlp-region" : "");
 
   const boxClass = (key) => (homeLayoutModes?.[key] === "box" ? "tlp-section tlp-box" : "tlp-section");
 
@@ -325,14 +414,15 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
       }
       case "trustList":
         return (
-          <div className={`tlp-section tlp-list ${animClass(animations, "cards")}`} key={`${key}-${animations?.cards || ""}`}>
-            <span className="tlp-list-title" style={{ color: primary }}>My Trusts</span>
-            {[name, "Community Trust"].map((label) => (
-              <div className="tlp-list-row" key={label}>
-                <span className="tlp-list-avatar" style={{ background: accentBg, color: primary }}>{label.charAt(0)}</span>
-                <span>{label}</span>
-                <ChevronRight size={12} />
-              </div>
+          <div className={`tlp-section tlp-trusts ${animClass(animations, "cards")}`} key={`${key}-${animations?.cards || ""}`}>
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <span
+                className={`tlp-trust-avatar${i === 0 ? " active" : ""}`}
+                key={i}
+                style={i === 0 ? { borderColor: primary, background: accentBg, color: primary } : { color: primary }}
+              >
+                {i === 0 ? String(name).charAt(0).toUpperCase() : <Building2 size={14} />}
+              </span>
             ))}
           </div>
         );
@@ -497,18 +587,20 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
         const Icon = tileIcon(key);
         return (
           <div
-            className={`tlp-qa-card ${animClass(animations, "cards")}`}
+            className={`tlp-qa-card ${animClass(animations, "cards")}${interactive ? ` ${hitClass(key)}` : ""}`}
             key={`${key}-${animations?.cards || ""}`}
-            onClick={String(key).toLowerCase() === "directory" ? openDirectory : undefined}
+            data-tlp-key={interactive ? key : undefined}
+            onClick={interactive ? () => pick(key) : String(key).toLowerCase() === "directory" ? openDirectory : undefined}
             style={{ ...(String(key).toLowerCase() === "directory" && !compact ? { cursor: "pointer" } : {}), background: groupBackground(quickActions, "#ffffff", 180), color: quickActions.text_color || "#1e3a8a", borderTopColor: quickActions.text_color || "#1e3a8a" }}
           >
-            <span className="tlp-qa-icon" style={{ background: quickActions.icon_bg_color || primary }}>
+            <span className="tlp-qa-icon" style={{ background: quickActions.icon_bg_color || primary, color: quickActions.icon_color || "#ffffff" }}>
               <Icon size={13} />
             </span>
             <div className="tlp-qa-label">
               <span>{optionByKey.get(key)?.label || key}</span>
               <ChevronRight size={12} />
             </div>
+            {handle(key)}
           </div>
         );
       })}
@@ -529,8 +621,9 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
     <div className="tlp-phone">
       <div className="tlp-screen" style={{ background: groupBackground(pageBg, "#f8fafc", 180) }}>
         <header
-          className={`tlp-header ${animClass(animations, "navbar")}`}
+          className={`tlp-header ${animClass(animations, "navbar")}${regionClass("navbar")}`}
           key={`nav-${animations?.navbar || ""}`}
+          {...regionProps("navbar", "Navbar")}
           style={{ background: groupBackground(navbar, config.navbar_bg || "#0f172a"), color: navbar.text_color || "#ffffff" }}
         >
           {productPreview ? (
@@ -572,7 +665,15 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
             <strong>{name}</strong>
             <div className="tlp-header-actions">
               <Plus size={16} />
-              <Bell size={15} />
+              {bellVisible ? (
+                <span
+                  className={interactive?.mode === "layout" && bellKey ? `tlp-bell-hit${interactive.selected === bellKey ? " selected" : ""}` : undefined}
+                  onClick={interactive?.mode === "layout" && bellKey ? () => interactive.onSelect(bellKey, labelFor(bellKey)) : undefined}
+                  style={{ display: "inline-flex" }}
+                >
+                  <Bell size={15} />
+                </span>
+              ) : null}
             </div>
           </div>
           )}
@@ -592,19 +693,22 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
           ) : null}
         </header>
 
-        <div className="tlp-body">
+        <div
+          className={`tlp-body${regionClass("page_bg")}`}
+          onClick={interactive?.mode === "colors" ? (e) => e.target === e.currentTarget && interactive.onSelect("page_bg", "Page background") : undefined}
+        >
           {productPreview ? (
             renderProduct()
           ) : page === "directory" ? (
             <div className="tlp-section">{renderDirectoryContent()}</div>
           ) : (
             groupLayout(homeLayout, optionByKey, homeLayoutModes).map((block) => (
-              block.type === "tiles" ? renderTiles(block.keys) : renderSection(block.key)
+              block.type === "tiles" ? renderTiles(block.keys) : wrapHit(block.key, renderSection(block.key))
             ))
           )}
         </div>
 
-        <footer className="tlp-footer" style={{ background: groupBackground(footer, "#0f172a", 90), color: footer.text_color || "#ffffff" }}>
+        <footer className={`tlp-footer${regionClass("footer")}`} {...regionProps("footer", "Footer")} style={{ background: groupBackground(footer, "#0f172a", 90), color: footer.text_color || "#ffffff" }}>
           <span><House size={14} />Home</span>
           <span><LayoutGrid size={14} />Apps</span>
           <span><User size={14} />Profile</span>
@@ -613,9 +717,12 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
         {!compact && !productPreview && view === "sidebar" ? (
           <div className="tlp-drawer-overlay" onClick={() => setView("home")}>
             <aside
-              className="tlp-drawer"
+              className={`tlp-drawer${regionClass("sidebar")}`}
               style={{ background: groupBackground(sidebar, "#0f172a", 180), color: sidebarText }}
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (interactive?.mode === "colors") interactive.onSelect("sidebar", "Sidebar");
+              }}
             >
               <div className="tlp-drawer-profile">
                 <span className="tlp-drawer-avatar" style={{ borderColor: sidebarButton }}>
