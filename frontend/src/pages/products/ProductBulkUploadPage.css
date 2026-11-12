@@ -663,8 +663,12 @@
 }
 
 .bpu-m .bpu-cols-menu {
-  right: auto;
-  left: 0;
+  right: 0;
+  left: auto;
+  width: min(260px, calc(100vw - 48px));
+  max-height: 60vh;
+  box-sizing: border-box;
+  z-index: 60;
 }
 
 .bpu-m .bpu-apply > .fsel,

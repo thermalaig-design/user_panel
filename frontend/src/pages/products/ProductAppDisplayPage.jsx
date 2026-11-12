@@ -1134,7 +1134,24 @@ function ProductAppDisplayPage() {
                   ? leafProducts.map((product) => ({ id: product.id, name: product.name, image_url: product.imageUrl }))
                   : descendants;
                 return (
-                  <section className="sd2-card" key={item.id}>
+                  <section
+                    className="sd2-card sd2-card--clickable"
+                    key={item.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Edit ${item.display_name || category?.name || label}`}
+                    onClick={(e) => {
+                      // Ignore clicks on the tile strip's own scrollbar / empty gaps.
+                      if (e.target instanceof Element && e.target.classList.contains("sd2-tiles")) return;
+                      openEditModal(item);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                        e.preventDefault();
+                        openEditModal(item);
+                      }
+                    }}
+                  >
                     <div className="sd2-head">
                       <div className="sd2-head-copy">
                         <h4>
@@ -1142,7 +1159,14 @@ function ProductAppDisplayPage() {
                           {isInactive ? <span className="app-display-status-dot app-display-status-dot-inline" title="Inactive" /> : null}
                         </h4>
                       </div>
-                      <button type="button" className="sd2-edit-btn" onClick={() => openEditModal(item)}>
+                      <button
+                        type="button"
+                        className="sd2-edit-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditModal(item);
+                        }}
+                      >
                         Edit
                       </button>
                     </div>

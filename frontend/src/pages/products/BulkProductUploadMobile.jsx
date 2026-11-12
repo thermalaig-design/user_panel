@@ -96,6 +96,7 @@ function BulkProductUploadMobile({
   errors,
   draftLabel,
   saving,
+  addDisabled,
   statusRow,
   applyBar,
   columnsMenu,
@@ -109,7 +110,7 @@ function BulkProductUploadMobile({
     <div className="bpu-m">
       <div className="bpu-m-draftrow">
         {draftLabel ? <span className="bpu-draft">{draftLabel}</span> : <span />}
-        <button type="button" className="bpu-btn bpu-m-addmore" onClick={onAddRow} disabled={saving}>
+        <button type="button" className="bpu-btn bpu-m-addmore" onClick={onAddRow} disabled={saving || addDisabled}>
           <Plus size={14} aria-hidden="true" />
           Add more
         </button>
