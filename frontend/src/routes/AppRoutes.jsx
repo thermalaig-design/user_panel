@@ -33,6 +33,7 @@ const NotificationPage = lazyPage(() => import("../pages/menu/NotificationPage")
 const ContactUsPage = lazyPage(() => import("../pages/menu/ContactUsPage"));
 const SettingPage = lazyPage(() => import("../pages/setting/SettingPage"));
 const ThemePage = lazyPage(() => import("../pages/setting/ThemePage"));
+const ThemeCreatePage = lazyPage(() => import("../pages/setting/ThemeCreatePage"));
 const ManageTrustPage = lazyPage(() => import("../pages/setting/ManageTrustPage"));
 const FeaturesControlPage = lazyPage(() => import("../pages/setting/FeaturesControlPage"));
 const TermsAndPoliciesPage = lazyPage(() => import("../pages/setting/TermsAndPoliciesPage"));
@@ -185,6 +186,7 @@ function AppRoutes() {
       <Route path="/menu/contact-us" element={<ProtectedRoute moduleId="contact-us">{withSuspense(ContactUsPage)}</ProtectedRoute>} />
       <Route path="/setting" element={<ProtectedRoute>{withSuspense(SettingPage)}</ProtectedRoute>} />
       <Route path="/setting/theme" element={<ProtectedRoute>{withSuspense(ThemePage)}</ProtectedRoute>} />
+      <Route path="/setting/theme/create" element={<ProtectedRoute>{withSuspense(ThemeCreatePage)}</ProtectedRoute>} />
       <Route path="/setting/manage-trust" element={<ProtectedRoute>{withSuspense(ManageTrustPage)}</ProtectedRoute>} />
       <Route path="/setting/features-control" element={<ProtectedRoute>{withSuspense(FeaturesControlPage)}</ProtectedRoute>} />
       <Route path="/setting/terms-and-policies" element={<ProtectedRoute>{withSuspense(TermsAndPoliciesPage)}</ProtectedRoute>} />
