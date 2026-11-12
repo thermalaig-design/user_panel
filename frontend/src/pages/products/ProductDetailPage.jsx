@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Edit2, Image as ImageIcon, Menu } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
@@ -68,6 +68,9 @@ function ProductDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [heroIndex, setHeroIndex] = useState(0);
+  const heroRef = useRef(null);
+  const heroDrag = useRef(null);
+  const [heroDragging, setHeroDragging] = useState(false);
 
   useEffect(() => {
     preloadCreatePage();
@@ -126,6 +129,48 @@ function ProductDetailPage() {
 
   const images = useMemo(() => (product?.images || []).filter((img) => img?.image_url && img.status !== "inactive"), [product]);
   const activeIndex = images.length ? Math.min(heroIndex, images.length - 1) : 0;
+
+  // Swipeable hero: native scroll-snap for touch/trackpad, pointer drag for the mouse.
+  const goToSlide = (index, behavior = "smooth") => {
+    const el = heroRef.current;
+    if (!el || !images.length) return;
+    const next = Math.max(0, Math.min(index, images.length - 1));
+    setHeroIndex(next);
+    el.scrollTo({ left: next * el.clientWidth, behavior });
+  };
+  const handleHeroScroll = () => {
+    const el = heroRef.current;
+    if (!el || !el.clientWidth) return;
+    const index = Math.round(el.scrollLeft / el.clientWidth);
+    if (index !== heroIndex && index >= 0 && index < images.length) setHeroIndex(index);
+  };
+  const handleHeroPointerDown = (e) => {
+    if (e.pointerType !== "mouse" || e.button !== 0 || images.length < 2) return;
+    heroDrag.current = { x: e.clientX, left: heroRef.current.scrollLeft, moved: false };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const handleHeroPointerMove = (e) => {
+    const d = heroDrag.current;
+    if (!d) return;
+    const dx = e.clientX - d.x;
+    if (!d.moved && Math.abs(dx) > 4) {
+      d.moved = true;
+      setHeroDragging(true);
+    }
+    if (d.moved) heroRef.current.scrollLeft = d.left - dx;
+  };
+  const handleHeroPointerEnd = (e) => {
+    const d = heroDrag.current;
+    heroDrag.current = null;
+    if (!d?.moved) return;
+    const el = heroRef.current;
+    const dx = e.clientX - d.x;
+    const base = Math.round(d.left / el.clientWidth);
+    // A decent flick moves one slide; otherwise snap to the nearest one.
+    const target = Math.abs(dx) > el.clientWidth * 0.15 ? base + (dx < 0 ? 1 : -1) : Math.round(el.scrollLeft / el.clientWidth);
+    setHeroDragging(false);
+    requestAnimationFrame(() => goToSlide(target));
+  };
   const isActive = String(product?.status || "").toLowerCase() === "active";
   const isVariantProduct = Boolean((snapshot.products || []).find((item) => String(item.id) === String(productId))?.rootProductId);
   const variantCount = (snapshot.products || []).filter((item) => String(item.rootProductId ?? "") === String(productId)).length;
@@ -170,9 +215,33 @@ function ProductDetailPage() {
         {!loading && !error && product ? (
           <div className="pd-page">
             <div className="pd-gallery">
-              <div className="pd-hero">
-                {images.length ? <img src={images[activeIndex].image_url} alt={product.product_name || "Product"} /> : <ImageIcon size={48} />}
-              </div>
+              {images.length ? (
+                <div
+                  className={`pd-hero pd-hero--slider${heroDragging ? " dragging" : ""}`}
+                  ref={heroRef}
+                  tabIndex={0}
+                  aria-label="Product photos. Swipe or use arrow keys to browse."
+                  onScroll={handleHeroScroll}
+                  onPointerDown={handleHeroPointerDown}
+                  onPointerMove={handleHeroPointerMove}
+                  onPointerUp={handleHeroPointerEnd}
+                  onPointerCancel={handleHeroPointerEnd}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowLeft") goToSlide(activeIndex - 1);
+                    else if (e.key === "ArrowRight") goToSlide(activeIndex + 1);
+                  }}
+                >
+                  {images.map((img, index) => (
+                    <div className="pd-slide" key={img.id}>
+                      <img src={img.image_url} alt={`${product.product_name || "Product"} photo ${index + 1}`} draggable={false} />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="pd-hero">
+                  <ImageIcon size={48} />
+                </div>
+              )}
               {images.length > 1 ? (
                 <div className="pm2-thumbs">
                   {images.map((img, index) => (
@@ -180,7 +249,7 @@ function ProductDetailPage() {
                       key={img.id}
                       type="button"
                       className={index === activeIndex ? "pm2-mini active" : "pm2-mini"}
-                      onClick={() => setHeroIndex(index)}
+                      onClick={() => goToSlide(index)}
                       aria-label={`Photo ${index + 1}`}
                     >
                       <img src={img.image_url} alt="" />

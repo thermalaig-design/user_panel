@@ -1250,6 +1250,7 @@ function ProductBulkUploadPage() {
           errors={errors}
           draftLabel={draftLabel}
           saving={saving}
+          addDisabled={rows.length >= MAX_BULK_PRODUCTS}
           statusRow={statusRow}
           applyBar={applyBar}
           columnsMenu={columnsMenu}

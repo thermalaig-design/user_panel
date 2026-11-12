@@ -1,11 +1,164 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
-import { Check, ChevronDown, ChevronRight, Eye, Image as ImageIcon, Info, Layers, Move, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Eye, Folder, Image as ImageIcon, Info, Layers, Move, Pencil, Plus, RotateCcw, Tag, Trash2, X } from "lucide-react";
 import { fetchAppliedTheme, getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 import ThemeLivePreview from "../../pages/setting/ThemeLivePreview";
 import { api } from "../../lib/apiClient";
 import { CROP_MAX_ZOOM, CROP_MIN_ZOOM, clampCropDraft, drawCroppedCanvas, getCropPreviewStyle } from "./cropMath";
 import "./ProductCreateWizard.css";
+
+// Custom "Belongs to" dropdown: a collapsible category tree with a
+// "Top level" option, used by the Add category modal.
+function CategoryParentPicker({ categories, value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(() => new Set());
+  const rootRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => {
+      if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const childrenOf = (cat) =>
+    categories
+      .filter((c) => String(c.parent_id) === String(cat.id) && c.name.trim().toLowerCase() !== cat.name.trim().toLowerCase())
+      .sort((a, b) => a.name.localeCompare(b.name));
+  const roots = categories.filter((c) => !c.parent_id).sort((a, b) => a.name.localeCompare(b.name));
+
+  const pathOf = (id) => {
+    const parts = [];
+    let node = categories.find((c) => String(c.id) === String(id));
+    const seen = new Set();
+    while (node && !seen.has(String(node.id))) {
+      seen.add(String(node.id));
+      parts.unshift(node.name);
+      node = node.parent_id ? categories.find((c) => String(c.id) === String(node.parent_id)) : null;
+    }
+    return parts;
+  };
+
+  const toggle = (id) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      const key = String(id);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
+  const choose = (id) => {
+    onChange(id);
+    setOpen(false);
+  };
+
+  const renderNode = (cat, depth, trail) => {
+    const kids = childrenOf(cat);
+    const isOpen = expanded.has(String(cat.id));
+    const selected = String(value) === String(cat.id);
+    const tone = depth === 0 ? "orange" : depth === 1 ? "teal" : "purple";
+    return (
+      <div key={cat.id}>
+        <div
+          className={`cpk-row cpk-opt ${selected ? "is-selected" : ""}`}
+          style={{ paddingLeft: `${8 + depth * 22}px` }}
+          role="option"
+          aria-selected={selected}
+          tabIndex={0}
+          onClick={() => choose(String(cat.id))}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              choose(String(cat.id));
+            }
+          }}
+        >
+          {kids.length ? (
+            <button
+              className="cpk-toggle"
+              type="button"
+              aria-label={isOpen ? "Collapse" : "Expand"}
+              aria-expanded={isOpen}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggle(cat.id);
+              }}
+            >
+              {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
+          ) : (
+            <span className="cpk-toggle-gap" aria-hidden="true" />
+          )}
+          <span className={`cpk-icon cpk-${tone}`} aria-hidden="true">
+            {kids.length ? <Folder size={15} /> : <Tag size={15} />}
+          </span>
+          <div className="cpk-info">
+            <b>{cat.name}</b>
+          </div>
+          {selected ? <Check size={15} className="cpk-tick" aria-hidden="true" /> : null}
+        </div>
+        {isOpen && kids.map((child) => renderNode(child, depth + 1, [...trail, cat.name]))}
+      </div>
+    );
+  };
+
+  const label = value ? pathOf(value).join(" › ") : "Main category";
+
+  return (
+    <div className="cpk-dd" ref={rootRef}>
+      <button
+        className={`cpk-input cpk-dd-trigger ${open ? "is-open" : ""}`}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span>{label}</span>
+        <ChevronDown size={16} aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="cpk-dd-menu" role="listbox">
+          <div
+            className={`cpk-row cpk-opt ${!value ? "is-selected" : ""}`}
+            role="option"
+            aria-selected={!value}
+            tabIndex={0}
+            onClick={() => choose("")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                choose("");
+              }
+            }}
+          >
+            <span className="cpk-toggle-gap" aria-hidden="true" />
+            <span className="cpk-icon cpk-orange" aria-hidden="true">
+              <Layers size={15} />
+            </span>
+            <div className="cpk-info">
+              <b>Main category</b>
+            </div>
+            {!value ? <Check size={15} className="cpk-tick" aria-hidden="true" /> : null}
+          </div>
+          {roots.map((cat) => renderNode(cat, 0, []))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // Custom dropdown (replaces the native <select>) with search, grouped options
 // and an "add" action row.
@@ -493,6 +646,16 @@ export default function ProductCreateWizard({
   const [parentCategoryId, setParentCategoryId] = useState("");
   const [categoryImageFile, setCategoryImageFile] = useState(null);
   const [categoryImageInputKey, setCategoryImageInputKey] = useState(0);
+  const [categoryImagePreview, setCategoryImagePreview] = useState("");
+  useEffect(() => {
+    if (!categoryImageFile) {
+      setCategoryImagePreview("");
+      return undefined;
+    }
+    const url = URL.createObjectURL(categoryImageFile);
+    setCategoryImagePreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [categoryImageFile]);
   const [categorySaveLoading, setCategorySaveLoading] = useState(false);
   const [categorySaveError, setCategorySaveError] = useState("");
 
@@ -3067,103 +3230,117 @@ export default function ProductCreateWizard({
 
       {showCategoryManager && (
         <div
-          className="category-modal-overlay"
+          className="cpk-overlay"
           onMouseDown={handleOverlayMouseDown}
           onClick={(e) => handleOverlayClick(e, closeCategoryManager)}
         >
-          <div className="category-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="category-modal-header">
-              <div>
-                <h3>🗂 Manage Categories</h3>
-                <p>Select an existing category or add a new one.</p>
+          <div className="cpk-modal" role="dialog" aria-modal="true" aria-labelledby="cpk-title" onClick={(e) => e.stopPropagation()}>
+            <div className="cpk-head">
+              <span className="cpk-head-icon" aria-hidden="true">
+                <Folder size={20} />
+              </span>
+              <div className="cpk-head-text">
+                <h3 id="cpk-title">Add a category</h3>
+                <p>Create a new category for your products.</p>
               </div>
-              <button className="category-modal-close" type="button" onClick={closeCategoryManager}>
-                ✕
+              <button className="cpk-close" type="button" onClick={closeCategoryManager} aria-label="Close">
+                <X size={16} />
               </button>
             </div>
 
-            <div className="category-manager category-manager-modal">
-              <div className="category-manager-head">
-                <h4>Available Categories</h4>
-              </div>
-              <div className="category-manager-list">
-                {topCategories.map((parent) => renderCategoryNode(parent, 0))}
-              </div>
-              <div className="category-manager-add">
-                <div className="form-grid-3">
-                  <input
-                    className="setu-input"
-                    placeholder="Category Name *"
-                    value={categoryName}
-                    onChange={(e) => setCategoryName(e.target.value)}
-                  />
-                  <CategoryDropdown
-                    ariaLabel="Parent category"
-                    value={parentCategoryId ? String(parentCategoryId) : ""}
-                    defaultLabel="-- Add as Parent --"
-                    groups={[
-                      {
-                        label: "",
-                        options: categories
-                          .slice()
-                          .sort((a, b) =>
-                            (categoryPathById.get(String(a.id)) || a.name).localeCompare(categoryPathById.get(String(b.id)) || b.name),
-                          )
-                          .map((c) => ({ value: String(c.id), label: categoryPathById.get(c.id) || c.name })),
-                      },
-                    ].filter((group) => group.options.length > 0)}
-                    searchPlaceholder="Search parent…"
-                    emptyText="No category found"
-                    onSelect={setParentCategoryId}
-                  />
-                  <input
-                    key={categoryImageInputKey}
-                    className="setu-input"
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0] || null;
-                      if (file && !file.type.startsWith("image/")) {
-                        setCategorySaveError("Only image files are allowed (PNG, JPG). PDF/DOC files cannot be uploaded.");
-                        e.target.value = "";
-                        setCategoryImageFile(null);
-                        return;
-                      }
-                      if (file && file.size > MAX_IMAGE_BYTES) {
-                        setCategorySaveError("Image size must be under 5MB.");
-                        e.target.value = "";
-                        setCategoryImageFile(null);
-                        return;
-                      }
-                      setCategorySaveError("");
-                      setCategoryImageFile(file);
-                    }}
-                  />
+            <div className="cpk-body">
+              <div className="cpk-create">
+                <div className="cpk-create-head">
+                  <span className="cpk-create-plus" aria-hidden="true">
+                    <Plus size={14} />
+                  </span>
+                  <b>New category</b>
                 </div>
-                <div className="category-manager-actions">
-                  <button
-                    className="btn-primary"
-                    type="button"
-                    disabled={categorySaveLoading}
-                    onClick={handleCategoryCreate}
-                  >
-                    {categorySaveLoading ? "Saving…" : "+ Add Category"}
-                  </button>
-                  <button
-                    className="btn-outline"
-                    type="button"
-                    onClick={() => {
-                      setCategoryName("");
-                      setParentCategoryId("");
-                      setCategoryImageFile(null);
-                      setCategoryImageInputKey((k) => k + 1);
-                      setCategorySaveError("");
-                    }}
-                  >
-                    Clear
-                  </button>
+                <div className="cpk-create-body">
+                  <label className={`cpk-img ${categoryImagePreview ? "has-preview" : ""}`}>
+                    {categoryImagePreview ? (
+                      <>
+                        <img src={categoryImagePreview} alt="Category preview" />
+                        <button
+                          className="cpk-img-remove"
+                          type="button"
+                          aria-label="Remove image"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setCategoryImageFile(null);
+                            setCategoryImageInputKey((k) => k + 1);
+                          }}
+                        >
+                          <X size={12} />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <ImageIcon size={16} aria-hidden="true" />
+                        <span>Add image</span>
+                      </>
+                    )}
+                    <input
+                      key={categoryImageInputKey}
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        if (file && !file.type.startsWith("image/")) {
+                          setCategorySaveError("Only image files are allowed (PNG, JPG). PDF/DOC files cannot be uploaded.");
+                          e.target.value = "";
+                          setCategoryImageFile(null);
+                          return;
+                        }
+                        if (file && file.size > MAX_IMAGE_BYTES) {
+                          setCategorySaveError("Image size must be under 5MB.");
+                          e.target.value = "";
+                          setCategoryImageFile(null);
+                          return;
+                        }
+                        setCategorySaveError("");
+                        setCategoryImageFile(file);
+                      }}
+                    />
+                  </label>
+                  <div className="cpk-create-fields">
+                    <label className="cpk-field">
+                      <span>
+                        Name <i>*</i>
+                      </span>
+                      <input
+                        className="cpk-input"
+                        placeholder="e.g. Lenses"
+                        value={categoryName}
+                        maxLength={100}
+                        onChange={(e) => setCategoryName(e.target.value)}
+                      />
+                    </label>
+                    <label className="cpk-field">
+                      <span>
+                        Belongs to <em>(optional)</em>
+                      </span>
+                      <CategoryParentPicker categories={categories} value={parentCategoryId ? String(parentCategoryId) : ""} onChange={setParentCategoryId} />
+                      <small className="cpk-hint">Leave as Main category to create a top-level one.</small>
+                    </label>
+                  </div>
                 </div>
                 {categorySaveError && <div className="error-msg">{categorySaveError}</div>}
+                <div className="cpk-create-actions">
+                  <button className="cpk-btn" type="button" onClick={closeCategoryManager}>
+                    Cancel
+                  </button>
+                  <button
+                    className="cpk-btn cpk-add"
+                    type="button"
+                    disabled={categorySaveLoading || !categoryName.trim()}
+                    onClick={handleCategoryCreate}
+                  >
+                    <Plus size={13} aria-hidden="true" /> {categorySaveLoading ? "Saving…" : "Add category"}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

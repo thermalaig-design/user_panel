@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowLeft, Boxes, ChevronDown, ChevronRight, CornerDownRight, FolderTree, LayoutGrid, Menu, MoreVertical, Package, Plus, Pencil, Search, ShoppingBag, Tag, Trash2, Image as ImageIcon, SquarePen, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, Boxes, ChevronDown, ChevronRight, CornerDownRight, FolderTree, GripVertical, LayoutGrid, Menu, MoreVertical, Package, Plus, Pencil, Search, ShoppingBag, Tag, Trash2, Image as ImageIcon, SquarePen, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -106,6 +106,13 @@ function ProductCategoryHierarchyPage() {
   const [categorySearch, setCategorySearch] = useState("");
   const [quickCategoryId, setQuickCategoryId] = useState(null);
   const [quickShowPath, setQuickShowPath] = useState(false);
+  const [drag, setDrag] = useState(null);
+  const [dropTarget, setDropTarget] = useState(null);
+  const [moveCategoryId, setMoveCategoryId] = useState(null);
+  const [moveSearch, setMoveSearch] = useState("");
+  const [moveConfirm, setMoveConfirm] = useState(null);
+  const dragRef = useRef(null);
+  const dropRef = useRef(null);
   const detailRef = useRef(null);
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
 
@@ -352,7 +359,8 @@ function ProductCategoryHierarchyPage() {
     return (
       <div key={node.id} className={depth === 0 ? "phv2-node" : "phv2-node child"}>
         <div
-          className={`phv2-row${isSelected ? " selected" : ""}${isInactive ? " inactive" : ""}`}
+          data-cat-id={node.id}
+          className={`phv2-row${isSelected ? " selected" : ""}${isInactive ? " inactive" : ""}${dropTarget === String(node.id) ? " drop-target" : ""}${drag?.id === String(node.id) ? " is-dragging" : ""}`}
           onClick={openCategory}
           role="button"
           tabIndex={0}
@@ -396,6 +404,21 @@ function ProductCategoryHierarchyPage() {
           <span className={directProductCount > 0 ? "phv2-count has" : "phv2-count"}>
             {directProductCount} product{directProductCount === 1 ? "" : "s"}
           </span>
+          {permissions.can_edit ? (
+            <button
+              type="button"
+              className="phv2-grip"
+              aria-label={`Drag ${node.name} to move it`}
+              title="Drag to move into another category"
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => startDrag(e, node)}
+              onPointerMove={moveDrag}
+              onPointerUp={() => endDrag(false)}
+              onPointerCancel={() => endDrag(true)}
+            >
+              <GripVertical size={16} />
+            </button>
+          ) : null}
           <button
             type="button"
             className="phv2-kebab"
@@ -413,6 +436,162 @@ function ProductCategoryHierarchyPage() {
       </div>
     );
   };
+
+  // ── Move a category under another parent (drag handle or "Move to…") ──
+  const categoryById = useMemo(() => new Map((snapshot.categories || []).map((cat) => [String(cat.id), cat])), [snapshot.categories]);
+  const categoryPathLabel = (id) => {
+    const parts = [];
+    const seen = new Set();
+    let cursor = categoryById.get(String(id));
+    while (cursor && !seen.has(String(cursor.id))) {
+      seen.add(String(cursor.id));
+      parts.unshift(cursor.name);
+      cursor = cursor.parent_id ? categoryById.get(String(cursor.parent_id)) : null;
+    }
+    return parts.join(" › ");
+  };
+  const rootIdOf = (id) => {
+    const seen = new Set();
+    let cursor = categoryById.get(String(id));
+    while (cursor && cursor.parent_id && !seen.has(String(cursor.id))) {
+      seen.add(String(cursor.id));
+      const parent = categoryById.get(String(cursor.parent_id));
+      if (!parent) break;
+      cursor = parent;
+    }
+    return cursor ? String(cursor.id) : "";
+  };
+
+  const moveCategory = async (id, newParentId) => {
+    const cat = categoryById.get(String(id));
+    if (!cat) return;
+    if (!permissions.can_edit) {
+      toast.error("You do not have edit access for products.", { autoClose: 3000 });
+      return;
+    }
+    const targetId = newParentId == null || newParentId === "" ? null : String(newParentId);
+    const currentParent = cat.parent_id == null ? null : String(cat.parent_id);
+    if (currentParent === targetId) return;
+    if (targetId && (targetId === String(id) || getDescendantIds(tree, id).includes(targetId))) {
+      toast.error("A category can't be moved inside itself or its own sub-category.", { autoClose: 3500 });
+      return;
+    }
+    const duplicate = (snapshot.categories || []).some(
+      (c) =>
+        String(c.id) !== String(id) &&
+        (c.parent_id == null ? null : String(c.parent_id)) === targetId &&
+        String(c.name).trim().toLowerCase() === String(cat.name).trim().toLowerCase(),
+    );
+    if (duplicate) {
+      toast.error(`"${cat.name}" already exists there.`, { autoClose: 3500 });
+      return;
+    }
+    const treeChanges = targetId ? rootIdOf(targetId) !== rootIdOf(id) : currentParent != null;
+    setMoveConfirm({
+      id: String(id),
+      targetId,
+      name: cat.name,
+      targetName: targetId ? categoryPathLabel(targetId) : "",
+      treeChanges,
+    });
+  };
+
+  const confirmMove = async () => {
+    if (!moveConfirm) return;
+    const { id, targetId, name } = moveConfirm;
+    const cat = categoryById.get(String(id));
+    setBusy(true);
+    try {
+      const result = await api.updateCategory(id, { name: cat?.name || name, parentId: targetId || "" });
+      if (!result?.ok) throw new Error(result?.message || "Failed to move category.");
+      await reload();
+      if (targetId) {
+        const parentRow = categoryById.get(targetId);
+        setExpanded((prev) => {
+          const next = new Set(prev);
+          next.add(parentRow ? parentRow.id : targetId);
+          return next;
+        });
+      }
+      setMoveConfirm(null);
+      toast.success(`Moved "${name}".`, { autoClose: 2500 });
+    } catch (e) {
+      setMoveConfirm(null);
+      toast.error(e.message || "Failed to move category.", { autoClose: 3500 });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const getScrollParent = (el) => {
+    let node = el?.parentElement;
+    while (node && node !== document.body) {
+      const overflowY = getComputedStyle(node).overflowY;
+      if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight) return node;
+      node = node.parentElement;
+    }
+    return null;
+  };
+
+  const startDrag = (e, node) => {
+    if (!permissions.can_edit || busy || e.button > 0) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    dragRef.current = {
+      id: String(node.id),
+      blocked: new Set([String(node.id), ...getDescendantIds(tree, node.id)]),
+      hasParent: Boolean(node.parent_id),
+      scroller: getScrollParent(e.currentTarget),
+    };
+    dropRef.current = null;
+    setDrag({ id: String(node.id), name: node.name, hasParent: Boolean(node.parent_id), x: e.clientX, y: e.clientY });
+    setDropTarget(null);
+  };
+
+  const moveDrag = (e) => {
+    const d = dragRef.current;
+    if (!d) return;
+    setDrag((prev) => (prev ? { ...prev, x: e.clientX, y: e.clientY } : prev));
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    let target = null;
+    const row = el?.closest?.("[data-cat-id]");
+    if (row) {
+      const tid = row.getAttribute("data-cat-id");
+      if (!d.blocked.has(tid)) target = tid;
+    } else if (d.hasParent && el?.closest?.("[data-drop-root]")) {
+      target = "root";
+    }
+    dropRef.current = target;
+    setDropTarget(target);
+    // Auto-scroll near the top / bottom edge while dragging.
+    const bounds = d.scroller ? d.scroller.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    const step = e.clientY < bounds.top + 70 ? -14 : e.clientY > bounds.bottom - 70 ? 14 : 0;
+    if (step) {
+      if (d.scroller) d.scroller.scrollTop += step;
+      else window.scrollBy(0, step);
+    }
+  };
+
+  const endDrag = (cancelled) => {
+    const d = dragRef.current;
+    const target = dropRef.current;
+    dragRef.current = null;
+    dropRef.current = null;
+    setDrag(null);
+    setDropTarget(null);
+    if (!d || cancelled || !target) return;
+    moveCategory(d.id, target === "root" ? null : target);
+  };
+
+  const isDragging = drag !== null;
+  useEffect(() => {
+    if (!isDragging) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") endDrag(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isDragging]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const quickCategory = useMemo(
     () => (snapshot.categories || []).find((cat) => String(cat.id) === String(quickCategoryId)) || null,
@@ -859,6 +1038,21 @@ function ProductCategoryHierarchyPage() {
                         </span>
                         Add product
                       </button>
+                      <button
+                        type="button"
+                        className="sd3-action"
+                        disabled={!permissions.can_edit}
+                        onClick={() => {
+                          setMoveSearch("");
+                          setMoveCategoryId(quickCategory.id);
+                          setQuickCategoryId(null);
+                        }}
+                      >
+                        <span className="sd3-action-icon amber">
+                          <FolderTree size={18} />
+                        </span>
+                        Move to…
+                      </button>
                     </div>
 
                     <button
@@ -876,6 +1070,104 @@ function ProductCategoryHierarchyPage() {
               );
             })()
           : null}
+        {moveCategoryId != null
+          ? (() => {
+              const moving = categoryById.get(String(moveCategoryId));
+              if (!moving) return null;
+              const blocked = new Set([String(moving.id), ...getDescendantIds(tree, moving.id)]);
+              const currentParent = moving.parent_id == null ? null : String(moving.parent_id);
+              const q = moveSearch.trim().toLowerCase();
+              const options = (snapshot.categories || [])
+                .filter((c) => !blocked.has(String(c.id)) && String(c.id) !== currentParent)
+                .map((c) => ({ id: String(c.id), label: categoryPathLabel(c.id) }))
+                .filter((o) => !q || o.label.toLowerCase().includes(q))
+                .sort((a, b) => a.label.localeCompare(b.label));
+              const closeMove = () => {
+                setMoveCategoryId(null);
+                setMoveSearch("");
+              };
+              const pick = (target) => {
+                closeMove();
+                moveCategory(moving.id, target);
+              };
+              return (
+                <div className="products-modal-overlay" onClick={closeMove}>
+                  <div className="products-modal phv2-move" role="dialog" aria-modal="true" aria-label="Move category" onClick={(e) => e.stopPropagation()}>
+                    <div className="phv2-move-head">
+                      <div>
+                        <h3>Move “{moving.name}”</h3>
+                        <p>Choose where it should go.</p>
+                      </div>
+                      <button type="button" className="sd3-close" onClick={closeMove} aria-label="Close">
+                        <X size={18} />
+                      </button>
+                    </div>
+                    <label className="phv2-search">
+                      <Search size={16} aria-hidden="true" />
+                      <input placeholder="Search categories" value={moveSearch} onChange={(e) => setMoveSearch(e.target.value)} autoFocus />
+                    </label>
+                    <div className="phv2-move-list">
+                      {currentParent != null && !q ? (
+                        <button type="button" className="phv2-move-opt" onClick={() => pick(null)}>
+                          <FolderTree size={16} aria-hidden="true" />
+                          <span>Main category</span>
+                        </button>
+                      ) : null}
+                      {options.map((o) => (
+                        <button type="button" key={o.id} className="phv2-move-opt" onClick={() => pick(o.id)}>
+                          <CornerDownRight size={16} aria-hidden="true" />
+                          <span>{o.label}</span>
+                        </button>
+                      ))}
+                      {options.length === 0 && (q || currentParent == null) ? <p className="phv2-empty">No category found.</p> : null}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()
+          : null}
+        {moveConfirm ? (
+          <div className="products-modal-overlay" onClick={() => !busy && setMoveConfirm(null)}>
+            <div className="products-modal phv2-confirm" role="alertdialog" aria-modal="true" aria-labelledby="phv2-confirm-title" onClick={(e) => e.stopPropagation()}>
+              <span className="phv2-confirm-icon" aria-hidden="true">
+                <FolderTree size={22} />
+              </span>
+              <h3 id="phv2-confirm-title">Move category?</h3>
+              <p className="phv2-confirm-text">
+                Move <strong>{moveConfirm.name}</strong>{" "}
+                {moveConfirm.targetId ? (
+                  <>
+                    inside <strong>{moveConfirm.targetName}</strong>
+                  </>
+                ) : (
+                  <>
+                    to <strong>Main category</strong>
+                  </>
+                )}
+                ?
+              </p>
+              {moveConfirm.treeChanges ? (
+                <div className="phv2-confirm-note">
+                  <AlertCircle size={16} aria-hidden="true" />
+                  <span>Specifications are shared across a whole category tree, so this category's specifications may change.</span>
+                </div>
+              ) : null}
+              <div className="phv2-confirm-actions">
+                <button type="button" className="phv2-confirm-btn" onClick={() => setMoveConfirm(null)} disabled={busy}>
+                  Cancel
+                </button>
+                <button type="button" className="phv2-confirm-btn primary" onClick={confirmMove} disabled={busy} autoFocus>
+                  {busy ? "Moving…" : "Move"}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+        {drag ? (
+          <div className="phv2-drag-ghost" style={{ left: drag.x + 14, top: drag.y + 14 }}>
+            <GripVertical size={14} aria-hidden="true" /> {drag.name}
+          </div>
+        ) : null}
         <div className="phv2-header">
           <span className="phv2-header-icon" aria-hidden="true">
             <LayoutGrid size={22} />
@@ -918,11 +1210,16 @@ function ProductCategoryHierarchyPage() {
                     onChange={(e) => setCategorySearch(e.target.value)}
                   />
                 </label>
+                {drag?.hasParent ? (
+                  <div className={`phv2-root-drop${dropTarget === "root" ? " active" : ""}`} data-drop-root>
+                    Drop here to make it a Main category
+                  </div>
+                ) : null}
                 <div className="phv2-list">
                   {roots.map((node) => renderNode(node))}
                   {visibleIds && visibleIds.size === 0 ? <p className="phv2-empty">No categories match.</p> : null}
                 </div>
-                <p className="phv2-hint">Tap a category to rename, hide, add products or remove it</p>
+                <p className="phv2-hint">Tap a category to rename, hide, add products or remove it. Drag the ⋮⋮ handle to move it inside another category.</p>
               </div>
             ) : null}
 
