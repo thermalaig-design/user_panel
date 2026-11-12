@@ -194,6 +194,7 @@
 /* Table. The bottom padding leaves room for the GST dropdown on the last row. */
 .pv-table-wrap {
   max-height: calc(100vh - 340px);
+  max-height: calc(100dvh - 340px);
   min-height: 320px;
   overflow: auto;
   padding-bottom: 110px;
