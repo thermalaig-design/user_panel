@@ -1083,6 +1083,7 @@
   .achievements-preview-card {
     width: 100%;
     max-height: 100vh;
+    max-height: 100dvh;
     overflow: auto;
     border-radius: 0;
     border: 0;
@@ -1119,6 +1120,7 @@
   .noticeboard-image-preview-card {
     width: 100%;
     max-height: 100vh;
+    max-height: 100dvh;
     border-radius: 0;
     border: 0;
     box-shadow: none;
@@ -1127,10 +1129,12 @@
 
   .noticeboard-image-preview-body img {
     max-height: calc(100vh - 150px);
+    max-height: calc(100dvh - 150px);
   }
 
   .noticeboard-attachment-preview-frame {
     height: calc(100vh - 150px);
+    height: calc(100dvh - 150px);
   }
 
   .achievements-preview-inline-card {
