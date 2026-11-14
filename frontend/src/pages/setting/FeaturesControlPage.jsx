@@ -283,7 +283,7 @@ export default function FeaturesControlPage() {
   }, [features, search, statusFilter]);
 
   return (
-    <PageShell
+    <PageShell showAppSwitcher
       title="Features control"
       headerContent={({ openMobileSidebar }) => (
         <div className="features-control-header module-page-header">

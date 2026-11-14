@@ -1,6 +1,9 @@
 import { useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Droplet, Eye, LayoutGrid, Loader2, Plus, Check, GripVertical, MousePointerClick } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Droplet, Eye, EyeOff, LayoutGrid, Loader2, Plus, Check, GripVertical, MousePointerClick } from "lucide-react";
 import ThemeLivePreview from "./ThemeLivePreview";
+import ColorField from "./ColorField";
+import { readableTextOn } from "../../utils/loaderTheme";
+import { useLoaderColor } from "../../utils/useLoaderColor";
 
 // Mobile (<768px) layout of the Create Theme page. It owns no theme state: the
 // form, colour handlers and layout handlers all come from ThemeEditorModal, so it
@@ -10,8 +13,8 @@ import ThemeLivePreview from "./ThemeLivePreview";
 const BASE_COLORS = [
   { field: "primary_color", label: "Primary", fallback: "#2563eb", flat: false },
   { field: "secondary_color", label: "Secondary", fallback: "#06b6d4", flat: false },
-  { field: "text_color", label: "Text", fallback: "#1e3a8a", flat: false },
-  { field: "accent_color", label: "Icon", fallback: "#2563eb", flat: true }
+  { field: "icon_color", group: "quick_actions", label: "Icon", fallback: "#ffffff" },
+  { field: "icon_bg_color", group: "quick_actions", label: "Icon BG", fallback: "#2563eb", syncAccent: true }
 ];
 
 function luminance(hex) {
@@ -41,7 +44,7 @@ function ColorRow({ label, value, onChange }) {
   return (
     <label className="tem-color-row">
       <span className="tem-swatch" style={{ background: value }}>
-        <input type="color" value={value} onChange={(e) => onChange(e.target.value)} />
+        <ColorField value={value} onChange={onChange} />
       </span>
       <span className="tem-color-label">{label}</span>
       <span className="tem-color-hex">{String(value).toUpperCase()}</span>
@@ -77,12 +80,14 @@ export default function ThemeEditorMobile({
   resetGroupColors,
   setAnimation,
   moveSection,
+  layoutPeersOf,
   reorderSection,
   setSectionMode,
   removeSection,
   availableSections,
   onAddSection
 }) {
+  const appliedColor = useLoaderColor(); // primary colour of the trust's applied theme
   const [tab, setTab] = useState("colours");
   const [sheet, setSheet] = useState(null); // { type: "color", group, label } | { type: "layout", key }
   const config = form.themeConfig;
@@ -100,10 +105,18 @@ export default function ThemeEditorMobile({
   const colorGroup = sheet?.type === "color" ? colorGroups.find((g) => g.group === sheet.group) : null;
   const layoutKey = sheet?.type === "layout" && visibleLayout.includes(sheet.key) ? sheet.key : null;
   const layoutIndex = layoutKey ? visibleLayout.indexOf(layoutKey) : -1;
+  // Position among its peers (sections + the Quick Action block, or tiles inside the grid).
+  const layoutPeers = layoutKey ? layoutPeersOf(layoutKey) : [];
+  const peerIndex = layoutKey ? layoutPeers.indexOf(layoutKey) : -1;
   const layoutOption = layoutKey ? optionByKey.get(layoutKey) : null;
 
   return (
-    <form id="theme-editor-form" className="tem" onSubmit={onSubmit}>
+    <form
+      id="theme-editor-form"
+      className="tem"
+      onSubmit={onSubmit}
+      style={appliedColor ? { "--tab-color": appliedColor, "--tab-text": readableTextOn(appliedColor) } : undefined}
+    >
       <div className="tem-name-row">
         <label className="tem-name">
           <span>Theme name</span>
@@ -124,7 +137,7 @@ export default function ThemeEditorMobile({
       {error ? <div className="theme-error tem-error">{error}</div> : null}
       {advancedJsonError ? <div className="theme-error tem-error">{advancedJsonError}</div> : null}
 
-      <div className="tem-tabs" role="tablist">
+      <div className="tem-tabs" role="tablist" style={appliedColor ? { "--tab-color": appliedColor, "--tab-text": readableTextOn(appliedColor) } : undefined}>
         <button type="button" role="tab" aria-selected={tab === "colours"} className={tab === "colours" ? "active" : ""} onClick={() => switchTab("colours")}>
           <Droplet size={15} /> Colours
         </button>
@@ -138,14 +151,19 @@ export default function ThemeEditorMobile({
           <h3>Theme colours</h3>
           <p>Applied across the whole app. Click one to open the colour picker.</p>
           <div className="tem-base">
-            {BASE_COLORS.map(({ field, label, fallback, flat }) => {
-              const value = config[field] || fallback;
+            {BASE_COLORS.map(({ field, group, label, fallback, flat, syncAccent }) => {
+              const value = (group ? config[group]?.[field] : config[field]) || fallback;
+              const onPick = (v) => {
+                if (!group) return flat ? setFlatColor(field, v) : setBaseColor(field, v);
+                if (syncAccent) setFlatColor("accent_color", v);
+                setGroupColor(group, field, v);
+              };
               return (
                 <label className="tem-base-card" key={field}>
                   <span className="tem-base-dot" style={{ background: value }} />
                   <strong>{label}</strong>
                   <em>{String(value).toUpperCase()}</em>
-                  <input type="color" value={value} onChange={(e) => (flat ? setFlatColor(field, e.target.value) : setBaseColor(field, e.target.value))} />
+                  <ColorField value={value} onChange={onPick} />
                 </label>
               );
             })}
@@ -256,21 +274,21 @@ export default function ThemeEditorMobile({
                 <span className="tem-sheet-icon"><LayoutGrid size={16} /></span>
                 <div>
                   <strong>{layoutOption?.label || layoutKey}</strong>
-                  <small>Position {layoutIndex + 1} of {visibleLayout.length}</small>
+                  <small>Position {peerIndex + 1} of {layoutPeers.length}</small>
                 </div>
               </div>
               <div className="tem-sheet-tools">
-                <button type="button" onClick={() => moveSection(layoutIndex, -1)} disabled={layoutIndex === 0} aria-label="Move up"><ArrowUp size={16} /></button>
-                <button type="button" onClick={() => moveSection(layoutIndex, 1)} disabled={layoutIndex === visibleLayout.length - 1} aria-label="Move down"><ArrowDown size={16} /></button>
+                <button type="button" onClick={() => moveSection(layoutIndex, -1)} disabled={peerIndex <= 0} aria-label="Move up"><ArrowUp size={16} /></button>
+                <button type="button" onClick={() => moveSection(layoutIndex, 1)} disabled={peerIndex === layoutPeers.length - 1} aria-label="Move down"><ArrowDown size={16} /></button>
                 <button
                   type="button"
-                  onClick={() => {
-                    removeSection(layoutKey);
-                    setSheet(null);
-                  }}
-                  aria-label="Hide section"
+                  // Only marks the section to be hidden; it is applied when Done is tapped.
+                  onClick={() => setSheet((prev) => ({ ...prev, hide: !prev.hide }))}
+                  aria-label={sheet.hide ? "Keep section visible" : "Hide section"}
+                  aria-pressed={Boolean(sheet.hide)}
+                  className={sheet.hide ? "active" : ""}
                 >
-                  <Eye size={16} />
+                  {sheet.hide ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
             </div>
@@ -294,7 +312,14 @@ export default function ThemeEditorMobile({
             ) : (
               <p className="tem-fixed">This section has a fixed display.</p>
             )}
-            <button type="button" className="tem-primary wide" onClick={() => setSheet(null)}>
+            <button
+              type="button"
+              className="tem-primary wide"
+              onClick={() => {
+                if (sheet.hide) removeSection(layoutKey);
+                setSheet(null);
+              }}
+            >
               <Check size={16} /> Done
             </button>
           </div>

@@ -90,8 +90,12 @@ function tileIcon(key) {
 // instead of getting their own single-item row when set to box.
 const BOX_MODE_QUICK_ACTION_SECTIONS = ["App Gallery", "Product", "Directory"];
 
+// The tile grid (Achievements, Directory, Events...) is the "Quick Action"
+// section: one block that sits where this layout key sits.
+const QUICK_ACTION_KEY = "Quick Action";
+
 // These sections stay in the layout editor but are not drawn in the live preview.
-const PREVIEW_HIDDEN_SECTIONS = ["quick action"];
+const PREVIEW_HIDDEN_SECTIONS = [];
 
 // Notifications is the bell in the preview navbar, not a home tile.
 function isNotificationKey(key, optionByKey) {
@@ -111,15 +115,25 @@ function isHiddenInPreview(key, optionByKey) {
 // otherwise render that section's tile twice.
 function groupLayout(homeLayout, optionByKey, homeLayoutModes) {
   const blocks = [];
-  for (const key of new Set(homeLayout || [])) {
-    if (isHiddenInPreview(key, optionByKey)) continue;
+  const keys = [...new Set(homeLayout || [])].filter((key) => !isHiddenInPreview(key, optionByKey));
+  const isTileKey = (key) =>
+    key !== QUICK_ACTION_KEY &&
     // Trust list is always the avatar strip, never a tile.
-    const isTile =
-      key !== "trustList" &&
-      (optionByKey.get(key)?.kind === "tile" ||
+    key !== "trustList" &&
+    (optionByKey.get(key)?.kind === "tile" ||
       (BOX_MODE_QUICK_ACTION_SECTIONS.includes(key) && homeLayoutModes?.[key] === "box"));
+  // With a Quick Action entry in the layout, every tile gathers into one grid at its position.
+  const hasQuickAction = keys.includes(QUICK_ACTION_KEY);
+  const tileKeys = keys.filter(isTileKey);
+  for (const key of keys) {
+    if (key === QUICK_ACTION_KEY) {
+      if (tileKeys.length) blocks.push({ type: "tiles", keys: tileKeys, quickAction: true });
+      continue;
+    }
+    const isTile = isTileKey(key);
+    if (isTile && hasQuickAction) continue;
     const last = blocks[blocks.length - 1];
-    if (isTile && last?.type === "tiles") last.keys.push(key);
+    if (isTile && last?.type === "tiles" && !last.quickAction) last.keys.push(key);
     else blocks.push(isTile ? { type: "tiles", keys: [key] } : { type: "section", key });
   }
   return blocks;
@@ -133,7 +147,7 @@ function hexToRgba(hex, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOptions, homeLayoutModes, animations, trustName, memberBannerEnabled = true, compact = false, initialView = "home", lockView = false, socials = null, productPreview = null, interactive = null }) {
+export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOptions, homeLayoutModes, animations, trustName, memberBannerEnabled = true, compact = false, initialView = "home", lockView = false, socials = null, productPreview = null, interactive = null, sponsorPreview = null }) {
   const optionByKey = new Map((layoutOptions || []).map((opt) => [opt.key, opt]));
   const config = themeConfig || {};
   const navbar = config.navbar || {};
@@ -206,7 +220,10 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
     },
     onPointerMove: (e) => {
       if (dragKey !== key) return;
-      const hit = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.dataset?.tlpKey && el.dataset.tlpKey !== key);
+      // The Quick Action block only ever drops onto sections, never onto its own tiles.
+      const hit = document
+        .elementsFromPoint(e.clientX, e.clientY)
+        .find((el) => el.dataset?.tlpKey && el.dataset.tlpKey !== key && !(key === QUICK_ACTION_KEY && el.classList.contains("tlp-qa-card")));
       setOverKey(hit ? hit.dataset.tlpKey : null);
     },
     onPointerUp: () => {
@@ -308,7 +325,7 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
       case "sponsors": {
         if (homeLayoutModes?.[key] === "box") {
           return (
-            <div className={boxClass(key)} key={key}>
+            <div className={`${boxClass(key)}${sponsorPreview ? " tlp-focus-target tlp-clickable" : ""}`} key={key} onClick={sponsorPreview ? () => setPage("sponsors") : undefined} role={sponsorPreview ? "button" : undefined}>
               <div
                 className={`tlp-hero ${animClass(animations, "cards")}`}
                 key={`hero-${animations?.cards || ""}`}
@@ -318,8 +335,14 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
                 }}
               >
                 <div className="tlp-hero-photo" style={{ borderColor: advertisement.card_border_color || primary }}>
-                  <User size={22} />
-                  <span>Upload Photo</span>
+                  {sponsorPreview?.photo_url ? (
+                    <img src={sponsorPreview.photo_url} alt="" style={{ width: "100%", height: "100%", objectFit: "contain", borderRadius: "inherit" }} />
+                  ) : (
+                    <>
+                      <User size={22} />
+                      <span>Upload Photo</span>
+                    </>
+                  )}
                 </div>
                 <div className="tlp-hero-info">
                   <span
@@ -327,11 +350,11 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
                     style={{ color: advertisement.badge_text_color || primary, ...(advertisement.badge_bg_color ? { background: advertisement.badge_bg_color } : {}) }}
                   >
                     <i style={{ background: advertisement.badge_dot_color || accent }} />
-                    General Secretary
+                    {sponsorPreview?.badge_label || "General Secretary"}
                   </span>
-                  <strong style={{ color: advertisement.title_color || primary }}>General Secretary</strong>
-                  <em style={{ color: advertisement.subtitle_color || secondary }}>Enter the name</em>
-                  <p style={advertisement.description_color ? { color: advertisement.description_color } : undefined}>Supporting our community with care and commitment.</p>
+                  <strong style={{ color: advertisement.title_color || primary }}>{sponsorPreview?.company_name || "General Secretary"}</strong>
+                  <em style={{ color: advertisement.subtitle_color || secondary }}>{sponsorPreview?.name || "Enter the name"}</em>
+                  <p style={advertisement.description_color ? { color: advertisement.description_color } : undefined}>{sponsorPreview?.about || "Supporting our community with care and commitment."}</p>
                 </div>
               </div>
               <div className="tlp-dots">
@@ -581,16 +604,29 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
     );
   };
 
-  const renderTiles = (keys) => (
+  const renderTiles = (keys, isQuickAction = false) => {
+    const layoutMode = interactive?.mode === "layout";
+    const grid = (
     <div className="tlp-section tlp-qa-grid" key={`tiles-${keys.join("|")}`}>
       {keys.map((key) => {
         const Icon = tileIcon(key);
         return (
           <div
-            className={`tlp-qa-card ${animClass(animations, "cards")}${interactive ? ` ${hitClass(key)}` : ""}`}
+            // In colour mode the whole grid is the one selectable block, so tiles don't get their own highlight.
+            className={`tlp-qa-card ${animClass(animations, "cards")}${layoutMode ? ` ${hitClass(key)}` : ""}`}
             key={`${key}-${animations?.cards || ""}`}
-            data-tlp-key={interactive ? key : undefined}
-            onClick={interactive ? () => pick(key) : String(key).toLowerCase() === "directory" ? openDirectory : undefined}
+            data-tlp-key={layoutMode ? key : undefined}
+            onClick={
+              interactive
+                ? (e) => {
+                    // Tile clicks select the tile in layout mode; the grid wrapper handles the rest.
+                    if (layoutMode) e.stopPropagation();
+                    pick(key);
+                  }
+                : String(key).toLowerCase() === "directory"
+                  ? openDirectory
+                  : undefined
+            }
             style={{ ...(String(key).toLowerCase() === "directory" && !compact ? { cursor: "pointer" } : {}), background: groupBackground(quickActions, "#ffffff", 180), color: quickActions.text_color || "#1e3a8a", borderTopColor: quickActions.text_color || "#1e3a8a" }}
           >
             <span className="tlp-qa-icon" style={{ background: quickActions.icon_bg_color || primary, color: quickActions.icon_color || "#ffffff" }}>
@@ -605,10 +641,19 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
         );
       })}
     </div>
-  );
+    );
+    if (!interactive || !isQuickAction) return grid;
+    // The whole grid is the "Quick Action" section: one selectable / draggable block.
+    return (
+      <div className={`${hitClass(QUICK_ACTION_KEY)} tlp-qa-block`} data-tlp-key={QUICK_ACTION_KEY} key="quick-action-block" onClick={() => pick(QUICK_ACTION_KEY)}>
+        {layoutMode ? <div className="tlp-qa-head">{handle(QUICK_ACTION_KEY)}</div> : null}
+        {grid}
+      </div>
+    );
+  };
 
   return (
-    <div className={compact ? "tlp-wrap tlp-compact" : "tlp-wrap"}>
+    <div className={`${compact ? "tlp-wrap tlp-compact" : "tlp-wrap"}${interactive?.mode === "layout" ? " tlp-layout-mode" : ""}`}>
       {!compact && !lockView ? (
         <div className="tlp-view-toggle">
           {["home", "sidebar"].map((v) => (
@@ -619,9 +664,9 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
         </div>
       ) : null}
     <div className="tlp-phone">
-      <div className="tlp-screen" style={{ background: groupBackground(pageBg, "#f8fafc", 180) }}>
+      <div className={sponsorPreview ? "tlp-screen tlp-focus" : "tlp-screen"} style={{ background: groupBackground(pageBg, "#f8fafc", 180) }}>
         <header
-          className={`tlp-header ${animClass(animations, "navbar")}${regionClass("navbar")}`}
+          className={`tlp-header ${animClass(animations, "navbar")}${regionClass("navbar")}${page === "sponsors" ? " tlp-header-page" : ""}`}
           key={`nav-${animations?.navbar || ""}`}
           {...regionProps("navbar", "Navbar")}
           style={{ background: groupBackground(navbar, config.navbar_bg || "#0f172a"), color: navbar.text_color || "#ffffff" }}
@@ -638,6 +683,16 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
                   <i>1</i>
                 </span>
                 <ShoppingCart size={15} />
+              </div>
+            </div>
+          ) : page === "sponsors" ? (
+            <div className="tlp-header-row tlp-sponsors-head">
+              <button type="button" className="tlp-icon-btn tlp-back-btn" onClick={() => setPage(null)} aria-label="Back to home">
+                <ArrowLeft size={16} />
+              </button>
+              <div className="tlp-sponsors-head-copy">
+                <strong>Sponsors</strong>
+                <small>{name} · 3 sponsors</small>
               </div>
             </div>
           ) : page === "directory" ? (
@@ -677,9 +732,12 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
             </div>
           </div>
           )}
-          {memberBannerEnabled && page !== "directory" && !productPreview ? (
-            <div className="tlp-member">
-              <span className="tlp-member-avatar">
+          {memberBannerEnabled && page !== "directory" && page !== "sponsors" && !productPreview ? (
+            <div className="tlp-member" style={{ "--navbar-text": navbar.text_color || "#ffffff" }}>
+              <span
+                className="tlp-member-avatar"
+                style={{ background: groupBackground(appButtons, primary), color: appButtons.text_color || "#ffffff" }}
+              >
                 <User size={14} />
               </span>
               <div className="tlp-member-info">
@@ -699,11 +757,42 @@ export default function ThemeLivePreview({ themeConfig, homeLayout, layoutOption
         >
           {productPreview ? (
             renderProduct()
+          ) : page === "sponsors" ? (
+            <div className="tlp-section tlp-sponsor-list tlp-sponsors-page">
+              {[
+                { title: sponsorPreview?.company_name || "General Secretary", who: sponsorPreview?.name || "Enter the name", photo: sponsorPreview?.photo_url },
+                { title: "Treasurer", who: "Enter the name" },
+                { title: "President", who: "Enter the name" }
+              ].map((item, index) => (
+                <div className="tlp-sponsor-card" key={`${item.title}-${index}`}>
+                  <div className="tlp-sponsor-photo">
+                    {item.photo ? (
+                      <img src={item.photo} alt="" style={{ width: "100%", height: "100%", objectFit: "contain", borderRadius: "inherit" }} />
+                    ) : (
+                      <>
+                        <User size={18} />
+                        <span>Upload Photo</span>
+                      </>
+                    )}
+                  </div>
+                  <div className="tlp-sponsor-info">
+                    <strong>{item.title}</strong>
+                    <span>
+                      <Building2 size={11} />
+                      {item.who}
+                    </span>
+                  </div>
+                  <span className="tlp-sponsor-chevron" style={{ background: `linear-gradient(135deg, ${primary}, ${secondary})` }}>
+                    <ChevronRight size={14} />
+                  </span>
+                </div>
+              ))}
+            </div>
           ) : page === "directory" ? (
             <div className="tlp-section">{renderDirectoryContent()}</div>
           ) : (
             groupLayout(homeLayout, optionByKey, homeLayoutModes).map((block) => (
-              block.type === "tiles" ? renderTiles(block.keys) : wrapHit(block.key, renderSection(block.key))
+              block.type === "tiles" ? renderTiles(block.keys, block.quickAction) : wrapHit(block.key, renderSection(block.key))
             ))
           )}
         </div>

@@ -1,7 +1,7 @@
 import EditingHeader from "../../components/common/EditingHeader";
 import PageShell from "../../components/layout/PageShell";
 import RootTopbar from "../../components/layout/RootTopbar";
-import { ChevronRight, FileText, Landmark, Lock, Megaphone, Palette, PhoneCall, SlidersHorizontal } from "lucide-react";
+import { ChevronRight, FileText, Landmark, Lock, Palette, SlidersHorizontal } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchHomeActionsByTrust } from "../../services/homeActionsService";
@@ -125,31 +125,7 @@ function SettingPage() {
       key: "content",
       label: "App content",
       items: [
-        {
-          key: "marquee",
-          title: moduleStates.home?.marquee?.display_name || "Marquee",
-          description: moduleStates.home?.marquee?.tagline || "Scrolling news banner on the home screen",
-          icon: Megaphone,
-          tone: "orange",
-          path: "/home/marquee",
-          moduleId: "marquee"
-        },
         { key: "terms", title: "Terms & policies", description: "Review terms and privacy policy", icon: FileText, tone: "blue", path: "/setting/terms-and-policies" },
-        {
-          key: "contact",
-          title: moduleStates.menu?.["contact-us"]?.display_name || "Contact us",
-          description: moduleStates.menu?.["contact-us"]?.tagline || "Manage contact details",
-          icon: PhoneCall,
-          tone: "purple",
-          path: "/contact-us",
-          moduleId: "contact-us"
-        }
-      ]
-    },
-    {
-      key: "controls",
-      label: "Controls",
-      items: [
         { key: "features", title: "Features control", description: "Turn app modules on or off", icon: SlidersHorizontal, tone: "amber", path: "/setting/features-control" }
       ]
     }
