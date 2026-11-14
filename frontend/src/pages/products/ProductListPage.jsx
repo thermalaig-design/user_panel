@@ -499,7 +499,7 @@ function ProductListPage() {
   };
 
   return (
-    <PageShell
+    <PageShell showAppSwitcher
       title="Products"
       hideMobileMenu
       headerContent={({ openMobileSidebar }) => (
