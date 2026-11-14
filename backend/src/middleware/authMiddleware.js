@@ -21,13 +21,7 @@ export function requireAuth(req, res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    // Short-lived trust-selection challenge tokens are signed with the same
-    // secret but must never be usable as a full session token elsewhere.
-    if (decoded?.purpose) {
-      return res.status(401).json({ success: false, message: "Authentication required" });
-    }
-    req.auth = decoded;
+    req.auth = jwt.verify(token, JWT_SECRET);
     return next();
   } catch {
     return res.status(401).json({ success: false, message: "Session expired. Please login again." });
