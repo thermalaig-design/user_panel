@@ -1,8 +1,9 @@
-import { Bell, ChevronRight, Image, Star } from "lucide-react";
+import { Bell, ChevronRight, Image, Megaphone, PhoneCall, Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchFolders } from "../../services/galleryService";
 import { fetchHomeActionsByTrust } from "../../services/homeActionsService";
+import { fetchMenuActionsByTrust } from "../../services/menuActionsService";
 import { fetchSponsors } from "../../services/sponsorService";
 import { readModuleCache, writeModuleCache } from "../../utils/moduleCache";
 import PermissionDeniedModal from "../common/PermissionDeniedModal";
@@ -83,6 +84,21 @@ function HomeModuleCards() {
       description: "Manage alerts and notifications",
       accentClass: "violet",
       onClick: () => navigate("/notification")
+    },
+    {
+      id: "marquee",
+      title: "Marquee",
+      description: "Scrolling news banner on the home screen",
+      accentClass: "orange",
+      onClick: () => navigate("/home/marquee")
+    },
+    {
+      id: "contact-us",
+      actionGroup: "menu",
+      title: "Contact us",
+      description: "Manage contact details",
+      accentClass: "blue",
+      onClick: () => navigate("/contact-us")
     }
   ];
 
@@ -90,6 +106,8 @@ function HomeModuleCards() {
     if (id === "sponsor") return <Star className="module-icon-svg" />;
     if (id === "gallery") return <Image className="module-icon-svg" />;
     if (id === "notifications") return <Bell className="module-icon-svg" />;
+    if (id === "marquee") return <Megaphone className="module-icon-svg" />;
+    if (id === "contact-us") return <PhoneCall className="module-icon-svg" />;
     return <Bell className="module-icon-svg" />;
   };
 
@@ -101,12 +119,15 @@ function HomeModuleCards() {
       return undefined;
     }
 
-    fetchHomeActionsByTrust(trustId)
-      .catch(() => ({}))
-      .then((homeActions) => {
+    Promise.all([
+      fetchHomeActionsByTrust(trustId).catch(() => ({})),
+      fetchMenuActionsByTrust(trustId).catch(() => ({}))
+    ])
+      .then(([homeActions, menuActions]) => {
         if (!cancelled) {
           setCardStates({
             home: homeActions && typeof homeActions === "object" ? homeActions : {},
+            menu: menuActions && typeof menuActions === "object" ? menuActions : {}
           });
         }
       })
@@ -126,7 +147,7 @@ function HomeModuleCards() {
       return flagVisible && permissionVisible;
     })
     .map((card) => {
-      const actions = cardStates?.home || {};
+      const actions = (card.actionGroup === "menu" ? cardStates?.menu : cardStates?.home) || {};
       return {
         ...card,
         title: actions?.[card.id]?.display_name || card.title,

@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowUpDown, Image as ImageIcon, Menu, MoreVertical, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowUpDown, ChevronLeft, Image as ImageIcon, Menu, MoreVertical, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
@@ -186,13 +186,12 @@ function GalleryPage() {
     <PageShell
       title="Gallery"
       headerContent={({ openMobileSidebar }) => (
-        <div className="gallery-topbar module-page-header">
-          <button type="button" className="gallery-back-btn module-page-back" aria-label="Go back" onClick={() => goBack(navigate, "/home")}>
-            <ArrowLeft size={18} />
+        <div className="gallery-topbar module-page-header gl-header">
+          <button type="button" className="gallery-back-btn module-page-back gl-back" aria-label="Go back" onClick={() => goBack(navigate, "/home")}>
+            <ChevronLeft size={18} />
           </button>
-          <div className="module-page-copy">
+          <div className="module-page-copy gl-title">
             <h2>Gallery</h2>
-            <p>Upload and manage photo albums</p>
           </div>
           <button type="button" className="gallery-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
             <Menu size={18} />
