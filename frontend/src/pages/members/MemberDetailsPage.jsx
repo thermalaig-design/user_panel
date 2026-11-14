@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Calendar, Check, ChevronDown, Menu, LoaderCircle, Lock, Pencil, Phone, Plus, Search, SlidersHorizontal, Trash2, User, MapPin, ShieldCheck, Users, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, FileText, Download, Mail, Calendar, Check, ChevronDown, Menu, LoaderCircle, Lock, Pencil, Phone, Plus, Search, SlidersHorizontal, Trash2, User, MapPin, ShieldCheck, Users, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import PageLoader from "../../components/common/PageLoader";
@@ -60,14 +60,58 @@ function getInitials(name) {
     .join("");
 }
 
-function MemberCard({ item, active, onClick }) {
+function FilterSelect({ label, value, onChange, options }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const outside = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("touchstart", outside);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("touchstart", outside);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  const selected = options.find((o) => o.value === value) || options[0];
   return (
-    <button type="button" className={active ? "member-details-card active" : "member-details-card"} onClick={onClick}>
+    <div className="md2-fs" ref={rootRef}>
+      <span>{label}</span>
+      <button type="button" className={open ? "md2-fs-btn open" : "md2-fs-btn"} onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open}>
+        <em>{selected?.label}</em>
+        <ChevronDown size={14} />
+      </button>
+      {open ? (
+        <ul className="md2-fs-panel" role="listbox">
+          {options.map((o) => (
+            <li key={o.value}>
+              <button type="button" role="option" aria-selected={o.value === value} className={o.value === value ? "active" : ""} onClick={() => { onChange(o.value); setOpen(false); }}>
+                {o.label}
+                {o.value === value ? <Check size={13} /> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+function MemberCard({ item, active, pressed, onClick }) {
+  const inactive = item.is_active === false;
+  const sub = [item.member_role || "Member", item.mobile ? `+91 ${item.mobile}` : item.membership_no].filter(Boolean).join(" · ");
+  return (
+    <button type="button" className={`member-details-card${active ? " active" : ""}${pressed ? " pressed" : ""}`} onClick={onClick}>
       <div className="member-details-avatar">{getInitials(item.name)}</div>
       <div className="member-details-card-copy">
         <strong>{item.name || "Unnamed Member"}</strong>
-        <span>{item.membership_no || item.member_role || "-"}</span>
+        <span>{sub}</span>
       </div>
+      <em className={inactive ? "md2-pill warn" : "md2-pill ok"}>{inactive ? "Inactive" : "Active"}</em>
+      <ChevronRight size={16} className="md2-chev" />
     </button>
   );
 }
@@ -110,7 +154,7 @@ function DetailBox({ label, value, icon: Icon }) {
   );
 }
 
-function DetailInputBox({ label, value, onChange, type = "text", disabled = false, required = false }) {
+function DetailInputBox({ label, value, onChange, type = "text", disabled = false, required = false, prefix = "" }) {
   const inputRef = useRef(null);
   const openDatePicker = (input) => {
     if (!input) return;
@@ -130,6 +174,7 @@ function DetailInputBox({ label, value, onChange, type = "text", disabled = fals
       }}
     >
       <span>{label}</span>
+      {prefix ? <span className="md2-prefix">{prefix}</span> : null}
       <input
         ref={inputRef}
         type={type}
@@ -292,6 +337,7 @@ function PhoneInputBox({ label, value, onChange, disabled = false }) {
       label={label}
       value={value}
       disabled={disabled}
+      prefix="+91"
       onChange={(nextValue) => onChange?.(sanitizePhoneValue(nextValue))}
     />
   );
@@ -417,7 +463,7 @@ function MemberDetailsPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [facets, setFacets] = useState(EMPTY_FACETS);
   const [listReloadToken, setListReloadToken] = useState(0);
-  const [memberScope, setMemberScope] = useState("my");
+  const [memberScope, setMemberScope] = useState("all");
   const [sortBy, setSortBy] = useState("name_asc");
   const [roleFilter, setRoleFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -452,6 +498,7 @@ function MemberDetailsPage() {
   const [isMobileView, setIsMobileView] = useState(false);
   const [isMobileDetailOpen, setIsMobileDetailOpen] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [pressedKey, setPressedKey] = useState("");
   const detailScrollTimerRef = useRef(null);
   const resolveMemberTrustId = (item = {}) => String(item.member_trust_id || "").trim();
   const isPremiumSubscription = String(subscriptionType || "").trim().toLowerCase() === "premium";
@@ -697,6 +744,11 @@ function MemberDetailsPage() {
     setEditMode(false);
   }, [selected?.member_id, selected?.reg_id, roleSelectOptions, detailLoading]);
 
+  const editDirty = Boolean(selected) && editMode && (
+    JSON.stringify(editForm) !== JSON.stringify(buildEditState(selected)) ||
+    (roleInputMode === "custom" && customRole.trim() !== String(selected.member_role || "").trim())
+  );
+
   function handleMoreDetailsClick() {
     if (!isPremiumSubscription) {
       setPremiumModalOpen(true);
@@ -768,16 +820,16 @@ function MemberDetailsPage() {
   }
 
   function renderEditStatusField() {
+    const active = Boolean(editForm.is_active);
     return (
-      <CustomSelectBox
-        label="Profile Status"
-        value={editForm.is_active ? "active" : "inactive"}
-        onChange={(value) => setEditForm((current) => ({ ...current, is_active: value === "active" }))}
-        options={[
-          { value: "active", label: "Active" },
-          { value: "inactive", label: "Inactive" }
-        ]}
-      />
+      <div className="member-details-box member-details-input-box md2-seg-box">
+        <span>Profile status</span>
+        <div className="md2-seg" role="radiogroup" aria-label="Profile status">
+          <button type="button" role="radio" aria-checked={active} className={active ? "on active" : ""} onClick={() => setEditForm((c) => ({ ...c, is_active: true }))}><i />Active</button>
+          <button type="button" role="radio" aria-checked={!active} className={!active ? "on inactive" : ""} onClick={() => setEditForm((c) => ({ ...c, is_active: false }))}><i />Inactive</button>
+        </div>
+        <small>{active ? "Member can log in and use the app" : "Member cannot log in until reactivated"}</small>
+      </div>
     );
   }
 
@@ -1060,8 +1112,16 @@ function MemberDetailsPage() {
     setAddMobileSearchLoading(true);
     try {
       const response = await searchMembersByMobile({ mobile, trustId: trust.id, userId: "" });
-      setAddMobileSearchResults(response.items || []);
+      const found = response.items || [];
+      setAddMobileSearchResults(found);
       setError("");
+      if (!found.length) {
+        setAddSelectedCandidate(null);
+        setAddForm(buildEditState({ mobile }));
+        setAddStage("create-form");
+      } else {
+        setAddStage("mobile-search");
+      }
     } catch (searchError) {
       setAddMobileSearchResults([]);
       setError(searchError.message || "Unable to search member by mobile.");
@@ -1121,7 +1181,7 @@ function MemberDetailsPage() {
         setAddSelectedCandidate(null);
         setError("");
         if (candidateMobile) setAddMobileSearch(candidateMobile);
-        resetListToFirstPage("others", registration?.id ? addSelectedCandidate.members_id : "");
+        resetListToFirstPage("all", registration?.id ? addSelectedCandidate.members_id : "");
       } else {
         const phoneFields = [
           { key: "mobile", label: "Mobile" },
@@ -1175,7 +1235,7 @@ function MemberDetailsPage() {
         setAddPhotoPreview("");
         setError("");
 
-        resetListToFirstPage(newMemberId ? "my" : memberScope, newMemberId);
+        resetListToFirstPage("all", newMemberId);
         setAddSelectedCandidate(null);
       }
     } catch (createError) {
@@ -1229,12 +1289,22 @@ function MemberDetailsPage() {
       title="Membership"
       headerContent={({ openMobileSidebar }) => (
         <div className="member-details-shell-head module-page-header">
-          <button type="button" className="member-details-back member-details-shell-back-icon module-page-back" onClick={() => navigate(-1)} aria-label="Go back">
+          <button type="button" className="member-details-back member-details-shell-back-icon module-page-back" onClick={() => { if (isMobileView && isMobileDetailOpen && !addMode) closeMobileDetail(); else navigate(-1); }} aria-label="Go back">
             <ArrowLeft size={18} />
           </button>
-          <div className="module-page-copy">
-            <h2>Member Details</h2>
-            <p>Full member records for {trust.name || "selected trust"}</p>
+          <div className="module-page-copy md2-title">
+            <span className="md2-crumb">Members · {trust.name || "selected trust"}</span>
+            <h2>Member details</h2>
+          </div>
+          <div className="md2-head-actions">
+            <button type="button" className="md2-btn ghost" onClick={() => handleDownload("downloaded")}>
+              <Download size={14} />
+              <span>Download list</span>
+            </button>
+            <button type="button" className="md2-btn solid" onClick={handleStartAdd} disabled={addMode}>
+              <Plus size={14} />
+              <span>Add member</span>
+            </button>
           </div>
           <button type="button" className="member-details-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
             <Menu size={18} />
@@ -1246,49 +1316,15 @@ function MemberDetailsPage() {
         {showInitialLoader ? <PageLoader overlay /> : null}
 
         <aside className={showMobileListView ? "member-details-list-panel" : "member-details-list-panel mobile-hidden"}>
-          <div className="member-details-download-tiles">
-            <button type="button" className="member-details-download-tile teal" onClick={() => handleDownload("downloaded")}>
-              <span>Downloaded</span>
-              <strong>
-                {downloadCounts.downloaded ?? "—"}
-                {!isPremiumSubscription ? <Lock size={14} className="member-details-download-lock" aria-label="Premium" /> : null}
-              </strong>
-            </button>
-          </div>
-
-          <div className="member-details-panel-head">
-            <h3>All Members</h3>
-            <span className="member-details-count">{statusCounts.all}</span>
-          </div>
-
-          <div className="member-details-member-toolbar">
-            <button type="button" className="member-details-add-btn" onClick={handleStartAdd} disabled={addMode}>
-              <Plus size={16} />
-              Add Member
-            </button>
-
-            <div className="member-details-scope-tabs">
-              <button
-                type="button"
-                className={memberScope === "my" ? "active" : ""}
-                onClick={() => {
-                  setMemberScope("my");
-                  setCurrentPage(1);
-                }}
-              >
-                My <span>{facets.counts.my}</span>
-              </button>
-              <button
-                type="button"
-                className={memberScope === "others" ? "active" : ""}
-                onClick={() => {
-                  setMemberScope("others");
-                  setCurrentPage(1);
-                }}
-              >
-                Others <span>{facets.counts.others}</span>
-              </button>
+          <div className="md2-stats">
+            <div className="md2-stat blue">
+              <span>All members</span>
+              <strong>{statusCounts.all}</strong>
             </div>
+            <button type="button" className="md2-stat teal" onClick={() => handleDownload("downloaded")}>
+              <span>Downloaded {!isPremiumSubscription ? <Lock size={11} className="member-details-download-lock" aria-label="Premium" /> : null}</span>
+              <strong>{downloadCounts.downloaded ?? "—"}</strong>
+            </button>
           </div>
 
           <div className="member-details-search-filter-row">
@@ -1298,7 +1334,7 @@ function MemberDetailsPage() {
                 type="text"
                 value={searchInput}
                 onChange={(event) => setSearchInput(event.target.value)}
-                placeholder="Search member..."
+                placeholder="Search by name or phone"
                 aria-label="Search members"
               />
             </label>
@@ -1327,9 +1363,6 @@ function MemberDetailsPage() {
           <div
             id="member-details-filter-group"
             className={mobileFiltersOpen ? "member-details-filter-group open" : "member-details-filter-group"}
-            role={isMobileView ? "dialog" : undefined}
-            aria-modal={isMobileView && mobileFiltersOpen ? "true" : undefined}
-            aria-label={isMobileView ? "Member filters" : undefined}
           >
             <div className="member-details-filter-sheet-head">
               <div>
@@ -1341,94 +1374,35 @@ function MemberDetailsPage() {
               </button>
             </div>
 
-            <div className="member-details-role-row">
-              <label className="member-details-role-count">
-                <span>Role</span>
-                <strong>{roleFilter === "all" ? statusCounts.all : (roleOptions.find((item) => item.role === roleFilter)?.count || 0)}</strong>
-              </label>
-              <label className="member-details-role-select">
-                <select
-                  value={roleFilter}
-                  onChange={(event) => {
-                    setRoleFilter(event.target.value);
-                    setCurrentPage(1);
-                  }}
-                >
-                  <option value="all">All Roles ({roleOptions.length})</option>
-                  {roleOptions.map(({ role, count }) => (
-                    <option key={role} value={role}>
-                      {role} ({count})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            <div className="member-details-role-row member-details-status-select-row">
-              <label className="member-details-role-count">
-                <span>Status</span>
-                <strong>{statusCounts[statusFilter] ?? statusCounts.all}</strong>
-              </label>
-              <label className="member-details-role-select">
-                <select
-                  value={statusFilter}
-                  onChange={(event) => {
-                    setStatusFilter(event.target.value);
-                    setCurrentPage(1);
-                  }}
-                >
-                  <option value="all">All Status ({statusCounts.all})</option>
-                  <option value="active">Active ({statusCounts.active})</option>
-                  <option value="inactive">Inactive ({statusCounts.inactive})</option>
-                </select>
-              </label>
-            </div>
-
-            <div className="member-details-role-row member-details-status-row">
-              <label className="member-details-role-count">
-                <span>Status</span>
-                <strong>{statusCounts[statusFilter] ?? statusCounts.all}</strong>
-              </label>
-              <div className="member-details-status-chips">
-                {[
-                  { value: "all", label: "All Status" },
-                  { value: "active", label: "Active" },
-                  { value: "inactive", label: "Inactive" }
-                ].map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    className={
-                      statusFilter === option.value
-                        ? "member-details-status-chip active"
-                        : "member-details-status-chip"
-                    }
-                    onClick={() => {
-                      setStatusFilter(option.value);
-                      setCurrentPage(1);
-                    }}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <label className="member-details-sort">
-              <span>Sort By</span>
-              <select
+            <div className="md2-filters">
+              <FilterSelect
+                label="Role"
+                value={roleFilter}
+                onChange={(v) => { setRoleFilter(v); setCurrentPage(1); }}
+                options={[{ value: "all", label: "All roles" }, ...roleOptions.map(({ role, count }) => ({ value: role, label: `${role} (${count})` }))]}
+              />
+              <FilterSelect
+                label="Status"
+                value={statusFilter}
+                onChange={(v) => { setStatusFilter(v); setCurrentPage(1); }}
+                options={[
+                  { value: "all", label: "All status" },
+                  { value: "active", label: `Active (${statusCounts.active})` },
+                  { value: "inactive", label: `Inactive (${statusCounts.inactive})` }
+                ]}
+              />
+              <FilterSelect
+                label="Sort"
                 value={sortBy}
-                onChange={(event) => {
-                  setSortBy(event.target.value);
-                  setCurrentPage(1);
-                }}
-              >
-                <option value="name_asc">Name A-Z</option>
-                <option value="name_desc">Name Z-A</option>
-                <option value="membership_asc">Membership No Asc</option>
-                <option value="membership_desc">Membership No Desc</option>
-              </select>
-            </label>
+                onChange={(v) => { setSortBy(v); setCurrentPage(1); }}
+                options={[
+                  { value: "name_asc", label: "Name A-Z" },
+                  { value: "name_desc", label: "Name Z-A" },
+                  { value: "membership_asc", label: "Membership No Asc" },
+                  { value: "membership_desc", label: "Membership No Desc" }
+                ]}
+              />
+            </div>
 
             <div className="member-details-filter-sheet-actions">
               <button type="button" className="member-details-edit-btn" onClick={() => setMobileFiltersOpen(false)}>
@@ -1436,6 +1410,11 @@ function MemberDetailsPage() {
               </button>
             </div>
           </div>
+
+          <button type="button" className="md2-stat-add" onClick={handleStartAdd} disabled={addMode}>
+            <Plus size={18} />
+            <span>Add member</span>
+          </button>
 
           {loading && !showInitialLoader ? <div className="member-details-empty-inline" role="status">Loading members...</div> : null}
           {!loading && error ? <div className="member-details-empty-inline error">{error}</div> : null}
@@ -1449,8 +1428,16 @@ function MemberDetailsPage() {
                 key={item.member_id || item.reg_id || item.name}
                 item={item}
                 active={String(selected?.member_id || selected?.reg_id || "") === String(item.member_id || item.reg_id || "")}
+                pressed={pressedKey !== "" && pressedKey === String(item.member_id || item.reg_id || "")}
                 onClick={() => {
-                  openMobileDetail(item.member_id || item.reg_id || "");
+                  const key = item.member_id || item.reg_id || "";
+                  if (isMobileView) {
+                    // let the left-to-right colour sweep play before the detail view opens
+                    setPressedKey(String(key));
+                    window.setTimeout(() => { setPressedKey(""); openMobileDetail(key); }, 300);
+                    return;
+                  }
+                  openMobileDetail(key);
                 }}
               />
             ))}
@@ -1458,11 +1445,11 @@ function MemberDetailsPage() {
 
           <div className="member-details-pagination">
             <button type="button" onClick={() => setCurrentPage((value) => Math.max(1, value - 1))} disabled={safePage <= 1 || loading}>
-              Prev
+              ‹ Prev
             </button>
-            <span>Page {safePage} / {totalPages}</span>
+            <span>Page {safePage} of {totalPages}</span>
             <button type="button" onClick={() => setCurrentPage((value) => Math.min(totalPages, value + 1))} disabled={safePage >= totalPages || loading}>
-              Next
+              Next ›
             </button>
           </div>
         </aside>
@@ -1477,7 +1464,7 @@ function MemberDetailsPage() {
                   </button>
                 </div>
               ) : null}
-              <div className="member-details-hero">
+              <div className="member-details-hero md2-add-hero">
                 <div className="member-details-hero-avatar">
                   {addPhotoPreview ? (
                     <img src={addPhotoPreview} alt="Member" />
@@ -1488,9 +1475,9 @@ function MemberDetailsPage() {
                   )}
                 </div>
                 <div className="member-details-hero-copy">
-                  <h3>{addStage === "mobile-search" ? "Search Member By Mobile" : addSelectedCandidate ? "Use This Member" : "Add This Member"}</h3>
+                  <h3>Add member</h3>
                   <div className="member-details-hero-badges">
-                    <span className="member-details-chip muted">Adding to {trust.name || "this trust"}</span>
+                    <span className="member-details-chip">Adding to {trust.name || "this trust"}</span>
                   </div>
                 </div>
                 <div className="member-details-hero-actions">
@@ -1499,79 +1486,89 @@ function MemberDetailsPage() {
                       <X size={16} />
                       Cancel
                     </button>
-                    {addStage === "create-form" ? (
-                      <button type="button" className="member-details-edit-btn" onClick={handleCreateMember} disabled={addSaving}>
-                        {addSaving ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}
-                        {addSaving ? "Creating..." : "Save Member"}
-                      </button>
-                    ) : null}
                   </div>
                 </div>
               </div>
               {error ? <div className="member-details-empty-inline error member-details-add-error">{error}</div> : null}
-              {addStage === "mobile-search" ? (
-                  <DetailSection title="Search Member By Mobile" subtitle="Enter a 10-digit mobile number to find matching members">
-                  <DetailInputBox
-                    label="Mobile Number"
-                    value={addMobileSearch}
-                    onChange={(value) => {
-                      const nextValue = String(value || "").replace(/\D+/g, "").slice(0, 10);
-                      setAddMobileSearch(nextValue);
-                      setAddMobileSearchRequested(false);
-                      setAddMobileSearchResults([]);
-                      setAddSelectedCandidate(null);
-                      if (!nextValue) {
-                        setAddStage("mobile-search");
-                      }
-                    }}
-                  />
-                  <div className="member-details-edit-actions">
-                    <button type="button" className="member-details-edit-btn" onClick={handleSearchAddMobile} disabled={addMobileSearchLoading}>
-                      {addMobileSearchLoading ? <LoaderCircle size={16} className="spin" /> : <Search size={16} />}
-                      {addMobileSearchLoading ? "Searching..." : "Search"}
-                    </button>
+              <div className="md2-steps">
+                <span className={addStage === "create-form" ? "done" : "now"}><i>{addStage === "create-form" ? <Check size={12} /> : "1"}</i>Find by mobile</span>
+                <b />
+                <span className={addStage === "create-form" ? "now" : ""}><i>2</i>Confirm &amp; add</span>
+              </div>
+
+              <section className="md2-find">
+                <div className="md2-find-head">
+                  <span className="md2-find-icon"><Phone size={16} /></span>
+                  <div>
+                    <strong>Find by mobile number</strong>
+                    <small>We check if this person already has an account before adding.</small>
                   </div>
-                  {addMobileSearchRequested && addMobileSearch.length === 10 && addMobileSearchLoading === false ? (
-                    <div className="member-details-list" style={{ marginTop: 16 }}>
-                      {addMobileSearchResults.length ? addMobileSearchResults.map((item) => (
-                        <div key={item.id || item.members_id || item.mobile} className="member-search-result-card">
-                          <div className="member-search-result-card-main">
-                            <div className="member-search-result-card-copy">
-                              <strong>{item.name || "Unnamed Member"}</strong>
-                              <span>{item.company_name || item.role || "Member"}</span>
-                            </div>
-                            <div className="member-search-result-card-meta">
-                              <span>{item.mobile || "-"}</span>
-                            </div>
+                </div>
+                <div className="md2-find-label"><span>Mobile number</span><em>{addMobileSearch.length}/10</em></div>
+                <div className="md2-find-row">
+                  <div className="md2-find-input">
+                    <span>+91</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={addMobileSearch}
+                      placeholder="10-digit mobile number"
+                      aria-label="Mobile number"
+                      onKeyDown={(event) => { if (event.key === "Enter") handleSearchAddMobile(); }}
+                      onChange={(event) => {
+                        const nextValue = String(event.target.value || "").replace(/\D+/g, "").slice(0, 10);
+                        setAddMobileSearch(nextValue);
+                        setAddMobileSearchRequested(false);
+                        setAddMobileSearchResults([]);
+                        setAddSelectedCandidate(null);
+                        setAddStage("mobile-search");
+                      }}
+                    />
+                  </div>
+                  <button type="button" className="md2-btn solid md2-find-btn" onClick={handleSearchAddMobile} disabled={addMobileSearchLoading}>
+                    {addMobileSearchLoading ? <LoaderCircle size={14} className="spin" /> : <Search size={14} />}
+                    {addMobileSearchLoading ? "Searching..." : "Search"}
+                  </button>
+                </div>
+                {addMobileSearchRequested && addMobileSearch.length === 10 && !addMobileSearchLoading && addMobileSearchResults.length ? (
+                  <div className="member-details-list md2-find-results">
+                    {addMobileSearchResults.map((item) => (
+                      <div key={item.id || item.members_id || item.mobile} className="member-search-result-card">
+                        <div className="member-search-result-card-main">
+                          <div className="member-search-result-card-copy">
+                            <strong>{item.name || "Unnamed Member"}</strong>
+                            <span>{item.company_name || item.role || "Member"}</span>
                           </div>
-                          <div className="member-search-result-card-actions">
-                            <button type="button" className="member-details-edit-btn" onClick={() => handleUseExistingCandidate(item)}>
-                              Use This Member
-                            </button>
+                          <div className="member-search-result-card-meta">
+                            <span>{item.mobile || "-"}</span>
                           </div>
                         </div>
-                      )) : (
-                        <div className="member-details-empty-inline">
-                          No registered member found for this mobile number.
-                          <div style={{ marginTop: 12 }}>
-                            <button type="button" className="member-details-edit-btn" onClick={handleAddNewMember}>
-                              Add This Member
-                            </button>
-                          </div>
+                        <div className="member-search-result-card-actions">
+                          <button type="button" className="member-details-edit-btn" onClick={() => handleUseExistingCandidate(item)}>
+                            Use This Member
+                          </button>
                         </div>
-                      )}
-                    </div>
-                  ) : null}
-                </DetailSection>
-              ) : (
-                <>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </section>
+
+              {addStage === "create-form" ? (
+                <div className="md2-edit md2-add">
+                  <div className="md2-edit-head md2-add-head">
+                    <strong>{addIsExistingMember ? `Add ${addSelectedCandidate.name || "member"} to ${trust.name || "this trust"}` : `No account with +91 ${addMobileSearch}`}</strong>
+                    <span>{addIsExistingMember ? "Confirm the registration details below." : "Fill in a few details and we'll create the member for you."}</span>
+                  </div>
+                  <div className="md2-add-body">
+                    <>
                   <DetailSection
                     title="Member Details"
                     subtitle={isPremiumSubscription ? "Core contact and address information" : "Quick summary"}
                     className={!isPremiumSubscription ? "member-details-summary-section" : ""}
                   >
                     <DetailInputBox label="Name *" value={addForm.name} disabled={addIsExistingMember} required onChange={(value) => setAddForm((current) => ({ ...current, name: value }))} />
-                    <PhoneInputBox label="Mobile" value={addForm.mobile} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, mobile: value }))} />
+                    <PhoneInputBox label="Mobile" value={addForm.mobile} disabled onChange={(value) => setAddForm((current) => ({ ...current, mobile: value }))} />
                     {isPremiumSubscription ? (
                       <>
                         <DetailInputBox label="Email" value={addForm.email} disabled={addIsExistingMember} onChange={(value) => setAddForm((current) => ({ ...current, email: value }))} />
@@ -1661,28 +1658,36 @@ function MemberDetailsPage() {
                   </DetailSection>
                     </>
                   ) : null}
-                </>
-              )}
+                    </>
+                  </div>
+                  <div className="md2-edit-foot">
+                    <span className="md2-add-note">{addIsExistingMember ? "This member already has an account." : "They can log in later with this mobile number."}</span>
+                    <div>
+                      <button type="button" className="md2-foot-cancel" onClick={() => setAddStage("mobile-search")} disabled={addSaving}>Back</button>
+                      <button type="button" className="md2-foot-save" onClick={handleCreateMember} disabled={addSaving}>
+                        {addSaving ? <LoaderCircle size={15} className="spin" /> : <Plus size={15} />}
+                        {addSaving ? "Creating..." : addIsExistingMember ? "Add member" : "Create & add member"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
             </>
           ) : selected ? (
             <>
-              {isMobileView ? (
-                <div className="member-details-mobile-panel-head">
-                  <button type="button" className="member-details-mobile-back member-details-shell-back-icon" onClick={closeMobileDetail} aria-label="Back to list">
-                    <X size={18} />
-                  </button>
-                </div>
-              ) : null}
               <div className="member-details-hero">
                 <div className="member-details-hero-avatar">{getInitials(selected.name)}</div>
                 <div className="member-details-hero-copy">
                   <h3>{selected.name || "Member"}</h3>
                   <div className="member-details-hero-badges">
                     <span className="member-details-chip">{selected.member_role || "Member"}</span>
-                    <span className="member-details-chip muted">{selected.membership_no || "No Membership No."}</span>
+                    <span className={selected.is_active === false ? "member-details-chip md2-status off" : "member-details-chip md2-status"}>{selected.is_active === false ? "Inactive" : "Active"}</span>
+                    {editMode ? <span className="member-details-chip md2-editing"><Pencil size={11} /> Editing</span> : null}
+                    {selected.joined_date && !editMode ? <span className="member-details-chip muted">Joined {formatDate(selected.joined_date)}</span> : null}
                   </div>
                 </div>
-                <div className={editMode ? "member-details-hero-actions" : "member-details-hero-actions view-actions"}>
+                {!editMode ? (
+                <div className="member-details-hero-actions view-actions">
                   {!editMode ? (
                     <>
                       {isMyMember ? (
@@ -1693,22 +1698,18 @@ function MemberDetailsPage() {
                       ) : null}
                       <button type="button" className="member-details-edit-btn" onClick={() => setEditMode(true)} disabled={detailLoading || Boolean(detailError)} aria-label="Edit Details">
                         <Pencil size={16} />
-                        <span className="member-details-edit-btn-label">Edit Details</span>
+                        <span className="member-details-edit-btn-label">Edit</span>
                       </button>
+                      {selected.mobile ? (
+                        <a className="member-details-edit-btn md2-call" href={`tel:${selected.mobile}`}>
+                          <Phone size={16} />
+                          <span className="member-details-edit-btn-label">Call</span>
+                        </a>
+                      ) : null}
                     </>
-                  ) : (
-                    <div className="member-details-edit-actions">
-                      <button type="button" className="member-details-edit-btn secondary" onClick={() => { setEditMode(false); setEditForm(buildEditState(selected)); }}>
-                        <X size={16} />
-                        Cancel
-                      </button>
-                      <button type="button" className="member-details-edit-btn" onClick={handleSave} disabled={saving}>
-                        {saving ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}
-                        {saving ? "Saving..." : "Save"}
-                      </button>
-                    </div>
-                  )}
+                  ) : null}
                 </div>
+                ) : null}
               </div>
 
               {detailLoading || detailError ? (
@@ -1735,6 +1736,36 @@ function MemberDetailsPage() {
                 </div>
               ) : (
               <>
+              {!editMode ? (
+                <>
+                  <section className="md2m-card">
+                    <h4><span className="md2-card-icon blue"><FileText size={14} /></span>Member details</h4>
+                    <dl>
+                      <div><dt>Name</dt><dd>{selected.name || "-"}</dd></div>
+                      <div><dt>Mobile</dt><dd>{selected.mobile ? `+91 ${selected.mobile}` : "-"}</dd></div>
+                      <div><dt>Company name</dt><dd>{selected.company_name || "-"}</dd></div>
+                      <div><dt>Role</dt><dd>{selected.member_role || "-"}</dd></div>
+                      <div><dt>Profile status</dt><dd className={selected.is_active === false ? "md2m-off" : "md2m-on"}>{selected.is_active === false ? "Inactive" : "Active"}</dd></div>
+                    </dl>
+                  </section>
+                  <button type="button" className="md2m-more" onClick={handleMoreDetailsClick}>
+                    <span className="md2m-more-icon"><Lock size={16} /></span>
+                    <span className="md2m-more-copy">
+                      <strong>{isPremiumSubscription && showMoreDetails ? "Hide details" : "More details"}</strong>
+                      <small>{isPremiumSubscription ? "Address, documents and history" : "Address, documents and full history are locked"}</small>
+                    </span>
+                    <ChevronRight size={16} />
+                  </button>
+                </>
+              ) : null}
+              <div className={editMode ? "md2-edit" : "md2-view-rest"}>
+              {editMode ? (
+                <div className="md2-edit-head">
+                  <strong>Edit member</strong>
+                  <span>Nothing changes until you press <b>Save</b>.</span>
+                </div>
+              ) : null}
+              {editMode ? (
               <DetailSection
                 title="Member Details"
                 subtitle={showSelectedFullDetails ? "Core contact and address information" : "Quick summary"}
@@ -1744,13 +1775,13 @@ function MemberDetailsPage() {
                   <>
                     {isMyMember ? (
                       <>
-                        <DetailInputBox label="Name" value={editForm.name} onChange={(value) => setEditForm((current) => ({ ...current, name: value }))} />
-                        <PhoneInputBox label="Mobile" value={editForm.mobile} onChange={(value) => setEditForm((current) => ({ ...current, mobile: value }))} />
+                        <DetailInputBox label="Name *" value={editForm.name} onChange={(value) => setEditForm((current) => ({ ...current, name: value }))} />
+                        <PhoneInputBox label="Mobile number *" value={editForm.mobile} onChange={(value) => setEditForm((current) => ({ ...current, mobile: value }))} />
                       </>
                     ) : (
                       <>
-                        <DetailBox label="Name" value={selected.name} icon={User} />
-                        <DetailBox label="Mobile" value={selected.mobile} icon={Phone} />
+                        <DetailInputBox label="Name *" value={selected.name} disabled />
+                        <PhoneInputBox label="Mobile number *" value={selected.mobile} disabled />
                       </>
                     )}
                     {showSelectedFullDetails && isMyMember ? (
@@ -1761,9 +1792,9 @@ function MemberDetailsPage() {
                       </>
                     ) : null}
                     {isMyMember ? (
-                      <DetailInputBox label="Company Name" value={editForm.company_name} onChange={(value) => setEditForm((current) => ({ ...current, company_name: value }))} />
+                      <DetailInputBox label="Company name (optional)" value={editForm.company_name} onChange={(value) => setEditForm((current) => ({ ...current, company_name: value }))} />
                     ) : (
-                      <DetailBox label="Company Name" value={selected.company_name} />
+                      <DetailInputBox label="Company name (optional)" value={selected.company_name} disabled />
                     )}
                     {showSelectedFullDetails && isMyMember ? (
                       <>
@@ -1772,6 +1803,7 @@ function MemberDetailsPage() {
                       </>
                     ) : showSelectedFullDetails ? null : (
                       <>
+                        <DetailInputBox label="Membership No" value={editForm.membership_no} onChange={(value) => setEditForm((current) => ({ ...current, membership_no: value }))} />
                         {renderEditRoleField()}
                         {renderEditStatusField()}
                         <div className="member-details-more-actions">
@@ -1803,6 +1835,7 @@ function MemberDetailsPage() {
                   </>
                 )}
               </DetailSection>
+              ) : null}
 
               {showSelectedFullDetails ? (
                 <>
@@ -1948,6 +1981,19 @@ function MemberDetailsPage() {
 
                 </>
               ) : null}
+              {editMode ? (
+                <div className="md2-edit-foot">
+                  <span className={editDirty ? "md2-dirty on" : "md2-dirty"}>{editDirty ? "Unsaved changes" : "No changes yet"}</span>
+                  <div>
+                    <button type="button" className="md2-foot-cancel" onClick={() => { setEditMode(false); setEditForm(buildEditState(selected)); }} disabled={saving}>Cancel</button>
+                    <button type="button" className="md2-foot-save" onClick={handleSave} disabled={saving || !editDirty}>
+                      {saving ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}
+                      {saving ? "Saving..." : "Save changes"}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+              </div>
               </>
               )}
 
