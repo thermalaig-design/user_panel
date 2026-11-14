@@ -46,7 +46,7 @@ const FEATURE_LAYOUT_KEYS = {
 };
 // Keys older themes were saved with, mapped to the current key.
 const LEGACY_LAYOUT_KEYS = { Trustlist: "trustList" };
-const normalizeLayoutKey = (key) => LEGACY_LAYOUT_KEYS[key] || key;
+export const normalizeLayoutKey = (key) => LEGACY_LAYOUT_KEYS[key] || key;
 // Layout keys rendered as full-width home sections; any other feature is a
 // quick-action style tile.
 const SECTION_LAYOUT_KEYS = ["gallery", "sponsors", "marquee", "App Gallery", "Product", "Directory", "Member banner"];
@@ -545,7 +545,7 @@ function featureLayoutKey(feature) {
 // the manage_user_panel_by_trust_details view response) plus the built-in
 // sections. `features === null` means they couldn't be loaded, so fall back to
 // the static list rather than blocking theme editing.
-function buildLayoutOptions(features) {
+export function buildLayoutOptions(features) {
   if (!Array.isArray(features)) {
     return [
       ...HOME_LAYOUT_OPTIONS.map((opt) => ({
@@ -690,6 +690,7 @@ export function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, home
   const [manualFields, setManualFields] = useState(() =>
     restoredDraft && Array.isArray(restoredDraft.manualFields) ? restoredDraft.manualFields : mode === "edit" ? [...allDerivedFieldKeys(), ...savedAdvertisementKeys(initialTheme)] : []
   );
+  const baseUnlockedRef = useRef(false);
   const [draftRestored, setDraftRestored] = useState(Boolean(restoredDraft));
   const [advancedJson, setAdvancedJson] = useState("");
   const [advancedJsonError, setAdvancedJsonError] = useState("");
@@ -835,9 +836,19 @@ export function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, home
   // Primary / secondary / text drive every other color that hasn't been
   // picked by hand.
   const setBaseColor = (field, value) => {
+    // A saved theme opens with every derived colour locked so it isn't recoloured
+    // on open. The first deliberate base-colour change releases that lock, so
+    // Primary/Secondary/Text actually flow into the sections and live preview.
+    let activeManual = manualFields;
+    if (mode === "edit" && !baseUnlockedRef.current) {
+      baseUnlockedRef.current = true;
+      const locked = new Set([...allDerivedFieldKeys(), ...savedAdvertisementKeys(initialTheme)]);
+      activeManual = manualFields.filter((key) => !locked.has(key));
+      setManualFields(activeManual);
+    }
     setForm((prev) => ({
       ...prev,
-      themeConfig: applyDerivedColors({ ...prev.themeConfig, [field]: value }, manualFields)
+      themeConfig: applyDerivedColors({ ...prev.themeConfig, [field]: value }, activeManual)
     }));
   };
 
@@ -903,9 +914,24 @@ export function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, home
 
   // `index` is a position in the visible list; swap the two visible keys in
   // the full saved layout so hidden sections keep their positions.
+  // Tiles live inside the Quick Action grid; everything else (sections and the
+  // Quick Action block itself) is a block on the home screen. Moving only swaps
+  // with a peer of the same kind so a move is always visible in the preview.
+  const isGridKey = (key) =>
+    key !== QUICK_ACTION_LAYOUT_KEY &&
+    (optionByKey.get(key)?.kind === "tile" ||
+      (["App Gallery", "Product", "Directory"].includes(key) && effectiveModes[key] === "box"));
+  const layoutPeersOf = (key) => {
+    const grid = isGridKey(key);
+    // Without a Quick Action entry the tiles stay in the flat list as before.
+    if (!visibleLayout.includes(QUICK_ACTION_LAYOUT_KEY)) return visibleLayout;
+    return visibleLayout.filter((item) => isGridKey(item) === grid);
+  };
+
   const moveSection = (index, direction) => {
     const key = visibleLayout[index];
-    const otherKey = visibleLayout[index + direction];
+    const peers = layoutPeersOf(key);
+    const otherKey = peers[peers.indexOf(key) + direction];
     if (!key || !otherKey) return;
     layoutTouchedRef.current = true;
     setForm((prev) => {
@@ -994,6 +1020,7 @@ export function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, home
           resetGroupColors={resetGroupColors}
           setAnimation={setAnimation}
           moveSection={moveSection}
+          layoutPeersOf={layoutPeersOf}
           reorderSection={reorderSection}
           setSectionMode={setSectionMode}
           removeSection={removeSection}
@@ -1038,6 +1065,7 @@ export function ThemeEditorModal({ mode, initialTheme, draftKey, trustName, home
           resetAll={resetToAutoColors}
           setAnimation={setAnimation}
           moveSection={moveSection}
+          layoutPeersOf={layoutPeersOf}
           reorderSection={reorderSection}
           setSectionMode={setSectionMode}
           removeSection={removeSection}
@@ -1610,7 +1638,7 @@ export default function ThemePage() {
   const themeStyle = themeColor ? { "--ta": themeColor, "--ta-text": readableTextOn(themeColor) } : undefined;
 
   return (
-    <PageShell
+    <PageShell showAppSwitcher
       title="Theme"
       hideMobileMenu
       headerContent={({ openMobileSidebar }) => (

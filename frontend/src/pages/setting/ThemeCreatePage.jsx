@@ -117,7 +117,7 @@ export default function ThemeCreatePage() {
   };
 
   return (
-    <PageShell
+    <PageShell showAppSwitcher
       title={isEdit ? "Edit Theme" : "Create Theme"}
       hideMobileMenu
       headerContent={({ openMobileSidebar }) => (
