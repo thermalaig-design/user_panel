@@ -182,7 +182,12 @@ function CollaboratorsPage() {
     setMode("create");
     setSelectedId("");
     setForm(EMPTY_FORM);
-    setPermissions(normalizePermissions({}, featureIds));
+    // New collaborators start with every permission on; untick to remove.
+    const allOn = {};
+    featureIds.forEach((id) => {
+      allOn[id] = { view: true, add: true, edit: true, delete: true };
+    });
+    setPermissions(normalizePermissions(allOn, featureIds));
     setError("");
     loadEligibleMembers();
   };
