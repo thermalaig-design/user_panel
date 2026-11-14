@@ -1,5 +1,5 @@
-import { ArrowLeft, Pencil, Search, UploadCloud, X } from "lucide-react";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, Download, FileText, Image as ImageIcon, Paperclip, Pencil, Plus, Search, Trash2, Trophy, Upload, UploadCloud, X } from "lucide-react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -13,6 +13,10 @@ import { parseAttachmentItem, readFileAsDataUrl, serializeAttachmentItem } from 
 import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./EventsWorkspace.css";
 import "./NoticeboardWorkspace.css";
+import "./NoticeboardDesktop.css";
+import "./EventsForm.css";
+import { readableTextOn } from "../../utils/loaderTheme";
+import { useLoaderColor } from "../../utils/useLoaderColor";
 
 const initialForm = {
   name: "",
@@ -158,6 +162,65 @@ function buildCounts(items) {
 
 function getStatusTone(status) {
   return String(status || "").toLowerCase() === "active" ? "active" : "paused";
+}
+
+const ACHIEVEMENT_SORT_OPTIONS = [
+  { value: "date_latest", label: "Newest" },
+  { value: "name", label: "Name A\u2013Z" },
+  { value: "date_oldest", label: "Oldest" }
+];
+
+function AchievementsSortSelect({ value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const outside = (event) => {
+      if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false);
+    };
+    const esc = (event) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  const selected = ACHIEVEMENT_SORT_OPTIONS.find((option) => option.value === value) || ACHIEVEMENT_SORT_OPTIONS[0];
+
+  return (
+    <div ref={rootRef}>
+      <button type="button" className="nb3-sort-btn" onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open}>
+        <span>{selected.label}</span>
+        <ChevronDown size={13} />
+      </button>
+      {open ? (
+        <ul className="nb3-sort-panel" role="listbox">
+          {ACHIEVEMENT_SORT_OPTIONS.map((option) => (
+            <li key={option.value}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={option.value === value}
+                className={option.value === value ? "active" : ""}
+                onClick={() => {
+                  onChange(option.value);
+                  setOpen(false);
+                }}
+              >
+                {option.label}
+                {option.value === value ? <Check size={13} /> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
 }
 
 export default function AchievementsWorkspace({ trustId: providedTrustId = "" }) {
@@ -507,607 +570,358 @@ export default function AchievementsWorkspace({ trustId: providedTrustId = "" })
   const showListPane = !showMobileDetailScreen;
   const showDetailPane = (!isMobileLayout || showMobileDetailScreen) && !previewAchievement;
 
+  const themeColor = useLoaderColor();
+  const ac3BtnStyle = themeColor ? { background: themeColor, color: readableTextOn(themeColor) } : undefined;
+  const totalSizeLabel = formatAttachmentSize(totalSizeKb) || "0 KB";
+  const selectedAchievementPaused = selectedAchievement ? getStatusTone(selectedAchievement.status) === "paused" : false;
+  const canSaveAchievement = Boolean(form.name.trim()) && !saving;
+
   if (!trustId) return null;
 
   return (
     <section className="noticeboard-workspace facilities-workspace">
       {isFormRoute ? (
-        <section className="noticeboard-create-panel">
-          <div className="noticeboard-create-top">
-            <div className="noticeboard-modal-head">
-              <h3>{editingAchievementId ? "Update Achievement" : "Create Achievement"}</h3>
-              <p>{editingAchievementId ? "Update achievement details for this trust." : "Add a new achievement for this trust."}</p>
-            </div>
-            <button type="button" className="noticeboard-close-inline" onClick={closeForm}>
-              <X size={18} />
-            </button>
-          </div>
-
-          <form className="noticeboard-inline-form" onSubmit={handleSubmit}>
-            <section className="noticeboard-form-section">
-              <h4>BASIC INFO</h4>
-              <div className="noticeboard-form-grid facilities-basic-info-grid">
-                <label className="noticeboard-name-field">
-                  <span>Name *</span>
-                  <input type="text" placeholder="Enter achievement name" value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} />
-                </label>
-
-                <label className="noticeboard-status-field">
-                  <span>Status</span>
-                  <input type="text" value="active" readOnly />
-                </label>
-              </div>
-            </section>
-
-            <section className="noticeboard-form-section">
-              <h4>DESCRIPTION</h4>
-              <label>
-                <span>Description</span>
-                <textarea rows={5} placeholder="Enter achievement description" value={form.description} onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))} />
-              </label>
-            </section>
-
-            <section className="noticeboard-form-section">
-              <h4>ATTACHMENTS</h4>
-              <div className="noticeboard-attachment-help">
-                <span>Upload attachments</span>
-                <p>Only images allowed. Max 3 images. Images above 100KB auto-compress to 100KB.</p>
-              </div>
-              <label
-                className={isDragActive ? "noticeboard-dropzone drag-active" : "noticeboard-dropzone"}
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  setIsDragActive(true);
-                }}
-                onDragLeave={() => setIsDragActive(false)}
-                onDrop={async (event) => {
-                  event.preventDefault();
-                  setIsDragActive(false);
-                  await appendFiles(event.dataTransfer?.files);
-                }}
-              >
-                <UploadCloud size={18} />
-                <strong>Drag & drop files here</strong>
-                <span>or click to choose JPG, JPEG, PNG or WEBP images</span>
-                <input type="file" accept=".jpg,.jpeg,.png,.webp,.jfif" multiple onChange={async (event) => {
-                  await appendFiles(event.target.files);
-                  event.target.value = "";
-                }} hidden />
-              </label>
-            </section>
-
-            {form.attachments.length > 0 ? (
-              <div className="noticeboard-picked-attachments">
-                <div className="noticeboard-form-attachment-list">
-                  {form.attachments.map((item, index) => (
-                    <div key={`${item.name}-${index}`} className="noticeboard-form-attachment-item">
-                      <div className="noticeboard-form-attachment-media">
-                        {item.previewUrl ? <img src={item.previewUrl} alt={item.name} className="noticeboard-form-attachment-thumb" /> : null}
-                      </div>
-                      <div className="noticeboard-form-attachment-copy">
-                        <strong title={item.name}>{item.name}</strong>
-                        <span>{item.sizeKb ? formatAttachmentSize(item.sizeKb) : "Image attachment"}</span>
-                      </div>
-                      <button type="button" className="noticeboard-form-attachment-remove" onClick={() => removeAttachment(index)}>
-                        Remove
-                      </button>
-                    </div>
-                  ))}
+        <section className="ev2-page">
+          <form className="ev2-card" onSubmit={handleSubmit}>
+            <div className="ev2-body">
+              <div className="ev2-head">
+                <span className="ev2-head-icon" aria-hidden="true">
+                  <Trophy size={18} />
+                </span>
+                <div className="ev2-head-copy">
+                  <h3>{editingAchievementId ? "Edit achievement" : "Add an achievement"}</h3>
+                  <p>Members will see it in the app.</p>
                 </div>
+                <button type="submit" className="ev2-save" style={ac3BtnStyle && canSaveAchievement ? ac3BtnStyle : undefined} disabled={!canSaveAchievement}>
+                  {saving ? (
+                    "Saving..."
+                  ) : (
+                    <>
+                      <span className="ev2-save-full">{editingAchievementId ? "Save changes" : "Save achievement"}</span>
+                      <span className="ev2-save-short">Save</span>
+                    </>
+                  )}
+                </button>
               </div>
-            ) : null}
 
-            {error ? <p className="noticeboard-error">{error}</p> : null}
+              <label className="ev2-field">
+                <span>
+                  Achievement name <b>*</b>
+                </span>
+                <input type="text" placeholder="e.g. Best community award" value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} />
+              </label>
 
-            <div className="noticeboard-modal-actions">
-              <button type="button" className="noticeboard-soft-btn" onClick={closeForm}>Cancel</button>
-              <button type="submit" className="noticeboard-submit-btn" disabled={saving}>
-                {saving ? "Saving..." : editingAchievementId ? "Update Achievement" : "Save Achievement"}
-              </button>
+              <label className="ev2-field">
+                <span>
+                  Description <i>(optional)</i>
+                </span>
+                <textarea rows={4} placeholder="What should members know about this achievement?" value={form.description} onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))} />
+              </label>
+
+              <div className="ev2-attach">
+                <div className="ev2-attach-head">
+                  <span>
+                    Attachments <i>(optional)</i>
+                  </span>
+                  <em>
+                    {form.attachments.length} of {MAX_ATTACHMENTS} photos
+                  </em>
+                </div>
+                <label
+                  className={isDragActive ? "ev2-drop drag" : "ev2-drop"}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    setIsDragActive(true);
+                  }}
+                  onDragLeave={() => setIsDragActive(false)}
+                  onDrop={async (event) => {
+                    event.preventDefault();
+                    setIsDragActive(false);
+                    await appendFiles(event.dataTransfer?.files);
+                  }}
+                >
+                  <input
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,.jfif"
+                    multiple
+                    hidden
+                    onChange={async (event) => {
+                      await appendFiles(event.target.files);
+                      event.target.value = "";
+                    }}
+                  />
+                  <span className="ev2-drop-icon" aria-hidden="true">
+                    <Upload size={16} />
+                  </span>
+                  <strong>
+                    Drag files here or <u>choose files</u>
+                  </strong>
+                  <small>
+                    <em>Photos</em> only (JPG, PNG or WEBP)
+                  </small>
+                </label>
+
+                {form.attachments.length > 0 ? (
+                  <div className="ev2-files">
+                    {form.attachments.map((item, index) => (
+                      <div key={`${item.name}-${index}`} className="ev2-file">
+                        <span className="ev2-file-media">{item.previewUrl ? <img src={item.previewUrl} alt="" /> : null}</span>
+                        <span className="ev2-file-copy">
+                          <strong>Photo</strong>
+                          {item.sizeKb ? <small>{formatAttachmentSize(item.sizeKb)}</small> : null}
+                        </span>
+                        <button type="button" className="ev2-file-remove" onClick={() => removeAttachment(index)} aria-label="Remove photo">
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+
+                <p className="ev2-help">Up to 3 photos. Larger photos are made smaller automatically (about 100 KB).</p>
+              </div>
+
+              {error ? <p className="ev2-error" role="alert">{error}</p> : null}
             </div>
           </form>
         </section>
       ) : null}
 
       {!isFormRoute ? (
-        <div>
-      {showMobileListScreen ? (
-        <div className="noticeboard-layout">
-          <aside className="noticeboard-sidebar">
-            <div className="noticeboard-sidebar-top">
-              <div className="noticeboard-mobile-chip-row">
-                <button type="button" className={statusFilter === "all" ? "noticeboard-mobile-chip is-active" : "noticeboard-mobile-chip"} onClick={() => setStatusFilter("all")}>
-                  All <span>{counts.all}</span>
-                </button>
-                <button type="button" className={statusFilter === "active" ? "noticeboard-mobile-chip is-green is-active" : "noticeboard-mobile-chip is-green"} onClick={() => setStatusFilter("active")}>
-                  Active <span>{counts.active}</span>
-                </button>
-                <button type="button" className={statusFilter === "paused" ? "noticeboard-mobile-chip is-green is-active" : "noticeboard-mobile-chip is-green"} onClick={() => setStatusFilter("paused")}>
-                  Paused <span>{counts.paused}</span>
-                </button>
+        <>
+        <div className="nb3-shell">
+          {!isMobileLayout || !showMobileDetailScreen ? (
+          <aside className="nb3-side">
+            <div className="nb3-stats">
+              <div className="nb3-stat blue">
+                <span>All achievements</span>
+                <strong>{counts.all}</strong>
               </div>
-
-              <button type="button" className="noticeboard-add-btn facilities-add-btn" onClick={() => navigate("/achievements/create_achievement", { state: routeState })} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for achievements" : ""}>
-                <span>Add Achievement</span>
-              </button>
-
-              <label className="noticeboard-search-box">
-                <Search size={16} />
-                <input type="search" placeholder="Search achievement..." value={search} onChange={(event) => setSearch(event.target.value)} />
-              </label>
-              <div className="noticeboard-sort-row facilities-sort-row">
-                <span>Sort By</span>
-                <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
-                  <option value="date_latest">Newest</option>
-                  <option value="name">Name A-Z</option>
-                  <option value="date_oldest">Oldest</option>
-                </select>
+              <div className="nb3-stat amber">
+                <span>Total size</span>
+                <strong>{totalSizeLabel}</strong>
               </div>
             </div>
 
-            <div className="noticeboard-list facilities-list">
-              {loading ? <div className="noticeboard-empty">Loading achievements...</div> : null}
-              {!loading && error ? <div className="noticeboard-error">{error}</div> : null}
-              {!loading && !error && achievements.length === 0 ? <div className="noticeboard-empty">No achievements found for this trust.</div> : null}
-              {!loading && !error
-                ? paginatedAchievements.map((achievement) => (
-                    <button
-                      key={achievement.id}
-                      type="button"
-                      className={selectedAchievement?.id === achievement.id ? "noticeboard-list-card facilities-list-card active" : "noticeboard-list-card facilities-list-card"}
-                      onClick={() => navigate("/achievements", { state: { ...routeState, selectedAchievementId: achievement.id } })}
-                    >
-                      <div className="noticeboard-list-icon facilities-list-icon">{String(achievement.name || "A").slice(0, 1).toUpperCase()}</div>
-                      <div className="noticeboard-list-copy">
-                        <strong>{achievement.name}</strong>
-                        <span>{formatDate(achievement.created_at)}</span>
-                      </div>
-                    </button>
-                  ))
-                : null}
-              {!loading && !error && achievements.length > 0 ? (
-                <div className="noticeboard-pagination">
-                  <button type="button" className="noticeboard-page-btn" disabled={currentPage === 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}>
-                    Prev
+            <div className="nb3-group">
+              <span className="nb3-group-label">Status</span>
+              <div className="nb3-seg" role="tablist" aria-label="Status">
+                {[
+                  { key: "all", label: "All", count: counts.all },
+                  { key: "active", label: "Active", count: counts.active },
+                  { key: "paused", label: "Paused", count: counts.paused }
+                ].map((tab) => (
+                  <button key={tab.key} type="button" role="tab" aria-selected={statusFilter === tab.key} className={statusFilter === tab.key ? "on" : ""} onClick={() => setStatusFilter(tab.key)}>
+                    {tab.label} <em>{tab.count}</em>
                   </button>
-                  <span>Page {currentPage} / {totalPages}</span>
-                  <button type="button" className="noticeboard-page-btn" disabled={currentPage === totalPages} onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}>
-                    Next
+                ))}
+              </div>
+            </div>
+
+            {isMobileLayout ? (
+              <>
+                <label className="nb3-search wide">
+                  <Search size={16} />
+                  <input type="search" placeholder="Search achievement" value={search} onChange={(event) => setSearch(event.target.value)} />
+                </label>
+                <div className="nb3-tools">
+                  <div className="nb3-sort">
+                    <AchievementsSortSelect value={sortBy} onChange={setSortBy} />
+                  </div>
+                  <button type="button" className="nb3-add-btn" style={ac3BtnStyle} onClick={() => navigate("/achievements/create_achievement", { state: routeState })} disabled={!permissions.can_add}>
+                    <Plus size={14} />
+                    Add achievement
                   </button>
                 </div>
-              ) : null}
-            </div>
-          </aside>
-        </div>
-      ) : null}
+              </>
+            ) : (
+              <div className="nb3-filter-row">
+                <label className="nb3-search">
+                  <Search size={14} />
+                  <input type="search" placeholder="Search achievement" value={search} onChange={(event) => setSearch(event.target.value)} />
+                </label>
+                <div className="nb3-sort">
+                  <AchievementsSortSelect value={sortBy} onChange={setSortBy} />
+                </div>
+              </div>
+            )}
 
-      {showMobileDetailScreen ? (
-        <div className="noticeboard-detail-pane facilities-detail-pane achievements-mobile-detail">
-          <button type="button" className="noticeboard-mobile-back" onClick={() => navigate("/achievements", { state: routeState })}>
-            <ArrowLeft size={16} />
-            <span>Back to achievements</span>
-          </button>
-          {detailLoading ? <div className="noticeboard-empty noticeboard-detail-card">Loading achievement details...</div> : null}
-          {!detailLoading && detailError ? <div className="noticeboard-empty noticeboard-detail-card">{detailError}</div> : null}
-          {!detailLoading && !detailError && !selectedAchievement ? <div className="noticeboard-empty noticeboard-detail-card">Select an achievement to view details.</div> : null}
-          {selectedAchievement ? (
-            <article className="noticeboard-detail-card noticeboard-unified-card facilities-detail-stack facilities-unified-card">
-              <div className="noticeboard-hero-card facilities-hero-card facilities-unified-hero">
-                <div className="noticeboard-hero-avatar facilities-hero-avatar">{String(selectedAchievement.name || "A").slice(0, 1).toUpperCase()}</div>
-                <div className="noticeboard-hero-copy facilities-hero-copy">
-                  <h3>{selectedAchievement.name}</h3>
-                  <div className="noticeboard-hero-actions">
-                    <span className={`noticeboard-status-pill ${getStatusTone(selectedAchievement.status)}`}>{selectedAchievement.status}</span>
-                    <div className="noticeboard-card-menu facilities-card-menu">
-                      <button type="button" className="noticeboard-pencil-btn facilities-pencil-btn" onClick={() => setOpenActionMenuId((value) => (value === selectedAchievement.id ? "" : selectedAchievement.id))} disabled={!permissions.can_edit && !permissions.can_delete} aria-label="Open achievement actions">
-                        <Pencil size={14} />
+            <div className="nb3-list">
+              {loading && achievements.length === 0 ? <p className="nb3-empty">Loading achievements...</p> : null}
+              {!loading && error ? <p className="nb3-error">{error}</p> : null}
+              {!loading && !error && achievements.length === 0 ? <p className="nb3-empty">No achievements found.</p> : null}
+              {!error
+                ? paginatedAchievements.map((achievement, index) => {
+                    const paused = getStatusTone(achievement.status) === "paused";
+                    const tone = ["blue", "beige", "green"][index % 3];
+                    return (
+                      <button
+                        key={achievement.id}
+                        type="button"
+                        className={!isMobileLayout && selectedAchievement?.id === achievement.id ? "nb3-item active" : "nb3-item"}
+                        onClick={() => navigate("/achievements", { state: { ...routeState, selectedAchievementId: achievement.id } })}
+                      >
+                        <span className={`nb3-letter ${tone}`}>{String(achievement.name || "A").slice(0, 1).toUpperCase()}</span>
+                        <span className="nb3-item-copy">
+                          <strong>{achievement.name}</strong>
+                          <small>{formatDate(achievement.created_at)}</small>
+                        </span>
+                        <span className={paused ? "nb3-pill paused" : "nb3-pill live"}>{paused ? "Paused" : "Active"}</span>
+                        {isMobileLayout ? <ChevronRight size={16} className="nb3-chev" /> : null}
                       </button>
-                      {openActionMenuId === selectedAchievement.id ? (
-                        <div className="noticeboard-action-menu">
-                          <button type="button" onClick={() => startEditAchievement(selectedAchievement)} disabled={!permissions.can_edit}>Edit Details</button>
-                          <button type="button" onClick={handleToggleStatus} disabled={!permissions.can_edit}>
-                            {selectedAchievement.status === "active" ? "Set Paused" : "Set Active"}
-                          </button>
-                          <button type="button" className="danger" onClick={handleDeleteAchievement} disabled={!permissions.can_delete}>Delete</button>
-                        </div>
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <h4 className="noticeboard-section-title">Achievement Details</h4>
-              <div className="noticeboard-detail-grid noticeboard-attachment-summary-grid">
-                <div className="noticeboard-detail-box">
-                  <span>Name</span>
-                  <strong>{selectedAchievement.name}</strong>
-                </div>
-                <div className="noticeboard-detail-box">
-                  <span>Status</span>
-                  <strong>{selectedAchievement.status}</strong>
-                </div>
-                <div className="noticeboard-detail-box">
-                  <span>Created Date</span>
-                  <strong>{formatDate(selectedAchievement.created_at)}</strong>
-                </div>
-                <div className="noticeboard-detail-box noticeboard-wide-box">
-                  <span>Description</span>
-                  <p>{selectedAchievement.description || "No description added."}</p>
-                </div>
-              </div>
-              <h4 className="noticeboard-section-title">Attachment Summary</h4>
-              <div className="noticeboard-detail-grid noticeboard-attachment-summary-grid">
-                <div className="noticeboard-detail-box">
-                  <span>Total Attachments</span>
-                  <strong>{parsedAttachments.length}</strong>
-                </div>
-                <div className="noticeboard-detail-box">
-                  <span>Total Size</span>
-                  <strong>{formatAttachmentSize(selectedAchievementTotalSizeKb) || "0 KB"}</strong>
-                </div>
-                {parsedAttachments.filter(isImageAttachment).length > 0 ? (
-                  <div className="noticeboard-detail-box noticeboard-wide-box">
-                    <span>Image Preview</span>
-                    <div className="noticeboard-attachment-preview-grid facilities-preview-grid">
-                      {parsedAttachments.filter(isImageAttachment).map((item, index) => (
-                        <button
-                          key={`${item.url || item.value}-${index}`}
-                          type="button"
-                          className="noticeboard-attachment-preview-card facilities-preview-card"
-                          onClick={() => setPreviewImage({ src: item.previewUrl || item.url || item.value, alt: item.name })}
-                          >
-                          <img src={item.previewUrl || item.url || item.value} alt={item.name} className="noticeboard-attachment-preview-image facilities-preview-image" />
-                          <div className="noticeboard-attachment-meta">
-                            <strong>{item.name}</strong>
-                            <span>{item.sizeKb ? formatAttachmentSize(item.sizeKb) : "Image attachment"}</span>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="noticeboard-detail-box noticeboard-wide-box">
-                    <span>Image Preview</span>
-                    <p className="noticeboard-muted">No attachments added yet.</p>
-                  </div>
-                )}
-              </div>
-            </article>
-          ) : null}
-        </div>
-      ) : null}
-
-      <div className="noticeboard-layout facilities-layout achievements-layout" style={{ display: isMobileLayout ? "none" : "grid" }}>
-          {showListPane ? (
-          <aside className="noticeboard-sidebar facilities-sidebar">
-            <div className="noticeboard-sidebar-top facilities-sidebar-top">
-              <div className="facilities-sidebar-head">
-                <h3>All Achievements</h3>
-                <span className="noticeboard-count-badge facilities-count-badge">{counts.all}</span>
-              </div>
-              <div className="facilities-sidebar-total-size">
-                <span>Total Size</span>
-                <strong>{formatAttachmentSize(totalSizeKb) || "0 KB"}</strong>
-              </div>
-              <div className="noticeboard-meta-grid facilities-filter-grid facilities-status-grid">
-                <button type="button" className={statusFilter === "all" ? "facilities-filter-chip is-green is-active" : "facilities-filter-chip"} onClick={() => setStatusFilter("all")}>
-                  All <strong>{counts.all}</strong>
-                </button>
-                <button type="button" className={statusFilter === "active" ? "facilities-filter-chip is-blue is-active" : "facilities-filter-chip"} onClick={() => setStatusFilter("active")}>
-                  Active <strong>{counts.active}</strong>
-                </button>
-                <button type="button" className={statusFilter === "paused" ? "facilities-filter-chip is-slate is-active" : "facilities-filter-chip"} onClick={() => setStatusFilter("paused")}>
-                  Paused <strong>{counts.paused}</strong>
-                </button>
-              </div>
-              <button type="button" className="noticeboard-add-btn facilities-add-btn" onClick={() => navigate("/achievements/create_achievement", { state: routeState })} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for achievements" : ""}>
-                <span>Add Achievement</span>
-              </button>
-              <div className="noticeboard-sort-row facilities-sort-row">
-                <span>Sort By</span>
-                <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
-                  <option value="date_latest">Newest</option>
-                  <option value="name">Name A-Z</option>
-                  <option value="date_oldest">Oldest</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="noticeboard-list facilities-list">
-              {loading ? <div className="noticeboard-empty">Loading achievements...</div> : null}
-              {!loading && error ? <div className="noticeboard-error">{error}</div> : null}
-              {!loading && !error && achievements.length === 0 ? <div className="noticeboard-empty">No achievements found for this trust.</div> : null}
-              {!loading && !error
-                ? paginatedAchievements.map((achievement) => (
-                    <button
-                      key={achievement.id}
-                      type="button"
-                      className={selectedAchievement?.id === achievement.id ? "noticeboard-list-card facilities-list-card active" : "noticeboard-list-card facilities-list-card"}
-                      onClick={() => navigate("/achievements", { state: { ...routeState, selectedAchievementId: achievement.id } })}
-                    >
-                      <div className="noticeboard-list-icon facilities-list-icon">{String(achievement.name || "A").slice(0, 1).toUpperCase()}</div>
-                      <div className="noticeboard-list-copy">
-                        <strong>{achievement.name}</strong>
-                        <span>{formatDate(achievement.created_at)}</span>
-                      </div>
-                    </button>
-                  ))
+                    );
+                  })
                 : null}
-              {!loading && !error && achievements.length > 0 ? (
-                <div className="noticeboard-pagination">
-                  <button type="button" className="noticeboard-page-btn" disabled={currentPage === 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}>
-                    Prev
-                  </button>
-                  <span>Page {currentPage} / {totalPages}</span>
-                  <button type="button" className="noticeboard-page-btn" disabled={currentPage === totalPages} onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}>
-                    Next
-                  </button>
-                </div>
-              ) : null}
             </div>
-          </aside>
-        ) : null}
 
-          {showDetailPane ? (
-          <div className="noticeboard-detail-pane facilities-detail-pane">
-            {showMobileDetailScreen ? (
-              <button type="button" className="noticeboard-mobile-back" onClick={() => navigate("/achievements", { state: routeState })}>
-                <ArrowLeft size={16} />
-                <span>Back to achievements</span>
+            {!error && achievements.length > 0 ? (
+              <div className="nb3-pager">
+                <button type="button" disabled={currentPage === 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}>
+                  ‹ Prev
+                </button>
+                <span>
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button type="button" disabled={currentPage === totalPages} onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}>
+                  Next ›
+                </button>
+              </div>
+            ) : null}
+          </aside>
+          ) : null}
+
+          {!isMobileLayout || showMobileDetailScreen ? (
+          <div className="nb3-main">
+            {isMobileLayout ? (
+              <button type="button" className="nb3-back-link" onClick={() => navigate("/achievements", { state: routeState })}>
+                <ChevronLeft size={15} />
+                Back to achievements
               </button>
             ) : null}
-            {detailLoading ? <div className="noticeboard-empty noticeboard-detail-card">Loading achievement details...</div> : null}
-            {!detailLoading && detailError ? <div className="noticeboard-empty noticeboard-detail-card">{detailError}</div> : null}
-            {!detailLoading && !detailError && !selectedAchievement ? <div className="noticeboard-empty noticeboard-detail-card">Select an achievement to view details.</div> : null}
-            {selectedAchievement ? (
-              <article className="noticeboard-detail-card noticeboard-unified-card facilities-detail-stack facilities-unified-card">
-                <div className="noticeboard-hero-card facilities-hero-card facilities-unified-hero">
-                  <div className="noticeboard-hero-avatar facilities-hero-avatar">{String(selectedAchievement.name || "A").slice(0, 1).toUpperCase()}</div>
-                  <div className="noticeboard-hero-copy facilities-hero-copy">
+            {detailLoading ? <div className="nb3-card nb3-empty">Loading achievement details...</div> : null}
+            {!detailLoading && detailError ? <div className="nb3-card nb3-error">{detailError}</div> : null}
+            {!detailLoading && !detailError && !selectedAchievement ? <div className="nb3-card nb3-empty">Select an achievement to view details.</div> : null}
+            {!detailLoading && selectedAchievement ? (
+              <>
+                <section className="nb3-hero">
+                  <span className="nb3-hero-avatar">{String(selectedAchievement.name || "A").slice(0, 1).toUpperCase()}</span>
+                  <div className="nb3-hero-copy">
                     <h3>{selectedAchievement.name}</h3>
-                    <div className="noticeboard-hero-actions">
-                      <span className={`noticeboard-status-pill ${getStatusTone(selectedAchievement.status)}`}>{selectedAchievement.status}</span>
+                    <div className="nb3-chips">
+                      <span className={selectedAchievementPaused ? "nb3-chip paused" : "nb3-chip live"}>
+                        <i />
+                        {selectedAchievementPaused ? "Paused" : "Active"}
+                      </span>
                     </div>
                   </div>
-                  <div className="noticeboard-card-menu facilities-card-menu">
-                    <button type="button" className="noticeboard-pencil-btn facilities-pencil-btn" onClick={() => setOpenActionMenuId((value) => (value === selectedAchievement.id ? "" : selectedAchievement.id))} disabled={!permissions.can_edit && !permissions.can_delete}>
-                      <Pencil size={14} />
+                  <div className="nb3-hero-actions">
+                    <button type="button" className="nb3-btn light" onClick={handleToggleStatus} disabled={!permissions.can_edit}>
+                      {selectedAchievementPaused ? "Activate" : "Pause"}
                     </button>
-                    {openActionMenuId === selectedAchievement.id ? (
-                      <div className="noticeboard-action-menu">
-                        <button type="button" onClick={() => startEditAchievement(selectedAchievement)} disabled={!permissions.can_edit}>Edit Details</button>
-                        <button type="button" onClick={handleToggleStatus} disabled={!permissions.can_edit}>
-                          {selectedAchievement.status === "active" ? "Set Paused" : "Set Active"}
-                        </button>
-                        <button type="button" className="danger" onClick={handleDeleteAchievement} disabled={!permissions.can_delete}>Delete</button>
-                      </div>
-                    ) : null}
+                    <button type="button" className="nb3-btn primary" style={ac3BtnStyle} onClick={() => startEditAchievement(selectedAchievement)} disabled={!permissions.can_edit}>
+                      <Pencil size={13} />
+                      Edit
+                    </button>
+                    <button type="button" className="nb3-btn danger" onClick={handleDeleteAchievement} disabled={!permissions.can_delete} aria-label="Delete achievement">
+                      <Trash2 size={14} />
+                    </button>
                   </div>
-                </div>
+                </section>
 
-                <h4 className="noticeboard-section-title">Achievement Details</h4>
-                <div className="noticeboard-detail-grid noticeboard-attachment-summary-grid">
-                  <div className="noticeboard-detail-box">
-                    <span>Name</span>
-                    <strong>{selectedAchievement.name}</strong>
+                <section className="nb3-card">
+                  <div className="nb3-card-head">
+                    <span className="nb3-card-icon blue">
+                      <FileText size={15} />
+                    </span>
+                    <h4>Achievement details</h4>
                   </div>
-                  <div className="noticeboard-detail-box">
-                    <span>Status</span>
-                    <strong>{selectedAchievement.status}</strong>
+                  <div className="nb3-details">
+                    <div className="nb3-detail">
+                      <span>Created</span>
+                      <strong>{formatDate(selectedAchievement.created_at)}</strong>
+                    </div>
+                    <div className="nb3-detail">
+                      <span>Last updated</span>
+                      <strong>{selectedAchievement.updated_at ? formatDate(selectedAchievement.updated_at) : "–"}</strong>
+                    </div>
+                    <div className="nb3-detail wide">
+                      <span>Description</span>
+                      <p className={selectedAchievement.description ? "" : "empty"}>{selectedAchievement.description || "No description added."}</p>
+                    </div>
                   </div>
-                  <div className="noticeboard-detail-box">
-                    <span>Created Date</span>
-                    <strong>{formatDate(selectedAchievement.created_at)}</strong>
-                  </div>
-                  <div className="noticeboard-detail-box noticeboard-wide-box">
-                    <span>Description</span>
-                    <p>{selectedAchievement.description || "No description added."}</p>
-                  </div>
-                </div>
-                <h4 className="noticeboard-section-title">Attachment Summary</h4>
-              <div className="noticeboard-detail-grid noticeboard-attachment-summary-grid">
-                  <div className="noticeboard-detail-box">
-                    <span>Total Attachments</span>
-                    <strong>{parsedAttachments.length}</strong>
-                  </div>
-                  <div className="noticeboard-detail-box">
-                    <span>Total Size</span>
-                    <strong>{formatAttachmentSize(selectedAchievementTotalSizeKb) || "0 KB"}</strong>
-                  </div>
-                  {parsedAttachments.filter(isImageAttachment).length > 0 ? (
-                    <div className="noticeboard-detail-box noticeboard-wide-box">
-                      <span>Image Preview</span>
-                      <div className="noticeboard-attachment-preview-grid facilities-preview-grid">
-                        {parsedAttachments.filter(isImageAttachment).map((item, index) => (
-                          <button
-                            key={`${item.url || item.value}-${index}`}
-                            type="button"
-                            className="noticeboard-attachment-preview-card facilities-preview-card"
-                            onClick={() => setPreviewImage({ src: item.previewUrl || item.url || item.value, alt: item.name })}
-                          >
-                            <img src={item.previewUrl || item.url || item.value} alt={item.name} className="noticeboard-attachment-preview-image facilities-preview-image" />
-                            <div className="noticeboard-attachment-meta"><strong>{item.name}</strong></div>
-                          </button>
-                        ))}
+
+                  {parsedAttachments.length > 0 ? (
+                    <div className="nb3-subcard">
+                      <div className="nb3-card-head">
+                        <span className="nb3-card-icon teal">
+                          <Paperclip size={15} />
+                        </span>
+                        <h4>Attachments</h4>
+                        <em className="nb3-card-meta">
+                          {parsedAttachments.length} {parsedAttachments.length === 1 ? "file" : "files"}
+                          {selectedAchievementTotalSizeKb ? ` · ${formatAttachmentSize(selectedAchievementTotalSizeKb)}` : ""}
+                        </em>
+                      </div>
+                      <div className="nb3-files">
+                        {parsedAttachments.map((item, index) => {
+                          const src = item.previewUrl || item.url || item.value;
+                          const imageNo = item.isImage ? parsedAttachments.slice(0, index + 1).filter((entry) => entry.isImage).length : 0;
+                          return (
+                            <div key={`${item.value}-${index}`} className="nb3-file">
+                              <div className="nb3-file-thumb">
+                                {item.isImage && src ? (
+                                  <img src={src} alt="" loading="lazy" decoding="async" />
+                                ) : (
+                                  <>
+                                    <Paperclip size={22} />
+                                    <span>{item.isPdf ? "PDF" : "File"}</span>
+                                  </>
+                                )}
+                              </div>
+                              {item.isImage ? <strong>{`Photo ${imageNo}`}</strong> : <strong title={item.name}>{item.name || "Document"}</strong>}
+                              {item.sizeKb ? <small>{formatAttachmentSize(item.sizeKb)}</small> : null}
+                              <button type="button" onClick={() => (item.isImage ? setPreviewImage({ src, sizeKb: item.sizeKb, alt: "Photo" }) : window.open(item.value || item.url, "_blank", "noopener,noreferrer"))}>
+                                Open
+                              </button>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
-                  ) : (
-                    <div className="noticeboard-detail-box noticeboard-wide-box">
-                      <span>Image Preview</span>
-                      <p className="noticeboard-muted">No attachments added yet.</p>
-                    </div>
-                  )}
-                </div>
-              </article>
+                  ) : null}
+                </section>
+              </>
             ) : null}
           </div>
+          ) : null}
+        </div>
+
+        {previewImage ? (
+          <div className="nb4-overlay" role="dialog" aria-modal="true" aria-label="Photo preview" onClick={() => setPreviewImage(null)}>
+            <div className="nb4-modal" onClick={(event) => event.stopPropagation()}>
+              <div className="nb4-head">
+                <span className="nb4-head-icon" aria-hidden="true">
+                  <ImageIcon size={16} />
+                </span>
+                <div className="nb4-head-copy">
+                  <strong>Photo</strong>
+                  <small>{previewImage.sizeKb ? `Image \u00b7 ${formatAttachmentSize(previewImage.sizeKb)}` : "Image"}</small>
+                </div>
+                <a className="nb4-btn" href={previewImage.src} download="photo" target="_blank" rel="noopener noreferrer">
+                  <Download size={14} />
+                  Download
+                </a>
+                <button type="button" className="nb4-close" onClick={() => setPreviewImage(null)} aria-label="Close photo preview">
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="nb4-body">
+                <img src={previewImage.src} alt="Photo preview" />
+              </div>
+            </div>
+          </div>
         ) : null}
-
-      {previewImage ? (
-        <div className="noticeboard-image-preview-modal" onClick={() => setPreviewImage(null)}>
-          <article className="noticeboard-image-preview-card" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-label="Image preview">
-            <button type="button" className="noticeboard-image-preview-close" onClick={() => setPreviewImage(null)} aria-label="Close image preview">
-              <X size={16} />
-            </button>
-            <div className="noticeboard-image-preview-head">
-              <strong>{previewImage.alt || "Image Preview"}</strong>
-            </div>
-            <div className="noticeboard-image-preview-body">
-              <img src={previewImage.src} alt={previewImage.alt || "Achievement attachment preview"} />
-            </div>
-          </article>
-        </div>
-      ) : null}
-
-      {showMobilePreviewScreen ? renderPreviewPortal(
-        <div className="achievements-mobile-preview-screen" role="dialog" aria-modal="true" aria-label="Achievement details preview">
-          <button type="button" className="achievements-mobile-preview-close" onClick={() => setPreviewAchievement(null)} aria-label="Close preview">
-            <X size={18} />
-          </button>
-          <article className="noticeboard-detail-card noticeboard-unified-card achievements-preview-card achievements-preview-inline-card">
-            <div className="noticeboard-detail-modal-head">
-              <div className="noticeboard-detail-modal-avatar">{String(previewAchievement.name || "A").slice(0, 1).toUpperCase()}</div>
-              <div className="noticeboard-detail-modal-copy">
-                <div className="noticeboard-hero-actions" style={{ marginTop: 0 }}>
-                  <span className={`noticeboard-status-pill ${getStatusTone(previewAchievement.status)}`}>{previewAchievement.status}</span>
-                  <span className="noticeboard-count-badge" style={{ minWidth: "auto", paddingInline: "12px" }}>{formatDate(previewAchievement.created_at)}</span>
-                </div>
-                <h3>{previewAchievement.name}</h3>
-                <p>{previewAchievement.description || "No description added."}</p>
-              </div>
-            </div>
-
-            <div className="noticeboard-detail-modal-grid">
-              <div className="noticeboard-detail-modal-box">
-                <span>Name</span>
-                <strong>{previewAchievement.name}</strong>
-              </div>
-              <div className="noticeboard-detail-modal-box">
-                <span>Status</span>
-                <strong>{previewAchievement.status}</strong>
-              </div>
-              <div className="noticeboard-detail-modal-box">
-                <span>Type</span>
-                <strong>{previewAchievement.type}</strong>
-              </div>
-              <div className="noticeboard-detail-modal-box">
-                <span>Created</span>
-                <strong>{formatDate(previewAchievement.created_at)}</strong>
-              </div>
-              <div className="noticeboard-detail-modal-box noticeboard-detail-modal-wide">
-                <span>Description</span>
-                <strong>{previewAchievement.description || "No description added."}</strong>
-              </div>
-              <div className="noticeboard-detail-modal-box">
-                <span>Total Attachments</span>
-                <strong>{previewAttachments.length}</strong>
-              </div>
-              <div className="noticeboard-detail-modal-box">
-                <span>Total Size</span>
-                <strong>{formatAttachmentSize(Number(previewAchievement?.size) || 0) || "0 KB"}</strong>
-              </div>
-              <div className="noticeboard-detail-modal-box noticeboard-detail-modal-wide">
-                <span>Images</span>
-                {previewImageAttachments.length > 0 ? (
-                  <div className="noticeboard-detail-modal-images">
-                    {previewImageAttachments.map((item, index) => (
-                      <button
-                        key={`${item.url || item.value}-${index}`}
-                        type="button"
-                        className="noticeboard-detail-modal-image-card"
-                        onClick={() => setPreviewImage({ src: item.previewUrl || item.url || item.value, alt: item.name })}
-                      >
-                        <img src={item.previewUrl || item.url || item.value} alt={item.name} />
-                        <small>
-                          {item.name}
-                          {item.sizeKb ? ` - ${formatAttachmentSize(item.sizeKb)}` : ""}
-                        </small>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <strong>No attachments added yet.</strong>
-                )}
-              </div>
-            </div>
-          </article>
-        </div>
-      ) : previewAchievement ? renderPreviewPortal(
-        <div className="ev-preview-backdrop achievements-preview-modal" style={{ zIndex: 20000 }} onClick={() => setPreviewAchievement(null)}>
-          <article className="ev-preview-modal noticeboard-detail-modal-card achievements-preview-card" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-label="Achievement details preview">
-            <button type="button" className="ev-preview-close noticeboard-detail-modal-close" onClick={() => setPreviewAchievement(null)} aria-label="Close achievement preview">
-              <X size={16} />
-            </button>
-
-            <div className="noticeboard-detail-modal-head">
-              <div className="noticeboard-detail-modal-avatar">{String(previewAchievement.name || "A").slice(0, 1).toUpperCase()}</div>
-              <div className="noticeboard-detail-modal-copy">
-                <div className="noticeboard-hero-actions" style={{ marginTop: 0 }}>
-                  <span className={`noticeboard-status-pill ${getStatusTone(previewAchievement.status)}`}>{previewAchievement.status}</span>
-                  <span className="noticeboard-count-badge" style={{ minWidth: "auto", paddingInline: "12px" }}>{formatDate(previewAchievement.created_at)}</span>
-                </div>
-                <h3>{previewAchievement.name}</h3>
-                <p>{previewAchievement.description || "No description added."}</p>
-              </div>
-            </div>
-
-            <div className="noticeboard-detail-modal-grid">
-              <div className="noticeboard-detail-modal-box">
-                <span>Name</span>
-                <strong>{previewAchievement.name}</strong>
-              </div>
-              <div className="noticeboard-detail-modal-box">
-                <span>Status</span>
-                <strong>{previewAchievement.status}</strong>
-              </div>
-              <div className="noticeboard-detail-modal-box">
-                <span>Type</span>
-                <strong>{previewAchievement.type}</strong>
-              </div>
-              <div className="noticeboard-detail-modal-box">
-                <span>Created</span>
-                <strong>{formatDate(previewAchievement.created_at)}</strong>
-              </div>
-              <div className="noticeboard-detail-modal-box noticeboard-detail-modal-wide">
-                <span>Description</span>
-                <strong>{previewAchievement.description || "No description added."}</strong>
-              </div>
-              <div className="noticeboard-detail-modal-box">
-                <span>Total Attachments</span>
-                <strong>{previewAttachments.length}</strong>
-              </div>
-              <div className="noticeboard-detail-modal-box">
-                <span>Total Size</span>
-                <strong>{formatAttachmentSize(Number(previewAchievement?.size) || 0) || "0 KB"}</strong>
-              </div>
-              <div className="noticeboard-detail-modal-box noticeboard-detail-modal-wide">
-                <span>Images</span>
-                {previewImageAttachments.length > 0 ? (
-                  <div className="noticeboard-detail-modal-images">
-                    {previewImageAttachments.map((item, index) => (
-                      <button
-                        key={`${item.url || item.value}-${index}`}
-                        type="button"
-                        className="noticeboard-detail-modal-image-card"
-                        onClick={() => setPreviewImage({ src: item.previewUrl || item.url || item.value, alt: item.name })}
-                      >
-                        <img src={item.previewUrl || item.url || item.value} alt={item.name} />
-                        <small>
-                          {item.name}
-                          {item.sizeKb ? ` - ${formatAttachmentSize(item.sizeKb)}` : ""}
-                        </small>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <strong>No attachments added yet.</strong>
-                )}
-              </div>
-            </div>
-          </article>
-        </div>
-      ) : null}
-      </div>
-      </div>
+        </>
       ) : null}
     </section>
   );
