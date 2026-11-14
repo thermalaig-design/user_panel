@@ -30,6 +30,7 @@ const AchievementsPage = lazyPage(() => import("../pages/quick-access/Achievemen
 const DonationsPage = lazyPage(() => import("../pages/quick-access/DonationsPage"));
 const MenuPage = lazyPage(() => import("../pages/menu/MenuPage"));
 const NotificationPage = lazyPage(() => import("../pages/menu/NotificationPage"));
+const NotificationCreatePage = lazyPage(() => import("../pages/menu/NotificationCreatePage"));
 const ContactUsPage = lazyPage(() => import("../pages/menu/ContactUsPage"));
 const SettingPage = lazyPage(() => import("../pages/setting/SettingPage"));
 const ThemePage = lazyPage(() => import("../pages/setting/ThemePage"));
@@ -179,6 +180,7 @@ function AppRoutes() {
       <Route path="/donations/:donationId" element={<Navigate to="/donations" replace />} />
       <Route path="/menu" element={<ProtectedRoute>{withSuspense(MenuPage)}</ProtectedRoute>} />
       <Route path="/notification" element={<ProtectedRoute moduleId="notifications">{withSuspense(NotificationPage)}</ProtectedRoute>} />
+      <Route path="/menu/notifications/new" element={<ProtectedRoute moduleId="notifications">{withSuspense(NotificationCreatePage)}</ProtectedRoute>} />
       <Route path="/menu/notifications" element={<ProtectedRoute moduleId="notifications">{withSuspense(NotificationPage)}</ProtectedRoute>} />
       <Route path="/contact-us" element={<ProtectedRoute moduleId="contact-us">{withSuspense(ContactUsPage)}</ProtectedRoute>} />
       <Route path="/contact-us/create_contact" element={<ProtectedRoute moduleId="contact-us">{withSuspense(ContactUsPage)}</ProtectedRoute>} />
