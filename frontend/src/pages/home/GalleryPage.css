@@ -1169,3 +1169,11 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
+
+/* Gallery header: same look as Notifications (desktop) */
+@media (min-width: 721px) {
+  .gl-header { display: flex; align-items: center; gap: 14px; }
+  .gl-header .gl-back { border: 1px solid #eadfcf; background: #fff; color: #1e1b4b; box-shadow: 0 1px 3px rgba(120, 90, 50, 0.08); }
+  .gl-header .gl-title { flex: 1; min-width: 0; }
+  .gl-header .gl-title h2 { margin: 0; font-family: "Segoe UI", sans-serif; font-weight: 700; font-size: clamp(1.2rem, 1.8vw, 1.65rem); line-height: 1; color: #111a46; }
+}

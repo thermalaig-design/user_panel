@@ -1260,3 +1260,33 @@
     color: #d13e3e;
   }
 }
+
+/* Marquee modal: larger text */
+.marquee-modal-card h3 { font-size: 1.4rem; }
+.marquee-modal-card label { font-size: 1rem; gap: 10px; }
+.marquee-modal-card label > span { font-size: 1rem; font-weight: 800; }
+.marquee-modal-card textarea,
+.marquee-modal-card input,
+.marquee-modal-card select { font-size: 1.05rem; font-weight: 600; padding: 14px 16px; }
+.marquee-modal-card textarea::placeholder { font-size: 1.05rem; font-weight: 500; }
+.marquee-modal-card .state-line { font-size: 0.95rem; }
+.marquee-modal-actions .soft-btn,
+.marquee-modal-actions .edit-btn { font-size: 1rem; min-height: 46px; padding: 0 22px; }
+
+/* Marquee header: same look as Notifications (desktop) */
+@media (min-width: 721px) {
+  .marquee-topbar .mq-back { border: 1px solid #eadfcf; background: #fff; color: #1e1b4b; box-shadow: 0 1px 3px rgba(120, 90, 50, 0.08); }
+  .marquee-topbar .mq-title h2 { margin: 0; font-family: "Segoe UI", sans-serif; font-weight: 700; font-size: clamp(1.2rem, 1.8vw, 1.65rem); line-height: 1; color: #111a46; }
+}
+
+/* Marquee header fonts: match Notifications / Noticeboard headers */
+.page-shell-header .marquee-topbar .mq-title h2 {
+  font-family: "Segoe UI", sans-serif;
+  font-weight: 700;
+  color: #111a46;
+}
+.page-shell-header .marquee-topbar .header-create-btn {
+  font-family: "Plus Jakarta Sans", "Segoe UI", sans-serif;
+  font-size: 0.88rem;
+  font-weight: 800;
+}

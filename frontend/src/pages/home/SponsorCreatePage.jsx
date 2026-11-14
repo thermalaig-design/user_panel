@@ -1,6 +1,7 @@
-import { ArrowLeft, Building2, ImagePlus, Menu, Phone, Share2 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { Building2, ChevronLeft, Eye, ImagePlus, Menu, Phone, Share2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import SponsorLivePreview, { prefetchSponsorPreview } from "./SponsorLivePreview";
 import PageShell from "../../components/layout/PageShell";
 import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 import { createSponsor, updateSponsor, uploadSponsorImage } from "../../services/sponsorService";
@@ -12,7 +13,7 @@ function getSelectedTrust() {
     const raw = localStorage.getItem("selectedTrust");
     if (!raw) return { id: "", name: "" };
     const trust = JSON.parse(raw);
-    return { id: trust?.id || "", name: "" };
+    return { id: trust?.id || "", name: trust?.name || "" };
   } catch {
     return { id: "", name: "" };
   }
@@ -195,6 +196,10 @@ function SponsorCreatePage() {
   const [emailFields, setEmailFields] = useState(() => getVisibleFieldIndexes(initialSponsorForm, "email_id"));
   const [addressFields, setAddressFields] = useState(() => getVisibleFieldIndexes(initialSponsorForm, "address"));
   const [saving, setSaving] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  useEffect(() => {
+    prefetchSponsorPreview(trust.id);
+  }, [trust.id]);
   const [error, setError] = useState("");
   const [dragActive, setDragActive] = useState(false);
   const [photoName, setPhotoName] = useState("");
@@ -389,16 +394,15 @@ function SponsorCreatePage() {
   const themeStyle = themeColor ? { "--sc-accent": themeColor, "--sc-accent-text": readableTextOn(themeColor) } : undefined;
 
   return (
-    <PageShell
+    <PageShell showAppSwitcher
       title="Sponsors"
       headerContent={({ openMobileSidebar }) => (
-        <div className="sponsor-topbar module-page-header">
-          <button type="button" className="sponsor-back-btn module-page-back" aria-label="Go back" onClick={() => goBack(navigate, "/home/sponsor")}>
-            <ArrowLeft size={18} />
+        <div className="sponsor-topbar module-page-header sp-header">
+          <button type="button" className="sponsor-back-btn module-page-back sp-back" aria-label="Go back" onClick={() => goBack(navigate, "/home/sponsor")}>
+            <ChevronLeft size={18} />
           </button>
-          <div className="module-page-copy">
+          <div className="module-page-copy sp-title">
             <h2>Sponsors</h2>
-            <p>Manage sponsor profiles and details</p>
           </div>
           <button type="button" className="sponsor-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
             <Menu size={18} />
@@ -407,9 +411,27 @@ function SponsorCreatePage() {
       )}
     >
       <section className="sponsor-create-layout sc2" style={themeStyle}>
-        <section className="panel sponsor-preview-panel">
+        {previewOpen ? <button type="button" className="sponsor-preview-backdrop" aria-label="Close preview" onClick={() => setPreviewOpen(false)} /> : null}
+        <section className={previewOpen ? "panel sponsor-preview-panel preview-open" : "panel sponsor-preview-panel"}>
+          <div className="sponsor-preview-modal-head">
+            <h3>Live preview</h3>
+            <button type="button" className="sponsor-preview-close" aria-label="Close" onClick={() => setPreviewOpen(false)}>x</button>
+          </div>
           <h3>Public Facing Card Preview</h3>
           <p className="muted">Only public-facing card preview</p>
+          <div className="sponsor-live-preview">
+              <SponsorLivePreview
+                trustId={trust.id}
+                trustName={trust.name}
+                sponsor={{
+                  badge_label: preview.badge_label,
+                  company_name: preview.company_name,
+                  name: preview.co_partner ? `${preview.name} • ${preview.co_partner}` : preview.name,
+                  about: preview.about,
+                  photo_url: form.photo_url
+                }}
+              />
+          </div>
           <article className="preview-card sponsor-create-preview">
             <p className="preview-badge">{preview.badge_label}</p>
             <div className="preview-main">
@@ -432,6 +454,9 @@ function SponsorCreatePage() {
           <div className="sc2-title">
             <h3>{isEditMode ? "Edit sponsor" : "Add sponsor"}</h3>
             <p>Fill in the details members will see on the sponsor card.</p>
+            <button type="button" className="sponsor-preview-btn" onClick={() => setPreviewOpen(true)}>
+              <Eye size={14} /> Live preview
+            </button>
           </div>
           {error ? <p className="form-error">{error}</p> : null}
 
