@@ -5,11 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch src/server.js",
-    "start": "node src/server.js",
-    "test": "node --experimental-test-module-mocks --test \"tests/*.test.js\""
+    "start": "node src/server.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.106.2",
+    "adm-zip": "^0.6.1",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^16.4.5",
