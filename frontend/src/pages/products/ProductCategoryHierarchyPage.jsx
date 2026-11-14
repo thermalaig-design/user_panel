@@ -924,7 +924,7 @@ function ProductCategoryHierarchyPage() {
   }, [selectedCategoryId]);
 
   return (
-    <PageShell
+    <PageShell showAppSwitcher
       title="Products"
       hideMobileMenu
       headerContent={({ openMobileSidebar }) => (
