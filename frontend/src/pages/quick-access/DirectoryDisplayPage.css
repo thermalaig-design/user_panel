@@ -210,3 +210,11 @@
     padding: 12px 10px;
   }
 }
+
+/* Directory header: same look as Notifications (desktop) */
+@media (min-width: 721px) {
+  .dd-header { display: flex; align-items: center; gap: 14px; }
+  .dd-header .dd-back { border: 1px solid #eadfcf; background: #fff; color: #1e1b4b; box-shadow: 0 1px 3px rgba(120, 90, 50, 0.08); }
+  .dd-header .dd-title { flex: 1; min-width: 0; }
+  .dd-header .dd-title h2 { margin: 0; font-family: "Segoe UI", sans-serif; font-weight: 700; font-size: clamp(1.2rem, 1.8vw, 1.65rem); line-height: 1; color: #111a46; }
+}

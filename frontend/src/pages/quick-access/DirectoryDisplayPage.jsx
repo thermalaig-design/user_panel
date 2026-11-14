@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Menu, Search } from "lucide-react";
+import { ChevronLeft, Menu, Search } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { fetchDirectoryDisplayRoles, updateDirectoryDisplayRole } from "../../services/directoryDisplayService";
@@ -76,16 +76,15 @@ function DirectoryDisplayPage() {
   };
 
   return (
-    <PageShell
+    <PageShell showAppSwitcher
       title="Directory Display"
       headerContent={({ openMobileSidebar }) => (
-        <div className="directory-display-header module-page-header">
-          <button type="button" className="directory-display-back module-page-back" aria-label="Go back" onClick={() => goBack(navigate, "/members")}>
-            <ArrowLeft size={18} />
+        <div className="directory-display-header module-page-header dd-header">
+          <button type="button" className="directory-display-back module-page-back dd-back" aria-label="Go back" onClick={() => goBack(navigate, "/members")}>
+            <ChevronLeft size={18} />
           </button>
-          <div className="module-page-copy">
+          <div className="module-page-copy dd-title">
             <h2>Directory Display</h2>
-            <p>Manage directory display roles for your trust.</p>
           </div>
           <button type="button" className="directory-display-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
             <Menu size={18} />
