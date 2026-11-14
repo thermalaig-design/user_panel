@@ -619,3 +619,14 @@
     font-size: 1.65rem;
   }
 }
+
+/* Desktop only: 40x40 round back buttons on every page (mobile keeps its own shape). */
+@media (min-width: 901px) {
+  .page-shell-header .module-page-back {
+    width: 40px !important;
+    min-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    border-radius: 50% !important;
+  }
+}
