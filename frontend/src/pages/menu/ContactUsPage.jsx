@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Menu, Mail, Pencil, Phone, Plus, Trash2, UserRound } from "lucide-react";
+import { Building2, ChevronLeft, Menu, Mail, Pencil, Phone, Plus, Search, Trash2, UserRound } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import {
@@ -9,6 +9,8 @@ import {
   updateContactTrust
 } from "../../services/contactTrustService";
 import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
+import { readableTextOn } from "../../utils/loaderTheme";
+import { useLoaderColor } from "../../utils/useLoaderColor";
 import "./ContactUsPage.css";
 import { goBack } from "../../utils/navigation";
 
@@ -68,6 +70,20 @@ function ContactUsPage() {
   const [editingContact, setEditingContact] = useState(null);
   const [formState, setFormState] = useState(initialForm);
   const [permissions, setPermissions] = useState(() => cachedPayload?.permissions || DEFAULT_PERMISSIONS);
+  const themeColor = useLoaderColor();
+
+  // Save stays disabled until the required facility name is in (and any number typed is valid).
+  const hasFacilityName = Boolean(formState.facilityName.trim());
+  const numberOk = !formState.contactNumber || isValidContactNumber(formState.contactNumber);
+  const canEditOrAdd = editingContact ? permissions.can_edit : permissions.can_add;
+  const canSave = hasFacilityName && numberOk && !saving && canEditOrAdd;
+  const saveHint = !hasFacilityName
+    ? "Add the facility name to continue"
+    : !numberOk
+      ? "Contact number must be 10 digits"
+      : "Ready to save";
+  const createBtnStyle = themeColor ? { background: themeColor, color: readableTextOn(themeColor) } : undefined;
+  const saveStyle = themeColor && canSave ? { background: themeColor, color: readableTextOn(themeColor) } : undefined;
 
   const loadContacts = async () => {
     console.info("[contact][load] start", {
@@ -294,13 +310,13 @@ function ContactUsPage() {
   };
 
   return (
-    <PageShell
+    <PageShell showAppSwitcher
       title="Contact Us"
       headerContent={({ openMobileSidebar }) => (
-        <div className="contact-header module-page-header">
+        <div className="contact-header module-page-header ct3-header">
           <button
             type="button"
-            className="contact-back-btn module-page-back"
+            className="contact-back-btn module-page-back ct3-back"
             aria-label="Go back"
             onClick={() => {
               if (isFormRoute) {
@@ -310,21 +326,27 @@ function ContactUsPage() {
               goBack(navigate, "/setting");
             }}
           >
-            <ArrowLeft size={18} />
+            <ChevronLeft size={18} />
           </button>
-          <div className="module-page-copy">
-            <h2>Contact Us</h2>
-            <p>Manage records from ContactTrust table</p>
+          <div className="module-page-copy ct3-title">
+            <h2>Contact us</h2>
           </div>
+          {!isFormRoute ? (
+            <button
+              type="button"
+              className="ct3-create"
+              style={createBtnStyle}
+              onClick={openCreateForm}
+              disabled={saving || !trustId || !permissions.can_add}
+              title={!permissions.can_add ? "You do not have add access for contact us" : ""}
+            >
+              <Plus size={14} />
+              <span>Create contact</span>
+            </button>
+          ) : null}
           <button type="button" className="contact-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
             <Menu size={18} />
           </button>
-          {!isFormRoute ? (
-            <button type="button" className="contact-create-btn" onClick={openCreateForm} disabled={saving || !trustId || !permissions.can_add} title={!permissions.can_add ? "You do not have add access for contact us" : ""}>
-              <Plus size={16} />
-              Create Contact
-            </button>
-          ) : null}
         </div>
       )}
     >
@@ -332,87 +354,116 @@ function ContactUsPage() {
         {error ? <p className="contact-state error">{error}</p> : null}
 
         {isFormRoute ? (
-          <form className="contact-form-card" onSubmit={handleSubmit}>
-            <h3>{editingContact ? "Edit Contact" : "Create Contact"}</h3>
-            <section className="contact-form-section">
-              <h4>Basic Info</h4>
-              <div className="contact-form-grid">
-                <label>
-                  <span>Facility Name *</span>
-                  <input
-                    type="text"
-                    placeholder="Enter facility name"
-                    value={formState.facilityName}
-                    onChange={(event) => setFormState((prev) => ({ ...prev, facilityName: event.target.value }))}
-                  />
+          <form className="ct2-card" onSubmit={handleSubmit}>
+            <div className="ct2-body">
+              <div className="ct2-head">
+                <span className="ct2-head-icon" aria-hidden="true">
+                  <Building2 size={18} />
+                </span>
+                <div>
+                  <h3>{editingContact ? "Edit contact" : "Add a contact"}</h3>
+                  <p>
+                    Members will see this <em>on your Contact us page.</em>
+                  </p>
+                </div>
+              </div>
+
+              <label className="ct2-field">
+                <span>
+                  Facility name <b>*</b>
+                </span>
+                <input
+                  type="text"
+                  placeholder="e.g. Head office"
+                  value={formState.facilityName}
+                  onChange={(event) => setFormState((prev) => ({ ...prev, facilityName: event.target.value }))}
+                />
+              </label>
+
+              <div className="ct2-row">
+                <label className="ct2-field">
+                  <span>
+                    Contact person <i>(optional)</i>
+                  </span>
+                  <div className="ct2-input">
+                    <UserRound size={14} />
+                    <input
+                      type="text"
+                      placeholder="Who should members ask for?"
+                      value={formState.contactPerson}
+                      onChange={(event) => setFormState((prev) => ({ ...prev, contactPerson: event.target.value }))}
+                    />
+                  </div>
                 </label>
-                <label>
-                  <span>Contact Person</span>
-                  <input
-                    type="text"
-                    placeholder="Enter contact person"
-                    value={formState.contactPerson}
-                    onChange={(event) => setFormState((prev) => ({ ...prev, contactPerson: event.target.value }))}
-                  />
-                </label>
-                <label>
-                  <span>Contact Number</span>
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    maxLength={CONTACT_NUMBER_LENGTH}
-                    placeholder="Enter contact number"
-                    value={formState.contactNumber}
-                    aria-invalid={contactNumberError ? "true" : "false"}
-                    onChange={(event) => handleContactNumberChange(event.target.value)}
-                  />
-                  {contactNumberError ? <small className="contact-field-warning">{contactNumberError}</small> : null}
-                </label>
-                <label>
-                  <span>Email ID</span>
-                  <input
-                    type="email"
-                    placeholder="Enter email address"
-                    value={formState.emailId}
-                    onChange={(event) => setFormState((prev) => ({ ...prev, emailId: event.target.value }))}
-                  />
+                <label className="ct2-field">
+                  <span>
+                    Contact number <i>(optional)</i>
+                  </span>
+                  <div className={contactNumberError ? "ct2-input invalid" : "ct2-input"}>
+                    <b className="ct2-prefix">+91</b>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={CONTACT_NUMBER_LENGTH}
+                      placeholder="10-digit number"
+                      value={formState.contactNumber}
+                      aria-invalid={contactNumberError ? "true" : "false"}
+                      onChange={(event) => handleContactNumberChange(event.target.value)}
+                    />
+                  </div>
+                  {contactNumberError ? <small className="ct2-warn">{contactNumberError}</small> : null}
                 </label>
               </div>
-            </section>
-            <div className="contact-form-actions">
-              <button type="button" className="contact-soft-btn" onClick={closeForm}>
-                Cancel
-              </button>
-              <button type="submit" className="contact-submit-btn" disabled={saving || (!editingContact ? !permissions.can_add : !permissions.can_edit)}>
-                {saving ? "Saving..." : editingContact ? "Update Contact" : "Save Contact"}
-              </button>
+
+              <div className="ct2-row">
+                <label className="ct2-field">
+                  <span>
+                    Email ID <i>(optional)</i>
+                  </span>
+                  <div className="ct2-input">
+                    <Mail size={14} />
+                    <input
+                      type="email"
+                      placeholder="name@example.com"
+                      value={formState.emailId}
+                      onChange={(event) => setFormState((prev) => ({ ...prev, emailId: event.target.value }))}
+                    />
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <div className="ct2-foot">
+              <span className={canSave ? "ct2-hint ready" : "ct2-hint"}>{saveHint}</span>
+              <div className="ct2-foot-actions">
+                <button type="button" className="ct2-cancel" onClick={closeForm} disabled={saving}>
+                  Cancel
+                </button>
+                <button type="submit" className="ct2-save" style={saveStyle} disabled={!canSave}>
+                  {saving ? "Saving..." : editingContact ? "Save changes" : "Save contact"}
+                </button>
+              </div>
             </div>
           </form>
         ) : null}
 
         {!isFormRoute ? (
           <>
-            <div className="contact-toolbar">
-              <div className="contact-toolbar-heading">
-                <strong>Total Contacts: {contacts.length}</strong>
-                <button
-                  type="button"
-                  className="contact-create-btn contact-toolbar-create-btn"
-                  onClick={openCreateForm}
-                  disabled={saving || !trustId || !permissions.can_add}
-                  title={!permissions.can_add ? "You do not have add access for contact us" : ""}
-                >
-                  <Plus size={16} />
-                  Create Contact
-                </button>
+            <div className="ct3-toolbar">
+              <div className="ct3-stat">
+                <strong>{contacts.length}</strong>
+                <span>Total contacts</span>
               </div>
-              <input
-                type="search"
-                placeholder="Search by facility, person, number..."
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
+              <label className="ct3-search">
+                <Search size={14} />
+                <input
+                  type="search"
+                  placeholder="Search facility, person or number"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </label>
             </div>
 
             {loading ? <p className="contact-state">Loading contact details...</p> : null}
@@ -425,49 +476,53 @@ function ContactUsPage() {
             ) : null}
 
             {filteredContacts.length > 0 ? (
-              <div className="contact-list">
-                {filteredContacts.map((item) => (
-                  <article key={item.id} className="contact-card">
-                    <div className="contact-card-top">
-                      <div className="contact-card-title-col">
-                        <h3
-                          className={
-                            (item.facility_name || "").length > 23
-                              ? "contact-card-title marquee"
-                              : "contact-card-title"
-                          }
-                        >
-                          <span className="contact-card-title-track">
-                            <span>{item.facility_name}</span>
-                            {(item.facility_name || "").length > 23 ? (
-                              <span aria-hidden="true">{item.facility_name}</span>
-                            ) : null}
-                          </span>
-                        </h3>
-                        <time>{formatDate(item.created_at)}</time>
-                      </div>
-                      <div className="contact-card-actions">
-                        <button type="button" onClick={() => openEditForm(item)} disabled={saving || !permissions.can_edit} aria-label="Edit contact">
-                          <Pencil size={17} />
-                        </button>
-                        <button type="button" onClick={() => handleDelete(item)} disabled={saving || !permissions.can_delete} aria-label="Delete contact">
-                          <Trash2 size={17} />
-                        </button>
+              <div className="ct3-grid">
+                {filteredContacts.map((item, index) => (
+                  <article key={item.id} className="ct3-card">
+                    <div className="ct3-card-head">
+                      <span className={index % 2 === 0 ? "ct3-icon teal" : "ct3-icon blue"} aria-hidden="true">
+                        <Building2 size={18} />
+                      </span>
+                      <div className="ct3-card-title">
+                        <h3>{item.facility_name}</h3>
+                        <small>Added {formatDate(item.created_at)}</small>
                       </div>
                     </div>
-                    <div className="contact-details">
-                      <span>
-                        <UserRound size={16} />
-                        {item.contact_person || "-"}
-                      </span>
-                      <span>
-                        <Phone size={16} />
-                        {item.contact_number || "-"}
-                      </span>
-                      <span>
-                        <Mail size={16} />
-                        {item.email_id || "-"}
-                      </span>
+                    <div className="ct3-rows">
+                      <div className="ct3-row">
+                        <UserRound size={13} />
+                        <span>Contact person</span>
+                        <strong className={item.contact_person ? "" : "empty"}>{item.contact_person || "Not added"}</strong>
+                      </div>
+                      <div className="ct3-row">
+                        <Phone size={13} />
+                        <span>Number</span>
+                        <strong className={item.contact_number ? "" : "empty"}>{item.contact_number ? `+91 ${item.contact_number}` : "Not added"}</strong>
+                      </div>
+                      <div className="ct3-row">
+                        <Mail size={13} />
+                        <span>Email</span>
+                        <strong className={item.email_id ? "" : "empty"}>{item.email_id || "Not added"}</strong>
+                      </div>
+                    </div>
+                    <div className="ct3-card-foot">
+                      {item.contact_number ? (
+                        <a className="ct3-call" href={`tel:${item.contact_number}`}>
+                          <Phone size={12} />
+                          Call
+                        </a>
+                      ) : (
+                        <span />
+                      )}
+                      <div className="ct3-actions">
+                        <button type="button" className="ct3-edit" onClick={() => openEditForm(item)} disabled={saving || !permissions.can_edit} aria-label="Edit contact">
+                          <Pencil size={12} />
+                          Edit
+                        </button>
+                        <button type="button" className="ct3-delete" onClick={() => handleDelete(item)} disabled={saving || !permissions.can_delete} aria-label="Delete contact">
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
                     </div>
                   </article>
                 ))}

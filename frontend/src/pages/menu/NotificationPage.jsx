@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Menu, Pencil, Trash2, X } from "lucide-react";
+import { Bell, ChevronLeft, Menu, Pencil, Plus, Search, Trash2, User, Users, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import { createNotification, deleteNotification, fetchNotifications, updateNotification } from "../../services/notificationService";
 import { fetchMembersFullDetailsByTrustId } from "../../services/membersService";
+import { readableTextOn } from "../../utils/loaderTheme";
+import { useLoaderColor } from "../../utils/useLoaderColor";
 import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./NotificationPage.css";
 import { goBack } from "../../utils/navigation";
@@ -44,6 +46,18 @@ function formatDate(rawDate) {
   }).format(new Date(rawDate));
 }
 
+function isExpired(item) {
+  if (!item?.expires_at) return false;
+  const time = new Date(item.expires_at).getTime();
+  return !Number.isNaN(time) && time < Date.now();
+}
+
+function formatActionLabel(value) {
+  const text = String(value || "none").trim().toLowerCase();
+  if (!text || text === "none") return "No action";
+  return text.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+}
+
 function safePrettyJson(value) {
   if (!value) return "{}";
   if (typeof value === "string") {
@@ -67,6 +81,10 @@ function NotificationPage() {
   const cachedPayload = useMemo(() => peekCachedQuery(`notifications:list:${trustId}:${userId}`), [trustId, userId]);
   const [notifications, setNotifications] = useState(() => cachedPayload?.data || []);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  // Selected app's applied theme colour drives the Create button.
+  const themeColor = useLoaderColor();
+  const createBtnStyle = themeColor ? { background: themeColor, color: readableTextOn(themeColor) } : undefined;
   const [loading, setLoading] = useState(() => !cachedPayload);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -178,11 +196,19 @@ function NotificationPage() {
     setEditingNotification(null);
   }, [editingNotification, isFormOpen, permissions.can_add, permissions.can_edit]);
 
+  const statusCounts = useMemo(() => {
+    const expired = notifications.filter(isExpired).length;
+    return { all: notifications.length, active: notifications.length - expired, expired };
+  }, [notifications]);
+
   const filteredNotifications = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return notifications;
+    const byStatus = notifications.filter((item) =>
+      statusFilter === "all" ? true : statusFilter === "expired" ? isExpired(item) : !isExpired(item)
+    );
+    if (!query) return byStatus;
 
-    return notifications.filter((item) =>
+    return byStatus.filter((item) =>
       [
         item.title,
         item.message,
@@ -193,19 +219,11 @@ function NotificationPage() {
         .map((value) => String(value || "").toLowerCase())
         .some((value) => value.includes(query))
     );
-  }, [notifications, search]);
+  }, [notifications, search, statusFilter]);
 
   const openCreateForm = () => {
     if (!permissions.can_add) return;
-    setEditingNotification(null);
-    setFormState(initialForm);
-    setSelectedRoles([]);
-    setIncludeNullRoles(false);
-    setSelectedMemberIds([]);
-    setMemberSearch("");
-    setError("");
-    setFieldErrors({ title: "", message: "", expiresAt: "" });
-    setIsFormOpen(true);
+    navigate("/menu/notifications/new");
   };
 
   const closeCreateForm = () => {
@@ -382,56 +400,72 @@ function NotificationPage() {
   ];
 
   return (
-    <PageShell
+    <PageShell showAppSwitcher
       title="Notification"
       headerContent={({ openMobileSidebar }) => (
-        <div className="notification-header module-page-header">
-          <button type="button" className="notification-back-btn module-page-back" aria-label="Go back" onClick={() => goBack(navigate, "/home")}>
-            <ArrowLeft size={18} />
+        <div className="notification-header module-page-header nt2-header">
+          <button type="button" className="notification-back-btn module-page-back nt2-back" aria-label="Go back" onClick={() => goBack(navigate, "/home")}>
+            <ChevronLeft size={18} />
           </button>
-          <div className="module-page-copy">
-            <h2>Notification</h2>
-            <p>Manage records from notification table</p>
+          <div className="module-page-copy nt2-title">
+            <h2>Notifications</h2>
           </div>
+          {isFormOpen ? null : (
+            <button
+              type="button"
+              className="nt2-create"
+              style={createBtnStyle}
+              onClick={openCreateForm}
+              disabled={saving || !trustId || !permissions.can_add}
+              title={!permissions.can_add ? "You do not have add access for notifications" : ""}
+            >
+              <Plus size={14} />
+              <span>Create notification</span>
+            </button>
+          )}
           <button type="button" className="notification-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
             <Menu size={18} />
           </button>
-          {isFormOpen ? null : (
-            <button
-            type="button"
-            className="notification-create-btn notification-header-create"
-            onClick={openCreateForm}
-            disabled={saving || !trustId || !permissions.can_add}
-            title={!permissions.can_add ? "You do not have add access for notifications" : ""}
-          >
-            Create Notification
-          </button>
-          ) }
-          
         </div>
       )}
     >
       <section className="notification-page">
         {!isFormOpen ? (
-          <div className="notification-toolbar">
-            <div className="notification-toolbar-row">
-              <strong>Total Notifications: {notifications.length}</strong>
-              <button
-                type="button"
-                className="notification-create-btn notification-toolbar-create"
-                onClick={openCreateForm}
-                disabled={saving || !trustId || !permissions.can_add}
-                title={!permissions.can_add ? "You do not have add access for notifications" : ""}
-              >
-                Create Notification
+          <div className="nt2-toolbar">
+            <div className="nt2-stats" role="tablist" aria-label="Filter by status">
+              {[
+                { key: "all", label: "Total" },
+                { key: "active", label: "Active" },
+                { key: "expired", label: "Expired" }
+              ].map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={statusFilter === tab.key}
+                  className={statusFilter === tab.key ? "nt2-stat active" : "nt2-stat"}
+                  onClick={() => setStatusFilter(tab.key)}
+                >
+                  <strong>{statusCounts[tab.key]}</strong>
+                  <span>{tab.label}</span>
+                </button>
+              ))}
+            </div>
+            <div className="nt2-search-row">
+              <label className="nt2-search">
+                <Search size={13} />
+                <input
+                  type="search"
+                  placeholder="Search title, message, audience or action"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </label>
+              <button type="button" className="nt2-new" style={createBtnStyle} onClick={openCreateForm} disabled={saving || !trustId || !permissions.can_add}>
+                <Plus size={14} />
+                New
               </button>
             </div>
-            <input
-              type="search"
-              placeholder="Search by title, message, audience, action..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
           </div>
         ) : null}
 
@@ -448,31 +482,50 @@ function NotificationPage() {
             ) : null}
 
             {filteredNotifications.length > 0 ? (
-              <div className="notification-list">
-                {filteredNotifications.map((item) => (
-                  <article key={item.id} className="notification-card">
-                    <div className="notification-card-top">
-                      <span className={item.audience_type === "all" ? "notification-pill" : "notification-pill muted"}>
-                        {item.audience_type || "all"}
-                      </span>
-                      <span className="notification-audience">{item.click_action || "none"}</span>
-                      <time>{formatDate(item.created_at)}</time>
-                      <div className="notification-card-actions">
-                        <button type="button" onClick={() => openEditForm(item)} disabled={saving || !permissions.can_edit} aria-label="Edit notification">
-                          <Pencil size={16} />
-                        </button>
-                        <button type="button" onClick={() => handleDelete(item)} disabled={saving || !permissions.can_delete} aria-label="Delete notification">
-                          <Trash2 size={16} />
-                        </button>
+              <div className="nt2-grid">
+                {filteredNotifications.map((item) => {
+                  const expired = isExpired(item);
+                  const audience = item.audience_type || "all";
+                  return (
+                    <article key={item.id} className="nt2-card">
+                      <div className="nt2-card-main">
+                        <span className={expired ? "nt2-bell" : "nt2-bell on"}>
+                          <Bell size={14} />
+                        </span>
+                        <div className="nt2-card-copy">
+                          <h3>{item.title}</h3>
+                          <p>{item.message}</p>
+                        </div>
                       </div>
-                    </div>
-                    <h3>{item.title}</h3>
-                    <p>{item.message}</p>
-                    <div className="notification-meta">
-                      <span>Expires: {item.expires_at ? formatDate(item.expires_at) : "No expiry"}</span>
-                    </div>
-                  </article>
-                ))}
+                      <div className="nt2-tags">
+                        <span className="nt2-tag audience">
+                          {audience === "all" ? <Users size={10} /> : <User size={10} />}
+                          {audience}
+                        </span>
+                        <span className="nt2-tag action">{formatActionLabel(item.click_action)}</span>
+                        <span className={expired ? "nt2-tag status expired" : "nt2-tag status live"}>
+                          <i />
+                          {expired ? "Expired" : "Active"}
+                        </span>
+                      </div>
+                      <div className="nt2-card-foot">
+                        <div className="nt2-dates">
+                          <small>Sent {formatDate(item.created_at)}</small>
+                          <strong>{item.expires_at ? `Expires ${formatDate(item.expires_at)}` : "No expiry"}</strong>
+                        </div>
+                        <div className="nt2-actions">
+                          <button type="button" className="nt2-edit" onClick={() => openEditForm(item)} disabled={saving || !permissions.can_edit} aria-label="Edit notification">
+                            <Pencil size={11} />
+                            Edit
+                          </button>
+                          <button type="button" className="nt2-delete" onClick={() => handleDelete(item)} disabled={saving || !permissions.can_delete} aria-label="Delete notification">
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             ) : null}
           </>
