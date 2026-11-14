@@ -3,6 +3,10 @@
   gap: 14px;
 }
 
+
+#dashboard-aab{
+  display: none;
+}
 .dashboard-hero {
   display: flex;
   justify-content: space-between;
@@ -1560,4 +1564,46 @@ button.dashboard-kpi-pill {
   border-color: color-mix(in srgb, var(--kpi-accent, #64748b) 18%, #fff);
   background: #fff;
   background: linear-gradient(135deg, #fff 0%, color-mix(in srgb, var(--kpi-accent, #64748b) 11%, #fff) 100%);
+}
+
+.dashboard-aab-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: 260px;
+}
+
+.dashboard-aab-hint {
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #334155;
+  background: rgba(255, 255, 255, 0.92);
+  padding: 3px 9px;
+  border-radius: 8px;
+  text-align: center;
+}
+
+.dashboard-aab-hint.is-error {
+  color: #b91c1c;
+  background: #fff1f2;
+  box-shadow: inset 0 0 0 1px rgba(185, 28, 28, 0.25);
+}
+
+.dashboard-aab-spin {
+  animation: dashboard-aab-spin 1s linear infinite;
+}
+
+@keyframes dashboard-aab-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 640px) {
+  .dashboard-edit-banner-mobile .dashboard-aab-wrap .dashboard-share-app-btn {
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 12px;
+    font-size: 0.82rem;
+  }
 }

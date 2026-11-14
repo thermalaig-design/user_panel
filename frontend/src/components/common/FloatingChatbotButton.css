@@ -71,3 +71,10 @@
     border-radius: 14px;
   }
 }
+
+@supports (-webkit-touch-callout: none) {
+  .floating-chatbot-button {
+    right: max(22px, calc(env(safe-area-inset-right) + 12px));
+    bottom: max(calc(22px + 1.5rem), calc(env(safe-area-inset-bottom) + 16px));
+  }
+}

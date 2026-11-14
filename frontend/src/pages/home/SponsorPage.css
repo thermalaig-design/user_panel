@@ -264,9 +264,22 @@
   color: #6c7890;
   text-align: center;
 }
-.empty-sponsor-state span {
-  font-size: 2.4rem;
-  line-height: 1;
+.empty-sponsor-state .empty-sponsor-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 22px;
+  display: grid;
+  place-items: center;
+  color: var(--sc-accent, #5b4be8);
+  background: linear-gradient(180deg, #f3f0ff, #e6e1ff);
+  box-shadow: inset 0 0 0 1px rgba(91, 75, 232, 0.12);
+  margin-bottom: 4px;
+}
+.empty-sponsor-state small {
+  max-width: 260px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: #8b93a7;
 }
 .empty-sponsor-state p {
   margin: 0;
@@ -1382,4 +1395,51 @@
   border-color: var(--sc-accent, #c2410c);
   background: color-mix(in srgb, var(--sc-accent, #c2410c) 8%, #fff);
   color: var(--sc-accent, #c2410c);
+}
+
+/* Sponsor create/edit: "Live preview" button + modal on mobile (same pattern as Theme page) */
+.sponsor-preview-btn, .sponsor-preview-modal-head, .sponsor-preview-backdrop { display: none; }
+@media (max-width: 640px) {
+  .sponsor-create-layout { margin-top: 0; gap: 12px; }
+  .sponsor-preview-btn {
+    display: inline-flex; align-items: center; gap: 5px; margin-top: 10px;
+    border: 1px solid rgba(168, 138, 102, 0.3); background: #fff; color: #6b5540;
+    border-radius: 999px; padding: 8px 12px; font: inherit; font-size: 0.72rem; font-weight: 700; white-space: nowrap; cursor: pointer;
+  }
+  .sponsor-create-layout > .sponsor-preview-panel { display: none; }
+  .sponsor-create-layout > .sponsor-preview-panel.preview-open {
+    display: block; position: fixed; top: 50%; left: 50%; right: auto; bottom: auto;
+    transform: translate(-50%, -50%); width: min(420px, calc(100vw - 24px)); margin: 0;
+    z-index: 200; padding: 16px; border-radius: 24px; background: #fffaf3;
+    border: 1px solid rgba(168, 138, 102, 0.18); box-shadow: 0 24px 54px rgba(15, 23, 42, 0.22);
+    max-height: min(90vh, 760px); overflow-y: auto;
+  }
+  .sponsor-preview-backdrop { display: block; position: fixed; inset: 0; z-index: 199; border: 0; background: rgba(20, 24, 38, 0.4); }
+  .sponsor-preview-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .sponsor-preview-modal-head h3 { margin: 0; font-size: 1.1rem; }
+  .sponsor-preview-close {
+    border: 1px solid rgba(168, 138, 102, 0.22); background: #fff; width: 38px; height: 38px;
+    border-radius: 12px; font-size: 22px; flex-shrink: 0; cursor: pointer; line-height: 1;
+  }
+  .sponsor-preview-panel > h3, .sponsor-preview-panel > .muted { display: none; }
+  .sponsor-create-preview { display: none; }
+  .sponsor-live-preview { display: block; }
+}
+
+/* Desktop: phone live preview always visible beside the form; heading no longer pulled under the header */
+@media (min-width: 641px) {
+  .sponsor-create-layout { margin-top: 0; }
+  .sponsor-create-layout .sc2-title { padding-top: 6px; }
+  .sponsor-create-layout > .sponsor-preview-panel > h3,
+  .sponsor-create-layout > .sponsor-preview-panel > .muted,
+  .sponsor-create-layout > .sponsor-preview-panel .sponsor-create-preview { display: none; }
+  .sponsor-create-layout > .sponsor-preview-panel { background: transparent; border: 0; box-shadow: none; padding: 0; }
+}
+
+/* Sponsors header: same look as Notifications (desktop) */
+@media (min-width: 721px) {
+  .sp-header { display: flex; align-items: center; gap: 14px; }
+  .sp-header .sp-back { border: 1px solid #eadfcf; background: #fff; color: #1e1b4b; box-shadow: 0 1px 3px rgba(120, 90, 50, 0.08); }
+  .sp-header .sp-title { flex: 1; min-width: 0; }
+  .sp-header .sp-title h2 { margin: 0; font-family: "Segoe UI", sans-serif; font-weight: 700; font-size: clamp(1.2rem, 1.8vw, 1.65rem); line-height: 1; color: #111a46; }
 }

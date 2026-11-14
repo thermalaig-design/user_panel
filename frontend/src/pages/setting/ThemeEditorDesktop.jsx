@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronDown, Droplet, Eye, GripVertical, LayoutGrid, Loader2, Lock, MousePointerClick, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import ThemeLivePreview from "./ThemeLivePreview";
+import ColorField from "./ColorField";
+import { readableTextOn } from "../../utils/loaderTheme";
+import { useLoaderColor } from "../../utils/useLoaderColor";
 
 // Desktop (>=768px) layout of the Create Theme page: live preview on the left,
 // Colours / Layout panel on the right. Like ThemeEditorMobile it owns no theme
@@ -9,8 +12,8 @@ import ThemeLivePreview from "./ThemeLivePreview";
 const BASE_COLORS = [
   { field: "primary_color", label: "Primary", hint: "Navbar, buttons, footer", fallback: "#2563eb", flat: false },
   { field: "secondary_color", label: "Secondary", hint: "Banner, accents", fallback: "#06b6d4", flat: false },
-  { field: "text_color", label: "Text", hint: "Headings and body copy", fallback: "#1e3a8a", flat: false },
-  { field: "accent_color", label: "Icon", hint: "Tile and section icons", fallback: "#2563eb", flat: true }
+  { field: "icon_color", group: "quick_actions", label: "Icon", hint: "Tile and section icons", fallback: "#ffffff" },
+  { field: "icon_bg_color", group: "quick_actions", label: "Icon BG", hint: "Icon background", fallback: "#2563eb", syncAccent: true }
 ];
 
 function luminance(hex) {
@@ -36,7 +39,7 @@ function ColorRow({ label, value, onChange }) {
   return (
     <label className="ted-row">
       <span className="ted-swatch" style={{ background: value }}>
-        <input type="color" value={value} onChange={(e) => onChange(e.target.value)} />
+        <ColorField value={value} onChange={onChange} />
       </span>
       <span className="ted-row-copy"><strong>{label}</strong></span>
       <span className="ted-hex">{String(value).toUpperCase()}</span>
@@ -71,6 +74,7 @@ export default function ThemeEditorDesktop({
   resetAll,
   setAnimation,
   moveSection,
+  layoutPeersOf,
   reorderSection,
   setSectionMode,
   removeSection,
@@ -81,6 +85,7 @@ export default function ThemeEditorDesktop({
   draftTimeLabel,
   onDiscardDraft
 }) {
+  const appliedColor = useLoaderColor(); // primary colour of the trust's applied theme
   const [tab, setTab] = useState("colours");
   const [colorSel, setColorSel] = useState({ group: "navbar", label: "Navbar" });
   const [layoutSel, setLayoutSel] = useState(null);
@@ -95,10 +100,18 @@ export default function ThemeEditorDesktop({
   const colorGroup = colorGroups.find((g) => g.group === colorSel.group) || null;
   const layoutKey = layoutSel && visibleLayout.includes(layoutSel) ? layoutSel : null;
   const layoutIndex = layoutKey ? visibleLayout.indexOf(layoutKey) : -1;
+  // Position among its peers (sections + the Quick Action block, or tiles inside the grid).
+  const layoutPeers = layoutKey ? layoutPeersOf(layoutKey) : [];
+  const peerIndex = layoutKey ? layoutPeers.indexOf(layoutKey) : -1;
   const layoutOption = layoutKey ? optionByKey.get(layoutKey) : null;
 
   return (
-    <form id="theme-editor-form" className="ted" onSubmit={onSubmit}>
+    <form
+      id="theme-editor-form"
+      className="ted"
+      onSubmit={onSubmit}
+      style={appliedColor ? { "--tab-color": appliedColor, "--tab-text": readableTextOn(appliedColor) } : undefined}
+    >
       <div className="ted-head">
         <label className="ted-head-copy">
           <span className="ted-name-label">Theme name <em>*</em></span>
@@ -162,7 +175,7 @@ export default function ThemeEditorDesktop({
         </section>
 
         <aside className="ted-panel">
-          <div className="ted-tabs" role="tablist">
+          <div className="ted-tabs" role="tablist" style={appliedColor ? { "--tab-color": appliedColor, "--tab-text": readableTextOn(appliedColor) } : undefined}>
             <button type="button" role="tab" aria-selected={tab === "colours"} className={tab === "colours" ? "active" : ""} onClick={() => setTab("colours")}>
               <Droplet size={15} /> Colours
             </button>
@@ -176,12 +189,17 @@ export default function ThemeEditorDesktop({
               <h3>Theme colours</h3>
               <p className="ted-sub">Applied across the whole app. Click one to open the colour picker.</p>
               <div className="ted-list">
-                {BASE_COLORS.map(({ field, label, hint, fallback, flat }) => {
-                  const value = config[field] || fallback;
+                {BASE_COLORS.map(({ field, group, label, hint, fallback, flat, syncAccent }) => {
+                  const value = (group ? config[group]?.[field] : config[field]) || fallback;
+                  const onPick = (v) => {
+                    if (!group) return flat ? setFlatColor(field, v) : setBaseColor(field, v);
+                    if (syncAccent) setFlatColor("accent_color", v);
+                    setGroupColor(group, field, v);
+                  };
                   return (
                     <label className="ted-row ted-row-card" key={field}>
                       <span className="ted-swatch big" style={{ background: value }}>
-                        <input type="color" value={value} onChange={(e) => (flat ? setFlatColor(field, e.target.value) : setBaseColor(field, e.target.value))} />
+                        <ColorField value={value} onChange={onPick} />
                       </span>
                       <span className="ted-row-copy"><strong>{label}</strong><small>{hint}</small></span>
                       <span className="ted-hex">{String(value).toUpperCase()}</span>
@@ -262,11 +280,11 @@ export default function ThemeEditorDesktop({
                   <div className="ted-detail-head">
                     <div>
                       <strong>{layoutOption?.label || layoutKey}</strong>
-                      <small className="ted-block">Position {layoutIndex + 1} of {visibleLayout.length}</small>
+                      <small className="ted-block">Position {peerIndex + 1} of {layoutPeers.length}</small>
                     </div>
                     <div className="ted-tools">
-                      <button type="button" onClick={() => moveSection(layoutIndex, -1)} disabled={layoutIndex === 0} aria-label="Move up"><ArrowUp size={16} /></button>
-                      <button type="button" onClick={() => moveSection(layoutIndex, 1)} disabled={layoutIndex === visibleLayout.length - 1} aria-label="Move down"><ArrowDown size={16} /></button>
+                      <button type="button" onClick={() => moveSection(layoutIndex, -1)} disabled={peerIndex <= 0} aria-label="Move up"><ArrowUp size={16} /></button>
+                      <button type="button" onClick={() => moveSection(layoutIndex, 1)} disabled={peerIndex === layoutPeers.length - 1} aria-label="Move down"><ArrowDown size={16} /></button>
                       <button type="button" onClick={() => { removeSection(layoutKey); setLayoutSel(null); }} aria-label="Hide section"><Eye size={16} /></button>
                     </div>
                   </div>

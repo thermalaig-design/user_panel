@@ -478,16 +478,15 @@ function SponsorPage() {
   };
 
   return (
-    <PageShell
+    <PageShell showAppSwitcher
       title="Sponsors"
       headerContent={({ openMobileSidebar }) => (
-        <div className="sponsor-topbar module-page-header">
-          <button type="button" className="sponsor-back-btn module-page-back" aria-label="Go back" onClick={handleHeaderBack}>
-            <ArrowLeft size={18} />
+        <div className="sponsor-topbar module-page-header sp-header">
+          <button type="button" className="sponsor-back-btn module-page-back sp-back" aria-label="Go back" onClick={handleHeaderBack}>
+            <ChevronLeft size={18} />
           </button>
-          <div className="module-page-copy">
+          <div className="module-page-copy sp-title">
             <h2>Sponsors</h2>
-            <p>Manage sponsor profiles and details</p>
           </div>
           <button type="button" className="sponsor-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
             <Menu size={18} />
@@ -736,8 +735,11 @@ function SponsorPage() {
             </>
           ) : (
             <div className="empty-sponsor-state">
-              <span aria-hidden="true">🗂️</span>
-              <p>No sponsor found.</p>
+              <span className="empty-sponsor-icon" aria-hidden="true">
+                <Star size={30} />
+              </span>
+              <p>No sponsor found</p>
+              <small>Sponsors you add will appear here as a card preview.</small>
             </div>
           )}
         </section>

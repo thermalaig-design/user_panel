@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Megaphone, Menu, Pencil, Plus, Star, Trash2, X } from "lucide-react";
+import { ChevronLeft, Megaphone, Menu, Pencil, Plus, Star, Trash2, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import {
@@ -12,7 +12,7 @@ import {
 import { readModuleCache, writeModuleCache } from "../../utils/moduleCache";
 import "./MarqueeUpdatesPage.css";
 import { goBack } from "../../utils/navigation";
-import { fetchAppliedTheme, getLoaderColor } from "../../utils/loaderTheme";
+import { fetchAppliedTheme, getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 
 // Same background rule the Theme page preview uses for the marquee strip.
 function marqueeBackground(group, fallback) {
@@ -283,17 +283,15 @@ function MarqueeUpdatesPage() {
     }).format(new Date(rawDate));
 
   return (
-    <PageShell
+    <PageShell showAppSwitcher
       title="Marquee"
       headerContent={({ openMobileSidebar }) => (
         <div className="marquee-topbar in-header module-page-header">
-          <button type="button" className="marquee-back-btn module-page-back" aria-label="Go back" onClick={() => goBack(navigate, "/setting")}>
-            <ArrowLeft size={18} />
+          <button type="button" className="marquee-back-btn module-page-back mq-back" aria-label="Go back" onClick={() => goBack(navigate, "/setting")}>
+            <ChevronLeft size={18} />
           </button>
-          <div className="module-page-copy">
-            <span className="mq-dk mq-crumb">Home</span>
+          <div className="module-page-copy mq-title">
             <h2>Marquee</h2>
-            <p className="mq-m">Manage scrolling marquee announcements</p>
           </div>
           <button type="button" className="marquee-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
             <Menu size={18} />
@@ -548,16 +546,6 @@ function MarqueeUpdatesPage() {
                 {fieldErrors.message ? <p className="state-line error">{fieldErrors.message}</p> : null}
               </label>
               <label>
-                <span>Status</span>
-                <select
-                  value={formState.isActive}
-                  onChange={(e) => setFormState((prev) => ({ ...prev, isActive: e.target.value }))}
-                >
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
-              </label>
-              <label>
                 <span>Priority</span>
                 <input
                   type="number"
@@ -580,10 +568,11 @@ function MarqueeUpdatesPage() {
                 <button
                   type="button"
                   className="edit-btn"
+                  style={{ background: themeColor, color: readableTextOn(themeColor) }}
                   onClick={handleFormSubmit}
                   disabled={creating || Boolean(pendingActionId)}
                 >
-                  {formMode === "create" ? "Create Marquee" : "Save Changes"}
+                  {creating || pendingActionId ? "Saving..." : "Save"}
                 </button>
               </div>
             </div>

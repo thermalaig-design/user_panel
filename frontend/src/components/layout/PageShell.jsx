@@ -21,6 +21,7 @@ import { hasVisibleQuickActionsModules } from "../../services/quickActionsServic
 import { canViewModule, usePermissions } from "../../context/PermissionsContext";
 import { isModuleEnabled, useModuleFlags } from "../../context/ModuleFlagsContext";
 import { clearAuthSession } from "../../utils/authStorage";
+import MobileAppSwitcher from "../common/MobileAppSwitcher";
 import "./PageShell.css";
 
 const navItems = [
@@ -158,7 +159,9 @@ function PageShellLayout() {
       return undefined;
     }
 
-    hasVisibleQuickActionsModules(trustId).then((quickActionsVisible) => {
+    // This layout stays mounted across pages, so re-check on every navigation
+    // (bypassing the cache) or the tab keeps showing after all modules are turned off.
+    hasVisibleQuickActionsModules(trustId, { force: true }).then((quickActionsVisible) => {
       if (cancelled) return;
       setQuickActionsTabVisible(quickActionsVisible);
     });
@@ -166,7 +169,7 @@ function PageShellLayout() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [pathname]);
 
   useEffect(() => {
     let cancelled = false;
@@ -446,7 +449,7 @@ function PageShellLayout() {
   );
 }
 
-function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
+function PageShell({ title, headerContent, children, hideMobileMenu = false, showAppSwitcher = false }) {
   const controls = useContext(PageShellControlsContext);
   const navigate = useNavigate();
 
@@ -486,6 +489,7 @@ function PageShell({ title, headerContent, children, hideMobileMenu = false }) {
             headerNode
           )
         : null}
+      {showAppSwitcher ? <MobileAppSwitcher /> : null}
       {children}
     </>
   );

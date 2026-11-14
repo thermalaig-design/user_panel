@@ -1,5 +1,5 @@
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Paperclip, Pencil, Search, UploadCloud, X } from "lucide-react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, Download, FileText, Image as ImageIcon, Paperclip, Pencil, Plus, Search, Trash2, Upload, UploadCloud, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   createFacilityEntry,
@@ -12,6 +12,10 @@ import {
 import { parseAttachmentItem, readFileAsDataUrl, serializeAttachmentItem } from "../../utils/attachmentUtils";
 import { peekCachedQuery, peekStaleCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./NoticeboardWorkspace.css";
+import "./NoticeboardDesktop.css";
+import "./EventsForm.css";
+import { readableTextOn } from "../../utils/loaderTheme";
+import { useLoaderColor } from "../../utils/useLoaderColor";
 
 const initialForm = {
   name: "",
@@ -156,6 +160,65 @@ function getStatusTone(status) {
 function getEmptyFilterLabel(statusFilter, typeFilter) {
   const statusLabel = statusFilter === "paused" ? "paused" : statusFilter === "active" ? "active" : "all";
   return statusLabel;
+}
+
+const FACILITY_SORT_OPTIONS = [
+  { value: "newest", label: "Newest" },
+  { value: "name_asc", label: "Name A\u2013Z" },
+  { value: "oldest", label: "Oldest" }
+];
+
+function FacilitiesSortSelect({ value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const outside = (event) => {
+      if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false);
+    };
+    const esc = (event) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  const selected = FACILITY_SORT_OPTIONS.find((option) => option.value === value) || FACILITY_SORT_OPTIONS[0];
+
+  return (
+    <div ref={rootRef}>
+      <button type="button" className="nb3-sort-btn" onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open}>
+        <span>{selected.label}</span>
+        <ChevronDown size={13} />
+      </button>
+      {open ? (
+        <ul className="nb3-sort-panel" role="listbox">
+          {FACILITY_SORT_OPTIONS.map((option) => (
+            <li key={option.value}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={option.value === value}
+                className={option.value === value ? "active" : ""}
+                onClick={() => {
+                  onChange(option.value);
+                  setOpen(false);
+                }}
+              >
+                {option.label}
+                {option.value === value ? <Check size={13} /> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
 }
 
 function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
@@ -565,6 +628,10 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
     }),
     [parsedAttachments]
   );
+  const themeColor = useLoaderColor();
+  const fc3BtnStyle = themeColor ? { background: themeColor, color: readableTextOn(themeColor) } : undefined;
+  const canSaveFacility = Boolean(form.name.trim()) && !saving;
+  const selectedFacilityPaused = selectedFacility ? getStatusTone(selectedFacility.status) === "paused" : false;
   const showListPane = !showMobileDetailScreen;
   const showDetailPane = !isMobileLayout || showMobileDetailScreen;
 
@@ -573,103 +640,94 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
   return (
     <section className="noticeboard-workspace facilities-workspace">
       {isFormRoute ? (
-        <section className="noticeboard-create-panel">
-          <div className="noticeboard-create-top">
-            <div className="noticeboard-modal-head">
-              <h3>{editingFacilityId ? "Update Facility" : "Create Facility"}</h3>
-              <p>{editingFacilityId ? "Update facility details for this trust." : "Add a new facility for this trust."}</p>
-            </div>
-            <button type="button" className="noticeboard-close-inline" onClick={closeForm}>
-              <X size={18} />
-            </button>
-          </div>
-
-          <form className="noticeboard-inline-form" onSubmit={handleSubmit}>
-            <section className="noticeboard-form-section">
-              <h4>BASIC INFO</h4>
-              <div className="noticeboard-form-grid facilities-basic-info-grid">
-                <label className="noticeboard-name-field">
-                  <span>Name *</span>
-                  <input
-                    type="text"
-                    placeholder="Enter facility name"
-                    value={form.name}
-                    onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
-                  />
-                </label>
-
-                <label className="noticeboard-status-field">
-                  <span>Status</span>
-                  <div className="noticeboard-static-field">
-                    <span>active</span>
-                  </div>
-                </label>
-              </div>
-            </section>
-
-            <section className="noticeboard-form-section">
-              <h4>DESCRIPTION</h4>
-              <label>
-                <span>Description</span>
-                <textarea
-                  rows={5}
-                  placeholder="Enter facility description"
-                  value={form.description}
-                  onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))}
-                />
-              </label>
-            </section>
-
-            <section className="noticeboard-form-section">
-              <h4>ATTACHMENTS</h4>
-              <div className="noticeboard-attachment-help">
-                <span>Upload attachments</span>
-                <p>Only images allowed. Max 3 images. Images above 100KB auto-compress to 100KB.</p>
-              </div>
-              <label
-                className={isDragActive ? "noticeboard-dropzone drag-active" : "noticeboard-dropzone"}
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  setIsDragActive(true);
-                }}
-                onDragLeave={() => setIsDragActive(false)}
-                onDrop={handleDrop}
-              >
-                <UploadCloud size={18} />
-                <strong>Drag & drop files here</strong>
-                <span>or click to choose JPG, JPEG, PNG or WEBP images</span>
-                <input type="file" accept=".jpg,.jpeg,.png,.webp,.jfif" multiple onChange={handleFileChange} hidden />
-              </label>
-            </section>
-
-            {form.attachments.length > 0 ? (
-              <div className="noticeboard-picked-attachments">
-                <div className="noticeboard-form-attachment-list">
-                  {form.attachments.map((item, index) => (
-                    <div key={`${item.name}-${index}`} className="noticeboard-form-attachment-item">
-                      <div className="noticeboard-form-attachment-media">
-                        {item.previewUrl ? <img src={item.previewUrl} alt={item.name} className="noticeboard-form-attachment-thumb" /> : <Paperclip size={16} />}
-                      </div>
-                      <div className="noticeboard-form-attachment-copy">
-                        <strong title={item.name}>{item.name}</strong>
-                        <span>{item.sizeKb ? formatAttachmentSize(item.sizeKb) : "Image attachment"}</span>
-                      </div>
-                      <button type="button" className="noticeboard-form-attachment-remove" onClick={() => removeAttachment(index)}>
-                        Remove
-                      </button>
-                    </div>
-                  ))}
+        <section className="ev2-page">
+          <form className="ev2-card" onSubmit={handleSubmit}>
+            <div className="ev2-body">
+              <div className="ev2-head">
+                <span className="ev2-head-icon" aria-hidden="true">
+                  <Building2 size={18} />
+                </span>
+                <div className="ev2-head-copy">
+                  <h3>{editingFacilityId ? "Edit facility" : "Add a facility"}</h3>
+                  <p>Members will see it in the app.</p>
                 </div>
+                <button type="submit" className="ev2-save" style={fc3BtnStyle && canSaveFacility ? fc3BtnStyle : undefined} disabled={!canSaveFacility}>
+                  {saving ? (
+                    "Saving..."
+                  ) : (
+                    <>
+                      <span className="ev2-save-full">{editingFacilityId ? "Save changes" : "Save facility"}</span>
+                      <span className="ev2-save-short">Save</span>
+                    </>
+                  )}
+                </button>
               </div>
-            ) : null}
 
-            {error ? <p className="noticeboard-error">{error}</p> : null}
+              <label className="ev2-field">
+                <span>
+                  Facility name <b>*</b>
+                </span>
+                <input type="text" placeholder="e.g. Community hall" value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} />
+              </label>
 
-            <div className="noticeboard-modal-actions">
-              <button type="button" className="noticeboard-soft-btn" onClick={closeForm}>Cancel</button>
-              <button type="submit" className="noticeboard-submit-btn" disabled={saving}>
-                {saving ? "Saving..." : editingFacilityId ? "Update Facility" : "Save Facility"}
-              </button>
+              <label className="ev2-field">
+                <span>
+                  Description <i>(optional)</i>
+                </span>
+                <textarea rows={4} placeholder="What should members know about this facility?" value={form.description} onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))} />
+              </label>
+
+              <div className="ev2-attach">
+                <div className="ev2-attach-head">
+                  <span>
+                    Attachments <i>(optional)</i>
+                  </span>
+                  <em>
+                    {form.attachments.length} of {MAX_ATTACHMENTS} photos
+                  </em>
+                </div>
+                <label
+                  className={isDragActive ? "ev2-drop drag" : "ev2-drop"}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    setIsDragActive(true);
+                  }}
+                  onDragLeave={() => setIsDragActive(false)}
+                  onDrop={handleDrop}
+                >
+                  <input type="file" accept=".jpg,.jpeg,.png,.webp,.jfif" multiple hidden onChange={handleFileChange} />
+                  <span className="ev2-drop-icon" aria-hidden="true">
+                    <Upload size={16} />
+                  </span>
+                  <strong>
+                    Drag files here or <u>choose files</u>
+                  </strong>
+                  <small>
+                    <em>Photos</em> only (JPG, PNG or WEBP)
+                  </small>
+                </label>
+
+                {form.attachments.length > 0 ? (
+                  <div className="ev2-files">
+                    {form.attachments.map((item, index) => (
+                      <div key={`${item.name}-${index}`} className="ev2-file">
+                        <span className="ev2-file-media">{item.previewUrl ? <img src={item.previewUrl} alt="" /> : <Paperclip size={16} />}</span>
+                        <span className="ev2-file-copy">
+                          <strong>Photo</strong>
+                          {item.sizeKb ? <small>{formatAttachmentSize(item.sizeKb)}</small> : null}
+                        </span>
+                        <button type="button" className="ev2-file-remove" onClick={() => removeAttachment(index)} aria-label="Remove photo">
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+
+                <p className="ev2-help">Up to 3 photos. Larger photos are made smaller automatically (about 100 KB).</p>
+              </div>
+
+              {error ? <p className="ev2-error" role="alert">{error}</p> : null}
             </div>
           </form>
         </section>
@@ -677,388 +735,236 @@ function FacilitiesWorkspace({ trustId: providedTrustId = "" }) {
 
       {!isFormRoute ? (
         <>
-      {showMobileListScreen ? (
-        <div className="noticeboard-layout">
-          <aside className="noticeboard-sidebar">
-            <div className="noticeboard-sidebar-top">
-              <div className="facilities-mobile-total-size">
-                <span>Total Size</span>
+        <div className="nb3-shell">
+          {!isMobileLayout || !showMobileDetailScreen ? (
+          <aside className="nb3-side">
+            <div className="nb3-stats">
+              <div className="nb3-stat blue">
+                <span>All facilities</span>
+                <strong>{counts.all}</strong>
+              </div>
+              <div className="nb3-stat amber">
+                <span>Total size</span>
                 <strong>{trustTotalSizeLabel}</strong>
               </div>
+            </div>
 
-              <div className="noticeboard-mobile-chip-row">
-                <button type="button" className={statusFilter === "all" ? "noticeboard-mobile-chip is-active" : "noticeboard-mobile-chip"} onClick={() => setStatusFilter("all")}>
-                  All <span>{counts.all}</span>
-                </button>
-                <button type="button" className={statusFilter === "active" ? "noticeboard-mobile-chip is-green is-active" : "noticeboard-mobile-chip is-green"} onClick={() => setStatusFilter("active")}>
-                  Active <span>{counts.active}</span>
-                </button>
-                <button type="button" className={statusFilter === "paused" ? "noticeboard-mobile-chip is-green is-active" : "noticeboard-mobile-chip is-green"} onClick={() => setStatusFilter("paused")}>
-                  Paused <span>{counts.paused}</span>
-                </button>
-              </div>
-
-              <button
-                type="button"
-                className="noticeboard-add-btn"
-                onClick={() => navigate("/facilities/create_facility", { state: routeState })}
-                disabled={!permissions.can_add}
-                title={!permissions.can_add ? "You do not have add access for facilities" : ""}
-              >
-                <span>Add Facility</span>
-              </button>
-
-              <label className="noticeboard-search-box">
-                <Search size={16} />
-                <input type="search" placeholder="Search facility..." value={search} onChange={(event) => setSearch(event.target.value)} />
-              </label>
-              <div className="noticeboard-sort-row facilities-sort-row">
-                <span>Sort By</span>
-                <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
-                  <option value="newest">Newest</option>
-                  <option value="name_asc">Name A-Z</option>
-                  <option value="oldest">Oldest</option>
-                </select>
+            <div className="nb3-group">
+              <span className="nb3-group-label">Status</span>
+              <div className="nb3-seg" role="tablist" aria-label="Status">
+                {[
+                  { key: "all", label: "All", count: counts.all },
+                  { key: "active", label: "Active", count: counts.active },
+                  { key: "paused", label: "Paused", count: counts.paused }
+                ].map((tab) => (
+                  <button key={tab.key} type="button" role="tab" aria-selected={statusFilter === tab.key} className={statusFilter === tab.key ? "on" : ""} onClick={() => setStatusFilter(tab.key)}>
+                    {tab.label} <em>{tab.count}</em>
+                  </button>
+                ))}
               </div>
             </div>
 
-            <div className="noticeboard-list facilities-list">
-              {loading && facilities.length === 0 ? <div className="noticeboard-empty">Loading facilities...</div> : null}
-              {!loading && error ? <div className="noticeboard-error">{error}</div> : null}
-              {!loading && !error && facilities.length === 0 ? <div className="noticeboard-empty">No facilities found for this trust in {getEmptyFilterLabel(statusFilter, typeFilter)}.</div> : null}
-              {!error
-                ? paginatedFacilities.map((facility) => (
-                    <button
-                      key={facility.id}
-                      type="button"
-                      className={selectedFacility?.id === facility.id ? "noticeboard-list-card facilities-list-card active" : "noticeboard-list-card facilities-list-card"}
-                      onClick={() => navigate("/facilities", { state: { ...routeState, selectedFacilityId: facility.id } })}
-                    >
-                      <div className="noticeboard-list-icon facilities-list-icon">{String(facility.name || "F").slice(0, 1).toUpperCase()}</div>
-                      <div className="noticeboard-list-copy">
-                        <strong>{facility.name}</strong>
-                        <span>{formatDate(facility.created_at)}</span>
-                      </div>
-                    </button>
-                  ))
-                : null}
-              {!error && facilities.length > 0 ? (
-                <div className="noticeboard-pagination">
-                  <button type="button" className="noticeboard-page-btn" disabled={currentPage === 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}>
-                    Prev
-                  </button>
-                  <span>Page {currentPage} / {totalPages}</span>
-                  <button type="button" className="noticeboard-page-btn" disabled={currentPage === totalPages} onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}>
-                    Next
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          </aside>
-        </div>
-      ) : null}
-
-      {showMobileDetailScreen ? (
-        <div className="noticeboard-detail-pane facilities-detail-pane">
-          <button type="button" className="noticeboard-mobile-back" onClick={() => navigate("/facilities", { state: routeState })}>
-            <ArrowLeft size={16} />
-            <span>Back to facilities</span>
-          </button>
-          {!detailLoading && detailError ? <div className="noticeboard-empty noticeboard-detail-card">{detailError}</div> : null}
-          {!detailLoading && !detailError && !selectedFacility ? <div className="noticeboard-empty noticeboard-detail-card">{facilities.length === 0 ? `No facilities found for ${getEmptyFilterLabel(statusFilter, typeFilter)}.` : "Select a facility to view details."}</div> : null}
-          {selectedFacility ? (
-            <article className="noticeboard-detail-card noticeboard-unified-card facilities-detail-stack facilities-unified-card">
-              <div className="noticeboard-hero-card facilities-hero-card facilities-unified-hero">
-                <div className="noticeboard-hero-avatar facilities-hero-avatar">{String(selectedFacility.name || "F").slice(0, 1).toUpperCase()}</div>
-                <div className="noticeboard-hero-copy facilities-hero-copy">
-                  <h3>{selectedFacility.name}</h3>
-                  <div className="noticeboard-hero-actions">
-                    <span className={`noticeboard-status-pill ${getStatusTone(selectedFacility.status)}`}>{selectedFacility.status}</span>
-                    <button type="button" className="noticeboard-view-btn facilities-view-btn" onClick={() => setPreviewFacility(selectedFacility)}>View Details</button>
-                    <button
-                      type="button"
-                      className="noticeboard-pencil-btn facilities-pencil-btn facilities-inline-pencil-btn"
-                      onClick={() => setOpenActionMenuId((value) => (value === selectedFacility.id ? "" : selectedFacility.id))}
-                      disabled={!permissions.can_edit && !permissions.can_delete}
-                      aria-label="Edit facility"
-                    >
-                      <Pencil size={14} />
-                    </button>
+            {isMobileLayout ? (
+              <>
+                <label className="nb3-search wide">
+                  <Search size={16} />
+                  <input type="search" placeholder="Search facility" value={search} onChange={(event) => setSearch(event.target.value)} />
+                </label>
+                <div className="nb3-tools">
+                  <div className="nb3-sort">
+                    <FacilitiesSortSelect value={sortBy} onChange={setSortBy} />
                   </div>
-                </div>
-                <div className="noticeboard-card-menu facilities-card-menu facilities-card-menu-mobile">
-                  <button type="button" className="noticeboard-pencil-btn facilities-pencil-btn" onClick={() => setOpenActionMenuId((value) => (value === selectedFacility.id ? "" : selectedFacility.id))} disabled={!permissions.can_edit && !permissions.can_delete}>
-                    <Pencil size={14} />
+                  <button type="button" className="nb3-add-btn" style={fc3BtnStyle} onClick={() => navigate("/facilities/create_facility", { state: routeState })} disabled={!permissions.can_add}>
+                    <Plus size={14} />
+                    Add facility
                   </button>
-                  {openActionMenuId === selectedFacility.id ? (
-                    <div className="noticeboard-action-menu">
-                      <button type="button" onClick={() => startEditFacility(selectedFacility)} disabled={!permissions.can_edit}>Edit Details</button>
-                      <button type="button" onClick={handleToggleStatus} disabled={!permissions.can_edit}>
-                        {selectedFacility.status === "active" ? "Set Inactive" : "Set Active"}
+                </div>
+              </>
+            ) : (
+              <div className="nb3-filter-row">
+                <label className="nb3-search">
+                  <Search size={14} />
+                  <input type="search" placeholder="Search facility" value={search} onChange={(event) => setSearch(event.target.value)} />
+                </label>
+                <div className="nb3-sort">
+                  <FacilitiesSortSelect value={sortBy} onChange={setSortBy} />
+                </div>
+              </div>
+            )}
+
+            <div className="nb3-list">
+              {loading && facilities.length === 0 ? <p className="nb3-empty">Loading facilities...</p> : null}
+              {!loading && error ? <p className="nb3-error">{error}</p> : null}
+              {!loading && !error && facilities.length === 0 ? <p className="nb3-empty">No facilities found.</p> : null}
+              {!error
+                ? paginatedFacilities.map((facility, index) => {
+                    const paused = getStatusTone(facility.status) === "paused";
+                    const tone = ["blue", "beige", "green"][index % 3];
+                    return (
+                      <button
+                        key={facility.id}
+                        type="button"
+                        className={!isMobileLayout && selectedFacility?.id === facility.id ? "nb3-item active" : "nb3-item"}
+                        onClick={() => navigate("/facilities", { state: { ...routeState, selectedFacilityId: facility.id } })}
+                      >
+                        <span className={`nb3-letter ${tone}`}>{String(facility.name || "F").slice(0, 1).toUpperCase()}</span>
+                        <span className="nb3-item-copy">
+                          <strong>{facility.name}</strong>
+                          <small>{formatDate(facility.created_at)}</small>
+                        </span>
+                        <span className={paused ? "nb3-pill paused" : "nb3-pill live"}>{paused ? "Paused" : "Active"}</span>
+                        {isMobileLayout ? <ChevronRight size={16} className="nb3-chev" /> : null}
                       </button>
-                      <button type="button" className="danger" onClick={handleDeleteFacility} disabled={!permissions.can_delete}>Delete</button>
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-              <section className="facilities-section-card facilities-combined-card facilities-unified-section">
-                <h4>Facility Details</h4>
-                <div className="noticeboard-detail-grid">
-                  <div className="noticeboard-detail-box facilities-detail-box"><span>Name</span><strong>{selectedFacility.name}</strong></div>
-                  <div className="noticeboard-detail-box facilities-detail-box"><span>Status</span><strong>{selectedFacility.status}</strong></div>
-                  <div className="noticeboard-detail-box facilities-detail-box"><span>Created Date</span><strong>{formatDate(selectedFacility.created_at)}</strong></div>
-                  <div className="noticeboard-detail-box noticeboard-wide-box facilities-detail-box"><span>Description</span><p>{selectedFacility.description || "No description added."}</p></div>
-                  <div className="noticeboard-detail-box facilities-detail-box"><span>Total Attachments</span><strong>{attachmentMeta.count}</strong></div>
-                  <div className="noticeboard-detail-box facilities-detail-box"><span>Total Size</span><strong>{formatAttachmentSize(selectedFacility.size) || "0 KB"}</strong></div>
-                  {parsedAttachments.length > 0 ? (
-                    <div className="noticeboard-detail-box noticeboard-wide-box facilities-detail-box">
-                      <span>Image Preview</span>
-                      <div className="noticeboard-attachment-preview-grid facilities-preview-grid">
-                        {parsedAttachments.map((item, index) => (
-                          <button
-                            key={`${item.url || item.value}-${index}`}
-                            type="button"
-                            className="noticeboard-attachment-preview-card facilities-preview-card facilities-preview-button"
-                            onClick={() => setPreviewImageItem(item)}
-                            aria-label={`Preview ${item.name}`}
-                          >
-                            <img src={item.previewUrl || item.url || item.value} alt={item.name} className="noticeboard-attachment-preview-image facilities-preview-image" />
-                            <div className="noticeboard-attachment-meta"><strong>{item.name}</strong></div>
-                            {item.sizeKb ? <div className="noticeboard-attachment-meta"><span>{formatAttachmentSize(item.sizeKb)}</span></div> : null}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="noticeboard-detail-box noticeboard-wide-box facilities-detail-box">
-                      <span>Image Preview</span>
-                      <p className="noticeboard-muted">No attachments added yet.</p>
-                    </div>
-                  )}
-                </div>
-              </section>
-            </article>
-          ) : null}
-        </div>
-      ) : null}
-
-      {!isMobileLayout ? (
-        <div className="noticeboard-layout facilities-layout">
-          {showListPane ? (
-          <aside className="noticeboard-sidebar facilities-sidebar">
-            <div className="noticeboard-sidebar-top facilities-sidebar-top">
-              <div className="facilities-sidebar-head">
-                <h3>All Facilities</h3>
-                <span className="noticeboard-count-badge facilities-count-badge">{counts.all}</span>
-              </div>
-              <div className="facilities-sidebar-total-size">
-                <span>Total Size</span>
-                <strong>{trustTotalSizeLabel}</strong>
-              </div>
-              <div className="noticeboard-meta-grid facilities-filter-grid facilities-status-grid">
-                <button
-                  type="button"
-                  className={statusFilter === "all" ? "facilities-filter-chip is-green is-active" : "facilities-filter-chip"}
-                  onClick={() => setStatusFilter("all")}
-                >
-                  All <strong>{counts.all}</strong>
-                </button>
-                <button
-                  type="button"
-                  className={statusFilter === "active" ? "facilities-filter-chip is-blue is-active" : "facilities-filter-chip"}
-                  onClick={() => setStatusFilter("active")}
-                >
-                  Active <strong>{counts.active}</strong>
-                </button>
-                <button
-                  type="button"
-                  className={statusFilter === "paused" ? "facilities-filter-chip is-slate is-active" : "facilities-filter-chip"}
-                  onClick={() => setStatusFilter("paused")}
-                >
-                  Paused <strong>{counts.paused}</strong>
-                </button>
-              </div>
-              <button type="button" className="noticeboard-add-btn facilities-add-btn" onClick={() => navigate("/facilities/create_facility", { state: routeState })} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for facilities" : ""}>
-                <span>Add Facility</span>
-              </button>
-              <div className="noticeboard-sort-row facilities-sort-row">
-                <span>Sort By</span>
-                <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
-                  <option value="newest">Newest</option>
-                  <option value="name_asc">Name A-Z</option>
-                  <option value="oldest">Oldest</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="noticeboard-list facilities-list">
-              {loading ? <div className="noticeboard-empty">Loading facilities...</div> : null}
-              {!loading && error ? <div className="noticeboard-error">{error}</div> : null}
-              {!loading && !error && facilities.length === 0 ? <div className="noticeboard-empty">No facilities found for this trust in {getEmptyFilterLabel(statusFilter, typeFilter)}.</div> : null}
-              {!loading && !error
-                ? paginatedFacilities.map((facility) => (
-                    <button
-                      key={facility.id}
-                      type="button"
-                      className={selectedFacility?.id === facility.id ? "noticeboard-list-card facilities-list-card active" : "noticeboard-list-card facilities-list-card"}
-                      onClick={() => navigate("/facilities", { state: { ...routeState, selectedFacilityId: facility.id } })}
-                    >
-                      <div className="noticeboard-list-icon facilities-list-icon">{String(facility.name || "F").slice(0, 1).toUpperCase()}</div>
-                      <div className="noticeboard-list-copy">
-                        <strong>{facility.name}</strong>
-                        <span>{formatDate(facility.created_at)}</span>
-                      </div>
-                    </button>
-                  ))
+                    );
+                  })
                 : null}
-              {!loading && !error && facilities.length > 0 ? (
-                <div className="noticeboard-pagination">
-                  <button type="button" className="noticeboard-page-btn" disabled={currentPage === 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}>
-                    Prev
-                  </button>
-                  <span>Page {currentPage} / {totalPages}</span>
-                  <button type="button" className="noticeboard-page-btn" disabled={currentPage === totalPages} onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}>
-                    Next
-                  </button>
-                </div>
-              ) : null}
             </div>
+
+            {!error && facilities.length > 0 ? (
+              <div className="nb3-pager">
+                <button type="button" disabled={currentPage === 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}>
+                  ‹ Prev
+                </button>
+                <span>
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button type="button" disabled={currentPage === totalPages} onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}>
+                  Next ›
+                </button>
+              </div>
+            ) : null}
           </aside>
           ) : null}
 
-          {showDetailPane ? (
-          <div className="noticeboard-detail-pane facilities-detail-pane">
-            {showMobileDetailScreen ? (
-              <button type="button" className="noticeboard-mobile-back" onClick={() => navigate("/facilities", { state: routeState })}>
-                <ArrowLeft size={16} />
-                <span>Back to facilities</span>
+          {!isMobileLayout || showMobileDetailScreen ? (
+          <div className="nb3-main">
+            {isMobileLayout ? (
+              <button type="button" className="nb3-back-link" onClick={() => navigate("/facilities", { state: routeState })}>
+                <ChevronLeft size={15} />
+                Back to facilities
               </button>
             ) : null}
-            {!detailLoading && detailError ? <div className="noticeboard-empty noticeboard-detail-card">{detailError}</div> : null}
-            {!detailLoading && !detailError && !selectedFacility ? <div className="noticeboard-empty noticeboard-detail-card">{facilities.length === 0 ? `No facilities found for ${getEmptyFilterLabel(statusFilter, typeFilter)}.` : "Select a facility to view details."}</div> : null}
-            {selectedFacility ? (
-              <article className="noticeboard-detail-card noticeboard-unified-card facilities-detail-stack facilities-unified-card">
-                <div className="noticeboard-hero-card facilities-hero-card facilities-unified-hero">
-                  <div className="noticeboard-hero-avatar facilities-hero-avatar">{String(selectedFacility.name || "F").slice(0, 1).toUpperCase()}</div>
-                  <div className="noticeboard-hero-copy facilities-hero-copy">
+            {detailLoading ? <div className="nb3-card nb3-empty">Loading facility details...</div> : null}
+            {!detailLoading && detailError ? <div className="nb3-card nb3-error">{detailError}</div> : null}
+            {!detailLoading && !detailError && !selectedFacility ? <div className="nb3-card nb3-empty">Select a facility to view details.</div> : null}
+            {!detailLoading && selectedFacility ? (
+              <>
+                <section className="nb3-hero">
+                  <span className="nb3-hero-avatar">{String(selectedFacility.name || "F").slice(0, 1).toUpperCase()}</span>
+                  <div className="nb3-hero-copy">
                     <h3>{selectedFacility.name}</h3>
-                    <div className="noticeboard-hero-actions">
-                      <span className={`noticeboard-status-pill ${getStatusTone(selectedFacility.status)}`}>{selectedFacility.status}</span>
-                      <button type="button" className="noticeboard-view-btn facilities-view-btn" onClick={() => setPreviewFacility(selectedFacility)}>View Details</button>
+                    <div className="nb3-chips">
+                      <span className={selectedFacilityPaused ? "nb3-chip paused" : "nb3-chip live"}>
+                        <i />
+                        {selectedFacilityPaused ? "Paused" : "Active"}
+                      </span>
                     </div>
                   </div>
-                  <div className="noticeboard-card-menu facilities-card-menu">
-                    <button type="button" className="noticeboard-pencil-btn facilities-pencil-btn" onClick={() => setOpenActionMenuId((value) => (value === selectedFacility.id ? "" : selectedFacility.id))} disabled={!permissions.can_edit && !permissions.can_delete}>
-                      <Pencil size={14} />
+                  <div className="nb3-hero-actions">
+                    <button type="button" className="nb3-btn light" onClick={handleToggleStatus} disabled={!permissions.can_edit}>
+                      {selectedFacilityPaused ? "Activate" : "Pause"}
                     </button>
-                    {openActionMenuId === selectedFacility.id ? (
-                      <div className="noticeboard-action-menu">
-                        <button type="button" onClick={() => startEditFacility(selectedFacility)} disabled={!permissions.can_edit}>Edit Details</button>
-                        <button type="button" onClick={handleToggleStatus} disabled={!permissions.can_edit}>
-                          {selectedFacility.status === "active" ? "Set Inactive" : "Set Active"}
-                        </button>
-                        <button type="button" className="danger" onClick={handleDeleteFacility} disabled={!permissions.can_delete}>Delete</button>
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-                <section className="facilities-section-card facilities-combined-card facilities-unified-section">
-                  <h4>Facility Details</h4>
-                  <div className="noticeboard-detail-grid">
-                    <div className="noticeboard-detail-box facilities-detail-box"><span>Name</span><strong>{selectedFacility.name}</strong></div>
-                    <div className="noticeboard-detail-box facilities-detail-box"><span>Status</span><strong>{selectedFacility.status}</strong></div>
-                    <div className="noticeboard-detail-box facilities-detail-box"><span>Created Date</span><strong>{formatDate(selectedFacility.created_at)}</strong></div>
-                    <div className="noticeboard-detail-box noticeboard-wide-box facilities-detail-box"><span>Description</span><p>{selectedFacility.description || "No description added."}</p></div>
-                    <div className="noticeboard-detail-box facilities-detail-box"><span>Total Attachments</span><strong>{attachmentMeta.count}</strong></div>
-                    <div className="noticeboard-detail-box facilities-detail-box"><span>Total Size</span><strong>{formatAttachmentSize(selectedFacility.size) || "0 KB"}</strong></div>
-                    {parsedAttachments.length > 0 ? (
-                      <div className="noticeboard-detail-box noticeboard-wide-box facilities-detail-box">
-                        <span>Image Preview</span>
-                        <div className="noticeboard-attachment-preview-grid facilities-preview-grid">
-                          {parsedAttachments.map((item, index) => (
-                            <button
-                              key={`${item.url || item.value}-${index}`}
-                              type="button"
-                              className="noticeboard-attachment-preview-card facilities-preview-card facilities-preview-button"
-                              onClick={() => setPreviewImageItem(item)}
-                              aria-label={`Preview ${item.name}`}
-                            >
-                              <img src={item.previewUrl || item.url || item.value} alt={item.name} className="noticeboard-attachment-preview-image facilities-preview-image" />
-                              <div className="noticeboard-attachment-meta"><strong>{item.name}</strong></div>
-                              {item.sizeKb ? <div className="noticeboard-attachment-meta"><span>{formatAttachmentSize(item.sizeKb)}</span></div> : null}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="noticeboard-detail-box noticeboard-wide-box facilities-detail-box">
-                        <span>Image Preview</span>
-                        <p className="noticeboard-muted">No attachments added yet.</p>
-                      </div>
-                    )}
+                    <button type="button" className="nb3-btn primary" style={fc3BtnStyle} onClick={() => startEditFacility(selectedFacility)} disabled={!permissions.can_edit}>
+                      <Pencil size={13} />
+                      Edit
+                    </button>
+                    <button type="button" className="nb3-btn danger" onClick={handleDeleteFacility} disabled={!permissions.can_delete} aria-label="Delete facility">
+                      <Trash2 size={14} />
+                    </button>
                   </div>
                 </section>
-              </article>
+
+                <section className="nb3-card">
+                  <div className="nb3-card-head">
+                    <span className="nb3-card-icon blue">
+                      <FileText size={15} />
+                    </span>
+                    <h4>Facility details</h4>
+                  </div>
+                  <div className="nb3-details">
+                    <div className="nb3-detail">
+                      <span>Created</span>
+                      <strong>{formatDate(selectedFacility.created_at)}</strong>
+                    </div>
+                    <div className="nb3-detail">
+                      <span>Last updated</span>
+                      <strong>{selectedFacility.updated_at ? formatDate(selectedFacility.updated_at) : "–"}</strong>
+                    </div>
+                    <div className="nb3-detail wide">
+                      <span>Description</span>
+                      <p className={selectedFacility.description ? "" : "empty"}>{selectedFacility.description || "No description added."}</p>
+                    </div>
+                  </div>
+
+                  {parsedAttachments.length > 0 ? (
+                    <div className="nb3-subcard">
+                      <div className="nb3-card-head">
+                        <span className="nb3-card-icon teal">
+                          <Paperclip size={15} />
+                        </span>
+                        <h4>Attachments</h4>
+                        <em className="nb3-card-meta">
+                          {parsedAttachments.length} {parsedAttachments.length === 1 ? "file" : "files"}
+                          {attachmentMeta.totalSizeKb ? ` · ${formatAttachmentSize(attachmentMeta.totalSizeKb)}` : ""}
+                        </em>
+                      </div>
+                      <div className="nb3-files">
+                        {parsedAttachments.map((item, index) => {
+                          const src = item.previewUrl || item.url || item.value;
+                          const imageNo = item.isImage ? parsedAttachments.slice(0, index + 1).filter((entry) => entry.isImage).length : 0;
+                          return (
+                            <div key={`${item.value}-${index}`} className="nb3-file">
+                              <div className="nb3-file-thumb">
+                                {item.isImage && src ? (
+                                  <img src={src} alt="" loading="lazy" decoding="async" />
+                                ) : (
+                                  <>
+                                    <Paperclip size={22} />
+                                    <span>{item.isPdf ? "PDF" : "File"}</span>
+                                  </>
+                                )}
+                              </div>
+                              {item.isImage ? <strong>{`Photo ${imageNo}`}</strong> : <strong title={item.name}>{item.name || "Document"}</strong>}
+                              {item.sizeKb ? <small>{formatAttachmentSize(item.sizeKb)}</small> : null}
+                              <button type="button" onClick={() => (item.isImage ? setPreviewImageItem(item) : window.open(item.value || item.url, "_blank", "noopener,noreferrer"))}>
+                                Open
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+                </section>
+              </>
             ) : null}
           </div>
           ) : null}
         </div>
-        ) : null}
-        {previewImageThumb ? (
-          <div className="noticeboard-image-preview-modal" onClick={() => setPreviewImageItem(null)}>
-            <article className="noticeboard-image-preview-card" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true">
-              <button type="button" className="noticeboard-image-preview-close" onClick={() => setPreviewImageItem(null)} aria-label="Close image preview">
-                <X size={16} />
-              </button>
-              <div className="noticeboard-image-preview-head">
-                <strong>Image Preview</strong>
-                <span>{previewImageThumb.name || "Attachment"}</span>
-              </div>
-              <div className="facilities-image-preview-stage">
-                <img
-                  src={previewImageThumb.previewUrl || previewImageThumb.url || previewImageThumb.value}
-                  alt={previewImageThumb.name}
-                  className="facilities-preview-image-full"
-                />
-              </div>
-            </article>
-          </div>
-        ) : null}
 
-        {previewFacility ? (
-          <div className="ev-preview-backdrop" onClick={() => setPreviewFacility(null)}>
-            <article className="ev-preview-modal" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true">
-              <button type="button" className="ev-preview-close" onClick={() => setPreviewFacility(null)} aria-label="Close facility details">
-                <X size={16} />
-              </button>
-              <div className="ev-preview-head">
-                <span className={`ev-chip ${getStatusTone(previewFacility.status) === "paused" ? "inactive" : ""}`}>{previewFacility.status}</span>
-                <span className="ev-date">{formatDate(previewFacility.created_at)}</span>
-              </div>
-              <h3 className="ev-detail-title">{previewFacility.name}</h3>
-              <p className="ev-detail-message">{previewFacility.description || "No description added."}</p>
-              <div className="ev-detail-meta">
-                <div>Type: {previewFacility.type || "-"}</div>
-                <div>Attachments: {(previewFacility.attachments || []).length}</div>
-                <div>Updated: {formatDate(previewFacility.updated_at)}</div>
-              </div>
-              {previewImageAttachments.length > 0 ? (
-                <div className="ev-attachment-list">
-                  {previewImageAttachments.map((item, index) => (
-                    <a
-                      key={`${item.value}-${index}`}
-                      href={item.value}
-                      target={item.isDataUrl ? undefined : "_blank"}
-                      rel={item.isDataUrl ? undefined : "noreferrer"}
-                      download={item.name}
-                      className="ev-attachment-thumb-link"
-                    >
-                      <img src={item.previewUrl || item.value} alt={item.name} className="ev-attachment-thumb" />
-                    </a>
-                  ))}
+        {previewImageThumb ? (
+          <div className="nb4-overlay" role="dialog" aria-modal="true" aria-label="Photo preview" onClick={() => setPreviewImageItem(null)}>
+            <div className="nb4-modal" onClick={(event) => event.stopPropagation()}>
+              <div className="nb4-head">
+                <span className="nb4-head-icon" aria-hidden="true">
+                  <ImageIcon size={16} />
+                </span>
+                <div className="nb4-head-copy">
+                  <strong>Photo</strong>
+                  <small>{previewImageThumb.sizeKb ? `Image · ${formatAttachmentSize(previewImageThumb.sizeKb)}` : "Image"}</small>
                 </div>
-              ) : null}
-            </article>
+                <a className="nb4-btn" href={previewImageThumb.previewUrl || previewImageThumb.url || previewImageThumb.value} download={previewImageThumb.name || "photo"} target="_blank" rel="noopener noreferrer">
+                  <Download size={14} />
+                  Download
+                </a>
+                <button type="button" className="nb4-close" onClick={() => setPreviewImageItem(null)} aria-label="Close photo preview">
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="nb4-body">
+                <img src={previewImageThumb.previewUrl || previewImageThumb.url || previewImageThumb.value} alt="Photo preview" />
+              </div>
+            </div>
           </div>
         ) : null}
         </>

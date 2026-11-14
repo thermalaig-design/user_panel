@@ -94,9 +94,22 @@
   gap: 8px;
   padding: 6px 8px;
   border-radius: 14px;
-  background: #161616;
-  color: #fef3c7;
-  border: 1px solid rgba(234, 179, 8, 0.45);
+  /* Same mapping as the app: everything derives from navbar.text_color (--navbar-text). */
+  background: color-mix(in srgb, var(--navbar-text, #fff) 12%, transparent);
+  color: var(--navbar-text, #fff);
+  border: 1px solid color-mix(in srgb, var(--navbar-text, #fff) 22%, transparent);
+  position: relative;
+  overflow: hidden;
+}
+
+/* Shine */
+.tlp-member::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, color-mix(in srgb, var(--navbar-text, #fff) 28%, transparent) 50%, transparent 65%);
+  opacity: 0.35;
+  pointer-events: none;
 }
 
 .tlp-member-avatar {
@@ -106,7 +119,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.2);
+  border: 1.5px solid color-mix(in srgb, var(--navbar-text, #fff) 70%, transparent);
 }
 
 .tlp-member-info {
@@ -122,7 +135,7 @@
 .tlp-member-info span {
   font-size: 0.55rem;
   font-weight: 700;
-  opacity: 0.85;
+  opacity: 0.75;
 }
 
 .tlp-member-badge {
@@ -133,8 +146,8 @@
   border-radius: 999px;
   font-size: 0.55rem;
   font-weight: 800;
-  background: linear-gradient(135deg, #a16207, #eab308);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--navbar-text, #fff) 18%, transparent);
+  color: var(--navbar-text, #fff);
 }
 
 .tlp-body {
@@ -1136,6 +1149,31 @@
   outline-offset: 2px;
 }
 
+/* Layout mode: every clickable section gets a faint dotted outline; the
+   selected one is highlighted with a solid outline and a soft tint. */
+.tlp-layout-mode .tlp-hit,
+.tlp-layout-mode .tlp-bell-hit {
+  outline: 1.5px dotted rgba(124, 58, 237, 0.4);
+  outline-offset: 2px;
+  transition: outline-color 0.15s, box-shadow 0.15s;
+}
+
+.tlp-layout-mode .tlp-hit:hover,
+.tlp-layout-mode .tlp-bell-hit:hover {
+  outline-color: rgba(124, 58, 237, 0.75);
+}
+
+.tlp-layout-mode .tlp-hit.selected,
+.tlp-layout-mode .tlp-bell-hit.selected {
+  outline: 2px solid #7c3aed;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(124, 58, 237, 0.18), 0 6px 16px rgba(124, 58, 237, 0.25);
+}
+
+.tlp-layout-mode .tlp-hit.over {
+  outline: 2px solid #7c3aed;
+}
+
 .tlp-hit.dragging,
 .tlp-qa-card.dragging {
   opacity: 0.55;
@@ -1206,3 +1244,55 @@
 
 .tlp-bell-hit { cursor: pointer; border-radius: 50%; padding: 2px; margin: -2px; }
 .tlp-bell-hit.selected { outline: 1.5px dashed #7c3aed; outline-offset: 1px; }
+
+/* Quick Action block: the whole tile grid as one selectable section */
+.tlp-qa-block {
+  padding: 6px;
+  border-radius: 14px;
+}
+
+.tlp-qa-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.tlp-qa-head .tlp-handle {
+  position: static;
+}
+
+
+/* Sponsor preview: only the sponsor section stays in colour, the rest is dulled */
+.tlp-focus .tlp-header:not(.tlp-header-page),
+.tlp-focus .tlp-footer,
+.tlp-focus .tlp-body > :not(.tlp-focus-target):not(.tlp-sponsors-page):not(:has(.tlp-focus-target)) {
+  opacity: 0.6;
+  filter: grayscale(0.6);
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+/* Sponsor preview: soft entrance + gentle breathing glow on the highlighted section */
+.tlp-focus .tlp-focus-target {
+  border-radius: 18px;
+  animation: tlp-focus-in 0.45s ease-out both, tlp-focus-glow 2.6s ease-in-out 0.45s infinite;
+}
+@keyframes tlp-focus-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes tlp-focus-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(124, 92, 255, 0); transform: scale(1); }
+  50% { box-shadow: 0 0 14px 2px rgba(124, 92, 255, 0.28); transform: scale(1.012); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tlp-focus .tlp-focus-target { animation: none; }
+}
+
+.tlp-clickable { cursor: pointer; }
+.tlp-sponsors-head { justify-content: flex-start; gap: 10px; }
+.tlp-sponsors-head-copy { display: grid; gap: 1px; min-width: 0; }
+.tlp-sponsors-head-copy strong { max-width: 100%; }
+.tlp-sponsors-head-copy small { font-size: 0.6rem; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tlp-back-btn { width: 26px; height: 26px; align-items: center; justify-content: center; border-radius: 9px; background: rgba(255, 255, 255, 0.22); }

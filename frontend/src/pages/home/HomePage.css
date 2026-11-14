@@ -258,7 +258,8 @@
 
 .home-shell .module-card.orange,
 .home-shell .module-card.green,
-.home-shell .module-card.violet {
+.home-shell .module-card.violet,
+.home-shell .module-card.blue {
   background: #fff;
 }
 
@@ -273,6 +274,7 @@
 .home-shell .module-card.orange .module-icon-wrap { background: #ffe4d6; }
 .home-shell .module-card.green .module-icon-wrap { background: #d1fae5; }
 .home-shell .module-card.violet .module-icon-wrap { background: #ede9fe; }
+.home-shell .module-card.blue .module-icon-wrap { background: #dbeafe; }
 
 .home-shell .module-icon-svg {
   width: 22px;
@@ -282,6 +284,7 @@
 .home-shell .module-card.orange .module-icon-svg { color: #dc2626; }
 .home-shell .module-card.green .module-icon-svg { color: #059669; }
 .home-shell .module-card.violet .module-icon-svg { color: #7c3aed; }
+.home-shell .module-card.blue .module-icon-svg { color: #2563eb; }
 
 .home-shell .module-title {
   font-size: 1.05rem;
@@ -371,5 +374,140 @@
     padding: 0 16px;
     border-radius: 12px;
     font-size: 0.85rem;
+  }
+}
+
+/* Banner above the module cards (same look as the Post Updates banner) */
+.home-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid #cfe0f7;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #e3eefc, #d6e6fb);
+}
+
+.home-banner-copy h3 {
+  margin: 0 0 6px;
+  font-size: 1.2rem;
+  line-height: 1.2;
+  color: #0f172a;
+}
+
+.home-banner-copy p {
+  margin: 0;
+  max-width: 420px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: #44506a;
+}
+
+.home-banner-art {
+  flex: 0 0 auto;
+  width: 96px;
+  height: 88px;
+}
+
+@media (max-width: 640px) {
+  .home-banner {
+    padding: 14px;
+  }
+
+  .home-banner-copy h3 {
+    font-size: 1.1rem;
+  }
+
+  .home-banner-art {
+    width: 76px;
+    height: 70px;
+  }
+}
+
+/* Cards laid out like the Post Updates page: icon + chevron on top, title and
+   description underneath; 3 per row on desktop, 2 on tablet/phone. */
+.home-shell {
+  width: min(100%, 1160px);
+  max-width: 1160px;
+}
+
+.home-shell .home-head h2 {
+  margin: 6px 0 0;
+  font-size: 1.15rem;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.home-shell .module-grid {
+  max-width: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: auto;
+  gap: 12px;
+}
+
+.home-shell .module-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: 14px 8px;
+  padding: 14px;
+  border: 1px solid #e8e1d4;
+  border-radius: 18px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
+.home-shell .module-icon-wrap {
+  grid-column: 1;
+  grid-row: 1;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+}
+
+.home-shell .module-arrow {
+  grid-column: 2;
+  grid-row: 1;
+  margin-left: 0;
+}
+
+.home-shell .module-copy {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  gap: 4px;
+}
+
+.home-shell .module-title {
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
+.home-shell .module-desc {
+  font-size: 0.78rem;
+  line-height: 1.3;
+  color: #57534e;
+}
+
+@media (max-width: 900px) {
+  .home-shell .module-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .home-shell .module-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .home-shell .module-card {
+    padding: 12px;
+    gap: 12px 6px;
+  }
+
+  .home-shell .home-head h2 {
+    font-size: 1.15rem;
+    line-height: 1.3;
   }
 }
