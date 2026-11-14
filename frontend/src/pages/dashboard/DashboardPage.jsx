@@ -18,6 +18,7 @@ import { fetchTrustPanelDetails } from "../../services/trustService";
 import { syncLoaderColor } from "../../utils/loaderTheme";
 import { hasVisibleQuickActionsModules } from "../../services/quickActionsService";
 import { peekCachedQuery, peekStaleCachedQuery, primeCachedQuery } from "../../utils/responseCache";
+import DownloadAabButton from "./DownloadAabButton";
 import "./DashboardPage.css";
 
 // Temporarily hides Products Overview, Recent Notices, Upcoming Events and Community Highlights.
@@ -468,6 +469,7 @@ function DashboardPage() {
         return;
       }
 
+      setShareUrl(String(activeTrust?.web_app_url || activeTrust?.webAppUrl || "").trim());
       setShareLoading(true);
       setSubscriptionLoading(true);
       try {
@@ -626,6 +628,7 @@ function DashboardPage() {
               <Share2 size={18} />
               <span>Share your app</span>
             </button>
+            <DownloadAabButton trustId={activeTrustId} webAppUrl={shareUrl} loading={shareLoading} />
             <div className="dashboard-hero-meta">
               <strong>{formatDate(dashboard?.updated_at)}</strong>
             </div>
@@ -651,6 +654,7 @@ function DashboardPage() {
               <Share2 size={16} />
               <span>Share your app</span>
             </button>
+            <DownloadAabButton trustId={activeTrustId} webAppUrl={shareUrl} loading={shareLoading} iconSize={16} />
           </div>
         </section>
 

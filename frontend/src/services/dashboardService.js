@@ -132,3 +132,54 @@ export async function downloadAppDownloadsCsv(group) {
 
   return res.blob();
 }
+
+async function parseAabResponse(res, fallbackMessage) {
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const error = new Error(payload.message || fallbackMessage);
+    error.status = res.status;
+    error.code = payload.code || "";
+    throw error;
+  }
+  return payload;
+}
+
+export async function requestAab(trustId) {
+  const res = await fetch(`${API_BASE_URL}/aab/request`, {
+    method: "POST",
+    headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+    body: JSON.stringify({ trustId })
+  });
+  return parseAabResponse(res, "Failed to start AAB build");
+}
+
+export async function fetchAabStatus(jobId, trustId) {
+  const res = await fetch(
+    `${API_BASE_URL}/aab/status/${encodeURIComponent(jobId)}?trustId=${encodeURIComponent(trustId)}`,
+    { headers: getAuthHeaders() }
+  );
+  return parseAabResponse(res, "Failed to check AAB status");
+}
+
+export async function downloadAab(jobId, trustId, slug = "app") {
+  const res = await fetch(
+    `${API_BASE_URL}/aab/download/${encodeURIComponent(jobId)}?trustId=${encodeURIComponent(trustId)}`,
+    { headers: getAuthHeaders() }
+  );
+  if (!res.ok) {
+    const payload = await res.json().catch(() => ({}));
+    const error = new Error(payload.message || "Failed to download AAB");
+    error.status = res.status;
+    error.code = payload.code || "";
+    throw error;
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${slug || "app"}.aab`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
