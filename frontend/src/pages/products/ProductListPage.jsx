@@ -1,14 +1,36 @@
-import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Edit2, House, Info, List, Plus, Power, RotateCcw, Ruler, Receipt, RefreshCw, SlidersHorizontal, Tag, X } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Boxes, ChevronLeft, ChevronRight, Edit2, Menu, Info, List, Package, Plus, Power, RotateCcw, Ruler, Receipt, RefreshCw, ShoppingBag, SlidersHorizontal, Tag, Upload, X, ArrowUpDown, Search, Image as ImageIcon } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import PageShell from "../../components/layout/PageShell";
+import FilterSelect from "../../components/common/FilterSelect";
+import BoxLoader from "../../components/common/BoxLoader";
 import { api } from "../../lib/apiClient";
+import { getCachedSnapshot, setCachedSnapshot, invalidateSnapshotCache } from "../../lib/catalogSnapshotCache";
 import { usePermissions } from "../../context/PermissionsContext";
 import "react-toastify/dist/ReactToastify.css";
 import "./ProductsPage.css";
+import { goBack } from "../../utils/navigation";
+import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
 
-const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
+// Warm the edit page's chunk so Edit opens without the route loader.
+const preloadCreatePage = () => import("./ProductCreatePage");
+
+// One entry per attribute, with all of its values (size: M, L, XL), in first-seen order.
+function groupSpecsByAttribute(specs) {
+  const groups = new Map();
+  for (const spec of specs || []) {
+    const value = String(spec.value ?? "").trim();
+    if (!value) continue;
+    const key = String(spec.attribute_id);
+    if (!groups.has(key)) groups.set(key, { attributeId: spec.attribute_id, values: [] });
+    const { values } = groups.get(key);
+    if (!values.some((existing) => existing.toLowerCase() === value.toLowerCase())) values.push(value);
+  }
+  return [...groups.values()];
+}
+
+const DEFAULT_PERMISSIONS ={ can_view: true, can_add: true, can_edit: true, can_delete: true };
 
 function readSelectedTrust() {
   try {
@@ -53,6 +75,22 @@ const TYPE_FILTER_OPTIONS = [
   { value: "all", label: "All Types" },
   { value: "product", label: "Products" },
   { value: "subscription", label: "Subscriptions" },
+];
+
+const PRODUCT_LOADER_STEPS = ["Fetching catalog…", "Loading product images…", "Arranging display order…"];
+const STATUS_SELECT_OPTIONS = STATUS_FILTER_OPTIONS;
+const TYPE_SELECT_OPTIONS = TYPE_FILTER_OPTIONS;
+const SORT_SELECT_OPTIONS = [
+  { value: "newest", label: "Newest" },
+  { value: "oldest", label: "Oldest" },
+  { value: "name_asc", label: "Name A-Z" },
+  { value: "name_desc", label: "Name Z-A" },
+];
+const MOBILE_SORT_SELECT_OPTIONS = [
+  { value: "newest", label: "Newest" },
+  { value: "oldest", label: "Oldest" },
+  { value: "name_asc", label: "A-Z" },
+  { value: "name_desc", label: "Z-A" },
 ];
 
 // Builds a truncated page list like [1, "ellipsis-left", 4, 5, 6, "ellipsis-right", 12]
@@ -116,7 +154,10 @@ function compareProductIds(left, right) {
 }
 
 function ProductListPage() {
+  const filterThemeColor = getLoaderColor();
+  const filterThemeStyle = filterThemeColor ? { "--ta": filterThemeColor, "--ta-text": readableTextOn(filterThemeColor) } : undefined;
   const navigate = useNavigate();
+  const location = useLocation();
   const { permissions: allPermissions } = usePermissions();
   const permissions = allPermissions?.products || DEFAULT_PERMISSIONS;
   const [selectedTrust, setSelectedTrust] = useState(() => readSelectedTrust());
@@ -125,23 +166,36 @@ function ProductListPage() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const [previewProduct, setPreviewProduct] = useState(null);
+
+  useEffect(() => {
+    if (previewProduct) preloadCreatePage();
+  }, [previewProduct]);
   const [previewDetails, setPreviewDetails] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  // Details already fetched this visit, so reopening a card shows them at once
+  // while a fresh copy loads in the background.
+  const previewCacheRef = useRef(new Map());
+  const previewIdRef = useRef(null);
   const [previewError, setPreviewError] = useState("");
   const [heroIndex, setHeroIndex] = useState(0);
   const [zoomIndex, setZoomIndex] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("active");
-  const [typeFilter, setTypeFilter] = useState("product");
-  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
+  // "View all" in the App Display modal opens this page pre-filtered to one category.
+  const [categoryFilter, setCategoryFilter] = useState(() => {
+    const initialId = location.state?.categoryId;
+    return initialId != null && initialId !== "" ? String(initialId) : "all";
+  });
   const [sortBy, setSortBy] = useState("newest");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 12;
+  const modalHistoryPushedRef = useRef(false);
 
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
 
-  const loadSnapshot = async (signal) => {
+  const loadSnapshot = async (signal, { force = false } = {}) => {
     if (!trustId) {
       if (!signal?.aborted) {
         setLoading(false);
@@ -150,11 +204,23 @@ function ProductListPage() {
       return;
     }
 
+    if (!force) {
+      const cached = getCachedSnapshot(trustId);
+      if (cached) {
+        setSnapshot(cached);
+        setError("");
+        setLoading(false);
+        return;
+      }
+    }
+
     setLoading(true);
     try {
       const data = await api.getCatalogSnapshot(trustId);
       if (signal?.aborted) return;
-      setSnapshot(data || { categories: [], attributes: [], products: [] });
+      const resolved = data || { categories: [], attributes: [], products: [] };
+      setSnapshot(resolved);
+      setCachedSnapshot(trustId, resolved);
       setError("");
     } catch (e) {
       if (signal?.aborted) return;
@@ -179,29 +245,6 @@ function ProductListPage() {
     };
   }, [trustId]);
 
-  useEffect(() => {
-    const refresh = () => {
-      const controller = new AbortController();
-      loadSnapshot(controller.signal);
-      return () => controller.abort();
-    };
-
-    const onFocus = () => refresh();
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") {
-        refresh();
-      }
-    };
-
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVisibility);
-
-    return () => {
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [trustId]);
-
   const categoryPathById = useMemo(() => {
     const map = new Map();
     const byId = new Map((snapshot.categories || []).map((cat) => [String(cat.id), cat]));
@@ -223,6 +266,17 @@ function ProductListPage() {
     return map;
   }, [snapshot.categories]);
 
+  // Category name with only its immediate parent, e.g. "Textile App > Pro Plan".
+  const categoryShortNameById = useMemo(() => {
+    const map = new Map();
+    const byId = new Map((snapshot.categories || []).map((cat) => [String(cat.id), cat]));
+    for (const cat of snapshot.categories || []) {
+      const parent = cat.parent_id ? byId.get(String(cat.parent_id)) : null;
+      map.set(String(cat.id), parent ? `${parent.name} > ${cat.name}` : cat.name);
+    }
+    return map;
+  }, [snapshot.categories]);
+
   const attributeNameById = useMemo(() => {
     const map = new Map();
     for (const attr of snapshot.attributes || []) map.set(String(attr.id), attr.attribute_name);
@@ -235,12 +289,14 @@ function ProductListPage() {
   );
 
   const productCards = useMemo(
+    // Variants (rootProductId set) are shown as their own cards for now.
+    // () => (snapshot.products || []).filter((product) => !product.rootProductId).map((product) => ({
     () => (snapshot.products || []).map((product) => ({
       ...product,
-      categoryName: categoryPathById.get(String(product.categoryId)) || "Unassigned category",
+      categoryName: categoryShortNameById.get(String(product.categoryId)) || "Unassigned category",
       isActive: String(product.status || "").toLowerCase() === "active",
     })),
-    [snapshot.products, categoryPathById],
+    [snapshot.products, categoryShortNameById],
   );
 
   const categoryFilterOptions = useMemo(() => {
@@ -253,6 +309,23 @@ function ProductListPage() {
       }))
       .sort((left, right) => left.name.localeCompare(right.name));
   }, [snapshot.categories, productCards, categoryPathById]);
+
+  const statusCounts = useMemo(() => {
+    const counts = { all: productCards.length, active: 0, inactive: 0, draft: 0 };
+    for (const product of productCards) {
+      const status = String(product.status || "").toLowerCase();
+      if (status in counts) counts[status] += 1;
+    }
+    return counts;
+  }, [productCards]);
+
+  const categorySelectOptions = useMemo(
+    () => [
+      { value: "all", label: "All Categories" },
+      ...categoryFilterOptions.map((category) => ({ value: category.id, label: category.name })),
+    ],
+    [categoryFilterOptions],
+  );
 
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -307,30 +380,60 @@ function ProductListPage() {
   }, [currentPage, totalPages]);
 
   const openPreview = async (product) => {
+    if (!modalHistoryPushedRef.current) {
+      window.history.pushState({ productPreview: true }, "");
+      modalHistoryPushedRef.current = true;
+    }
+    const key = String(product.id);
+    const cached = previewCacheRef.current.get(key) || null;
+    previewIdRef.current = key;
     setPreviewProduct(product);
-    setPreviewDetails(null);
+    setPreviewDetails(cached);
     setPreviewError("");
     setHeroIndex(0);
     setZoomIndex(null);
-    setPreviewLoading(true);
+    setPreviewLoading(!cached);
     try {
       const result = await api.getProduct(product.id);
       if (!result?.ok) throw new Error(result?.message || "Failed to load product details.");
-      setPreviewDetails(result.product);
+      previewCacheRef.current.set(key, result.product);
+      if (previewIdRef.current === key) setPreviewDetails(result.product);
     } catch (e) {
-      setPreviewError(e.message || "Failed to load product details.");
+      if (previewIdRef.current === key && !cached) setPreviewError(e.message || "Failed to load product details.");
     } finally {
-      setPreviewLoading(false);
+      if (previewIdRef.current === key) setPreviewLoading(false);
     }
   };
 
   const closePreview = () => {
+    if (modalHistoryPushedRef.current) {
+      modalHistoryPushedRef.current = false;
+      window.history.back();
+    }
+    previewIdRef.current = null;
     setPreviewProduct(null);
     setPreviewDetails(null);
     setPreviewError("");
     setHeroIndex(0);
     setZoomIndex(null);
   };
+
+  useEffect(() => {
+    if (!previewProduct) return undefined;
+
+    const onPopState = () => {
+      modalHistoryPushedRef.current = false;
+      previewIdRef.current = null;
+      setPreviewProduct(null);
+      setPreviewDetails(null);
+      setPreviewError("");
+      setHeroIndex(0);
+      setZoomIndex(null);
+    };
+
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [previewProduct]);
 
   const galleryImages = useMemo(() => {
     if (previewDetails?.images?.length) return previewDetails.images;
@@ -370,6 +473,9 @@ function ProductListPage() {
       setPreviewDetails((prev) =>
         prev && String(prev.id) === String(product.id) ? { ...prev, status: updatedStatus } : prev,
       );
+      const cachedDetails = previewCacheRef.current.get(String(product.id));
+      if (cachedDetails) previewCacheRef.current.set(String(product.id), { ...cachedDetails, status: updatedStatus });
+      invalidateSnapshotCache(trustId);
       toast.success(updatedIsActive ? "Product activated successfully." : "Product deactivated successfully.", STATUS_TOAST_OPTIONS);
     } catch (e) {
       const message = e.message || "Failed to update product status.";
@@ -389,11 +495,11 @@ function ProductListPage() {
 
   const refreshProducts = () => {
     const controller = new AbortController();
-    loadSnapshot(controller.signal);
+    loadSnapshot(controller.signal, { force: true });
   };
 
   return (
-    <PageShell
+    <PageShell showAppSwitcher
       title="Products"
       hideMobileMenu
       headerContent={({ openMobileSidebar }) => (
@@ -401,8 +507,8 @@ function ProductListPage() {
           <button
             type="button"
             className="module-page-back products-back-btn"
-            aria-label="Back to products"
-            onClick={() => navigate("/products")}
+            aria-label="Back to app display"
+            onClick={() => goBack(navigate, "/products/app-display")}
           >
             <ArrowLeft size={16} />
             <span>Back</span>
@@ -412,7 +518,7 @@ function ProductListPage() {
             <p>View and manage created products</p>
           </div>
           <button type="button" className="products-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
-            <House size={18} />
+            <Menu size={18} />
           </button>
         </div>
       )}
@@ -420,111 +526,133 @@ function ProductListPage() {
       <section className="products-shell">
         <div className="products-list-layout">
           <div className="products-list-main">
+            <div className="plv2-stats">
+              <div><span>Total Products</span><strong>{snapshot.products?.length || 0}</strong></div>
+              <div><span>With Images</span><strong>{(snapshot.products || []).filter((p) => p.imageUrl).length}</strong></div>
+              <div><span>Categories Mapped</span><strong>{new Set((snapshot.products || []).map((p) => p.categoryId)).size}</strong></div>
+              <div><span>Total Image Size</span><strong>{formatSizeKb(totalImageSizeKb)}</strong></div>
+            </div>
             <div className="products-view-toolbar products-view-toolbar-list">
-              <div className="products-stat">
-                <strong>{snapshot.products?.length || 0}</strong>
-                <span>Total Products</span>
-              </div>
               <div className="products-search-panel">
-                <div className="products-search-field">
-                  <label htmlFor="product-search">Search products</label>
+                <div className="products-search-field plv2-search">
+                  <Search size={16} aria-hidden="true" />
                   <input
                     id="product-search"
                     className="products-search-input"
                     type="search"
-                    placeholder="Search by product name, category, or code"
+                    aria-label="Search products"
+                    placeholder="Search name, category or code"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
                 </div>
-                <div className="products-mobile-filter-actions">
+                <div className="plv2-controls" style={filterThemeStyle}>
+                  <div className="plv2-chips" role="group" aria-label="Status">
+                    {[
+                      ["all", "All"],
+                      ["active", "Active"],
+                      ["inactive", "Inactive"]
+                    ].map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={statusFilter === value ? "plv2-chip active" : "plv2-chip"}
+                        onClick={() => setStatusFilter(value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                   <button
                     type="button"
-                    className={mobileFiltersOpen ? "products-mobile-tool active" : "products-mobile-tool"}
-                    onClick={() => setMobileFiltersOpen((open) => !open)}
+                    className="plv2-bulk"
+                    onClick={() => navigate("/products/bulk-upload", { state: { returnTo: "/products/list" } })}
+                    disabled={!permissions.can_add}
+                    aria-label="Bulk Upload"
+                    title={!permissions.can_add ? "You do not have add access for products" : "Bulk Upload"}
+                    style={filterThemeStyle}
                   >
-                    <SlidersHorizontal size={15} />
-                    Filter
+                    <Upload size={16} />
                   </button>
-                  <label className="products-mobile-sort" htmlFor="product-sort-filter-mobile">
-                    <span>Sort</span>
-                    <select id="product-sort-filter-mobile" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-                      <option value="newest">Newest</option>
-                      <option value="oldest">Oldest</option>
-                      <option value="name_asc">A-Z</option>
-                      <option value="name_desc">Z-A</option>
-                    </select>
-                  </label>
-                  <button type="button" className="products-mobile-icon-btn" onClick={refreshProducts} title="Refresh products" aria-label="Refresh products">
-                    <RefreshCw size={16} />
+                  <div className="plv2-sort">
+                    <FilterSelect
+                      id="product-sort-filter-mobile"
+                      ariaLabel="Sort products"
+                      icon={<ArrowUpDown size={14} aria-hidden="true" />}
+                      value={sortBy}
+                      onChange={setSortBy}
+                      options={MOBILE_SORT_SELECT_OPTIONS}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className={mobileFiltersOpen ? "plv2-filter active" : "plv2-filter"}
+                    onClick={() => setMobileFiltersOpen((open) => !open)}
+                    aria-label="Filters"
+                    title="Filters"
+                  >
+                    <SlidersHorizontal size={16} />
+                    {typeFilter !== "all" || categoryFilter !== "all" || statusFilter === "draft" ? <i className="plv2-filter-dot" aria-hidden="true" /> : null}
+                  </button>
+                </div>
+                <div className="plv2-desktop-bar" style={filterThemeStyle}>
+                  <div className="plv2-d-chips" role="group" aria-label="Status">
+                    {[
+                      ["all", "All", statusCounts.all],
+                      ["active", "Active", statusCounts.active],
+                      ["inactive", "Inactive", statusCounts.inactive],
+                      ["draft", "Draft", statusCounts.draft],
+                    ].map(([value, label, count]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={statusFilter === value ? "plv2-d-chip active" : "plv2-d-chip"}
+                        onClick={() => setStatusFilter(value)}
+                      >
+                        {label}
+                        <span>{count}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <span className="plv2-d-divider" aria-hidden="true" />
+                  <FilterSelect className="plv2-d-select" ariaLabel="Type" value={typeFilter} onChange={setTypeFilter} options={TYPE_SELECT_OPTIONS} />
+                  <FilterSelect className="plv2-d-select" ariaLabel="Category" searchable value={categoryFilter} onChange={setCategoryFilter} options={categorySelectOptions} />
+                  <FilterSelect className="plv2-d-select" ariaLabel="Sort" value={sortBy} onChange={setSortBy} options={SORT_SELECT_OPTIONS} />
+                  <button type="button" className="plv2-d-reset" onClick={resetFilters} title="Reset filters" aria-label="Reset filters">
+                    <RotateCcw size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className="plv2-d-bulk"
+                    onClick={() => navigate("/products/bulk-upload", { state: { returnTo: "/products/list" } })}
+                    disabled={!permissions.can_add}
+                    title={!permissions.can_add ? "You do not have add access for products" : "Bulk Upload"}
+                  >
+                    <Upload size={16} />
+                    <span>Bulk Upload</span>
                   </button>
                 </div>
                 <div className="products-filter-row">
-                  <label className="products-filter-field" htmlFor="product-status-filter">
+                  <div className="products-filter-field">
                     <span>Status</span>
-                    <select id="product-status-filter" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-                      <option value="all">All Status</option>
-                      <option value="active">Active</option>
-                      <option value="draft">Draft</option>
-                      <option value="inactive">Inactive</option>
-                    </select>
-                  </label>
-                  <label className="products-filter-field" htmlFor="product-type-filter">
+                    <FilterSelect id="product-status-filter" ariaLabel="Status" value={statusFilter} onChange={setStatusFilter} options={STATUS_SELECT_OPTIONS} />
+                  </div>
+                  <div className="products-filter-field">
                     <span>Type</span>
-                    <select id="product-type-filter" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-                      <option value="all">All Types</option>
-                      <option value="product">Products</option>
-                      <option value="subscription">Subscriptions</option>
-                    </select>
-                  </label>
-                  <label className="products-filter-field products-filter-field-category" htmlFor="product-category-filter">
+                    <FilterSelect id="product-type-filter" ariaLabel="Type" value={typeFilter} onChange={setTypeFilter} options={TYPE_SELECT_OPTIONS} />
+                  </div>
+                  <div className="products-filter-field products-filter-field-category">
                     <span>Category</span>
-                    <select id="product-category-filter" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-                      <option value="all">All Categories</option>
-                      {categoryFilterOptions.map((category) => (
-                        <option key={category.id} value={category.id}>
-                          {category.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="products-filter-field products-filter-sort-field" htmlFor="product-sort-filter">
+                    <FilterSelect id="product-category-filter" ariaLabel="Category" searchable value={categoryFilter} onChange={setCategoryFilter} options={categorySelectOptions} />
+                  </div>
+                  <div className="products-filter-field products-filter-sort-field">
                     <span>Sort</span>
-                    <select id="product-sort-filter" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-                      <option value="newest">Newest</option>
-                      <option value="oldest">Oldest</option>
-                      <option value="name_asc">Name A-Z</option>
-                      <option value="name_desc">Name Z-A</option>
-                    </select>
-                  </label>
+                    <FilterSelect id="product-sort-filter" ariaLabel="Sort" value={sortBy} onChange={setSortBy} options={SORT_SELECT_OPTIONS} />
+                  </div>
                   <button type="button" className="products-filter-reset" onClick={resetFilters} title="Reset filters" aria-label="Reset filters">
                     <RotateCcw size={16} />
                   </button>
                 </div>
-              </div>
-              <div className="products-toolbar-actions">
-                <button
-                  type="button"
-                  className="products-action-btn"
-                  onClick={() => navigate("/products/create", { state: { returnTo: "/products/list" } })}
-                  disabled={!permissions.can_add}
-                  title={!permissions.can_add ? "You do not have add access for products" : ""}
-                >
-                  <Plus size={16} />
-                  <span className="products-action-label-full">Create Product</span>
-                  <span className="products-action-label-short">Product</span>
-                </button>
-                <button
-                  type="button"
-                  className="products-action-btn products-action-btn-secondary"
-                  onClick={() => navigate("/products/category-create", { state: { returnTo: "/products/list" } })}
-                  disabled={!permissions.can_add}
-                  title={!permissions.can_add ? "You do not have add access for products" : ""}
-                >
-                  <Plus size={16} />
-                  <span className="products-action-label-full">Create Category</span>
-                  <span className="products-action-label-short">Category</span>
-                </button>
               </div>
             </div>
 
@@ -536,7 +664,7 @@ function ProductListPage() {
                   aria-label="Close filters"
                   onClick={() => setMobileFiltersOpen(false)}
                 />
-                <div className="products-mobile-filter-panel" role="dialog" aria-modal="true" aria-labelledby="products-mobile-filter-title">
+                <div className="products-mobile-filter-panel" style={filterThemeStyle} role="dialog" aria-modal="true" aria-labelledby="products-mobile-filter-title">
                   <div className="products-mobile-filter-head">
                     <div>
                       <h3 id="products-mobile-filter-title">Filters</h3>
@@ -583,17 +711,10 @@ function ProductListPage() {
                         ))}
                       </div>
                     </div>
-                    <label className="products-filter-field" htmlFor="product-category-filter-mobile">
+                    <div className="products-filter-field">
                       <span>Category</span>
-                      <select id="product-category-filter-mobile" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-                        <option value="all">All Categories</option>
-                        {categoryFilterOptions.map((category) => (
-                          <option key={category.id} value={category.id}>
-                            {category.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                      <FilterSelect id="product-category-filter-mobile" ariaLabel="Category" searchable value={categoryFilter} onChange={setCategoryFilter} options={categorySelectOptions} />
+                    </div>
                   </div>
 
                   <div className="products-mobile-filter-footer">
@@ -605,10 +726,23 @@ function ProductListPage() {
               </div>
             ) : null}
 
-            {loading ? <div className="products-empty">Loading products...</div> : null}
+            {loading ? <BoxLoader title="Loading products" steps={PRODUCT_LOADER_STEPS} style={filterThemeStyle} /> : null}
             {!loading && error ? <div className="products-error">{error}</div> : null}
             {!loading && !error && (snapshot.products || []).length === 0 ? (
-              <div className="products-empty">No products yet.</div>
+              <div className="products-list-grid">
+                <button
+                  type="button"
+                  className="products-list-card products-list-card-add" style={filterThemeStyle}
+                  onClick={() => navigate("/products/create", { state: { returnTo: "/products/list" } })}
+                  disabled={!permissions.can_add}
+                  title={!permissions.can_add ? "You do not have add access for products" : "Add Product"}
+                >
+                  <span className="products-list-add-icon">
+                    <Plus size={28} />
+                  </span>
+                  <span className="products-list-add-label">Add Product</span>
+                </button>
+              </div>
             ) : null}
 
             {!loading && !error && snapshot.products?.length > 0 ? (
@@ -623,6 +757,20 @@ function ProductListPage() {
                 ) : (
                   <>
                     <div className="products-list-grid">
+                      {currentPage === 1 ? (
+                        <button
+                          type="button"
+                          className="products-list-card products-list-card-add" style={filterThemeStyle}
+                          onClick={() => navigate("/products/create", { state: { returnTo: "/products/list" } })}
+                          disabled={!permissions.can_add}
+                          title={!permissions.can_add ? "You do not have add access for products" : "Add Product"}
+                        >
+                          <span className="products-list-add-icon">
+                            <Plus size={28} />
+                          </span>
+                          <span className="products-list-add-label">Add Product</span>
+                        </button>
+                      ) : null}
                       {visibleProducts.map((product) => (
                         <article key={product.id} className="products-list-card">
                           <button
@@ -648,10 +796,17 @@ function ProductListPage() {
                             <span>Code: {product.productCode || "-"}</span>
                             <span>Type: {product.productType || "-"}</span>
                           </div>
+                          <div className="products-list-price">
+                            {product.totalPayable ? (
+                              <strong>Rs {parseFloat(product.totalPayable).toFixed(2)}</strong>
+                            ) : (
+                              <strong>-</strong>
+                            )}
+                          </div>
                         </article>
                       ))}
                     </div>
-                    <div className="products-pagination">
+                    <div className="products-pagination" style={filterThemeStyle}>
                       <button
                         type="button"
                         className="products-pagination-btn"
@@ -713,172 +868,145 @@ function ProductListPage() {
       </section>
       {previewProduct ? (
         <div className="products-preview-modal" onClick={closePreview}>
-          <div className="products-preview-card products-preview-card-full" onClick={(e) => e.stopPropagation()}>
-            <button type="button" className="products-preview-close" onClick={closePreview}>
-              ×
-            </button>
-
-            <div className="products-preview-scroll">
-            {previewLoading ? <div className="products-empty">Loading details...</div> : null}
-            {previewError ? <div className="products-error">{previewError}</div> : null}
-
-            {!previewLoading && !previewError ? (
-              <div className="products-preview-body">
-                <div className="products-preview-gallery">
-                  {galleryImages.length ? (
-                    <>
-                      <button
-                        type="button"
-                        className="products-preview-hero"
-                        onClick={() => openZoom(activeHeroIndex)}
-                      >
-                        <img
-                          src={galleryImages[activeHeroIndex].image_url}
-                          alt={previewDetails?.product_name || previewProduct.name}
-                        />
-                      </button>
-                      {galleryImages.length > 1 ? (
-                        <div className="products-preview-thumbs">
-                          {galleryImages.map((img, index) => (
-                            <button
-                              key={img.id}
-                              type="button"
-                              className={
-                                index === activeHeroIndex
-                                  ? "products-preview-thumb is-active"
-                                  : "products-preview-thumb"
-                              }
-                              onClick={() => setHeroIndex(index)}
-                            >
-                              <img src={img.image_url} alt="" />
-                            </button>
-                          ))}
-                        </div>
-                      ) : null}
-                    </>
-                  ) : (
-                    <div className="products-list-banner-fallback">No Image</div>
-                  )}
-                </div>
-
-                <div className="products-preview-meta">
-                  <div className="products-preview-meta-head">
-                    <h3>{previewDetails?.product_name || previewProduct.name}</h3>
-                    <span className={previewProduct.isActive ? "products-status-pill is-active" : "products-status-pill is-inactive"}>
-                      {previewDetails?.status || previewProduct.status || "-"}
-                    </span>
-                  </div>
-                  <p>{previewProduct.categoryName}</p>
-                </div>
-
-                <div className="products-preview-section">
-                  <h4><Info size={14} /> Basic Info</h4>
-                  <div className="products-preview-grid">
-                    <div><span>Alias Name</span><strong>{previewDetails?.alias_name || "-"}</strong></div>
-                    <div><span>Code</span><strong>{previewDetails?.code || "-"}</strong></div>
-                    <div><span>Product Type</span><strong>{previewDetails?.product_type || "-"}</strong></div>
-                    <div><span>Sort Order</span><strong>{previewDetails?.sort_order ?? "-"}</strong></div>
-                  </div>
-                </div>
-
-                {previewDetails?.specs?.length ? (
-                  <div className="products-preview-section">
-                    <h4><Ruler size={14} /> Specification</h4>
-                    <div className="products-preview-grid">
-                      {previewDetails.specs.map((spec) => (
-                        <div key={spec.attribute_id}>
-                          <span>{attributeNameById.get(String(spec.attribute_id)) || "Attribute"}</span>
-                          <strong>{spec.value}</strong>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-
-                {previewDetails?.pricing ? (
-                  <div className="products-preview-section">
-                    <h4><Receipt size={14} /> Price Breakdown</h4>
-                    {(() => {
-                      const b = calcPriceBreakdown(previewDetails.pricing);
-                      return (
-                        <div className="products-preview-receipt">
-                          <div className="products-preview-receipt-row">
-                            <span>Total MRP</span>
-                            <strong>Rs {b.mrp.toFixed(2)}</strong>
-                          </div>
-                          {b.discAmt > 0 ? (
-                            <div className="products-preview-receipt-row is-deduction">
-                              <span>Discount ({previewDetails.pricing.discount_pct}%)</span>
-                              <strong>− Rs {b.discAmt.toFixed(2)}</strong>
-                            </div>
-                          ) : null}
-                          {b.transport > 0 ? (
-                            <div className="products-preview-receipt-row">
-                              <span>Transport Fee</span>
-                              <strong>+ Rs {b.transport.toFixed(2)}</strong>
-                            </div>
-                          ) : null}
-                          <div className="products-preview-receipt-row">
-                            <span>GST ({previewDetails.pricing.gst_pct}%)</span>
-                            <strong>+ Rs {b.gstAmt.toFixed(2)}</strong>
-                          </div>
-                          <div className="products-preview-receipt-row is-total">
-                            <span>Total Payable</span>
-                            <strong>Rs {b.total.toFixed(2)}</strong>
-                          </div>
-                          {previewDetails.pricing.member_price ? (
-                            <div className="products-preview-receipt-row is-member">
-                              <span><Tag size={12} /> Member Price</span>
-                              <strong>Rs {parseFloat(previewDetails.pricing.member_price).toFixed(2)}</strong>
-                            </div>
-                          ) : null}
-                        </div>
-                      );
-                    })()}
-                  </div>
-                ) : null}
-
-                {previewDetails?.subscription ? (
-                  <div className="products-preview-section">
-                    <h4><RefreshCw size={14} /> Subscription</h4>
-                    <div className="products-preview-grid">
-                      <div><span>Duration</span><strong>{formatSubscriptionDuration(previewDetails.subscription)}</strong></div>
-                      <div><span>Auto Renewal</span><strong>{previewDetails.subscription.auto_renewal ? "Yes" : "No"}</strong></div>
-                      {previewDetails.subscription.max_renewal_count ? (
-                        <div><span>Max Renewals</span><strong>{previewDetails.subscription.max_renewal_count}</strong></div>
-                      ) : null}
-                    </div>
-                  </div>
-                ) : null}
+          <div className="pm2" style={filterThemeStyle} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="pm2-head">
+              {galleryImages.length ? (
+                <button type="button" className="pm2-thumb" onClick={() => openZoom(activeHeroIndex)} aria-label="View photo">
+                  <img src={galleryImages[activeHeroIndex].image_url} alt="" />
+                </button>
+              ) : (
+                <span className="pm2-thumb empty" aria-hidden="true">
+                  <ImageIcon size={26} />
+                </span>
+              )}
+              <div className="pm2-title">
+                <h3>{previewDetails?.product_name || previewProduct.name}</h3>
+                <p>{previewProduct.categoryName}</p>
+                <span className={previewProduct.isActive ? "pm2-status on" : "pm2-status"}>
+                  <i aria-hidden="true" />
+                  {previewProduct.isActive ? "Active" : previewDetails?.status || previewProduct.status || "Inactive"}
+                </span>
               </div>
-            ) : null}
+              <button type="button" className="pm2-close" onClick={closePreview} aria-label="Close">
+                <X size={18} />
+              </button>
             </div>
 
-            {!previewLoading && !previewError && previewProduct ? (
-              <div className="products-preview-footer">
+            <div className="pm2-scroll">
+              {previewLoading ? <div className="products-empty">Loading details...</div> : null}
+              {previewError ? <div className="products-error">{previewError}</div> : null}
+
+              {!previewLoading && !previewError ? (
+                <>
+                  {galleryImages.length > 1 ? (
+                    <div className="pm2-thumbs">
+                      {galleryImages.map((img, index) => (
+                        <button
+                          key={img.id}
+                          type="button"
+                          className={index === activeHeroIndex ? "pm2-mini active" : "pm2-mini"}
+                          onClick={() => setHeroIndex(index)}
+                          aria-label={`Photo ${index + 1}`}
+                        >
+                          <img src={img.image_url} alt="" />
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {previewDetails?.pricing
+                    ? (() => {
+                        const b = calcPriceBreakdown(previewDetails.pricing);
+                        const memberPrice = previewDetails.pricing.member_price ? parseFloat(previewDetails.pricing.member_price) : null;
+                        const pay = memberPrice && Number.isFinite(memberPrice) ? memberPrice : b.total;
+                        return (
+                          <div className="pm2-price">
+                            <div className="pm2-price-row">
+                              <span>MRP</span>
+                              <strong>Rs {b.mrp.toFixed(2)}</strong>
+                            </div>
+                            {b.discAmt > 0 ? (
+                              <div className="pm2-price-row deduction">
+                                <span>Discount ({previewDetails.pricing.discount_pct}%)</span>
+                                <strong>− Rs {b.discAmt.toFixed(2)}</strong>
+                              </div>
+                            ) : null}
+                            {b.transport > 0 ? (
+                              <div className="pm2-price-row">
+                                <span>Transport</span>
+                                <strong>+ Rs {b.transport.toFixed(2)}</strong>
+                              </div>
+                            ) : null}
+                            <div className="pm2-price-row">
+                              <span>GST ({previewDetails.pricing.gst_pct}%)</span>
+                              <strong>+ Rs {b.gstAmt.toFixed(2)}</strong>
+                            </div>
+                            <div className="pm2-price-total">
+                              <span>Customer pays</span>
+                              <strong>Rs {pay.toFixed(2)}</strong>
+                            </div>
+                          </div>
+                        );
+                      })()
+                    : null}
+
+                  <div className="pm2-grid">
+                    {groupSpecsByAttribute(previewDetails?.specs).map((group) => (
+                      <div key={group.attributeId}>
+                        <span>{attributeNameById.get(String(group.attributeId)) || "Attribute"}</span>
+                        <strong>{group.values.join(", ")}</strong>
+                      </div>
+                    ))}
+                    {previewDetails?.subscription ? (
+                      <>
+                        <div>
+                          <span>Duration</span>
+                          <strong>{formatSubscriptionDuration(previewDetails.subscription)}</strong>
+                        </div>
+                        <div>
+                          <span>Auto renewal</span>
+                          <strong>{previewDetails.subscription.auto_renewal ? "Yes" : "No"}</strong>
+                        </div>
+                        {previewDetails.subscription.max_renewal_count ? (
+                          <div>
+                            <span>Max renewals</span>
+                            <strong>{previewDetails.subscription.max_renewal_count}</strong>
+                          </div>
+                        ) : null}
+                      </>
+                    ) : null}
+                  </div>
+                </>
+              ) : null}
+            </div>
+
+            {!previewLoading && !previewError ? (
+              <div className="pm2-actions">
                 <button
                   type="button"
-                  className="products-mini-btn"
+                  className={previewProduct.isActive ? "pm2-btn danger" : "pm2-btn"}
+                  onClick={() => handleToggleStatus(previewProduct)}
+                  disabled={busyId === String(previewProduct.id) || !permissions.can_edit}
+                  title={!permissions.can_edit ? "You do not have edit access for products" : ""}
+                >
+                  <Power size={15} />
+                  {busyId === String(previewProduct.id) ? "Saving..." : previewProduct.isActive ? "Deactivate" : "Activate"}
+                </button>
+                <button
+                  type="button"
+                  className="pm2-btn primary"
                   onClick={() =>
                     navigate("/products/create", {
                       state: { editProductId: previewProduct.id, returnTo: "/products/list" },
                     })
                   }
+                  onMouseEnter={preloadCreatePage}
+                  onFocus={preloadCreatePage}
                   disabled={!permissions.can_edit}
                   title={!permissions.can_edit ? "You do not have edit access for products" : ""}
                 >
-                  <Edit2 size={14} />
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  className={previewProduct.isActive ? "products-mini-btn danger" : "products-mini-btn"}
-                  onClick={() => handleToggleStatus(previewProduct)}
-                  disabled={busyId === String(previewProduct.id) || !permissions.can_edit}
-                  title={!permissions.can_edit ? "You do not have edit access for products" : ""}
-                >
-                  <Power size={14} />
-                  {busyId === String(previewProduct.id) ? "Saving..." : previewProduct.isActive ? "Deactivate" : "Activate"}
+                  <Edit2 size={15} />
+                  Edit product
                 </button>
               </div>
             ) : null}

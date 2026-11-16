@@ -1,0 +1,97 @@
+/* Event create / edit form (ev2) */
+.ev2-page { display: flex; justify-content: center; padding: 8px 0 24px; font-family: "Plus Jakarta Sans", "Segoe UI", sans-serif; }
+.ev2-card { width: min(100%, 720px); background: #fffdfa; border-radius: 22px; box-shadow: 0 12px 32px rgba(120, 90, 50, 0.14), 0 2px 6px rgba(120, 90, 50, 0.08); }
+.ev2-body { display: grid; gap: 20px; padding: 24px 28px 24px; }
+
+.ev2-head { display: flex; align-items: center; gap: 12px; }
+.ev2-head-icon { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: #ece4ff; color: #6d28d9; flex: none; }
+.ev2-head-copy { flex: 1; min-width: 0; }
+.ev2-head h3 { margin: 0; font-size: 1.2rem; font-weight: 800; color: #0f172a; }
+.ev2-head p { margin: 2px 0 0; font-size: 0.82rem; color: #78716c; }
+.ev2-save { flex: none; height: 42px; padding: 0 20px; border: 0; border-radius: 12px; background: #1e2f7a; color: #fff; font: inherit; font-size: 0.92rem; font-weight: 800; cursor: pointer; }
+.ev2-save:disabled { background: #cfc6b8; color: #fff; cursor: not-allowed; }
+.ev2-save-short { display: none; }
+
+.ev2-field { display: grid; gap: 9px; min-width: 0; align-content: start; }
+.ev2-field > span, .ev2-attach-head > span { font-size: 0.92rem; font-weight: 800; color: #0f172a; }
+.ev2-field > span b { color: #dc2626; }
+.ev2-field > span i, .ev2-attach-head > span i { font-style: normal; font-weight: 600; color: #78716c; }
+
+.ev2-field > input, .ev2-field > textarea, .ev2-input { width: 100%; box-sizing: border-box; border: 1px solid #eadfcf; border-radius: 14px; background: #fffdfa; font: inherit; font-size: 1rem; font-weight: 600; color: #1e1b4b; outline: 0; }
+.ev2-field > input { height: 50px; padding: 0 16px; }
+.ev2-input { height: 50px; display: flex; align-items: center; gap: 10px; padding: 0 16px; color: #78716c; }
+.ev2-input input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; padding: 0; font: inherit; font-size: 1rem; font-weight: 600; color: #1e1b4b; }
+.ev2-field > textarea { padding: 14px 16px; resize: vertical; min-height: 120px; }
+.ev2-field > input::placeholder, .ev2-field > textarea::placeholder, .ev2-input input::placeholder { color: #a8a29e; font-weight: 500; }
+.ev2-field > input:focus, .ev2-field > textarea:focus, .ev2-input:focus-within { border-color: #a97642; box-shadow: 0 0 0 3px rgba(169, 118, 66, 0.15); }
+.ev2-field > input[type="date"], .ev2-field > input[type="time"] { cursor: pointer; }
+
+.ev2-when { display: grid; gap: 14px; padding: 16px 18px 18px; border-radius: 18px; background: #faf4ea; }
+.ev2-when-head { display: flex; align-items: center; gap: 10px; }
+.ev2-when-head strong { font-size: 0.95rem; font-weight: 800; color: #0f172a; }
+.ev2-when-icon { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: #fdebc8; color: #b45309; }
+.ev2-when-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; }
+
+.ev2-seg { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: #f3ede2; justify-self: start; min-width: 260px; }
+.ev2-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 18px; border: 0; border-radius: 10px; background: transparent; font: inherit; font-size: 0.9rem; font-weight: 800; color: #78716c; cursor: pointer; }
+.ev2-seg button i { width: 8px; height: 8px; border-radius: 50%; background: #a8a29e; }
+.ev2-seg button.on { background: #fff; color: #0f172a; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12); }
+.ev2-seg button.on.active i { background: #16a34a; }
+.ev2-seg button.on.inactive i { background: #f59e0b; }
+.ev2-note { font-size: 0.78rem; color: #78716c; }
+
+.ev2-attach { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid #f1eadf; }
+.ev2-attach-head { display: flex; align-items: center; justify-content: space-between; }
+.ev2-attach-head em { font-style: normal; font-size: 0.8rem; font-weight: 700; color: #57534e; }
+.ev2-drop { display: grid; justify-items: center; gap: 6px; padding: 28px 16px; border: 1.5px dashed #d9cdb8; border-radius: 16px; background: #fffdfa; cursor: pointer; text-align: center; }
+.ev2-drop.drag { border-color: #a97642; background: #fdf6ea; }
+.ev2-drop-icon { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; background: #e3ebfb; color: #1e2f7a; margin-bottom: 4px; }
+.ev2-drop strong { font-size: 0.95rem; font-weight: 800; color: #0f172a; }
+.ev2-drop strong u { color: #1e2f7a; }
+.ev2-drop small { font-size: 0.78rem; color: #78716c; }
+.ev2-drop small em { font-style: normal; color: #0f766e; }
+.ev2-help { margin: 0; font-size: 0.78rem; line-height: 1.5; color: #78716c; }
+.ev2-warning { margin: 0; padding: 10px 12px; border-radius: 10px; background: #fff8e6; color: #b45309; font-size: 0.82rem; font-weight: 600; }
+
+.ev2-files { display: grid; gap: 8px; }
+.ev2-file { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid #f1eadf; border-radius: 12px; background: #fff; }
+.ev2-file-media { width: 38px; height: 38px; padding: 0; border: 0; border-radius: 9px; display: grid; place-items: center; overflow: hidden; background: #f3ede2; color: #78716c; flex: none; cursor: pointer; }
+.ev2-file-media img { width: 100%; height: 100%; object-fit: cover; }
+.ev2-file-copy { flex: 1; min-width: 0; display: grid; }
+.ev2-file-copy strong { font-size: 0.86rem; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev2-file-copy small { font-size: 0.74rem; color: #78716c; }
+.ev2-file-remove { border: 0; background: transparent; color: #d63b45; font: inherit; font-size: 0.8rem; font-weight: 800; cursor: pointer; }
+.ev2-error { margin: 0; padding: 10px 12px; border-radius: 10px; background: #fff5f5; color: #b42318; font-size: 0.85rem; font-weight: 600; }
+
+@media (max-width: 720px) {
+  .ev2-when-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .ev2-body { padding: 20px 18px; }
+  .ev2-save { height: 38px; padding: 0 14px; font-size: 0.85rem; }
+  .ev2-save-full { display: none; }
+  .ev2-save-short { display: inline; }
+  .ev2-seg { width: 100%; }
+}
+
+/* Title + location on one row */
+.ev2-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 560px) { .ev2-row { grid-template-columns: 1fr; } }
+
+/* When is it?: all four on one row (tablet and up) */
+@media (min-width: 721px) {
+  .ev2-when-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .ev2-when-grid .ev2-field > input { padding: 0 10px; font-size: 0.88rem; }
+  .ev2-when-grid .ev2-field > span { font-size: 0.85rem; white-space: nowrap; }
+}
+
+/* When is it?: keep date/time inputs inside their columns on phones */
+@media (max-width: 720px) {
+  .ev2-when { padding: 14px; }
+  .ev2-when-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .ev2-when-grid .ev2-field { min-width: 0; }
+  .ev2-when-grid .ev2-field > span { font-size: 0.85rem; white-space: nowrap; }
+  .ev2-when-grid .ev2-field > input { min-width: 0; max-width: 100%; width: 100%; padding: 0 10px; font-size: 0.88rem; }
+  .ev2-when-grid .ev2-field > input::-webkit-datetime-edit { padding: 0; }
+  .ev2-when-grid .ev2-field > input::-webkit-calendar-picker-indicator { margin: 0 0 0 4px; padding: 0; }
+}

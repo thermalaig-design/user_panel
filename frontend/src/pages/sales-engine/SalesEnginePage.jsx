@@ -75,6 +75,7 @@ function SalesEnginePage() {
             setCurrentPage(1);
           }}
           onClearFilters={clearFilters}
+          onCreateCampaign={() => navigate("/sales-engine/create")}
           onDateRangeChange={(value) => {
             setDateRange(value);
             setCurrentPage(1);

@@ -1,6 +1,6 @@
 import { ArrowRight, Settings, Smartphone, X, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { requestOtp } from "../../services/authService";
 import setuLogo from "./setu-logo.jpeg";
 import "./LoginPage.css";
@@ -9,7 +9,9 @@ function LoginPage() {
   const [email, setEmail] = useState("");
   const [mobile, setMobile] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const location = useLocation();
+  // Set by /auth/app-sso when automatic login fails.
+  const [error, setError] = useState(String(location.state?.message || ""));
   const [showAppDownloadModal, setShowAppDownloadModal] = useState(false);
   const navigate = useNavigate();
   const hasEmail = String(email || "").trim().length > 0;
@@ -104,33 +106,37 @@ function LoginPage() {
       <section className="auth-left-panel">
         <div className="left-brand">Setu-Power Connects AI</div>
         <span className="left-badge">SECURE PORTAL</span>
-        <h1>Manage your trust with ease.</h1>
+        <h1>Manage your app with ease.</h1>
       </section>
 
       <section className="auth-right-panel">
+        <h1 className="auth-mobile-heading">Manage your app</h1>
         <div className="auth-box">
           <h3>Welcome back</h3>
-          <p>Enter your email or mobile number to continue</p>
+          <p>Enter your mobile number to continue</p>
 
           <form onSubmit={onSubmit} className="auth-form-stack">
-            <label htmlFor="email">EMAIL ADDRESS</label>
-            <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => {
-                const nextEmail = e.target.value;
-                setEmail(nextEmail);
-                if (nextEmail.trim()) setMobile("");
-                if (error) setError("");
-                if (showAppDownloadModal) setShowAppDownloadModal(false);
-              }}
-              placeholder="you@example.com"
-              disabled={hasMobile}
-            />
+            {/* Hidden for now (not removed) — email login is temporarily disabled. */}
+            <div style={{ display: "none" }}>
+              <label htmlFor="email">EMAIL ADDRESS</label>
+              <input
+                id="email"
+                type="email"
+                value={email}
+                onChange={(e) => {
+                  const nextEmail = e.target.value;
+                  setEmail(nextEmail);
+                  if (nextEmail.trim()) setMobile("");
+                  if (error) setError("");
+                  if (showAppDownloadModal) setShowAppDownloadModal(false);
+                }}
+                placeholder="you@example.com"
+                disabled={hasMobile}
+              />
 
-            <div className="auth-or-divider" aria-hidden="true">
-              <span>OR</span>
+              <div className="auth-or-divider" aria-hidden="true">
+                <span>OR</span>
+              </div>
             </div>
 
             <label htmlFor="mobile">MOBILE NUMBER</label>

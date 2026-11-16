@@ -94,9 +94,13 @@ body,
    the top of the page falls through to the WebView/Chrome native
    pull-to-refresh, which does a full page reload instead of an in-app one —
    that reload can 404 on a deep route and can race the session rehydration. */
-html,
-body {
-  overscroll-behavior-y: contain;
+/* Not applied on iOS: `contain` on html/body freezes document scrolling in
+   iOS Safari / in-app (SFSafariViewController, WKWebView) browsers. */
+@supports not (-webkit-touch-callout: none) {
+  html,
+  body {
+    overscroll-behavior-y: contain;
+  }
 }
 
 /* Desktop only (matches PageShell.css's 900px breakpoint): .page-shell-main
@@ -123,7 +127,19 @@ body {
   color: var(--text);
   font-size: var(--app-font-size);
   line-height: var(--app-line-height);
+  /* `clip` avoids turning body into a scroll container (iOS breaks scrolling
+     with overflow-x:hidden on body); `hidden` stays as the fallback. */
   overflow-x: hidden;
+  overflow-x: clip;
+}
+
+@media (max-width: 900px) {
+  html,
+  body {
+    height: auto;
+    overflow-y: visible;
+    -webkit-overflow-scrolling: touch;
+  }
 }
 
 a {
@@ -192,6 +208,7 @@ textarea:disabled,
 
 .route-fallback {
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
   padding: 24px;
@@ -270,4 +287,81 @@ textarea:disabled,
     --module-arrow-radius: 12px;
     --module-arrow-glyph-size: 22px;
   }
+}
+
+/* ---- iOS Safari / WebView only (Android Chrome ignores this block) ---- */
+@supports (-webkit-touch-callout: none) {
+  /* Stop iOS from auto-zooming the page when a field is focused. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+
+  /* Drop iOS native control styling and tap flash / double-tap delay. */
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  button,
+  [role="button"],
+  a,
+  summary {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  /* Momentum scrolling and no scroll-chaining on scrollable panels. */
+  [style*="overflow"],
+  .sidebar,
+  .modal,
+  [class*="modal"],
+  [class*="drawer"] {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  /* Landscape: keep content out of the notch / rounded corners. */
+  body {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
+  /* Keep full-screen overlays clear of the notch / home indicator. */
+  .sidebar-overlay,
+  .app-download-modal-backdrop,
+  .dashboard-premium-overlay {
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+  }
+}
+
+/* Embedded in the SETU member app (iframe): scroll an inner container instead
+   of the iframe document, which iOS WebKit fails to scroll reliably. */
+html.is-embedded,
+html.is-embedded body,
+html.is-embedded #root {
+  height: 100%;
+  overflow: hidden;
+}
+
+html.is-embedded .page-shell {
+  height: 100%;
+  overflow: hidden;
+}
+
+html.is-embedded .content-area {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+html.is-embedded .page-shell-main {
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: auto;
+  min-height: 0;
 }

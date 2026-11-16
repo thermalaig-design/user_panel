@@ -2,7 +2,9 @@ import {
   getTrusts,
   updateTrustFeatureFlags,
   updateTrustPanelDetails as updateTrustPanelDetailsService,
+  updateTrustPrivacyPolicy as updateTrustPrivacyPolicyService,
   updateTrustTemplate,
+  updateTrustTermsAndConditions as updateTrustTermsAndConditionsService,
   viewTrustPanelDetails
 } from "../services/trustService.js";
 import { ensureTrustAccess } from "../middleware/trustAccess.js";
@@ -143,6 +145,32 @@ export async function updateTrustPanelDetails(req, res) {
       youtubeUrl,
       appVisibility
     });
+    return res.status(200).json({ success: true, data: trust });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+export async function updateTrustTermsAndConditions(req, res) {
+  try {
+    const trustId = String(req.params.id || "").trim();
+    const termsAndConditions = String(req.body?.terms_and_conditions ?? req.body?.termsAndConditions ?? "");
+    if (!(await ensureTrustAccess(req, res, trustId))) return;
+
+    const trust = await updateTrustTermsAndConditionsService(trustId, termsAndConditions);
+    return res.status(200).json({ success: true, data: trust });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+export async function updateTrustPrivacyPolicy(req, res) {
+  try {
+    const trustId = String(req.params.id || "").trim();
+    const privacyPolicy = String(req.body?.privacy_policy ?? req.body?.privacyPolicy ?? "");
+    if (!(await ensureTrustAccess(req, res, trustId))) return;
+
+    const trust = await updateTrustPrivacyPolicyService(trustId, privacyPolicy);
     return res.status(200).json({ success: true, data: trust });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

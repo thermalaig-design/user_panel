@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Eye, Paperclip, Pencil, Search, UploadCloud, X } from "lucide-react";
+import { ArrowLeft, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Download, Eye, FileText, Image as ImageIcon, MapPin, Paperclip, Pencil, Plus, Search, Trash2, Upload, UploadCloud, X } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   createEvent,
@@ -12,6 +12,10 @@ import {
 import { parseAttachmentItem, readFileAsDataUrl, serializeAttachmentItem } from "../../utils/attachmentUtils";
 import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./EventsWorkspace.css";
+import "./EventsForm.css";
+import "./NoticeboardDesktop.css";
+import { readableTextOn } from "../../utils/loaderTheme";
+import { useLoaderColor } from "../../utils/useLoaderColor";
 
 const EVENT_TYPES = ["general", "vip"];
 const EVENT_STATUSES = ["active", "paused"];
@@ -49,15 +53,11 @@ function toUiType(value) {
   return String(value || "").toLowerCase() === "vip" ? "vip" : "general";
 }
 
-function formatTypeLabel(value) {
-  return String(value || "").toLowerCase() === "vip" ? "VIP" : "general";
-}
-
 const SORT_OPTIONS = [
-  { value: "start_date", label: "Start Date" },
-  { value: "end_date", label: "End Date" },
-  { value: "name_asc", label: "Name A-Z" },
-  { value: "name_desc", label: "Name Z-A" }
+  { value: "start_date", label: "Start date" },
+  { value: "end_date", label: "End date" },
+  { value: "name_asc", label: "Name A\u2013Z" },
+  { value: "name_desc", label: "Name Z\u2013A" }
 ];
 
 function formatDate(value) {
@@ -220,6 +220,67 @@ function createInitialForm() {
   };
 }
 
+function eventWhenLabel(event, now) {
+  const start = toTimestamp(event?.startEventDate, event?.startTime, "00:00");
+  const end = toTimestamp(event?.endEventDate || event?.startEventDate, event?.endTime, "23:59");
+  if (end !== null && end < now) return "Ended";
+  if (start !== null && start > now) return "Upcoming";
+  return "Happening now";
+}
+
+function EventsSortSelect({ value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const outside = (event) => {
+      if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false);
+    };
+    const esc = (event) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  const selected = SORT_OPTIONS.find((option) => option.value === value) || SORT_OPTIONS[0];
+
+  return (
+    <div ref={rootRef}>
+      <button type="button" className="nb3-sort-btn" onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open}>
+        <span>{selected.label}</span>
+        <ChevronDown size={13} />
+      </button>
+      {open ? (
+        <ul className="nb3-sort-panel" role="listbox">
+          {SORT_OPTIONS.map((option) => (
+            <li key={option.value}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={option.value === value}
+                className={option.value === value ? "active" : ""}
+                onClick={() => {
+                  onChange(option.value);
+                  setOpen(false);
+                }}
+              >
+                {option.label}
+                {option.value === value ? <Check size={13} /> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 export default function EventsWorkspace() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -250,14 +311,13 @@ export default function EventsWorkspace() {
   const [attachmentWarning, setAttachmentWarning] = useState("");
   const [previewEvent, setPreviewEvent] = useState(null);
   const [previewImage, setPreviewImage] = useState(null);
-  const [statusTab, setStatusTab] = useState("current");
+  const [statusTab, setStatusTab] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [listSearch, setListSearch] = useState("");
   const [sortBy, setSortBy] = useState("start_date");
   const [currentPage, setCurrentPage] = useState(1);
-  const [mobileStep, setMobileStep] = useState(1);
-  const [mobileGateOpen, setMobileGateOpen] = useState(true);
   const [formError, setFormError] = useState("");
+  const themeColor = useLoaderColor();
   const [form, setForm] = useState(createInitialForm);
   const [permissions, setPermissions] = useState(() => cachedList?.permissions || DEFAULT_PERMISSIONS);
   const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth <= 720);
@@ -300,21 +360,6 @@ export default function EventsWorkspace() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [eventId, routeSelectedEventId, isFormRoute, isMobileLayout]);
 
-  useEffect(() => {
-    if (!isMobileLayout) {
-      setMobileGateOpen(false);
-      return;
-    }
-    setMobileGateOpen(true);
-    setMobileStep(1);
-  }, [isMobileLayout]);
-
-  useEffect(() => {
-    if (!isMobileLayout || isFormRoute) return;
-    if (eventId || routeSelectedEventId) {
-      setMobileGateOpen(false);
-    }
-  }, [eventId, routeSelectedEventId, isFormRoute, isMobileLayout]);
 
   useEffect(() => {
     if (routeSelectedEventId) {
@@ -428,10 +473,11 @@ export default function EventsWorkspace() {
   );
 
   const scopedEvents = useMemo(() => {
+    if (statusTab === "all") return optimizedEvents;
     if (statusTab === "past") return pastEvents;
     if (statusTab === "upcoming") return upcomingEvents;
     return currentEvents;
-  }, [statusTab, pastEvents, currentEvents, upcomingEvents]);
+  }, [statusTab, optimizedEvents, pastEvents, currentEvents, upcomingEvents]);
 
   const baseFilteredEvents = useMemo(() => {
     const term = deferredListSearch.trim().toLowerCase();
@@ -829,582 +875,444 @@ export default function EventsWorkspace() {
     () => form.attachments.map((item, index) => parseAttachmentItem(item, index)).filter((item) => item?.isImage),
     [form.attachments]
   );
+  const canSaveEvent = Boolean(form.title.trim()) && Boolean(form.startEventDate) && !saving && !uploadingAttachment;
+  const ev2SaveStyle = themeColor && canSaveEvent ? { background: themeColor, color: readableTextOn(themeColor) } : undefined;
+  const showPickerSafe = (event) => {
+    try {
+      event.currentTarget.showPicker?.();
+    } catch {
+      /* some browsers only allow showPicker on trusted gestures */
+    }
+  };
+  const selectedAttachmentItems = useMemo(
+    () => (selectedEvent?.attachments || []).map((item, index) => parseAttachmentItem(item, index)).filter(Boolean),
+    [selectedEvent]
+  );
+  const selectedEventPaused = selectedEvent ? toUiStatus(selectedEvent.status) === "paused" : false;
+  const ev3BtnStyle = themeColor ? { background: themeColor, color: readableTextOn(themeColor) } : undefined;
   const showDetailScreen = !isFormRoute && Boolean(routeSelectedEventId || selectedEventId);
-  const showMobileWizard = isMobileLayout && !isFormRoute && !showDetailScreen && mobileGateOpen;
-  const showMobileListScreen = isMobileLayout && !isFormRoute && !showMobileWizard && !showDetailScreen;
-  const showListPane = !isMobileLayout || (!showDetailScreen && !showMobileWizard);
+  const showMobileListScreen = isMobileLayout && !isFormRoute && !showDetailScreen;
+  const showListPane = !isMobileLayout || !showDetailScreen;
   const showDetailPane = !isMobileLayout || showDetailScreen;
   const showMobileDetailScreen = isMobileLayout && !isFormRoute && Boolean(routeSelectedEventId || selectedEventId);
 
   return (
     <section className="ev-content">
       {isFormRoute ? (
-        <div className="ev-form-card">
-          <h3>{editingEventId ? "Update Event" : "Create Event"}</h3>
-          <div className="ev-form-layout">
-            <section className="ev-form-section">
-              <h4 className="ev-section-title">Basic Info</h4>
-              <div className="ev-form-grid">
-                <label className="ev-span-2">
-                  <span>Title *</span>
-                  <input value={form.title} onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))} />
-                </label>
-                <div className="ev-type-field">
-                  <span>Type</span>
-                  <div className="ev-static-value">VIP</div>
+        <section className="ev2-page">
+          <div className="ev2-card">
+            <div className="ev2-body">
+              <div className="ev2-head">
+                <span className="ev2-head-icon" aria-hidden="true">
+                  <CalendarDays size={18} />
+                </span>
+                <div className="ev2-head-copy">
+                  <h3>{editingEventId ? "Edit event" : "Plan an event"}</h3>
+                  <p>Members will see it in the app.</p>
                 </div>
-                <div className="ev-static-field">
-                  <span>Status</span>
-                  <div className="ev-static-value">active</div>
-                </div>
-                <label>
-                  <span>Location</span>
-                  <input value={form.location} onChange={(event) => setForm((prev) => ({ ...prev, location: event.target.value }))} />
+                <button type="button" className="ev2-save" style={ev2SaveStyle} onClick={handleCreate} disabled={!canSaveEvent}>
+                  {saving ? (
+                    "Saving..."
+                  ) : (
+                    <>
+                      <span className="ev2-save-full">{editingEventId ? "Save changes" : "Save event"}</span>
+                      <span className="ev2-save-short">Save</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="ev2-row">
+                <label className="ev2-field">
+                  <span>
+                    Event title <b>*</b>
+                  </span>
+                  <input type="text" placeholder="e.g. Annual meeting" value={form.title} onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))} />
                 </label>
-                <label className="ev-picker-field" onClick={() => openNativePicker(startDateInputRef)}>
-                  <span>Start Date *</span>
-                  <input ref={startDateInputRef} type="date" value={form.startEventDate} onChange={(event) => setForm((prev) => ({ ...prev, startEventDate: event.target.value }))} />
-                </label>
-                <label className="ev-picker-field" onClick={() => openNativePicker(endDateInputRef)}>
-                  <span>End Date</span>
-                  <input ref={endDateInputRef} type="date" value={form.endEventDate} onChange={(event) => setForm((prev) => ({ ...prev, endEventDate: event.target.value }))} />
-                </label>
-                <label className="ev-picker-field" onClick={() => openNativePicker(startTimeInputRef)}>
-                  <span>Start Time</span>
-                  <input ref={startTimeInputRef} type="time" value={form.startTime} onChange={(event) => setForm((prev) => ({ ...prev, startTime: event.target.value }))} />
-                </label>
-                <label className="ev-picker-field" onClick={() => openNativePicker(endTimeInputRef)}>
-                  <span>End Time</span>
-                  <input ref={endTimeInputRef} type="time" value={form.endTime} onChange={(event) => setForm((prev) => ({ ...prev, endTime: event.target.value }))} />
-                </label>
-                <label className="ev-span-full">
-                  <span>Description</span>
-                  <textarea rows={5} value={form.description} onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))} />
+
+                <label className="ev2-field">
+                  <span>
+                    Location <i>(optional)</i>
+                  </span>
+                  <div className="ev2-input">
+                    <MapPin size={14} />
+                    <input type="text" placeholder="Where will it happen?" value={form.location} onChange={(event) => setForm((prev) => ({ ...prev, location: event.target.value }))} />
+                  </div>
                 </label>
               </div>
-            </section>
 
-            <section className="ev-form-section">
-              <h4 className="ev-section-title">Attachments</h4>
-              <p className="ev-attachment-limit-note">Images, PDF, DOC and DOCX are allowed. Max 3 images and PDF/DOC files up to 30MB.</p>
-              <label
-                className={attachmentDragOver ? "ev-attachment-dropzone drag" : "ev-attachment-dropzone"}
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  setAttachmentDragOver(true);
-                }}
-                onDragLeave={() => setAttachmentDragOver(false)}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  setAttachmentDragOver(false);
-                  handleAttachmentFile(event.dataTransfer.files);
-                }}
-              >
-                <input type="file" accept=".jpg,.jpeg,.png,.pdf,.doc,.docx" multiple onChange={(event) => {
-                  handleAttachmentFile(event.target.files);
-                  event.target.value = "";
-                }} />
-                <div className="ev-attachment-drop-inner">
-                  <UploadCloud size={18} />
-                  <span>{uploadingAttachment ? "Uploading..." : "Drag & drop files here"}</span>
-                  <span className="ev-attachment-drop-sub">or click to choose JPG, JPEG, PNG, PDF, DOC or DOCX files</span>
+              <div className="ev2-when">
+                <div className="ev2-when-head">
+                  <span className="ev2-when-icon" aria-hidden="true">
+                    <Clock size={14} />
+                  </span>
+                  <strong>When is it?</strong>
                 </div>
+                <div className="ev2-when-grid">
+                  <label className="ev2-field">
+                    <span>
+                      Start date <b>*</b>
+                    </span>
+                    <input type="date" value={form.startEventDate} onClick={showPickerSafe} onChange={(event) => setForm((prev) => ({ ...prev, startEventDate: event.target.value }))} />
+                  </label>
+                  <label className="ev2-field">
+                    <span>
+                      End date <i>(optional)</i>
+                    </span>
+                    <input type="date" value={form.endEventDate} onClick={showPickerSafe} onChange={(event) => setForm((prev) => ({ ...prev, endEventDate: event.target.value }))} />
+                  </label>
+                  <label className="ev2-field">
+                    <span>Starts at</span>
+                    <input type="time" value={form.startTime} onClick={showPickerSafe} onChange={(event) => setForm((prev) => ({ ...prev, startTime: event.target.value }))} />
+                  </label>
+                  <label className="ev2-field">
+                    <span>Ends at</span>
+                    <input type="time" value={form.endTime} onClick={showPickerSafe} onChange={(event) => setForm((prev) => ({ ...prev, endTime: event.target.value }))} />
+                  </label>
+                </div>
+              </div>
+
+              <label className="ev2-field">
+                <span>
+                  Description <i>(optional)</i>
+                </span>
+                <textarea rows={4} placeholder="What should members know about this event?" value={form.description} onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))} />
               </label>
-              {attachmentWarning ? <div className="ev-warning-inline">{attachmentWarning}</div> : null}
-              {form.attachments.length > 0 ? (
-                <>
-                  {formImageAttachments.length > 0 ? (
-                    <div className="ev-form-preview-block">
-                      <span className="ev-form-preview-title">Image Preview</span>
-                      <div className="ev-form-preview-list">
-                        {formImageAttachments.map((item, index) => (
+
+              <div className="ev2-attach">
+                <div className="ev2-attach-head">
+                  <span>
+                    Attachments <i>(optional)</i>
+                  </span>
+                  <em>
+                    {formImageAttachments.length} of {MAX_EVENT_IMAGE_ATTACHMENTS} photos
+                  </em>
+                </div>
+                <label
+                  className={attachmentDragOver ? "ev2-drop drag" : "ev2-drop"}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    setAttachmentDragOver(true);
+                  }}
+                  onDragLeave={() => setAttachmentDragOver(false)}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    setAttachmentDragOver(false);
+                    handleAttachmentFile(event.dataTransfer.files);
+                  }}
+                >
+                  <input
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.pdf,.doc,.docx"
+                    multiple
+                    hidden
+                    onChange={(event) => {
+                      handleAttachmentFile(event.target.files);
+                      event.target.value = "";
+                    }}
+                  />
+                  <span className="ev2-drop-icon" aria-hidden="true">
+                    <Upload size={16} />
+                  </span>
+                  <strong>
+                    {uploadingAttachment ? (
+                      "Uploading..."
+                    ) : (
+                      <>
+                        Drag files here or <u>choose files</u>
+                      </>
+                    )}
+                  </strong>
+                  <small>
+                    <em>Photos</em>, PDF, DOC or DOCX
+                  </small>
+                </label>
+
+                {attachmentWarning ? <p className="ev2-warning">{attachmentWarning}</p> : null}
+
+                {form.attachments.length > 0 ? (
+                  <div className="ev2-files">
+                    {form.attachments.map((item, index) => {
+                      const parsed = parseAttachmentItem(item, index);
+                      const isImg = Boolean(parsed?.isImage);
+                      const src = parsed?.previewUrl || parsed?.url || parsed?.value;
+                      return (
+                        <div key={`${item.name}-${index}`} className="ev2-file">
                           <button
                             type="button"
-                            key={`${item.name}-${index}`}
-                            className="ev-form-preview-btn"
-                            onClick={() => setPreviewImage({ src: item.previewUrl || item.url || item.value, alt: item.name })}
-                            aria-label={`Preview ${item.name}`}
+                            className="ev2-file-media"
+                            onClick={() => isImg && setPreviewImage({ src, alt: "Photo" })}
+                            aria-label={isImg ? "Preview photo" : "Attachment"}
                           >
-                            <img src={item.previewUrl || item.url || item.value} alt={item.name} className="ev-form-preview-thumb" />
+                            {isImg && src ? <img src={src} alt="" /> : <Paperclip size={16} />}
                           </button>
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
-                  <div className="ev-attachment-pill-list">
-                    {form.attachments.map((item, index) => (
-                      <div key={`${item.name}-${index}`} className="ev-attachment-pill">
-                        <span className="ev-attachment-pill-name">{item.name}</span>
-                        <button type="button" onClick={() => removeAttachment(index)}>Remove</button>
-                      </div>
-                    ))}
+                          <span className="ev2-file-copy">
+                            {isImg ? <strong>Photo</strong> : <strong title={item.name}>{item.name}</strong>}
+                            {item.sizeKb ? <small>{formatAttachmentSize(item.sizeKb)}</small> : null}
+                          </span>
+                          <button type="button" className="ev2-file-remove" onClick={() => removeAttachment(index)} aria-label="Remove attachment">
+                            Remove
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
-                </>
-              ) : null}
-            </section>
-          </div>
+                ) : null}
 
-          {formError ? <div className="ev-error">{formError}</div> : null}
+                <p className="ev2-help">Up to 3 photos (made smaller automatically). PDF, DOC and DOCX files can be up to 30 MB.</p>
+              </div>
 
-          <div className="ev-form-actions">
-            <button className="ev-secondary-btn" onClick={() => {
-              resetEventForm();
-              goToEventsList();
-            }} type="button">
-              Cancel
-            </button>
-            <button className="ev-add-btn" onClick={handleCreate} disabled={saving} type="button">
-              {saving ? "Saving..." : editingEventId ? "Update Event" : "Save Event"}
-            </button>
+              {formError ? <p className="ev2-error" role="alert">{formError}</p> : null}
+            </div>
           </div>
-        </div>
+        </section>
       ) : null}
 
       {!isFormRoute && loading ? <div className="ev-empty">Loading events...</div> : null}
 
-      {!isFormRoute && !loading && events.length === 0 ? (
-        <div className="ev-empty">
-          <div>Not found</div>
-        </div>
-      ) : null}
-
-      {!isFormRoute && mobileGateOpen && showMobileWizard ? (
-        <section className="noticeboard-mobile-flow">
-          <div className="noticeboard-mobile-flow-head">
-            <h3>Events</h3>
-            <p>Manage event updates and details.</p>
-          </div>
-          <button type="button" className="ev-add-btn" onClick={() => navigate("/quick-access/events/create_event", { state: routeState })} disabled={!permissions.can_add} title={!permissions.can_add ? "You do not have add access for events" : ""}>
-            Add Event
-          </button>
-          <div className="ev-left-total-size ev-mobile-total-size">
-            <span>Total Size</span>
-            <strong>{formatAttachmentSize(totalEventsSizeKb) || "0 KB"}</strong>
-          </div>
-
-          <div className="noticeboard-mobile-stepper" aria-hidden="true">
-            <span className={mobileStep >= 1 ? "active" : ""}>1</span>
-            <i />
-            <span className={mobileStep >= 2 ? "active" : ""}>2</span>
-          </div>
-
-          {mobileStep === 1 ? (
-            <>
-              <div className="noticeboard-mobile-section">
-                <h4>Select Time Period</h4>
-                <p>Choose one time period to continue.</p>
+      {!isFormRoute && !loading ? (
+        <div className="nb3-shell">
+          {!isMobileLayout || !showMobileDetailScreen ? (
+          <aside className="nb3-side">
+            <div className="nb3-stats">
+              <div className="nb3-stat blue">
+                <span>All events</span>
+                <strong>{events.length}</strong>
               </div>
-              <button type="button" className={statusTab === "past" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setStatusTab("past")}><span>Past</span><b>{pastEvents.length}</b></button>
-              <button type="button" className={statusTab === "current" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setStatusTab("current")}><span>Current</span><b>{currentEvents.length}</b></button>
-              <button type="button" className={statusTab === "upcoming" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setStatusTab("upcoming")}><span>Upcoming</span><b>{upcomingEvents.length}</b></button>
-              <button type="button" className="ev-add-btn" onClick={() => setMobileStep(2)}>Continue</button>
-            </>
-          ) : null}
-
-          {mobileStep === 2 ? (
-            <>
-              <div className="noticeboard-mobile-section">
-                <h4>Select Status</h4>
-                <p>Choose the event status to view.</p>
-              </div>
-              <button type="button" className={statusFilter === "active" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setStatusFilter((prev) => (prev === "active" ? "all" : "active"))}><span>Active</span><b>{filteredStatusCounts.active}</b></button>
-              <button type="button" className={statusFilter === "paused" ? "noticeboard-mobile-option is-active" : "noticeboard-mobile-option"} onClick={() => setStatusFilter((prev) => (prev === "paused" ? "all" : "paused"))}><span>Paused</span><b>{filteredStatusCounts.paused}</b></button>
-              <div className="noticeboard-flow-actions">
-                <button type="button" className="noticeboard-mobile-back" onClick={() => setMobileStep(1)}>
-                  <ArrowLeft size={16} />
-                  <span>Back</span>
-                </button>
-                <button type="button" className="ev-add-btn" onClick={() => setMobileGateOpen(false)}>View Events</button>
-              </div>
-            </>
-          ) : null}
-        </section>
-      ) : null}
-
-          {showMobileListScreen ? (
-        <div className="noticeboard-layout">
-          <aside className="noticeboard-sidebar">
-              <div className="noticeboard-sidebar-top">
-              <div className="ev-left-total-size ev-mobile-total-size">
-                <span>Total Size</span>
+              <div className="nb3-stat amber">
+                <span>Total size</span>
                 <strong>{formatAttachmentSize(totalEventsSizeKb) || "0 KB"}</strong>
               </div>
-              <div className="noticeboard-selected-filters noticeboard-selected-filters-inline">
-                <strong>Selected Filters</strong>
-                <button
-                  type="button"
-                  className="noticeboard-reset-link"
-                onClick={() => {
-                  setStatusTab("current");
-                  setStatusFilter("all");
-                  setListSearch("");
-                  setSortBy("start_date");
-                    setSelectedEventId("");
-                    setMobileGateOpen(true);
-                    setMobileStep(1);
-                    navigate("/quick-access/events");
-                  }}
-                >
-                  Reset
-                </button>
-              </div>
-              <div className="noticeboard-active-path">
-                <span className="ev-filter-chip">{statusTab === "past" ? "Past" : statusTab === "upcoming" ? "Upcoming" : "Current"}</span>
-                <span className="ev-filter-chip">{statusFilter === "paused" ? "Paused" : "Active"}</span>
-              </div>
-              <label className="noticeboard-search-box">
-                <Search size={16} />
-                <input placeholder="Search event..." value={listSearch} onChange={(event) => setListSearch(event.target.value)} />
-              </label>
-              <div className="noticeboard-sort-row">
-                <span>Sort By</span>
-                <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
-                  {SORT_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
             </div>
 
-            <div className="noticeboard-list">
-              {filteredEvents.length === 0 ? <div className="noticeboard-empty">No event matched your filters.</div> : null}
-              {paginatedEvents.map((event) => (
-                <button
-                  key={event.id}
-                  type="button"
-                  className={`noticeboard-list-card ${(routeSelectedEventId || eventId || selectedEventId) === event.id ? "active" : ""}`}
-                  onClick={() => {
-                    setSelectedEventId(event.id);
-                    navigate("/quick-access/events", {
-                      replace: true,
-                      state: { selectedEventId: event.id, trustId }
-                    });
-                  }}
-                >
-                  <div className="noticeboard-list-icon">{String(event?.title || "E").trim().charAt(0).toUpperCase()}</div>
-                  <div className="noticeboard-list-copy">
-                    <strong>{event.title}</strong>
-                    <span>{formatDate(event.startEventDate)}</span>
-                  </div>
-                </button>
-              ))}
-              {filteredEvents.length > 0 ? (
-                <div className="noticeboard-pagination">
-                  <button type="button" className="noticeboard-page-btn" onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))} disabled={currentPage === 1}>
-                    Prev
+            <div className="nb3-group">
+              <span className="nb3-group-label">When</span>
+              <div className="nb3-seg" role="tablist" aria-label="When">
+                {[
+                  { key: "all", label: "All", count: events.length },
+                  { key: "past", label: "Past", count: pastEvents.length },
+                  { key: "current", label: "Now", count: currentEvents.length },
+                  { key: "upcoming", label: "Soon", count: upcomingEvents.length }
+                ].map((tab) => (
+                  <button key={tab.key} type="button" role="tab" aria-selected={statusTab === tab.key} className={statusTab === tab.key ? "on" : ""} onClick={() => setStatusTab(tab.key)}>
+                    {tab.label} <em>{tab.count}</em>
                   </button>
-                  <span>Page {currentPage} / {totalPages}</span>
-                  <button type="button" className="noticeboard-page-btn" onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))} disabled={currentPage === totalPages}>
-                    Next
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          </aside>
-        </div>
-      ) : null}
-
-      {showMobileDetailScreen ? (
-        <section className="ev-profile-layout ev-mobile-detail-layout">
-          <section className="ev-right-panel">
-            <button type="button" className="ev-mobile-back" onClick={goToEventsList}>
-              <ArrowLeft size={16} />
-              <span>Back to events</span>
-            </button>
-            {detailLoading ? <div className="ev-empty">Loading event details...</div> : null}
-            {!detailLoading && detailError ? <div className="ev-error">{detailError}</div> : null}
-            {!detailLoading && !detailError && !selectedEvent ? <div className="ev-empty">Select an event to view details.</div> : null}
-
-            {!detailLoading && selectedEvent ? (
-              <article className="ev-unified-card">
-                <div className="ev-profile-hero ev-unified-hero">
-                  <div className="ev-profile-hero-left">
-                    <div className="ev-profile-avatar">{String(selectedEvent?.title || "E").trim().charAt(0).toUpperCase()}</div>
-                    <div>
-                      <h3>{selectedEvent.title}</h3>
-                      <div className="ev-profile-hero-actions">
-                        <span className={`ev-chip ${toUiStatus(selectedEvent.status) === "paused" ? "inactive" : ""}`}>{toUiStatus(selectedEvent.status)}</span>
-                        <button className="ev-secondary-btn" type="button" onClick={() => setPreviewEvent(selectedEvent)}>
-                          View Details
-                        </button>
-                        <button
-                          type="button"
-                          className="ev-card-menu-btn ev-inline-pencil-btn"
-                          title="Edit"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setActiveEventMenuId((prev) => (prev === selectedEvent.id ? "" : selectedEvent.id));
-                          }}
-                          disabled={!permissions.can_edit && !permissions.can_delete}
-                        >
-                          <Pencil size={15} />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="ev-card-menu-wrap ev-card-menu-wrap-mobile">
-                    <button
-                      type="button"
-                      className="ev-card-menu-btn"
-                      title="Edit"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setActiveEventMenuId((prev) => (prev === selectedEvent.id ? "" : selectedEvent.id));
-                      }}
-                      disabled={!permissions.can_edit && !permissions.can_delete}
-                    >
-                      <Pencil size={15} />
-                    </button>
-                    {activeEventMenuId === selectedEvent.id ? (
-                      <div className="ev-card-menu">
-                        <button type="button" onClick={() => handleEditEventDetails(selectedEvent)} disabled={updatingEventId === selectedEvent.id || !permissions.can_edit}>Edit Details</button>
-                        <button type="button" className="danger" onClick={handleDeleteEvent} disabled={!permissions.can_delete}>Delete</button>
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-
-                <section className="ev-profile-details ev-unified-details">
-                  <h4>Event Details</h4>
-                  <div className="ev-profile-detail-grid">
-                    <div><span>Name</span><strong>{selectedEvent.title}</strong></div>
-                    <div><span>Status</span><strong>{toUiStatus(selectedEvent.status)}</strong></div>
-                    <div><span>Type</span><strong>{selectedEvent.type}</strong></div>
-                    <div><span>Start Date</span><strong>{formatDate(selectedEvent.startEventDate)}</strong></div>
-                    <div><span>Start Time</span><strong>{formatTime(selectedEvent.startTime)}</strong></div>
-                    <div><span>End Time</span><strong>{formatTime(selectedEvent.endTime)}</strong></div>
-                    <div><span>End Date</span><strong>{formatDate(selectedEvent.endEventDate)}</strong></div>
-                    <div><span>Location</span><strong>{selectedEvent.location || "-"}</strong></div>
-                    <div className="ev-detail-span-2"><span>Description</span><strong>{selectedEvent.description || "No description added."}</strong></div>
-                    <div className="ev-detail-span-2">
-                      <span>Total Attachments</span>
-                      <strong>{selectedAttachmentMeta.count}</strong>
-                    </div>
-                    <div>
-                      <span>Total Size</span>
-                      <strong>{formatAttachmentSize(selectedEvent.size) || formatAttachmentSize(selectedAttachmentMeta.totalSizeKb) || "0 KB"}</strong>
-                    </div>
-                  </div>
-                </section>
-              </article>
-            ) : null}
-          </section>
-        </section>
-      ) : null}
-
-      {!isFormRoute && !loading && !isMobileLayout ? (
-        <section className="ev-profile-layout">
-          {showListPane ? (
-          <aside className="ev-left-panel">
-            <div className="ev-left-head">
-              <div className="ev-left-head-copy">
-                <h3>All Events</h3>
-              </div>
-              <span className="ev-left-count">{events.length}</span>
-            </div>
-            <div className="ev-left-total-size">
-              <span>Total Size</span>
-              <strong>{formatAttachmentSize(totalEventsSizeKb) || "0 KB"}</strong>
-            </div>
-
-            <div className="ev-tabs">
-              <button type="button" className={`ev-tab ${statusTab === "past" ? "active" : ""}`} onClick={() => setStatusTab("past")}>
-                <span>Past</span><b>{pastEvents.length}</b>
-              </button>
-              <button type="button" className={`ev-tab ${statusTab === "current" ? "active" : ""}`} onClick={() => setStatusTab("current")}>
-                <span>Current</span><b>{currentEvents.length}</b>
-              </button>
-              <button type="button" className={`ev-tab ${statusTab === "upcoming" ? "active" : ""}`} onClick={() => setStatusTab("upcoming")}>
-                <span>Upcoming</span><b>{upcomingEvents.length}</b>
-              </button>
-            </div>
-
-            <div className="ev-status-summary">
-              <button type="button" className={`ev-status-summary-item active ${statusFilter === "active" ? "selected" : ""}`} onClick={() => setStatusFilter((prev) => (prev === "active" ? "all" : "active"))}>
-                <span>Active</span><b>{filteredStatusCounts.active}</b>
-              </button>
-              <button type="button" className={`ev-status-summary-item paused ${statusFilter === "paused" ? "selected" : ""}`} onClick={() => setStatusFilter((prev) => (prev === "paused" ? "all" : "paused"))}>
-                <span>Paused</span><b>{filteredStatusCounts.paused}</b>
-              </button>
-            </div>
-
-            <label className="noticeboard-search-box">
-              <Search size={16} />
-              <input placeholder="Search event..." value={listSearch} onChange={(event) => setListSearch(event.target.value)} />
-            </label>
-
-            <label className="ev-inline-field ev-sort-block">
-              <span>Sort By</span>
-              <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
-                {SORT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
                 ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              className="ev-add-btn ev-inline-add-btn"
-              onClick={() => navigate("/quick-access/events/create_event", { state: routeState })}
-              disabled={!permissions.can_add}
-              title={!permissions.can_add ? "You do not have add access for events" : ""}
-            >
-              Add Event
-            </button>
+              </div>
+            </div>
 
-            <div className="ev-left-list">
-              {filteredEvents.length === 0 ? (
-                <div className="ev-empty">Not found</div>
-              ) : null}
-              {paginatedEvents.map((event) => (
-                <button
-                  key={event.id}
-                  className={`ev-left-item ${(routeSelectedEventId || eventId || selectedEventId) === event.id ? "active" : ""}`}
-                  onClick={() => {
-                    setSelectedEventId(event.id);
-                    navigate("/quick-access/events", {
-                      replace: true,
-                      state: { selectedEventId: event.id, trustId }
-                    });
-                  }}
-                  type="button"
-                >
-                  <div className="ev-left-avatar">{String(event?.title || "E").trim().charAt(0).toUpperCase()}</div>
-                  <div className="ev-left-item-body">
-                    <div className="ev-left-item-title">{event.title}</div>
-                    <div className="ev-left-item-sub">{formatDate(event.startEventDate)}</div>
+            <div className="nb3-group">
+              <span className="nb3-group-label">Status</span>
+              <div className="nb3-seg" role="tablist" aria-label="Status">
+                {[
+                  { key: "all", label: "All", count: baseFilteredEvents.length },
+                  { key: "active", label: "Active", count: filteredStatusCounts.active },
+                  { key: "paused", label: "Paused", count: filteredStatusCounts.paused }
+                ].map((tab) => (
+                  <button key={tab.key} type="button" role="tab" aria-selected={statusFilter === tab.key} className={statusFilter === tab.key ? "on" : ""} onClick={() => setStatusFilter(tab.key)}>
+                    {tab.label} <em>{tab.count}</em>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {isMobileLayout ? (
+              <>
+                <label className="nb3-search wide">
+                  <Search size={16} />
+                  <input type="search" placeholder="Search event" value={listSearch} onChange={(event) => setListSearch(event.target.value)} />
+                </label>
+                <div className="nb3-tools">
+                  <div className="nb3-sort">
+                    <EventsSortSelect value={sortBy} onChange={setSortBy} />
                   </div>
-                </button>
-              ))}
+                  <button type="button" className="nb3-add-btn" style={ev3BtnStyle} onClick={() => navigate("/quick-access/events/create_event", { state: routeState })} disabled={!permissions.can_add}>
+                    <Plus size={14} />
+                    Add event
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="nb3-filter-row">
+                <label className="nb3-search">
+                  <Search size={14} />
+                  <input type="search" placeholder="Search event" value={listSearch} onChange={(event) => setListSearch(event.target.value)} />
+                </label>
+                <div className="nb3-sort">
+                  <EventsSortSelect value={sortBy} onChange={setSortBy} />
+                </div>
+              </div>
+            )}
+
+            <div className="nb3-list">
+              {error ? <p className="nb3-error">{error}</p> : null}
+              {!error && filteredEvents.length === 0 ? <p className="nb3-empty">No events found.</p> : null}
+              {paginatedEvents.map((event, index) => {
+                const paused = toUiStatus(event?.status) === "paused";
+                const tone = ["beige", "green", "blue"][index % 3];
+                return (
+                  <button
+                    key={event.id}
+                    type="button"
+                    className={!isMobileLayout && selectedEvent?.id === event.id ? "nb3-item active" : "nb3-item"}
+                    onClick={() => {
+                      setSelectedEventId(event.id);
+                      navigate("/quick-access/events", { replace: true, state: { selectedEventId: event.id, trustId } });
+                    }}
+                  >
+                    <span className={`nb3-letter ${tone}`}>{String(event?.title || "E").trim().charAt(0).toUpperCase()}</span>
+                    <span className="nb3-item-copy">
+                      <strong>{event.title}</strong>
+                      <small>
+                        {isMobileLayout
+                          ? `${formatDate(event.startEventDate)} · ${eventWhenLabel(event, nowTimestamp)}`
+                          : `${formatDate(event.startEventDate)}${event.startTime ? `, ${formatTime(event.startTime)}` : ""}`}
+                      </small>
+                    </span>
+                    <span className={paused ? "nb3-pill paused" : "nb3-pill live"}>{paused ? "Paused" : "Active"}</span>
+                    {isMobileLayout ? <ChevronRight size={16} className="nb3-chev" /> : null}
+                  </button>
+                );
+              })}
             </div>
 
             {filteredEvents.length > 0 ? (
-              <div className="ev-left-pagination">
-                <button type="button" onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))} disabled={currentPage === 1}>Prev</button>
-                <span>Page {currentPage} / {totalPages}</span>
-                <button type="button" onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))} disabled={currentPage === totalPages}>Next</button>
+              <div className="nb3-pager">
+                <button type="button" disabled={currentPage === 1} onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}>
+                  ‹ Prev
+                </button>
+                <span>
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button type="button" disabled={currentPage === totalPages} onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}>
+                  Next ›
+                </button>
               </div>
             ) : null}
           </aside>
           ) : null}
 
-          {showDetailPane ? (
-          <section className="ev-right-panel">
-            {showDetailScreen ? (
-              <button type="button" className="ev-mobile-back" onClick={goToEventsList}>
-                <ArrowLeft size={16} />
-                <span>Back to events</span>
+          {!isMobileLayout || showMobileDetailScreen ? (
+          <div className="nb3-main">
+            {isMobileLayout ? (
+              <button type="button" className="nb3-back-link" onClick={goToEventsList}>
+                <ChevronLeft size={15} />
+                Back to events
               </button>
             ) : null}
-            {detailLoading ? <div className="ev-empty">Loading event details...</div> : null}
-            {!detailLoading && detailError ? <div className="ev-error">{detailError}</div> : null}
-            {!detailLoading && !detailError && !selectedEvent ? <div className="ev-empty">Select an event to view details.</div> : null}
-
+            {detailLoading ? <div className="nb3-card nb3-empty">Loading event details...</div> : null}
+            {!detailLoading && detailError ? <div className="nb3-card nb3-error">{detailError}</div> : null}
+            {!detailLoading && !detailError && !selectedEvent ? <div className="nb3-card nb3-empty">Select an event to view details.</div> : null}
             {!detailLoading && selectedEvent ? (
-              <article className="ev-unified-card">
-                <div className="ev-profile-hero ev-unified-hero">
-                  <div className="ev-profile-hero-left">
-                    <div className="ev-profile-avatar">{String(selectedEvent?.title || "E").trim().charAt(0).toUpperCase()}</div>
-                    <div>
-                      <h3>{selectedEvent.title}</h3>
-                      <div className="ev-profile-hero-actions">
-                        <span className={`ev-chip ${toUiStatus(selectedEvent.status) === "paused" ? "inactive" : ""}`}>{toUiStatus(selectedEvent.status)}</span>
-                        <button className="ev-secondary-btn" type="button" onClick={() => setPreviewEvent(selectedEvent)}>
-                          View Details
-                        </button>
-                      </div>
+              <>
+                <section className="nb3-hero">
+                  <span className="nb3-hero-avatar">{String(selectedEvent?.title || "E").trim().charAt(0).toUpperCase()}</span>
+                  <div className="nb3-hero-copy">
+                    <h3>{selectedEvent.title}</h3>
+                    <div className="nb3-chips">
+                      <span className={selectedEventPaused ? "nb3-chip paused" : "nb3-chip live"}>
+                        <i />
+                        {selectedEventPaused ? "Paused" : "Active"}
+                      </span>
+                      <span className="nb3-chip">{eventWhenLabel(selectedEvent, nowTimestamp)}</span>
                     </div>
                   </div>
-                  <div className="ev-card-menu-wrap">
-                    <button
-                      type="button"
-                      className="ev-card-menu-btn"
-                      title="Edit"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setActiveEventMenuId((prev) => (prev === selectedEvent.id ? "" : selectedEvent.id));
-                      }}
-                      disabled={!permissions.can_edit && !permissions.can_delete}
-                    >
-                      <Pencil size={15} />
+                  <div className="nb3-hero-actions">
+                    <button type="button" className="nb3-btn light" onClick={() => handleToggleStatus(selectedEvent)} disabled={updatingEventId === selectedEvent.id || !permissions.can_edit}>
+                      {selectedEventPaused ? "Activate" : "Pause"}
                     </button>
-                    {activeEventMenuId === selectedEvent.id ? (
-                      <div className="ev-card-menu">
-                        <button type="button" onClick={() => handleEditEventDetails(selectedEvent)} disabled={updatingEventId === selectedEvent.id || !permissions.can_edit}>Edit Details</button>
-                        <button type="button" className="danger" onClick={() => handleDeleteEvent(selectedEvent)} disabled={updatingEventId === selectedEvent.id || !permissions.can_delete}>Delete</button>
-                      </div>
-                    ) : null}
+                    <button type="button" className="nb3-btn primary" style={ev3BtnStyle} onClick={() => handleEditEventDetails(selectedEvent)} disabled={updatingEventId === selectedEvent.id || !permissions.can_edit}>
+                      <Pencil size={13} />
+                      Edit
+                    </button>
+                    <button type="button" className="nb3-btn danger" onClick={() => handleDeleteEvent(selectedEvent)} disabled={updatingEventId === selectedEvent.id || !permissions.can_delete} aria-label="Delete event">
+                      <Trash2 size={14} />
+                    </button>
                   </div>
-                </div>
+                </section>
 
-                <div className="ev-profile-details ev-unified-details">
-                  <div className="ev-profile-details-head">
-                    <h3>Event Details</h3>
+                <section className="nb3-card">
+                  <div className="nb3-card-head">
+                    <span className="nb3-card-icon blue">
+                      <FileText size={15} />
+                    </span>
+                    <h4>Event details</h4>
                   </div>
-                  <div className="ev-profile-detail-grid">
-                    <div><span>Name</span><strong>{selectedEvent.title || "-"}</strong></div>
-                    <div><span>Status</span><strong>{toUiStatus(selectedEvent.status)}</strong></div>
-                    <div><span>Type</span><strong>{formatTypeLabel(selectedEvent.type)}</strong></div>
-                    <div><span>Start Date</span><strong>{formatDate(selectedEvent.startEventDate)}</strong></div>
-                    <div><span>Start Time</span><strong>{formatTime(selectedEvent.startTime)}</strong></div>
-                    <div><span>End Time</span><strong>{formatTime(selectedEvent.endTime)}</strong></div>
-                    <div><span>End Date</span><strong>{formatDate(selectedEvent.endEventDate)}</strong></div>
-                    <div><span>Location</span><strong>{selectedEvent.location || "-"}</strong></div>
-                    <div className="ev-detail-span-2"><span>Description</span><strong>{selectedEvent.description || "No description added."}</strong></div>
-                    <div><span>Total Attachments</span><strong>{selectedAttachmentMeta.count}</strong></div>
-                    <div><span>Total Size</span><strong>{formatAttachmentSize(selectedEvent.size) || formatAttachmentSize(selectedAttachmentMeta.totalSizeKb) || "0 KB"}</strong></div>
-                    <div className="ev-detail-span-2">
-                      <span>Image Preview</span>
-                      {selectedAttachmentMeta.images.length > 0 ? (
-                        <div className="ev-attachment-preview-list">
-                          {selectedAttachmentMeta.images.map((item, index) => (
-                            <button
-                              key={`${item.value}-${index}`}
-                              type="button"
-                              className="ev-attachment-preview-btn"
-                              onClick={() => setPreviewImage({ src: item.value, alt: item.name || "Event attachment preview" })}
-                            >
-                              <img src={item.value} alt={item.name || "Event attachment preview"} className="ev-attachment-preview-thumb" />
-                              {item.sizeKb ? <span className="ev-attachment-size">{formatAttachmentSize(item.sizeKb)}</span> : null}
-                            </button>
-                          ))}
-                        </div>
-                      ) : (
-                        <strong>-</strong>
-                      )}
+                  <div className="nb3-details">
+                    <div className="nb3-detail">
+                      <span>Start date</span>
+                      <strong>{formatDate(selectedEvent.startEventDate)}</strong>
                     </div>
-                    {selectedDocumentAttachments.length > 0 ? (
-                      <div className="ev-detail-span-2">
-                        <span>Other Attachments</span>
-                        <div className="ev-document-list">
-                          {selectedDocumentAttachments.map((item, index) => (
-                            <button
-                              key={`${item.value}-${index}`}
-                              type="button"
-                            className="ev-document-card"
-                            onClick={() => window.open(item.value, "_blank", "noopener,noreferrer")}
-                          >
-                            <Paperclip size={16} />
-                            <div className="ev-document-copy">
-                              <strong>{item.name || "Document"}</strong>
-                              <span>{item.isPdf ? "PDF attachment" : item.isDoc ? "DOC / DOCX attachment" : "Attachment"}</span>
+                    <div className="nb3-detail">
+                      <span>End date</span>
+                      <strong>{selectedEvent.endEventDate ? formatDate(selectedEvent.endEventDate) : "–"}</strong>
+                    </div>
+                    <div className="nb3-detail">
+                      <span>Starts at</span>
+                      <strong>{selectedEvent.startTime ? formatTime(selectedEvent.startTime) : "–"}</strong>
+                    </div>
+                    <div className="nb3-detail">
+                      <span>Ends at</span>
+                      <strong>{selectedEvent.endTime ? formatTime(selectedEvent.endTime) : "–"}</strong>
+                    </div>
+                    <div className="nb3-detail">
+                      <span>Location</span>
+                      <strong>{selectedEvent.location || "–"}</strong>
+                    </div>
+                    <div className="nb3-detail">
+                      <span>Description</span>
+                      <p className={selectedEvent.description ? "" : "empty"}>{selectedEvent.description || "No description added."}</p>
+                    </div>
+                  </div>
+
+                  {selectedAttachmentItems.length > 0 ? (
+                    <div className="nb3-subcard">
+                      <div className="nb3-card-head">
+                        <span className="nb3-card-icon teal">
+                          <Paperclip size={15} />
+                        </span>
+                        <h4>Attachments</h4>
+                        <em className="nb3-card-meta">
+                          {selectedAttachmentItems.length} {selectedAttachmentItems.length === 1 ? "file" : "files"}
+                          {(selectedEvent.size || selectedAttachmentMeta.totalSizeKb) ? ` · ${formatAttachmentSize(selectedEvent.size || selectedAttachmentMeta.totalSizeKb)}` : ""}
+                        </em>
+                      </div>
+                      <div className="nb3-files">
+                        {selectedAttachmentItems.map((item, index) => {
+                          const src = item.previewUrl || item.url || item.value;
+                          const imageNo = item.isImage ? selectedAttachmentItems.slice(0, index + 1).filter((entry) => entry.isImage).length : 0;
+                          return (
+                            <div key={`${item.value}-${index}`} className="nb3-file">
+                              <div className="nb3-file-thumb">
+                                {item.isImage && src ? (
+                                  <img src={src} alt="" loading="lazy" decoding="async" />
+                                ) : (
+                                  <>
+                                    <Paperclip size={22} />
+                                    <span>{item.isPdf ? "PDF" : "File"}</span>
+                                  </>
+                                )}
+                              </div>
+                              {item.isImage ? <strong>{`Photo ${imageNo}`}</strong> : <strong title={item.name}>{item.name || "Document"}</strong>}
+                              {item.sizeKb ? <small>{formatAttachmentSize(item.sizeKb)}</small> : null}
+                              <button
+                                type="button"
+                                onClick={() => (item.isImage ? setPreviewImage({ src, sizeKb: item.sizeKb, alt: "Photo" }) : window.open(item.value || item.url, "_blank", "noopener,noreferrer"))}
+                              >
+                                Open
+                              </button>
                             </div>
-                            {item.sizeKb ? <span className="ev-document-size">{formatAttachmentSize(item.sizeKb)}</span> : null}
-                          </button>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   ) : null}
-                  </div>
-                </div>
-              </article>
+                </section>
+              </>
             ) : null}
-          </section>
+          </div>
           ) : null}
-        </section>
+        </div>
       ) : null}
 
       {previewEvent ? (
@@ -1446,15 +1354,28 @@ export default function EventsWorkspace() {
       ) : null}
 
       {previewImage ? (
-        <div className="ev-preview-backdrop" onClick={() => setPreviewImage(null)}>
-          <article className="ev-image-lightbox" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-label="Image preview">
-            <button type="button" className="ev-preview-close" onClick={() => setPreviewImage(null)}>
-              <X size={16} />
-              <span>Close</span>
-            </button>
-            <div className="ev-image-lightbox-title">{previewImage.alt || "Image preview"}</div>
-            <img src={previewImage.src} alt={previewImage.alt || "Event attachment preview"} className="ev-image-lightbox-img" />
-          </article>
+        <div className="nb4-overlay" role="dialog" aria-modal="true" aria-label="Photo preview" onClick={() => setPreviewImage(null)}>
+          <div className="nb4-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="nb4-head">
+              <span className="nb4-head-icon" aria-hidden="true">
+                <ImageIcon size={16} />
+              </span>
+              <div className="nb4-head-copy">
+                <strong>Photo</strong>
+                <small>{previewImage.sizeKb ? `Image \u00b7 ${formatAttachmentSize(previewImage.sizeKb)}` : "Image"}</small>
+              </div>
+              <a className="nb4-btn" href={previewImage.src} download="photo" target="_blank" rel="noopener noreferrer">
+                <Download size={14} />
+                Download
+              </a>
+              <button type="button" className="nb4-close" onClick={() => setPreviewImage(null)} aria-label="Close photo preview">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="nb4-body">
+              <img src={previewImage.src} alt="Photo preview" />
+            </div>
+          </div>
         </div>
       ) : null}
     </section>

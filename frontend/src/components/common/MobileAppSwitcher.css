@@ -1,0 +1,23 @@
+.mas-pill { display: none; }
+
+@media (max-width: 900px) {
+  .mas-pill {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    margin: 0 0 12px;
+    padding: 14px 16px;
+    border: 1px solid #d9e3f7;
+    border-radius: 16px;
+    background: #e8eefc;
+    color: #1e1b4b;
+    font: inherit;
+    font-family: "Plus Jakarta Sans", "Segoe UI", sans-serif;
+    font-size: 0.95rem;
+    cursor: pointer;
+  }
+  .mas-pill strong { font-weight: 800; }
+  .mas-pill svg { color: #57534e; flex: none; }
+}

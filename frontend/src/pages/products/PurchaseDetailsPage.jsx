@@ -7,7 +7,7 @@ import {
   Eye,
   Heart,
   HeartOff,
-  House,
+  Menu,
   Pencil,
   Plus,
   Receipt,
@@ -24,6 +24,7 @@ import { api } from "../../lib/apiClient";
 import { usePermissions } from "../../context/PermissionsContext";
 import "./ProductsPage.css";
 import "./PurchaseDetailsPage.css";
+import { goBack } from "../../utils/navigation";
 
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 
@@ -980,7 +981,7 @@ function PurchaseDetailsPage() {
             type="button"
             className="module-page-back products-back-btn"
             aria-label="Back to products"
-            onClick={() => navigate("/products")}
+            onClick={() => goBack(navigate, "/products")}
           >
             <ArrowLeft size={16} />
             <span>Back</span>
@@ -990,7 +991,7 @@ function PurchaseDetailsPage() {
             <p>Search a member's purchases, invoices, payments and subscriptions.</p>
           </div>
           <button type="button" className="products-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
-            <House size={18} />
+            <Menu size={18} />
           </button>
         </div>
       )}

@@ -1,4 +1,4 @@
-.page-shell {
+﻿.page-shell {
   height: 100dvh;
   display: grid;
   grid-template-columns: 280px 1fr;
@@ -17,22 +17,30 @@
   position: sticky;
   top: 0;
   height: 100dvh;
+  overflow: hidden;
+}
+
+.sidebar-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #c7ad8c transparent;
 }
 
-.sidebar::-webkit-scrollbar {
+.sidebar-scroll::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
-.sidebar::-webkit-scrollbar-thumb {
+.sidebar-scroll::-webkit-scrollbar-thumb {
   background: #c7ad8c;
   border-radius: 999px;
 }
 
-.sidebar::-webkit-scrollbar-track {
+.sidebar-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
 
@@ -86,81 +94,6 @@
   flex: 1;
 }
 
-.brand-privacy-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 4px 14px;
-  padding: 8px 10px;
-  border: 1px solid rgba(168, 138, 102, 0.22);
-  border-radius: 12px;
-  background: rgba(255, 253, 249, 0.7);
-  position: relative;
-  z-index: 1;
-}
-
-.brand-privacy-toggle-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.brand-privacy-word {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.4px;
-  color: #c2ab8f;
-  transition: color 0.2s ease;
-}
-
-.brand-privacy-word.active {
-  color: #6b4f34;
-}
-
-.brand-privacy-toggle {
-  width: 38px;
-  height: 22px;
-  border: none;
-  border-radius: 999px;
-  background: #d5d8dc;
-  display: flex;
-  align-items: center;
-  padding: 3px;
-  justify-content: flex-start;
-  cursor: pointer;
-  transition: background 0.2s ease, box-shadow 0.2s ease;
-  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.08);
-  flex-shrink: 0;
-}
-
-.brand-privacy-toggle.on {
-  background: linear-gradient(135deg, #34d399 0%, #16a34a 100%);
-}
-
-.brand-privacy-toggle:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.brand-privacy-toggle:focus-visible {
-  outline: 3px solid rgba(37, 99, 235, 0.24);
-  outline-offset: 2px;
-}
-
-.brand-privacy-toggle-knob {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
-  transform: translateX(0);
-  transition: transform 0.2s ease;
-}
-
-.brand-privacy-toggle.on .brand-privacy-toggle-knob {
-  transform: translateX(16px);
-}
-
 .menu-label {
   margin: 6px 10px 10px;
   font-size: 11px;
@@ -212,6 +145,72 @@
 .sidebar-link.active .nav-icon {
   background: #d8b98f;
   color: #5b351b;
+}
+
+.sidebar-nav-item {
+  display: grid;
+}
+
+.sidebar-link-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sidebar-link-row .sidebar-link {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sidebar-expand-btn {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border: none;
+  background: transparent;
+  color: #9c7852;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.sidebar-expand-btn svg {
+  transition: transform 0.18s ease;
+}
+
+.sidebar-expand-btn.open svg {
+  transform: rotate(180deg);
+}
+
+.sidebar-expand-btn:hover {
+  background: #efe3d2;
+  color: #20160f;
+}
+
+.sidebar-submenu {
+  display: grid;
+  gap: 2px;
+  padding: 2px 0 2px 39px;
+}
+
+.sidebar-sublink {
+  text-decoration: none;
+  color: #7a6248;
+  font-size: 11.5px;
+  font-weight: 500;
+  border-radius: 10px;
+  padding: 7px 10px;
+}
+
+.sidebar-sublink:hover {
+  background: #efe3d2;
+  color: #20160f;
+}
+
+.sidebar-sublink.active {
+  background: #ead7bf;
+  color: #3a2414;
 }
 
 .sidebar-actions {
@@ -274,7 +273,8 @@
   margin: 0;
   font-size: clamp(1.47rem, 2.1vw, 1.95rem);
   color: #20160f;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: inherit;
+  font-weight: 700;
 }
 
 .page-shell-main {
@@ -386,7 +386,7 @@
   .page-shell-header {
     padding: 12px 14px;
     display: grid;
-    grid-template-columns: 38px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 38px;
     align-items: start;
     gap: 10px;
   }
@@ -402,12 +402,12 @@
     width: 38px;
     height: 38px;
     flex-shrink: 0;
-    grid-column: 1;
+    grid-column: 2;
     grid-row: 1;
   }
 
   .page-shell-header > :not(.mobile-menu-btn) {
-    grid-column: 2;
+    grid-column: 1;
     min-width: 0;
   }
 
@@ -458,6 +458,20 @@
   .sidebar-link {
     padding: 10px 12px;
     font-size: 14px;
+  }
+
+  .sidebar-expand-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .sidebar-submenu {
+    padding-left: 46px;
+  }
+
+  .sidebar-sublink {
+    font-size: 13px;
+    padding: 9px 12px;
   }
 
   .action-btn {
@@ -515,5 +529,104 @@
 
   .menu-label {
     margin: 6px 8px 10px;
+  }
+}
+
+/* ---- Mobile topbar for module pages: back arrow | centered title | sidebar button ---- */
+.module-page-menu {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .page-shell-header .module-page-header {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .page-shell-header .module-page-header > .module-page-back {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    box-shadow: none;
+    color: #1f2937;
+  }
+
+  .page-shell-header .module-page-header > .module-page-copy {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    text-align: center;
+  }
+
+  .page-shell-header .module-page-header .module-page-copy h2 {
+    margin: 0;
+    overflow: hidden;
+    font-size: 1.15rem;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .page-shell-header .module-page-header .module-page-copy p {
+    display: none;
+  }
+
+  .page-shell-header .module-page-header > .module-page-menu,
+  .page-shell-header .module-page-header > button[aria-label="Open sidebar"] {
+    display: inline-flex !important;
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    border: 1px solid #d6bd9d;
+    border-radius: 10px;
+    background: #f7efe4;
+    color: #8b5a2b;
+    cursor: pointer;
+  }
+
+  /* Any extra header actions (Save, Create, ...) drop onto their own row. */
+  .page-shell-header .module-page-header > :not(.module-page-back):not(.module-page-copy):not(.module-page-menu):not([aria-label="Open sidebar"]) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* Main sections keep the plain title on desktop; back / sidebar buttons are for phones. */
+@media (min-width: 901px) {
+  .page-shell-header .root-topbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page-shell-header .root-topbar .module-page-back {
+    display: none;
+  }
+
+  .page-shell-header .root-topbar .module-page-copy h2 {
+    font-size: 1.65rem;
+  }
+}
+
+/* Desktop only: 40x40 round back buttons on every page (mobile keeps its own shape). */
+@media (min-width: 901px) {
+  .page-shell-header .module-page-back {
+    width: 40px !important;
+    min-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    border-radius: 50% !important;
   }
 }

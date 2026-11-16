@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { developerLogin } from "../../services/authService";
 import { safeSetItem } from "../../utils/safeStorage";
 import CodeInput from "./CodeInput";
-import { routeAfterLoginTrust } from "./postLoginTrustRouting";
+import { completeLoginAndNavigate } from "./postLoginTrustRouting";
 import "./VerifyOtpPage.css";
 
 function SecretCodePage() {
@@ -20,24 +20,24 @@ function SecretCodePage() {
     setError("");
     try {
       const data = await developerLogin(identifier, developerCode);
-      safeSetItem("sessionToken", data.sessionToken);
-      safeSetItem("userEmail", data.email || "");
-      const nextIdentifier = data.identifier || identifier;
-      const nextUserId = data.userId || "";
-      safeSetItem("loginIdentifier", nextIdentifier);
-      safeSetItem("userId", nextUserId);
       safeSetItem("isDeveloperLogin", "true");
       localStorage.removeItem("userTrusts");
       localStorage.removeItem("selectedTrust");
       localStorage.removeItem("trustId");
-      const routed = await routeAfterLoginTrust({
-        userId: nextUserId,
-        identifier: nextIdentifier,
-        navigate
-      });
-      if (!routed) {
-        navigate("/auth/select-trust", { state: { identifier: nextIdentifier } });
+
+      if (data.requiresTrustSelection) {
+        navigate("/auth/select-trust", {
+          replace: true,
+          state: {
+            identifier: data.identifier || identifier,
+            trusts: data.trusts || [],
+            loginChallenge: data.loginChallenge
+          }
+        });
+        return;
       }
+
+      await completeLoginAndNavigate({ data, navigate });
     } catch (err) {
       setError(err.message || "Secret code login failed");
     } finally {

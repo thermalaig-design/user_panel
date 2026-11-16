@@ -297,6 +297,7 @@ function mapTrustPanelFeatureRow(feature = {}) {
     display_option: feature.display_option ?? feature.displayOption ?? null,
     default_display: feature.default_display ?? feature.defaultDisplay ?? null,
     display_in_app: feature.display_in_app ?? feature.displayInApp ?? null,
+    display_feature: feature.display_feature ?? feature.displayFeature ?? null,
     is_enabled: feature.is_enabled ?? feature.isEnabled ?? null
   };
 }
@@ -314,6 +315,8 @@ function mapTrustPanelRow(row = {}) {
     whatsapp_link: row.whatsapp_link ?? row.whatsappLink ?? "",
     linkedin_link: row.linkedin_link ?? row.linkedinLink ?? "",
     youtube_url: row.youtube_url ?? row.youtubeUrl ?? "",
+    terms_and_conditions: row.terms_content ?? row.termsContent ?? "",
+    privacy_policy: row.privacy_content ?? row.privacyContent ?? "",
     features: Array.isArray(row.features) ? row.features.map(mapTrustPanelFeatureRow) : []
   };
 }
@@ -418,4 +421,155 @@ export async function updateTrustFeatureFlags(trustId = "", features = []) {
   if (!row) throw new Error("Trust not found");
 
   return mapTrustPanelRow(row);
+}
+
+// Terms-only update (Settings > Terms and Policies) — same minimal-payload
+// pattern as updateTrustFeatureFlags, no need to resend name/socials.
+export async function updateTrustTermsAndConditions(trustId = "", termsAndConditions = "") {
+  const normalizedTrustId = String(trustId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+
+  const { data, error } = await supabaseAdmin.rpc("manage_user_panel_by_trust_details", {
+    p_action: "update",
+    p_trust_id: normalizedTrustId,
+    p_terms_content: String(termsAndConditions || "").trim()
+  });
+
+  if (error) throw new Error(error.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error("Trust not found");
+
+  return mapTrustPanelRow(row);
+}
+
+// Privacy-policy-only update (Settings > Terms and Policies) — same
+// minimal-payload pattern as updateTrustTermsAndConditions.
+export async function updateTrustPrivacyPolicy(trustId = "", privacyPolicy = "") {
+  const normalizedTrustId = String(trustId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+
+  const { data, error } = await supabaseAdmin.rpc("manage_user_panel_by_trust_details", {
+    p_action: "update",
+    p_trust_id: normalizedTrustId,
+    p_privacy_content: String(privacyPolicy || "").trim()
+  });
+
+  if (error) throw new Error(error.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error("Trust not found");
+
+  return mapTrustPanelRow(row);
+}
+
+function mapCustomThemeRow(theme = {}) {
+  return {
+    id: theme.id ?? "",
+    name: theme.name ?? "",
+    description: theme.description ?? "",
+    template_key: theme.template_key ?? "",
+    trust_id: theme.trust_id ?? "",
+    theme_config: theme.theme_config && typeof theme.theme_config === "object" ? theme.theme_config : {},
+    home_layout: Array.isArray(theme.home_layout) ? theme.home_layout : [],
+    home_layout_modes: theme.home_layout_modes && typeof theme.home_layout_modes === "object" ? theme.home_layout_modes : {},
+    animations: theme.animations && typeof theme.animations === "object" ? theme.animations : {},
+    custom_css: theme.custom_css ?? "",
+    created_at: theme.created_at ?? null,
+    updated_at: theme.updated_at ?? null,
+    is_mine: Boolean(theme.is_mine),
+    is_applied: Boolean(theme.is_applied)
+  };
+}
+
+function buildCustomThemeRpcPayload({ name, description, templateKey, themeConfig, homeLayout, homeLayoutModes, animations, customCss }) {
+  return {
+    p_theme_name: String(name || "").trim(),
+    p_theme_description: String(description || "").trim(),
+    p_template_key: String(templateKey || "").trim(),
+    p_theme_config: themeConfig && typeof themeConfig === "object" ? themeConfig : {},
+    p_home_layout: Array.isArray(homeLayout) ? homeLayout : [],
+    p_home_layout_modes: homeLayoutModes && typeof homeLayoutModes === "object" ? homeLayoutModes : {},
+    p_animations: animations && typeof animations === "object" ? animations : {},
+    p_custom_css: String(customCss || "")
+  };
+}
+
+// Custom theme create (Settings > Theme > Create Theme) — RPC auto-generates
+// the theme id, so it's never sent in the request.
+export async function createCustomTheme(trustId = "", payload = {}) {
+  const normalizedTrustId = String(trustId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+  if (!String(payload.name || "").trim()) throw new Error("Theme name is required");
+
+  const { data, error } = await supabaseAdmin.rpc("manage_user_panel_by_trust_details", {
+    p_action: "theme_create",
+    p_trust_id: normalizedTrustId,
+    ...buildCustomThemeRpcPayload(payload)
+  });
+
+  if (error) throw new Error(error.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.theme_data) throw new Error("Unable to create theme");
+
+  return mapCustomThemeRow(row.theme_data);
+}
+
+// Lists every custom theme visible to this trust (its own + shared/Setu ones),
+// each already flagged with is_mine/is_applied by the RPC.
+export async function listCustomThemes(trustId = "") {
+  const normalizedTrustId = String(trustId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+
+  const { data, error } = await supabaseAdmin.rpc("manage_user_panel_by_trust_details", {
+    p_action: "theme_view",
+    p_trust_id: normalizedTrustId
+  });
+
+  if (error) throw new Error(error.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  const themes = Array.isArray(row?.theme_data) ? row.theme_data : [];
+
+  return themes.map(mapCustomThemeRow);
+}
+
+export async function getCustomTheme(trustId = "", themeId = "") {
+  const normalizedTrustId = String(trustId || "").trim();
+  const normalizedThemeId = String(themeId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+  if (!normalizedThemeId) throw new Error("Theme id is required");
+
+  const { data, error } = await supabaseAdmin.rpc("manage_user_panel_by_trust_details", {
+    p_action: "theme_view",
+    p_trust_id: normalizedTrustId,
+    p_theme_id: normalizedThemeId
+  });
+
+  if (error) throw new Error(error.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.theme_data) throw new Error("Theme not found");
+
+  return mapCustomThemeRow(row.theme_data);
+}
+
+// Update only succeeds for a theme this trust owns — the RPC checks
+// ownership itself (p_trust_id vs the theme's trust_id) and errors out for
+// someone else's theme rather than silently no-op'ing.
+export async function updateCustomTheme(trustId = "", themeId = "", payload = {}) {
+  const normalizedTrustId = String(trustId || "").trim();
+  const normalizedThemeId = String(themeId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+  if (!normalizedThemeId) throw new Error("Theme id is required");
+  if (!String(payload.name || "").trim()) throw new Error("Theme name is required");
+
+  const { data, error } = await supabaseAdmin.rpc("manage_user_panel_by_trust_details", {
+    p_action: "theme_update",
+    p_trust_id: normalizedTrustId,
+    p_theme_id: normalizedThemeId,
+    ...buildCustomThemeRpcPayload(payload)
+  });
+
+  if (error) throw new Error(error.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.theme_data) throw new Error("Unable to update theme");
+
+  return mapCustomThemeRow(row.theme_data);
 }

@@ -1,57 +1,37 @@
 import { ArrowRight, Search } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { fetchTrusts, getTrustsCacheKey } from "../../services/trustService";
-import { peekCachedQuery } from "../../utils/responseCache";
-import { selectTrustAndNavigate } from "./postLoginTrustRouting";
+import { useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { activateTrust, selectTrustForLogin } from "../../services/authService";
+import { completeLoginAndNavigate, completeTrustSwitchAndNavigate } from "./postLoginTrustRouting";
+import PageLoader from "../../components/common/PageLoader";
 import "./SelectTrustPage.css";
+
+// Normalizes the login_to_userpanel RPC's Trust-list shape
+// ({ trust_id, trust_name, user_id }) into the { id, name } shape the
+// existing trust-card markup below expects.
+function normalizeTrust(trust) {
+  return {
+    id: trust?.trust_id || trust?.id || "",
+    name: trust?.trust_name || trust?.name || "Unnamed App",
+    note: trust?.note || ""
+  };
+}
 
 function SelectTrustPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [search, setSearch] = useState("");
-  const userId = localStorage.getItem("userId") || "";
-  const loginIdentifier = localStorage.getItem("loginIdentifier") || "";
-  const cacheKey = getTrustsCacheKey("", "", userId, loginIdentifier);
-  const cachedPayload = peekCachedQuery(cacheKey);
-  const cachedTrusts = useMemo(
-    () => (Array.isArray(cachedPayload?.data) ? cachedPayload.data : []),
-    [cachedPayload]
-  );
-  const hasCachedTrusts = cachedTrusts.length > 0;
-  const [trusts, setTrusts] = useState(cachedTrusts);
-  const [loading, setLoading] = useState(() => !hasCachedTrusts);
+  const [selectingId, setSelectingId] = useState("");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (hasCachedTrusts) {
-      setTrusts(cachedTrusts);
-      setLoading(false);
-    }
-  }, [cachedTrusts, hasCachedTrusts]);
-
-  useEffect(() => {
-    let mounted = true;
-
-    const load = async () => {
-      setError("");
-      if (!hasCachedTrusts) {
-        setLoading(true);
-      }
-      try {
-        const data = await fetchTrusts("", "", userId, loginIdentifier);
-        if (mounted) setTrusts(data);
-      } catch (err) {
-        if (mounted) setError(err.message || "Unable to load trusts");
-      } finally {
-        if (mounted && !hasCachedTrusts) setLoading(false);
-      }
-    };
-
-    load();
-    return () => {
-      mounted = false;
-    };
-  }, [hasCachedTrusts, userId, loginIdentifier]);
+  const isSwitchMode = location.state?.mode === "switch";
+  const currentTrustId = String(location.state?.currentTrustId || "").trim();
+  const identifier = String(location.state?.identifier || "").trim();
+  const loginChallenge = String(location.state?.loginChallenge || "").trim();
+  const trusts = useMemo(
+    () => (Array.isArray(location.state?.trusts) ? location.state.trusts.map(normalizeTrust) : []),
+    [location.state]
+  );
 
   const filteredTrusts = useMemo(() => {
     const term = String(search || "").trim().toLowerCase();
@@ -63,33 +43,78 @@ function SelectTrustPage() {
     });
   }, [search, trusts]);
 
-  const hasTrusts = useMemo(() => filteredTrusts.length > 0, [filteredTrusts]);
+  const hasTrusts = filteredTrusts.length > 0;
 
   const handleTrustSelect = async (trust) => {
-    // Each trust can have its own users.id for the same logged-in person, so the
-    // trust-specific id returned by fetchTrusts() must win over the id captured
-    // at login — otherwise permission checks after switching trusts run against
-    // the wrong trust's user_roles rows.
-    await selectTrustAndNavigate({
-      trust,
-      navigate,
-      fallbackUserId: userId,
-      loginIdentifier
-    });
+    if (selectingId) return;
+
+    if (isSwitchMode) {
+      // Authenticated switch: uses the saved session token, never the login challenge.
+      if (trust.id === currentTrustId) {
+        navigate(-1);
+        return;
+      }
+      setError("");
+      setSelectingId(trust.id);
+      try {
+        const data = await activateTrust(trust.id);
+        await completeTrustSwitchAndNavigate({ data, navigate });
+      } catch (err) {
+        // A 401 is already handled globally by sessionExpiryGuard (re-login).
+        setError("Unable to switch app. Please try again.");
+        console.error("[trust][switch] failed:", err?.message || err);
+      } finally {
+        setSelectingId("");
+      }
+      return;
+    }
+
+    if (!loginChallenge) {
+      setError("Login session expired. Please login again.");
+      return;
+    }
+
+    setError("");
+    setSelectingId(trust.id);
+
+    try {
+      const data = await selectTrustForLogin(trust.id, loginChallenge);
+      await completeLoginAndNavigate({ data, navigate });
+    } catch (err) {
+      setError(err?.message || "Unable to select this app. Please try again.");
+    } finally {
+      setSelectingId("");
+    }
   };
+
+  if (!isSwitchMode && (!identifier || !loginChallenge)) {
+    return (
+      <div className="auth-flow-screen dark-theme">
+        <section className="auth-right-panel">
+          <div className="auth-box trust-box">
+            <p className="state-text error">Login session expired. Please login again.</p>
+            <button type="button" className="primary-btn" onClick={() => navigate("/auth/login")}>
+              Back to login
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="auth-flow-screen dark-theme">
+      {selectingId ? <PageLoader overlay /> : null}
       <section className="auth-left-panel trust-left">
         <div className="left-brand">Setu-Power Connects AI</div>
-        <h1>Select your trust</h1>
-        <p>Choose one trust to enter your user dashboard.</p>
+        <h1>Select your app</h1>
+        <p>Choose one app to enter your user dashboard.</p>
       </section>
 
       <section className="auth-right-panel">
         <div className="auth-box trust-box">
-          <h3>Choose a Trust</h3>
-          <p>Click on a trust to continue</p>
+          <h3>Choose an App</h3>
+          <p>Click on an app to continue</p>
 
           <div className="search-box">
             <Search size={16} />
@@ -97,23 +122,23 @@ function SelectTrustPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search trust..."
+              placeholder="Search app..."
             />
           </div>
 
-          {loading && <p className="state-text">Loading trusts...</p>}
           {error && <p className="state-text error">{error}</p>}
-          {!loading && !error && !hasTrusts && (
-            <p className="state-text">No trusts found.</p>
+          {!hasTrusts && !error && (
+            <p className="state-text">No apps found.</p>
           )}
 
-          {!loading && !error && hasTrusts && (
+          {hasTrusts && (
             <div className="trust-list">
               {filteredTrusts.map((trust) => (
                 <button
                   key={trust.id}
                   type="button"
                   className="trust-item"
+                  disabled={Boolean(selectingId)}
                   onClick={() => handleTrustSelect(trust)}
                 >
                   <div>

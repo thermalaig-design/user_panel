@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ChevronDown, House, Pencil, Search, Users, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, Menu, Pencil, Search, Users, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../components/layout/PageShell";
 import {
@@ -10,6 +10,7 @@ import {
 } from "../../services/executiveBodyService";
 import { peekCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./ExecutiveBodyPage.css";
+import { goBack } from "../../utils/navigation";
 
 const GROUPS_PER_PAGE = 8;
 const ROLE_TYPE_OPTIONS = ["committee", "elected"];
@@ -283,6 +284,17 @@ function ExecutiveBodyPage() {
   const showListPane = !isMobileLayout || showMobileListScreen;
   const showDetailPane = !isMobileLayout || showMobileDetailScreen;
 
+  const sortByControl = (
+    <label className="executive-sort">
+      <span>Sort By</span>
+      <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+        {Object.entries(SORT_OPTIONS).map(([value, label]) => (
+          <option key={value} value={value}>{label}</option>
+        ))}
+      </select>
+    </label>
+  );
+
   const filteredRegisteredMembers = useMemo(() => {
     const query = memberSearch.trim().toLowerCase();
     if (!query) return registeredMembers;
@@ -501,7 +513,7 @@ function ExecutiveBodyPage() {
       title="Executive Body"
       headerContent={({ openMobileSidebar }) => (
         <div className="executive-header module-page-header">
-          <button type="button" className="executive-back-btn module-page-back" aria-label="Go back" onClick={() => navigate("/quick-access")}>
+          <button type="button" className="executive-back-btn module-page-back" aria-label="Go back" onClick={() => goBack(navigate, "/quick-access")}>
             <ArrowLeft size={18} />
           </button>
           <div className="module-page-copy">
@@ -509,7 +521,7 @@ function ExecutiveBodyPage() {
             <p>Manage executive body roles for registered members.</p>
           </div>
           <button type="button" className="executive-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
-            <House size={18} />
+            <Menu size={18} />
           </button>
         </div>
       )}
@@ -546,16 +558,11 @@ function ExecutiveBodyPage() {
             </div>
           </div>
 
-          <div className="executive-filter-actions">
-            <label className="executive-sort">
-              <span>Sort By</span>
-              <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
-                {Object.entries(SORT_OPTIONS).map(([value, label]) => (
-                  <option key={value} value={value}>{label}</option>
-                ))}
-              </select>
-            </label>
-          </div>
+          {!isMobileLayout ? (
+            <div className="executive-filter-actions">
+              {sortByControl}
+            </div>
+          ) : null}
         </div>
 
         {error && !isModalOpen ? <p className="executive-state error">{error}</p> : null}
@@ -572,15 +579,30 @@ function ExecutiveBodyPage() {
                 <p>{groupedRows.length} grouped titles</p>
               </div>
             </div>
-            <button
-              type="button"
-              className="executive-create-btn executive-create-btn-full"
-              onClick={openCreateModal}
-              disabled={!permissions.can_add}
-              title={!permissions.can_add ? "You do not have add access for executive body" : ""}
-            >
-              + Create Executive Member
-            </button>
+            {isMobileLayout ? (
+              <div className="executive-mobile-create-row">
+                <button
+                  type="button"
+                  className="executive-create-btn"
+                  onClick={openCreateModal}
+                  disabled={!permissions.can_add}
+                  title={!permissions.can_add ? "You do not have add access for executive body" : ""}
+                >
+                  + Create Executive Member
+                </button>
+                {sortByControl}
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="executive-create-btn executive-create-btn-full"
+                onClick={openCreateModal}
+                disabled={!permissions.can_add}
+                title={!permissions.can_add ? "You do not have add access for executive body" : ""}
+              >
+                + Create Executive Member
+              </button>
+            )}
 
             {loading ? <div className="executive-state">Loading executive groups...</div> : null}
             {!loading && groupedRows.length === 0 ? <div className="executive-state">No executive body data found.</div> : null}

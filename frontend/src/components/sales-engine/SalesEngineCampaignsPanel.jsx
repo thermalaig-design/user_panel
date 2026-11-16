@@ -12,6 +12,7 @@ function SalesEngineCampaignsPanel({
   memberRoles,
   onCategoryChange,
   onClearFilters,
+  onCreateCampaign,
   onDateRangeChange,
   onMemberRoleChange,
   onPageChange,
@@ -42,6 +43,7 @@ function SalesEngineCampaignsPanel({
         memberRoles={memberRoles}
         onCategoryChange={onCategoryChange}
         onClearFilters={onClearFilters}
+        onCreateCampaign={onCreateCampaign}
         onDateRangeChange={onDateRangeChange}
         onMemberRoleChange={onMemberRoleChange}
         onSearchChange={onSearchChange}
@@ -52,7 +54,13 @@ function SalesEngineCampaignsPanel({
         statuses={statuses}
       />
 
-      <SalesEngineCampaignsTable campaigns={campaigns} page={page} pageSize={pageSize} />
+      <SalesEngineCampaignsTable
+        campaigns={campaigns}
+        page={page}
+        pageSize={pageSize}
+        hasFilters={hasFilters}
+        onClearFilters={onClearFilters}
+      />
 
       <SalesEnginePagination
         endCount={endCount}

@@ -47,3 +47,93 @@ export async function assignTemplateToTrust(trustId, templateId) {
 
   return { success: true, data: updatedTrust };
 }
+
+function buildCustomThemeBody({
+  name,
+  description,
+  templateKey,
+  themeConfig,
+  homeLayout,
+  homeLayoutModes,
+  animations,
+  customCss
+}) {
+  return {
+    name: String(name || "").trim(),
+    description: String(description || "").trim(),
+    template_key: String(templateKey || "").trim(),
+    theme_config: themeConfig || {},
+    home_layout: Array.isArray(homeLayout) ? homeLayout : [],
+    home_layout_modes: homeLayoutModes || {},
+    animations: animations || {},
+    custom_css: String(customCss || "")
+  };
+}
+
+export async function fetchCustomThemes(trustId) {
+  const normalizedTrustId = String(trustId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+
+  const res = await fetch(`${API_BASE_URL}/trusts/${encodeURIComponent(normalizedTrustId)}/custom-themes`, {
+    headers: getAuthHeaders()
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || payload.success === false) {
+    throw new Error(payload.message || "Failed to fetch custom themes");
+  }
+  return payload.data || [];
+}
+
+export async function fetchCustomTheme(trustId, themeId) {
+  const normalizedTrustId = String(trustId || "").trim();
+  const normalizedThemeId = String(themeId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+  if (!normalizedThemeId) throw new Error("Theme id is required");
+
+  const res = await fetch(
+    `${API_BASE_URL}/trusts/${encodeURIComponent(normalizedTrustId)}/custom-themes/${encodeURIComponent(normalizedThemeId)}`,
+    { headers: getAuthHeaders() }
+  );
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || payload.success === false) {
+    throw new Error(payload.message || "Failed to fetch theme");
+  }
+  return payload.data;
+}
+
+export async function createCustomTheme(trustId, themePayload) {
+  const normalizedTrustId = String(trustId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+
+  const res = await fetch(`${API_BASE_URL}/trusts/${encodeURIComponent(normalizedTrustId)}/custom-themes`, {
+    method: "POST",
+    headers: getAuthHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(buildCustomThemeBody(themePayload))
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || payload.success === false) {
+    throw new Error(payload.message || "Failed to create theme");
+  }
+  return payload.data;
+}
+
+export async function updateCustomTheme(trustId, themeId, themePayload) {
+  const normalizedTrustId = String(trustId || "").trim();
+  const normalizedThemeId = String(themeId || "").trim();
+  if (!normalizedTrustId) throw new Error("Trust id is required");
+  if (!normalizedThemeId) throw new Error("Theme id is required");
+
+  const res = await fetch(
+    `${API_BASE_URL}/trusts/${encodeURIComponent(normalizedTrustId)}/custom-themes/${encodeURIComponent(normalizedThemeId)}`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(buildCustomThemeBody(themePayload))
+    }
+  );
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || payload.success === false) {
+    throw new Error(payload.message || "Failed to update theme");
+  }
+  return payload.data;
+}

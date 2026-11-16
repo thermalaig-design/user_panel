@@ -1,18 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowLeft, ChevronDown, ChevronRight, FolderTree, House, Plus, Pencil, Trash2, Image as ImageIcon, SquarePen, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, Boxes, ChevronDown, ChevronRight, CornerDownRight, FolderTree, GripVertical, LayoutGrid, Menu, MoreVertical, Package, Plus, Pencil, Search, ShoppingBag, Tag, Trash2, Image as ImageIcon, SquarePen, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import PageShell from "../../components/layout/PageShell";
+import CategoryPhotoCropModal from "../../components/products/CategoryPhotoCropModal";
 import { api } from "../../lib/apiClient";
+import { getCachedSnapshot, setCachedSnapshot } from "../../lib/catalogSnapshotCache";
 import { usePermissions } from "../../context/PermissionsContext";
 import "./ProductsPage.css";
+import BoxLoader from "../../components/common/BoxLoader";
+import { goBack } from "../../utils/navigation";
+import { getLoaderColor, readableTextOn } from "../../utils/loaderTheme";
+
+// The category detail now lives on its own page (/products/category/:id).
+const SHOW_INLINE_DETAIL = false;
 
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 const MAX_CATEGORY_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024;
-const CATEGORY_IMAGE_WIDTH = 900;
-const CATEGORY_IMAGE_HEIGHT = 1200;
-const CATEGORY_IMAGE_MAX_OUTPUT_BYTES = 500 * 1024;
 
 const ATTRIBUTE_TYPE_OPTIONS = [
   { value: "display", label: "Display" },
@@ -35,52 +40,6 @@ function formatSizeKb(kb) {
   if (!Number.isFinite(size) || size <= 0) return "0 KB";
   if (size >= 1024) return `${(size / 1024).toFixed(2)} MB`;
   return `${size.toFixed(size >= 100 ? 0 : 1)} KB`;
-}
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
-
-function loadImageElement(src) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Image could not be loaded."));
-    img.src = src;
-  });
-}
-
-function canvasToBlob(canvas, type, quality) {
-  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
-}
-
-async function createCroppedCategoryImage({ file, previewUrl, focusX, focusY, zoom }) {
-  const sourceImage = await loadImageElement(previewUrl);
-  const sourceWidth = sourceImage.naturalWidth || sourceImage.width;
-  const sourceHeight = sourceImage.naturalHeight || sourceImage.height;
-  const coverScale = Math.max(CATEGORY_IMAGE_WIDTH / sourceWidth, CATEGORY_IMAGE_HEIGHT / sourceHeight) * zoom;
-  const cropWidth = CATEGORY_IMAGE_WIDTH / coverScale;
-  const cropHeight = CATEGORY_IMAGE_HEIGHT / coverScale;
-  const centerX = (focusX / 100) * sourceWidth;
-  const centerY = (focusY / 100) * sourceHeight;
-  const sourceX = clamp(centerX - cropWidth / 2, 0, Math.max(0, sourceWidth - cropWidth));
-  const sourceY = clamp(centerY - cropHeight / 2, 0, Math.max(0, sourceHeight - cropHeight));
-
-  const canvas = document.createElement("canvas");
-  canvas.width = CATEGORY_IMAGE_WIDTH;
-  canvas.height = CATEGORY_IMAGE_HEIGHT;
-  const ctx = canvas.getContext("2d");
-  ctx.drawImage(sourceImage, sourceX, sourceY, cropWidth, cropHeight, 0, 0, CATEGORY_IMAGE_WIDTH, CATEGORY_IMAGE_HEIGHT);
-
-  let blob = null;
-  for (const quality of [0.9, 0.82, 0.74, 0.66]) {
-    blob = await canvasToBlob(canvas, "image/jpeg", quality);
-    if (blob && blob.size <= CATEGORY_IMAGE_MAX_OUTPUT_BYTES) break;
-  }
-  if (!blob) throw new Error("Cropped image could not be created.");
-
-  const baseName = file.name.replace(/\.[^.]+$/, "") || "category-image";
-  return new File([blob], `${baseName}-900x1200.jpg`, { type: "image/jpeg" });
 }
 
 function getTrustId(trust) {
@@ -125,8 +84,7 @@ function ProductCategoryHierarchyPage() {
   const [editStatus, setEditStatus] = useState("active");
   const [uploadFile, setUploadFile] = useState(null);
   const [uploadPreviewUrl, setUploadPreviewUrl] = useState("");
-  const [cropDraft, setCropDraft] = useState(null);
-  const [cropSaving, setCropSaving] = useState(false);
+  const [cropFile, setCropFile] = useState(null);
   const [newAttributeName, setNewAttributeName] = useState("");
   const [newAttributeType, setNewAttributeType] = useState("display");
   const [busy, setBusy] = useState(false);
@@ -145,6 +103,16 @@ function ProductCategoryHierarchyPage() {
   const [displayType, setDisplayType] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [displayOrderValue, setDisplayOrderValue] = useState("");
+  const [categorySearch, setCategorySearch] = useState("");
+  const [quickCategoryId, setQuickCategoryId] = useState(null);
+  const [quickShowPath, setQuickShowPath] = useState(false);
+  const [drag, setDrag] = useState(null);
+  const [dropTarget, setDropTarget] = useState(null);
+  const [moveCategoryId, setMoveCategoryId] = useState(null);
+  const [moveSearch, setMoveSearch] = useState("");
+  const [moveConfirm, setMoveConfirm] = useState(null);
+  const dragRef = useRef(null);
+  const dropRef = useRef(null);
   const detailRef = useRef(null);
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
 
@@ -163,6 +131,7 @@ function ProductCategoryHierarchyPage() {
       attributes: data?.attributes || [],
       products: data?.products || [],
     });
+    setCachedSnapshot(trustId, data);
   };
 
   useEffect(() => {
@@ -177,9 +146,22 @@ function ProductCategoryHierarchyPage() {
         return;
       }
 
-      setLoading(true);
+      const cachedSnapshot = getCachedSnapshot(trustId);
+      if (cachedSnapshot) {
+        setSnapshot({
+          categories: cachedSnapshot?.categories || [],
+          attributes: cachedSnapshot?.attributes || [],
+          products: cachedSnapshot?.products || [],
+        });
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
       try {
-        const [catalog, displayRows] = await Promise.all([api.getCatalogSnapshot(trustId), api.getAppDisplayOrder(trustId)]);
+        const [catalog, displayRows] = await Promise.all([
+          cachedSnapshot ? Promise.resolve(cachedSnapshot) : api.getCatalogSnapshot(trustId),
+          api.getAppDisplayOrder(trustId),
+        ]);
         if (!active) return;
         setSnapshot({
           categories: catalog?.categories || [],
@@ -187,6 +169,7 @@ function ProductCategoryHierarchyPage() {
           products: catalog?.products || [],
         });
         setDisplayOrders(displayRows || []);
+        if (!cachedSnapshot) setCachedSnapshot(trustId, catalog);
         setError("");
       } catch (e) {
         if (!active) return;
@@ -345,61 +328,305 @@ function ProductCategoryHierarchyPage() {
 
   const countDescendants = (parentId) => getDescendantIds(tree, parentId).length;
 
-  const renderNode = (node, depth = 0) => {
+  // While searching, keep a category if it or any of its descendants matches.
+  const searchTerm = categorySearch.trim().toLowerCase();
+  const visibleIds = useMemo(() => {
+    if (!searchTerm) return null;
+    const visible = new Set();
+    const mark = (node) => {
+      const kids = tree.get(String(node.id)) || [];
+      let keep = String(node.name || "").toLowerCase().includes(searchTerm);
+      for (const kid of kids) {
+        if (mark(kid)) keep = true;
+      }
+      if (keep) visible.add(String(node.id));
+      return keep;
+    };
+    for (const root of tree.get(null) || []) mark(root);
+    return visible;
+  }, [searchTerm, tree]);
+
+  const renderNode = (node, depth = 0, parentName = "") => {
+    if (visibleIds && !visibleIds.has(String(node.id))) return null;
     const children = tree.get(String(node.id)) || [];
     const hasChildren = children.length > 0;
-    const isOpen = expanded.has(node.id);
+    const isOpen = Boolean(searchTerm) || expanded.has(node.id);
     const isSelected = String(selectedCategoryId) === String(node.id);
-    const descendantCount = countDescendants(node.id);
     const directProductCount = productCountByCategoryId.get(String(node.id)) || 0;
-    const tierClass = depth === 0 ? "root" : hasChildren ? "branch" : "leaf";
+    const isInactive = String(node.status || "active").toLowerCase() === "inactive";
+    const openCategory = () => navigate(`/products/category/${node.id}`);
 
     return (
-      <div key={node.id} className="product-hierarchy-node">
+      <div key={node.id} className={depth === 0 ? "phv2-node" : "phv2-node child"}>
         <div
-          className={`product-hierarchy-row ${tierClass} ${isSelected ? "selected" : ""}`}
-          style={{ marginLeft: `${depth * 22}px` }}
-          onClick={() => {
-            setSelectedCategoryId(node.id);
-            if (isMobileLayout) setMobileView("detail");
-            if (hasChildren) toggle(node.id);
-          }}
+          data-cat-id={node.id}
+          className={`phv2-row${isSelected ? " selected" : ""}${isInactive ? " inactive" : ""}${dropTarget === String(node.id) ? " drop-target" : ""}${drag?.id === String(node.id) ? " is-dragging" : ""}`}
+          onClick={openCategory}
           role="button"
           tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
-              setSelectedCategoryId(node.id);
-              if (isMobileLayout) setMobileView("detail");
-              if (hasChildren) toggle(node.id);
+              e.preventDefault();
+              openCategory();
             }
           }}
         >
-          <span className="product-hierarchy-dot" />
-          <button
-            type="button"
-            className="product-hierarchy-toggle"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (hasChildren) toggle(node.id);
-            }}
-            disabled={!hasChildren}
-          >
-            {hasChildren ? (isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />) : <span />}
-          </button>
-          <div className="product-hierarchy-copy">
+          <span className="phv2-toggle-slot">
+            {hasChildren ? (
+              <button
+                type="button"
+                className="phv2-toggle"
+                aria-label={isOpen ? "Collapse" : "Expand"}
+                aria-expanded={isOpen}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggle(node.id);
+                }}
+              >
+                {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+              </button>
+            ) : null}
+          </span>
+          <span className={`phv2-thumb tone-${Math.abs(Number(String(node.id).replace(/\D/g, "")) || String(node.id).length) % 5}`}>
+            {node.image_url ? <img src={node.image_url} alt="" loading="lazy" decoding="async" /> : <ImageIcon size={18} />}
+          </span>
+          <span className="phv2-copy">
             <strong>{node.name}</strong>
-            <span>
-              {hasChildren ? `${children.length} child${children.length === 1 ? "" : "s"}` : "leaf category"}
-              {descendantCount > children.length ? ` • ${descendantCount} nested` : ""}
+            <span className={hasChildren ? "phv2-sub parent" : "phv2-sub"}>
+              {hasChildren
+                ? `${children.length} sub-categor${children.length === 1 ? "y" : "ies"}`
+                : depth > 0
+                  ? `In ${parentName}`
+                  : "No sub-categories"}
+              {isInactive ? " · Hidden" : ""}
             </span>
-          </div>
-          <span className="product-hierarchy-count">
+          </span>
+          <span className={directProductCount > 0 ? "phv2-count has" : "phv2-count"}>
             {directProductCount} product{directProductCount === 1 ? "" : "s"}
           </span>
+          {permissions.can_edit ? (
+            <button
+              type="button"
+              className="phv2-grip"
+              aria-label={`Drag ${node.name} to move it`}
+              title="Drag to move into another category"
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => startDrag(e, node)}
+              onPointerMove={moveDrag}
+              onPointerUp={() => endDrag(false)}
+              onPointerCancel={() => endDrag(true)}
+            >
+              <GripVertical size={16} />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="phv2-kebab"
+            aria-label={`Manage ${node.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setQuickShowPath(false);
+              setQuickCategoryId(node.id);
+            }}
+          >
+            <MoreVertical size={16} />
+          </button>
         </div>
-        {hasChildren && isOpen ? children.map((child) => renderNode(child, depth + 1)) : null}
+        {hasChildren && isOpen ? <div className="phv2-children">{children.map((child) => renderNode(child, depth + 1, node.name))}</div> : null}
       </div>
     );
+  };
+
+  // ── Move a category under another parent (drag handle or "Move to…") ──
+  const categoryById = useMemo(() => new Map((snapshot.categories || []).map((cat) => [String(cat.id), cat])), [snapshot.categories]);
+  const categoryPathLabel = (id) => {
+    const parts = [];
+    const seen = new Set();
+    let cursor = categoryById.get(String(id));
+    while (cursor && !seen.has(String(cursor.id))) {
+      seen.add(String(cursor.id));
+      parts.unshift(cursor.name);
+      cursor = cursor.parent_id ? categoryById.get(String(cursor.parent_id)) : null;
+    }
+    return parts.join(" › ");
+  };
+  const rootIdOf = (id) => {
+    const seen = new Set();
+    let cursor = categoryById.get(String(id));
+    while (cursor && cursor.parent_id && !seen.has(String(cursor.id))) {
+      seen.add(String(cursor.id));
+      const parent = categoryById.get(String(cursor.parent_id));
+      if (!parent) break;
+      cursor = parent;
+    }
+    return cursor ? String(cursor.id) : "";
+  };
+
+  const moveCategory = async (id, newParentId) => {
+    const cat = categoryById.get(String(id));
+    if (!cat) return;
+    if (!permissions.can_edit) {
+      toast.error("You do not have edit access for products.", { autoClose: 3000 });
+      return;
+    }
+    const targetId = newParentId == null || newParentId === "" ? null : String(newParentId);
+    const currentParent = cat.parent_id == null ? null : String(cat.parent_id);
+    if (currentParent === targetId) return;
+    if (targetId && (targetId === String(id) || getDescendantIds(tree, id).includes(targetId))) {
+      toast.error("A category can't be moved inside itself or its own sub-category.", { autoClose: 3500 });
+      return;
+    }
+    const duplicate = (snapshot.categories || []).some(
+      (c) =>
+        String(c.id) !== String(id) &&
+        (c.parent_id == null ? null : String(c.parent_id)) === targetId &&
+        String(c.name).trim().toLowerCase() === String(cat.name).trim().toLowerCase(),
+    );
+    if (duplicate) {
+      toast.error(`"${cat.name}" already exists there.`, { autoClose: 3500 });
+      return;
+    }
+    const treeChanges = targetId ? rootIdOf(targetId) !== rootIdOf(id) : currentParent != null;
+    setMoveConfirm({
+      id: String(id),
+      targetId,
+      name: cat.name,
+      targetName: targetId ? categoryPathLabel(targetId) : "",
+      treeChanges,
+    });
+  };
+
+  const confirmMove = async () => {
+    if (!moveConfirm) return;
+    const { id, targetId, name } = moveConfirm;
+    const cat = categoryById.get(String(id));
+    setBusy(true);
+    try {
+      const result = await api.updateCategory(id, { name: cat?.name || name, parentId: targetId || "" });
+      if (!result?.ok) throw new Error(result?.message || "Failed to move category.");
+      await reload();
+      if (targetId) {
+        const parentRow = categoryById.get(targetId);
+        setExpanded((prev) => {
+          const next = new Set(prev);
+          next.add(parentRow ? parentRow.id : targetId);
+          return next;
+        });
+      }
+      setMoveConfirm(null);
+      toast.success(`Moved "${name}".`, { autoClose: 2500 });
+    } catch (e) {
+      setMoveConfirm(null);
+      toast.error(e.message || "Failed to move category.", { autoClose: 3500 });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const getScrollParent = (el) => {
+    let node = el?.parentElement;
+    while (node && node !== document.body) {
+      const overflowY = getComputedStyle(node).overflowY;
+      if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight) return node;
+      node = node.parentElement;
+    }
+    return null;
+  };
+
+  const startDrag = (e, node) => {
+    if (!permissions.can_edit || busy || e.button > 0) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    dragRef.current = {
+      id: String(node.id),
+      blocked: new Set([String(node.id), ...getDescendantIds(tree, node.id)]),
+      hasParent: Boolean(node.parent_id),
+      scroller: getScrollParent(e.currentTarget),
+    };
+    dropRef.current = null;
+    setDrag({ id: String(node.id), name: node.name, hasParent: Boolean(node.parent_id), x: e.clientX, y: e.clientY });
+    setDropTarget(null);
+  };
+
+  const moveDrag = (e) => {
+    const d = dragRef.current;
+    if (!d) return;
+    setDrag((prev) => (prev ? { ...prev, x: e.clientX, y: e.clientY } : prev));
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    let target = null;
+    const row = el?.closest?.("[data-cat-id]");
+    if (row) {
+      const tid = row.getAttribute("data-cat-id");
+      if (!d.blocked.has(tid)) target = tid;
+    } else if (d.hasParent && el?.closest?.("[data-drop-root]")) {
+      target = "root";
+    }
+    dropRef.current = target;
+    setDropTarget(target);
+    // Auto-scroll near the top / bottom edge while dragging.
+    const bounds = d.scroller ? d.scroller.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    const step = e.clientY < bounds.top + 70 ? -14 : e.clientY > bounds.bottom - 70 ? 14 : 0;
+    if (step) {
+      if (d.scroller) d.scroller.scrollTop += step;
+      else window.scrollBy(0, step);
+    }
+  };
+
+  const endDrag = (cancelled) => {
+    const d = dragRef.current;
+    const target = dropRef.current;
+    dragRef.current = null;
+    dropRef.current = null;
+    setDrag(null);
+    setDropTarget(null);
+    if (!d || cancelled || !target) return;
+    moveCategory(d.id, target === "root" ? null : target);
+  };
+
+  const isDragging = drag !== null;
+  useEffect(() => {
+    if (!isDragging) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") endDrag(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isDragging]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const quickCategory = useMemo(
+    () => (snapshot.categories || []).find((cat) => String(cat.id) === String(quickCategoryId)) || null,
+    [snapshot.categories, quickCategoryId],
+  );
+
+  const handleQuickStatus = async () => {
+    if (!quickCategory) return;
+    const nextStatus = String(quickCategory.status || "active").toLowerCase() === "active" ? "inactive" : "active";
+    setBusy(true);
+    try {
+      const result = await api.updateCategoryStatus(quickCategory.id, nextStatus);
+      if (!result?.ok) throw new Error(result?.message || "Failed to update category status.");
+      await reload();
+    } catch (e) {
+      toast.error(e.message || "Failed to update category status.", { autoClose: 3000 });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleQuickRemove = async () => {
+    if (!quickCategory) return;
+    if (!window.confirm(`Delete "${quickCategory.name}" and all its sub-categories?`)) return;
+    setBusy(true);
+    try {
+      const result = await api.deleteCategory(quickCategory.id);
+      if (!result?.ok) throw new Error(result?.message || "Failed to delete category.");
+      setQuickCategoryId(null);
+      await reload();
+    } catch (e) {
+      toast.error(e.message || "Failed to delete category.", { autoClose: 3000 });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleAddAttribute = async () => {
@@ -658,36 +885,12 @@ function ProductCategoryHierarchyPage() {
       return;
     }
     setActionError("");
-    setCropDraft({
-      file,
-      previewUrl: URL.createObjectURL(file),
-      focusX: 50,
-      focusY: 50,
-      zoom: 1,
-    });
+    setCropFile(file);
   };
 
-  const cancelCategoryCrop = () => {
-    if (cropDraft?.previewUrl) URL.revokeObjectURL(cropDraft.previewUrl);
-    setCropDraft(null);
-    setCropSaving(false);
-  };
-
-  const confirmCategoryCrop = async () => {
-    if (!cropDraft || cropSaving) return;
-    setCropSaving(true);
-    try {
-      const croppedFile = await createCroppedCategoryImage(cropDraft);
-      URL.revokeObjectURL(cropDraft.previewUrl);
-      setCropDraft(null);
-      setCropSaving(false);
-      await uploadCategoryImageFile(croppedFile);
-    } catch (error) {
-      const message = error.message || "Could not crop image. Please try another photo.";
-      setActionError(message);
-      toast.error(message, { autoClose: 3000, toastId: "category-image-crop-error" });
-      setCropSaving(false);
-    }
+  const confirmCategoryCrop = async (croppedFile) => {
+    setCropFile(null);
+    await uploadCategoryImageFile(croppedFile);
   };
 
   useEffect(() => {
@@ -721,7 +924,7 @@ function ProductCategoryHierarchyPage() {
   }, [selectedCategoryId]);
 
   return (
-    <PageShell
+    <PageShell showAppSwitcher
       title="Products"
       hideMobileMenu
       headerContent={({ openMobileSidebar }) => (
@@ -729,66 +932,298 @@ function ProductCategoryHierarchyPage() {
           <button
             type="button"
             className="module-page-back products-back-btn"
-            aria-label="Back to products"
-            onClick={() => navigate("/products")}
+            aria-label="Back to app display"
+            onClick={() => goBack(navigate, "/products/app-display")}
           >
             <ArrowLeft size={16} />
             <span>Back</span>
           </button>
           <div className="module-page-copy">
-            <h2>Manage Products</h2>
+            <h2>Manage Categories</h2>
             <p>Explore the full parent-child category structure</p>
           </div>
           <button type="button" className="products-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
-            <House size={18} />
+            <Menu size={18} />
           </button>
         </div>
       )}
     >
       <section className="products-shell">
         <ToastContainer position="top-center" />
-        <div className="products-view-toolbar">
-          <div className="products-stat">
-            <strong>{snapshot.categories?.length || 0}</strong>
-            <span>Total Categories</span>
+        {quickCategory
+          ? (() => {
+              const quickActive = String(quickCategory.status || "active").toLowerCase() === "active";
+              const pathParts = [];
+              const seen = new Set();
+              let cursor = quickCategory;
+              while (cursor && !seen.has(String(cursor.id))) {
+                seen.add(String(cursor.id));
+                pathParts.unshift(cursor.name);
+                const parentId = cursor.parent_id;
+                cursor = parentId ? (snapshot.categories || []).find((cat) => String(cat.id) === String(parentId)) : null;
+              }
+              const quickThemeColor = getLoaderColor();
+              const quickThemeStyle = quickThemeColor ? { "--ta": quickThemeColor, "--ta-text": readableTextOn(quickThemeColor) } : undefined;
+              return (
+                <div className="products-modal-overlay" onClick={() => setQuickCategoryId(null)}>
+                  <div className="products-modal sd3-modal" style={quickThemeStyle} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+                    <div className="sd3-head">
+                      <span className="sd3-head-icon" aria-hidden="true">
+                        <LayoutGrid size={22} />
+                      </span>
+                      <div className="sd3-head-copy">
+                        <div className="sd3-title-row">
+                          <h3>{quickCategory.name}</h3>
+                        </div>
+                        <p className="sd3-path">
+                          {quickShowPath ? <strong>{pathParts.join(" › ")}</strong> : null}
+                          {quickShowPath ? " " : null}
+                          <button type="button" className="sd3-path-link" onClick={() => setQuickShowPath((prev) => !prev)}>
+                            {quickShowPath ? "Hide path" : "View path"}
+                          </button>
+                        </p>
+                      </div>
+                      <button type="button" className="sd3-close" onClick={() => setQuickCategoryId(null)} aria-label="Close">
+                        <X size={18} />
+                      </button>
+                    </div>
+
+                    <div className={quickActive ? "sd3-status on" : "sd3-status"}>
+                      <div>
+                        <strong>{quickActive ? "Active" : "Hidden"}</strong>
+                        <span>{quickActive ? "Members can see this category in the shop" : "Hidden from members in the shop"}</span>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={quickActive}
+                        aria-label="Category status"
+                        className={quickActive ? "sd3-switch on" : "sd3-switch"}
+                        disabled={busy || !permissions.can_edit}
+                        title={!permissions.can_edit ? "You do not have edit access for products" : ""}
+                        onClick={handleQuickStatus}
+                      >
+                        <span />
+                      </button>
+                    </div>
+
+                    <div className="sd3-actions">
+                      <button
+                        type="button"
+                        className="sd3-action"
+                        disabled={!permissions.can_add}
+                        onClick={() =>
+                          navigate("/products/category-create", {
+                            state: { parentId: quickCategory.id, returnTo: "/products/category-hierarchy" },
+                          })
+                        }
+                      >
+                        <span className="sd3-action-icon amber">
+                          <CornerDownRight size={18} />
+                        </span>
+                        Add sub-category
+                      </button>
+                      <button
+                        type="button"
+                        className="sd3-action"
+                        disabled={!permissions.can_add}
+                        onClick={() =>
+                          navigate("/products/create", {
+                            state: { initialCategoryId: quickCategory.id, returnTo: "/products/category-hierarchy", productMode: "product" },
+                          })
+                        }
+                      >
+                        <span className="sd3-action-icon teal">
+                          <Package size={18} />
+                        </span>
+                        Add product
+                      </button>
+                      <button
+                        type="button"
+                        className="sd3-action"
+                        disabled={!permissions.can_edit}
+                        onClick={() => {
+                          setMoveSearch("");
+                          setMoveCategoryId(quickCategory.id);
+                          setQuickCategoryId(null);
+                        }}
+                      >
+                        <span className="sd3-action-icon amber">
+                          <FolderTree size={18} />
+                        </span>
+                        Move to…
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="sd3-remove"
+                      onClick={handleQuickRemove}
+                      disabled={busy || !permissions.can_delete}
+                      title={!permissions.can_delete ? "You do not have delete access for products" : ""}
+                    >
+                      <Trash2 size={16} />
+                      Remove category
+                    </button>
+                  </div>
+                </div>
+              );
+            })()
+          : null}
+        {moveCategoryId != null
+          ? (() => {
+              const moving = categoryById.get(String(moveCategoryId));
+              if (!moving) return null;
+              const blocked = new Set([String(moving.id), ...getDescendantIds(tree, moving.id)]);
+              const currentParent = moving.parent_id == null ? null : String(moving.parent_id);
+              const q = moveSearch.trim().toLowerCase();
+              const options = (snapshot.categories || [])
+                .filter((c) => !blocked.has(String(c.id)) && String(c.id) !== currentParent)
+                .map((c) => ({ id: String(c.id), label: categoryPathLabel(c.id) }))
+                .filter((o) => !q || o.label.toLowerCase().includes(q))
+                .sort((a, b) => a.label.localeCompare(b.label));
+              const closeMove = () => {
+                setMoveCategoryId(null);
+                setMoveSearch("");
+              };
+              const pick = (target) => {
+                closeMove();
+                moveCategory(moving.id, target);
+              };
+              return (
+                <div className="products-modal-overlay" onClick={closeMove}>
+                  <div className="products-modal phv2-move" role="dialog" aria-modal="true" aria-label="Move category" onClick={(e) => e.stopPropagation()}>
+                    <div className="phv2-move-head">
+                      <div>
+                        <h3>Move “{moving.name}”</h3>
+                        <p>Choose where it should go.</p>
+                      </div>
+                      <button type="button" className="sd3-close" onClick={closeMove} aria-label="Close">
+                        <X size={18} />
+                      </button>
+                    </div>
+                    <label className="phv2-search">
+                      <Search size={16} aria-hidden="true" />
+                      <input placeholder="Search categories" value={moveSearch} onChange={(e) => setMoveSearch(e.target.value)} autoFocus />
+                    </label>
+                    <div className="phv2-move-list">
+                      {currentParent != null && !q ? (
+                        <button type="button" className="phv2-move-opt" onClick={() => pick(null)}>
+                          <FolderTree size={16} aria-hidden="true" />
+                          <span>Main category</span>
+                        </button>
+                      ) : null}
+                      {options.map((o) => (
+                        <button type="button" key={o.id} className="phv2-move-opt" onClick={() => pick(o.id)}>
+                          <CornerDownRight size={16} aria-hidden="true" />
+                          <span>{o.label}</span>
+                        </button>
+                      ))}
+                      {options.length === 0 && (q || currentParent == null) ? <p className="phv2-empty">No category found.</p> : null}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()
+          : null}
+        {moveConfirm ? (
+          <div className="products-modal-overlay" onClick={() => !busy && setMoveConfirm(null)}>
+            <div className="products-modal phv2-confirm" role="alertdialog" aria-modal="true" aria-labelledby="phv2-confirm-title" onClick={(e) => e.stopPropagation()}>
+              <span className="phv2-confirm-icon" aria-hidden="true">
+                <FolderTree size={22} />
+              </span>
+              <h3 id="phv2-confirm-title">Move category?</h3>
+              <p className="phv2-confirm-text">
+                Move <strong>{moveConfirm.name}</strong>{" "}
+                {moveConfirm.targetId ? (
+                  <>
+                    inside <strong>{moveConfirm.targetName}</strong>
+                  </>
+                ) : (
+                  <>
+                    to <strong>Main category</strong>
+                  </>
+                )}
+                ?
+              </p>
+              {moveConfirm.treeChanges ? (
+                <div className="phv2-confirm-note">
+                  <AlertCircle size={16} aria-hidden="true" />
+                  <span>Specifications are shared across a whole category tree, so this category's specifications may change.</span>
+                </div>
+              ) : null}
+              <div className="phv2-confirm-actions">
+                <button type="button" className="phv2-confirm-btn" onClick={() => setMoveConfirm(null)} disabled={busy}>
+                  Cancel
+                </button>
+                <button type="button" className="phv2-confirm-btn primary" onClick={confirmMove} disabled={busy} autoFocus>
+                  {busy ? "Moving…" : "Move"}
+                </button>
+              </div>
+            </div>
           </div>
-          <div className="products-stat">
-            <strong>{roots.length}</strong>
-            <span>Root Categories</span>
+        ) : null}
+        {drag ? (
+          <div className="phv2-drag-ghost" style={{ left: drag.x + 14, top: drag.y + 14 }}>
+            <GripVertical size={14} aria-hidden="true" /> {drag.name}
           </div>
-          <div className="products-stat">
-            <strong>{Math.max((snapshot.categories?.length || 0) - roots.length, 0)}</strong>
-            <span>Sub-categories</span>
-          </div>
-          <div className="products-stat">
-            <strong>{formatSizeKb(totalImageSizeKb)}</strong>
-            <span>Total Image Size</span>
+        ) : null}
+        <div className="phv2-header">
+          <span className="phv2-header-icon" aria-hidden="true">
+            <LayoutGrid size={22} />
+          </span>
+          <div className="phv2-header-copy">
+            <strong>
+              {snapshot.categories?.length || 0} {(snapshot.categories?.length || 0) === 1 ? "category" : "categories"}
+            </strong>
+            <span>
+              {roots.length} main · {Math.max((snapshot.categories?.length || 0) - roots.length, 0)} sub-categories · {formatSizeKb(totalImageSizeKb)} images
+            </span>
           </div>
           <button
             type="button"
-            className="products-action-btn"
+            className="phv2-add"
             onClick={() => navigate("/products/category-create", { state: { parentId: selectedCategoryId } })}
             disabled={!permissions.can_add}
             title={!permissions.can_add ? "You do not have add access for products" : ""}
           >
             <Plus size={16} />
-            Add Category
+            Add
           </button>
         </div>
 
-        {loading ? <div className="products-empty">Loading hierarchy...</div> : null}
+        {loading ? (
+          <BoxLoader title="Loading categories" steps={["Fetching categories…", "Building hierarchy…", "Arranging categories…"]} style={getLoaderColor() ? { "--ta": getLoaderColor() } : undefined} />
+        ) : null}
         {!loading && error ? <div className="products-error">{error}</div> : null}
         {!loading && !error && roots.length === 0 ? <div className="products-empty">No categories yet.</div> : null}
 
         {!loading && !error && roots.length > 0 ? (
           <div className={`product-hierarchy-split ${isMobileLayout ? `mobile-view-${mobileView}` : ""}`}>
             {(!isMobileLayout || mobileView === "list") ? (
-              <div className="product-hierarchy-panel">
-                {roots.map((node) => renderNode(node))}
+              <div className="phv2-panel">
+                <label className="phv2-search">
+                  <Search size={16} aria-hidden="true" />
+                  <input
+                    placeholder="Search categories"
+                    value={categorySearch}
+                    onChange={(e) => setCategorySearch(e.target.value)}
+                  />
+                </label>
+                {drag?.hasParent ? (
+                  <div className={`phv2-root-drop${dropTarget === "root" ? " active" : ""}`} data-drop-root>
+                    Drop here to make it a Main category
+                  </div>
+                ) : null}
+                <div className="phv2-list">
+                  {roots.map((node) => renderNode(node))}
+                  {visibleIds && visibleIds.size === 0 ? <p className="phv2-empty">No categories match.</p> : null}
+                </div>
+                <p className="phv2-hint">Tap a category to rename, hide, add products or remove it. Drag the ⋮⋮ handle to move it inside another category.</p>
               </div>
             ) : null}
 
-            {(!isMobileLayout || mobileView === "detail") ? (
+            {SHOW_INLINE_DETAIL && (!isMobileLayout || mobileView === "detail") ? (
             <div className="product-category-detail" ref={detailRef}>
               {isMobileLayout ? (
                 <button
@@ -1285,85 +1720,16 @@ function ProductCategoryHierarchyPage() {
         </div>
       ) : null}
 
-      {cropDraft ? (
-        <div className="products-modal-overlay">
-          <div className="products-modal category-crop-modal">
-            <div className="products-modal-head">
-              <div>
-                <h3>Crop Category Image</h3>
-                <p className="category-crop-subtitle">Set the 3:4 category image before upload.</p>
-              </div>
-              <button className="products-modal-close" type="button" onClick={cancelCategoryCrop} disabled={cropSaving}>
-                <X size={18} />
-              </button>
-            </div>
-            <div className="category-crop-modal-body">
-              <div className="category-crop-editor">
-                <div className="category-crop-frame">
-                  <img
-                    src={cropDraft.previewUrl}
-                    alt="Selected category crop"
-                    style={{
-                      objectPosition: `${cropDraft.focusX}% ${cropDraft.focusY}%`,
-                      transform: `scale(${cropDraft.zoom})`,
-                    }}
-                  />
-                  <div className="category-crop-shade" />
-                  <span className="category-crop-ratio-label">3:4 category</span>
-                </div>
-                <div className="category-crop-controls">
-                  <label>
-                    Horizontal focus
-                    <input
-                      type="range"
-                      min="0"
-                      max="100"
-                      value={cropDraft.focusX}
-                      onChange={(e) => setCropDraft((prev) => ({ ...prev, focusX: Number(e.target.value) }))}
-                    />
-                  </label>
-                  <label>
-                    Vertical focus
-                    <input
-                      type="range"
-                      min="0"
-                      max="100"
-                      value={cropDraft.focusY}
-                      onChange={(e) => setCropDraft((prev) => ({ ...prev, focusY: Number(e.target.value) }))}
-                    />
-                  </label>
-                  <label>
-                    Zoom
-                    <input
-                      type="range"
-                      min="1"
-                      max="2.2"
-                      step="0.05"
-                      value={cropDraft.zoom}
-                      onChange={(e) => setCropDraft((prev) => ({ ...prev, zoom: Number(e.target.value) }))}
-                    />
-                  </label>
-                </div>
-              </div>
-              <div className="category-crop-guidance">
-                <strong>Category image standard</strong>
-                <span>Aspect ratio: 3:4</span>
-                <span>Recommended: 900 x 1200 px</span>
-                <span>Minimum safe size: 600 x 800 px</span>
-                <span>File type: WebP/JPG</span>
-                <span>Target size: under 300-500 KB</span>
-              </div>
-            </div>
-            <div className="products-modal-actions">
-              <button type="button" className="products-mini-btn" onClick={cancelCategoryCrop} disabled={cropSaving}>
-                Cancel
-              </button>
-              <button type="button" className="products-action-btn small" onClick={confirmCategoryCrop} disabled={cropSaving}>
-                {cropSaving ? "Preparing..." : "Use This Crop"}
-              </button>
-            </div>
-          </div>
-        </div>
+      {cropFile ? (
+        <CategoryPhotoCropModal
+          file={cropFile}
+          onConfirm={confirmCategoryCrop}
+          onCancel={() => setCropFile(null)}
+          onError={(message) => {
+            setActionError(message);
+            toast.error(message, { autoClose: 3000, toastId: "category-image-crop-error" });
+          }}
+        />
       ) : null}
 
       {showRemoveImageConfirm ? (
