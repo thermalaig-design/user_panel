@@ -46,6 +46,7 @@ const port = process.env.PORT || 5000;
 const defaultAllowedOrigins = [
   "http://localhost:5173",
   "https://user-test.teiltd.in",
+  "https://app-test.teiltd.in",
   "http://localhost:5174",
   "http://localhost:5175",
   "http://127.0.0.1:5173",
