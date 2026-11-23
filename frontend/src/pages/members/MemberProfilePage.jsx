@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Pencil, Plus, Search, Menu } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import PageShell from "../components/layout/PageShell";
-import { fetchExecutiveBodyByTrust } from "../services/executiveBodyService";
-import { createMember, fetchMemberProfileView, fetchMembersDirectory, fetchRegisteredMembersDirectory, registerExistingMember, searchMembersByMobile, updateMemberProfile, updateRegisteredMember } from "../services/membersService";
-import { invalidateCache, peekCachedQuery, peekStaleCachedQuery, primeCachedQuery } from "../utils/responseCache";
+import PageShell from "../../components/layout/PageShell";
+import { fetchExecutiveBodyByTrust } from "../../services/executiveBodyService";
+import { createMember, fetchMemberProfileView, fetchMembersDirectory, fetchRegisteredMembersDirectory, registerExistingMember, searchMembersByMobile, updateMemberProfile, updateRegisteredMember } from "../../services/membersService";
+import { invalidateCache, peekCachedQuery, peekStaleCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import "./MemberProfilePage.css";
 
 const MEMBER_PICKER_INITIAL_PAGE_SIZE = 20;
