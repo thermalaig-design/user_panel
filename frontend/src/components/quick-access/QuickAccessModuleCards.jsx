@@ -104,7 +104,7 @@ const PREFETCH_BY_ID = {
       fetchDonationsByTrust({ trustId, userId, search: "", sortBy: "date_latest", status: "all" })
     ]),
   "executive-bodies": ({ trustId }) =>
-    Promise.all([import("../../pages/members/ExecutiveBodyPage"), fetchExecutiveBodyByTrust(trustId)]),
+    Promise.all([import("../../pages/quick-access/ExecutiveBodyPage"), fetchExecutiveBodyByTrust(trustId)]),
   "directory-display": ({ trustId }) =>
     Promise.all([import("../../pages/quick-access/DirectoryDisplayPage"), fetchDirectoryDisplayRoles(trustId)])
 };
