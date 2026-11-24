@@ -1,0 +1,367 @@
+:root {
+  --bg: #f3eadc;
+  --surface: #fffaf3;
+  --surface-soft: #f7efe4;
+  --text: #20160f;
+  --muted: #8b6f55;
+  --primary: #a97642;
+  --border: #dfcfbb;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 15px;
+  --shadow-sm: 0 6px 18px rgba(61, 42, 25, 0.08);
+  --container: 1200px;
+  --module-card-radius: 18px;
+  --module-card-min-height: 118px;
+  --module-card-gap: 10px;
+  --module-card-padding: 14px;
+  --module-icon-size: 52px;
+  --module-icon-radius: 15px;
+  --module-icon-glyph-size: 25px;
+  --module-title-size: 1.42rem;
+  --module-desc-size: 0.96rem;
+  --module-arrow-size: 42px;
+  --module-arrow-radius: 13px;
+  --module-arrow-glyph-size: 20px;
+  --app-font-size: 13px;
+  --app-line-height: 1.38;
+
+  /* .setu-input's own tokens — kept in sync with ProductCreateWizard.css's
+     :root (its own copies are untouched there). Defined here too because
+     .setu-input is used on pages (e.g. Purchase Details) that are lazy-loaded
+     independently of the Create Product page, so its styling can't depend on
+     that page's CSS chunk having already loaded in this session. */
+  --setu-gold: #b57a38;
+  --setu-border: #e5d7bf;
+  --setu-border-strong: #d7bd92;
+  --setu-text: #26170d;
+  --setu-text-3: #ab8d69;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.setu-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 14px;
+  border: 1.5px solid var(--setu-border);
+  border-radius: 14px;
+  background: #fffdf8;
+  color: var(--setu-text);
+  font-size: 0.93rem;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+  font-family: inherit;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.setu-input:hover {
+  border-color: var(--setu-border-strong);
+}
+
+.setu-input:focus {
+  border-color: var(--setu-gold);
+  box-shadow: 0 0 0 4px rgba(181, 122, 56, 0.12), 0 2px 8px rgba(181, 122, 56, 0.08);
+  background: #fff;
+}
+
+.setu-input::placeholder {
+  color: var(--setu-text-3);
+  font-weight: 400;
+}
+
+select.setu-input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23ab8d69' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  padding-right: 36px;
+  cursor: pointer;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+/* Below 900px the document itself scrolls (see the comment further down), so
+   this is what actually receives the drag gesture. Without it, dragging past
+   the top of the page falls through to the WebView/Chrome native
+   pull-to-refresh, which does a full page reload instead of an in-app one —
+   that reload can 404 on a deep route and can race the session rehydration. */
+/* Not applied on iOS: `contain` on html/body freezes document scrolling in
+   iOS Safari / in-app (SFSafariViewController, WKWebView) browsers. */
+@supports not (-webkit-touch-callout: none) {
+  html,
+  body {
+    overscroll-behavior-y: contain;
+  }
+}
+
+/* Desktop only (matches PageShell.css's 900px breakpoint): .page-shell-main
+   handles all real scrolling there, so the document itself should never scroll.
+   Without this, a sub-pixel mismatch between .page-shell's 100dvh and the true
+   viewport height (a known dvh rounding quirk) lets the body itself
+   overscroll-bounce, dragging the whole layout (sidebar included) down and
+   exposing blank space above it.
+   Below 900px, PageShell.css deliberately flips .page-shell-main to
+   `overflow: visible` and lets the document scroll instead (the sidebar becomes
+   an off-canvas drawer there) — html/body must stay scrollable there or mobile
+   pages become unscrollable past the first viewport height. */
+@media (min-width: 901px) {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+  }
+}
+
+body {
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--app-font-size);
+  line-height: var(--app-line-height);
+  /* `clip` avoids turning body into a scroll container (iOS breaks scrolling
+     with overflow-x:hidden on body); `hidden` stays as the fallback. */
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+@media (max-width: 900px) {
+  html,
+  body {
+    height: auto;
+    overflow-y: visible;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+a {
+  color: inherit;
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+.container {
+  width: min(100% - 24px, var(--container));
+  margin-inline: auto;
+}
+
+.text-muted {
+  color: var(--muted);
+}
+
+.grid {
+  display: grid;
+  gap: 12px;
+}
+
+.grid-2 {
+  grid-template-columns: 1fr;
+}
+
+.grid-3 {
+  grid-template-columns: 1fr;
+}
+
+.btn {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  padding: 7px 11px;
+  min-height: 38px;
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: #fff;
+  border-color: transparent;
+}
+
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+select:not(:disabled),
+summary,
+input[type="checkbox"]:not(:disabled),
+input[type="radio"]:not(:disabled) {
+  cursor: pointer;
+}
+
+button:disabled,
+select:disabled,
+input:disabled,
+textarea:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed !important;
+}
+
+.route-fallback {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.empty-state-card {
+  width: min(100%, 1024px);
+  min-height: 160px;
+  border: 1px solid #dce4ff;
+  border-radius: 28px;
+  background: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
+  padding: 34px 32px;
+  box-shadow: 0 18px 42px rgba(58, 74, 128, 0.06);
+  display: grid;
+  gap: 8px;
+  align-content: center;
+}
+
+.empty-state-card h3 {
+  margin: 0;
+  color: #24305f;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.empty-state-card p {
+  margin: 0;
+  color: #7b879d;
+  font-size: 1rem;
+  line-height: 1.5;
+  max-width: 42ch;
+}
+
+@media (min-width: 576px) {
+  .grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 768px) {
+  .grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 992px) {
+  .container {
+    width: min(100% - 40px, var(--container));
+  }
+}
+
+@media (min-width: 1200px) {
+  :root {
+    --app-font-size: 12px;
+    --app-line-height: 1.42;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --radius-md: 12px;
+    --radius-lg: 14px;
+    --module-card-radius: 18px;
+    --module-card-min-height: 124px;
+    --module-card-gap: 12px;
+    --module-card-padding: 16px;
+    --module-icon-size: 52px;
+    --module-icon-radius: 14px;
+    --module-icon-glyph-size: 26px;
+    --module-title-size: 1.35rem;
+    --module-desc-size: 1rem;
+    --module-arrow-size: 42px;
+    --module-arrow-radius: 12px;
+    --module-arrow-glyph-size: 22px;
+  }
+}
+
+/* ---- iOS Safari / WebView only (Android Chrome ignores this block) ---- */
+@supports (-webkit-touch-callout: none) {
+  /* Stop iOS from auto-zooming the page when a field is focused. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+
+  /* Drop iOS native control styling and tap flash / double-tap delay. */
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  button,
+  [role="button"],
+  a,
+  summary {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  /* Momentum scrolling and no scroll-chaining on scrollable panels. */
+  [style*="overflow"],
+  .sidebar,
+  .modal,
+  [class*="modal"],
+  [class*="drawer"] {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  /* Landscape: keep content out of the notch / rounded corners. */
+  body {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
+  /* Keep full-screen overlays clear of the notch / home indicator. */
+  .sidebar-overlay,
+  .app-download-modal-backdrop,
+  .dashboard-premium-overlay {
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+  }
+}
+
+/* Embedded in the SETU member app (iframe): scroll an inner container instead
+   of the iframe document, which iOS WebKit fails to scroll reliably. */
+html.is-embedded,
+html.is-embedded body,
+html.is-embedded #root {
+  height: 100%;
+  overflow: hidden;
+}
+
+html.is-embedded .page-shell {
+  height: 100%;
+  overflow: hidden;
+}
+
+html.is-embedded .content-area {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+html.is-embedded .page-shell-main {
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: auto;
+  min-height: 0;
+}

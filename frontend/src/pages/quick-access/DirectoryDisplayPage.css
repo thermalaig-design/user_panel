@@ -1,0 +1,220 @@
+.directory-display-shell {
+  width: min(1180px, 100%);
+  margin-inline: auto;
+  display: grid;
+  gap: 14px;
+}
+
+.directory-display-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.directory-display-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #d8c4aa;
+  background: #fff7ef;
+  color: #5f432b;
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.directory-display-home-menu {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  border: 1px solid #d8c4aa;
+  border-radius: 14px;
+  background: #fff7ef;
+  color: #5f432b;
+  cursor: pointer;
+}
+
+.directory-display-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.directory-display-search {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: linear-gradient(180deg, #fffdf9 0%, #fff8f0 100%);
+  border: 1px solid #e7d4bc;
+  border-radius: 18px;
+  padding: 13px 16px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 8px 18px rgba(96, 67, 35, 0.04);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.directory-display-search input {
+  border: 0;
+  outline: none;
+  background: transparent;
+  width: 100%;
+  font-size: 0.95rem;
+}
+
+.directory-display-search:focus-within {
+  border-color: #cfa874;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 0 0 4px rgba(207, 168, 116, 0.14),
+    0 12px 24px rgba(96, 67, 35, 0.06);
+  transform: translateY(-1px);
+}
+
+.directory-display-card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 250, 244, 0.92) 100%);
+  border: 1px solid #ead8c1;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 12px 30px rgba(96, 67, 35, 0.05);
+}
+
+.directory-display-empty,
+.directory-display-error {
+  padding: 16px 18px;
+  color: #6d523d;
+}
+
+.directory-display-error {
+  background: #fff1f1;
+  border: 1px solid #efb0b0;
+  border-radius: 16px;
+  color: #a12f2f;
+}
+
+.directory-display-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.directory-display-table th,
+.directory-display-table td {
+  text-align: left;
+  padding: 14px 16px;
+  border-bottom: 1px solid #eadfce;
+}
+
+.directory-display-table thead th {
+  background: rgba(255, 247, 239, 0.9);
+  color: #2a1d13;
+  font-size: 0.85rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.directory-display-table tbody tr {
+  transition: background-color 0.18s ease, transform 0.18s ease;
+}
+
+.directory-display-table tbody tr:hover {
+  background: rgba(255, 246, 236, 0.9);
+}
+
+.directory-status-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.directory-status {
+  display: inline-flex;
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.directory-status.active {
+  background: #def7e8;
+  color: #166534;
+}
+
+.directory-status.inactive {
+  background: #f5e4e4;
+  color: #9f1239;
+}
+
+.directory-toggle {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  min-width: 42px;
+  border: none;
+  border-radius: 999px;
+  background: #e2c9c9;
+  padding: 0;
+  cursor: pointer;
+  transition: background-color 0.18s ease;
+}
+
+.directory-toggle.on {
+  background: #34a866;
+  background: var(--dd-accent, #34a866);
+}
+
+.directory-toggle:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.directory-toggle-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.18s ease;
+}
+
+.directory-toggle.on .directory-toggle-thumb {
+  transform: translateX(18px);
+}
+
+@media (max-width: 640px) {
+  .directory-display-home-menu {
+    display: inline-flex;
+    justify-self: end;
+  }
+
+  .directory-display-shell {
+    width: 100%;
+  }
+
+  .directory-display-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .directory-display-table th,
+  .directory-display-table td {
+    padding: 12px 10px;
+  }
+}
+
+/* Directory header: same look as Notifications (desktop) */
+@media (min-width: 721px) {
+  .dd-header { display: flex; align-items: center; gap: 14px; }
+  .dd-header .dd-back { border: 1px solid #eadfcf; background: #fff; color: #1e1b4b; box-shadow: 0 1px 3px rgba(120, 90, 50, 0.08); }
+  .dd-header .dd-title { flex: 1; min-width: 0; }
+  .dd-header .dd-title h2 { margin: 0; font-family: "Segoe UI", sans-serif; font-weight: 700; font-size: clamp(1.2rem, 1.8vw, 1.65rem); line-height: 1; color: #111a46; }
+}

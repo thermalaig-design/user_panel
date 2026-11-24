@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Setu favicon">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#111827"/>
+      <stop offset="100%" stop-color="#000000"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff7cc"/>
+      <stop offset="28%" stop-color="#f4d37a"/>
+      <stop offset="58%" stop-color="#d7a73b"/>
+      <stop offset="100%" stop-color="#8a5a16"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="128" height="128" rx="24" fill="url(#bg)"/>
+  <circle cx="64" cy="52" r="34" fill="none" stroke="url(#gold)" stroke-width="4"/>
+  <path d="M26 72c12-8 22-12 38-12s26 4 38 12" fill="none" stroke="url(#gold)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M18 88c18-18 35-27 46-27s28 9 46 27" fill="none" stroke="url(#gold)" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="64" cy="38" r="4.5" fill="#f8e8a8"/>
+  <circle cx="48" cy="50" r="3.2" fill="#f8e8a8"/>
+  <circle cx="80" cy="50" r="3.2" fill="#f8e8a8"/>
+  <circle cx="36" cy="62" r="2.8" fill="#f8e8a8"/>
+  <circle cx="92" cy="62" r="2.8" fill="#f8e8a8"/>
+  <circle cx="64" cy="56" r="3.8" fill="#f8e8a8"/>
+  <path d="M36 78c4-10 10-18 16-18 4 0 8 3 12 9 4-6 8-9 12-9 6 0 12 8 16 18" fill="none" stroke="url(#gold)" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="28" cy="58" r="4.2" fill="url(#gold)"/>
+  <circle cx="100" cy="58" r="4.2" fill="url(#gold)"/>
+  <circle cx="26" cy="74" r="5.4" fill="url(#gold)"/>
+  <circle cx="102" cy="74" r="5.4" fill="url(#gold)"/>
+  <path d="M58 84h12" stroke="url(#gold)" stroke-width="4" stroke-linecap="round"/>
+</svg>

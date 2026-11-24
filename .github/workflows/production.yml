@@ -1,0 +1,39 @@
+name: User Panel Production Deploy
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy User Panel Production
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: 22
+          script: |
+            set -e
+
+            cd /var/www/user-panel/production
+
+            git remote set-url origin github-user-panel:thermalaig-design/user_panel.git
+            git fetch origin
+            git reset --hard origin/main
+
+            cd frontend
+            npm ci
+            npm run build
+
+            cd ../backend
+            npm ci
+            node --check src/controllers/authController.js
+            node --check src/server.js
+
+            pm2 restart userpanel-production --update-env || pm2 start src/server.js --name userpanel-production
+            pm2 save
