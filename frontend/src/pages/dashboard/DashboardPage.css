@@ -4,9 +4,9 @@
 }
 
 
-#dashboard-aab{
+/* #dashboard-aab{
   display: none;
-}
+} */
 .dashboard-hero {
   display: flex;
   justify-content: space-between;
@@ -1606,4 +1606,58 @@ button.dashboard-kpi-pill {
     border-radius: 12px;
     font-size: 0.82rem;
   }
+}
+
+.dashboard-play-release-rollouts {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin: 0 0 20px;
+}
+
+.dashboard-play-release-rollouts label {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+  border: 1px solid #e2cfb8;
+  border-radius: 12px;
+  background: #fff;
+  color: #3b2a1d;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dashboard-play-release-rollouts label.is-selected {
+  border-color: #16384f;
+  background: #eef5f8;
+  box-shadow: inset 0 0 0 1px #16384f;
+}
+
+.dashboard-play-release-rollouts input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dashboard-play-release-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.dashboard-play-release-cancel {
+  min-height: 44px;
+  flex: 1;
+  border: 1px solid #e2cfb8;
+  border-radius: 14px;
+  background: #fff;
+  color: #3b2a1d;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Download AAB / Play Store release shown as update cards. */
+.dashboard-release-card .dashboard-update-text span.is-error {
+  color: #b91c1c;
 }
