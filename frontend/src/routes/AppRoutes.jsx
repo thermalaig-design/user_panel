@@ -28,10 +28,9 @@ const EventsPage = lazyPage(() => import("../pages/quick-access/EventsPage"));
 const FacilitiesPage = lazyPage(() => import("../pages/quick-access/FacilitiesPage"));
 const AchievementsPage = lazyPage(() => import("../pages/quick-access/AchievementsPage"));
 const DonationsPage = lazyPage(() => import("../pages/quick-access/DonationsPage"));
-const MenuPage = lazyPage(() => import("../pages/menu/MenuPage"));
-const NotificationPage = lazyPage(() => import("../pages/menu/NotificationPage"));
-const NotificationCreatePage = lazyPage(() => import("../pages/menu/NotificationCreatePage"));
-const ContactUsPage = lazyPage(() => import("../pages/menu/ContactUsPage"));
+const NotificationPage = lazyPage(() => import("../pages/home/NotificationPage"));
+const NotificationCreatePage = lazyPage(() => import("../pages/home/NotificationCreatePage"));
+const ContactUsPage = lazyPage(() => import("../pages/home/ContactUsPage"));
 const SettingPage = lazyPage(() => import("../pages/setting/SettingPage"));
 const ThemePage = lazyPage(() => import("../pages/setting/ThemePage"));
 const ThemeCreatePage = lazyPage(() => import("../pages/setting/ThemeCreatePage"));
@@ -49,13 +48,14 @@ const ProductBulkUploadPage = lazyPage(() => import("../pages/products/ProductBu
 const ProductDetailPage = lazyPage(() => import("../pages/products/ProductDetailPage"));
 const ProductAppDisplayPage = lazyPage(() => import("../pages/products/ProductAppDisplayPage"));
 const PurchaseDetailsPage = lazyPage(() => import("../pages/products/PurchaseDetailsPage"));
-const SalesEnginePage = lazyPage(() => import("../pages/sales-engine/SalesEnginePage"));
+const MarketingAccountsPage = lazyPage(() => import("../pages/marketing/MarketingAccountsPage"));
+const SalesEnginePage =lazyPage(() => import("../pages/sales-engine/SalesEnginePage"));
 const SalesEngineCreateCampaignPage = lazyPage(() => import("../pages/sales-engine/SalesEngineCreateCampaignPage"));
 const MembersPage = lazyPage(() => import("../pages/members/MembersPage"));
 const MemberDetailsPage = lazyPage(() => import("../pages/members/MemberDetailsPage"));
 const MemberAnalyticsPage = lazyPage(() => import("../pages/members/MemberAnalyticsPage"));
-const MemberProfilePage = lazyPage(() => import("../pages/MemberProfilePage"));
-const ExecutiveBodyPage = lazyPage(() => import("../pages/members/ExecutiveBodyPage"));
+const MemberProfilePage = lazyPage(() => import("../pages/members/MemberProfilePage"));
+const ExecutiveBodyPage = lazyPage(() => import("../pages/quick-access/ExecutiveBodyPage"));
 const CollaboratorsPage = lazyPage(() => import("../pages/dashboard/collaborators/CollaboratorsPage"));
 const DirectoryDisplayPage = lazyPage(() => import("../pages/quick-access/DirectoryDisplayPage"));
 
@@ -178,7 +178,6 @@ function AppRoutes() {
       <Route path="/donations/create_donation" element={<ProtectedRoute moduleId="donations">{withSuspense(DonationsPage)}</ProtectedRoute>} />
       <Route path="/donations/edit_details" element={<ProtectedRoute moduleId="donations">{withSuspense(DonationsPage)}</ProtectedRoute>} />
       <Route path="/donations/:donationId" element={<Navigate to="/donations" replace />} />
-      <Route path="/menu" element={<ProtectedRoute>{withSuspense(MenuPage)}</ProtectedRoute>} />
       <Route path="/notification" element={<ProtectedRoute moduleId="notifications">{withSuspense(NotificationPage)}</ProtectedRoute>} />
       <Route path="/menu/notifications/new" element={<ProtectedRoute moduleId="notifications">{withSuspense(NotificationCreatePage)}</ProtectedRoute>} />
       <Route path="/menu/notifications" element={<ProtectedRoute moduleId="notifications">{withSuspense(NotificationPage)}</ProtectedRoute>} />
@@ -203,6 +202,7 @@ function AppRoutes() {
       <Route path="/products/detail/:productId" element={<ProtectedRoute moduleId="products">{withSuspense(ProductDetailPage, null)}</ProtectedRoute>} />
       <Route path="/products/app-display" element={<ProtectedRoute moduleId="products">{withSuspense(ProductAppDisplayPage)}</ProtectedRoute>} />
       <Route path="/products/purchase-details" element={<ProtectedRoute moduleId="order-history">{withSuspense(PurchaseDetailsPage)}</ProtectedRoute>} />
+      <Route path="/marketing-accounts" element={<ProtectedRoute>{withSuspense(MarketingAccountsPage)}</ProtectedRoute>} />
       <Route path="/sales-engine" element={<ProtectedRoute moduleId="sales-engine">{withSuspense(SalesEnginePage)}</ProtectedRoute>} />
       <Route path="/sales-engine/create" element={<ProtectedRoute moduleId="sales-engine">{withSuspense(SalesEngineCreateCampaignPage)}</ProtectedRoute>} />
       <Route path="/members" element={<ProtectedRoute>{withSuspense(MembersPage)}</ProtectedRoute>} />

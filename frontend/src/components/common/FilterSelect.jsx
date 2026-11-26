@@ -4,7 +4,7 @@ import "./FilterSelect.css";
 
 // Custom dropdown that replaces a native <select> for filter bars.
 // options: [{ value, label }]; searchable adds a filter box for long lists.
-export default function FilterSelect({ id, value, options, onChange, ariaLabel, searchable = false, className = "", icon = null }) {
+export default function FilterSelect({ id, value, options, onChange, ariaLabel, searchable = false, className = "", icon = null, disabled = false }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -67,6 +67,7 @@ export default function FilterSelect({ id, value, options, onChange, ariaLabel, 
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
+        disabled={disabled}
       >
         {icon}
         <span className="fsel-value">{selected?.label}</span>

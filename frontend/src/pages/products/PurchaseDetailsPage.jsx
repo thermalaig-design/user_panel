@@ -2,19 +2,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
   Clock,
   CreditCard,
-  Eye,
   Heart,
-  HeartOff,
   Menu,
+  Package,
   Pencil,
   Plus,
   Receipt,
   RefreshCw,
   Search,
   ShoppingCart,
-  Trash2,
   X,
   XCircle,
 } from "lucide-react";
@@ -25,6 +24,9 @@ import { usePermissions } from "../../context/PermissionsContext";
 import "./ProductsPage.css";
 import "./PurchaseDetailsPage.css";
 import { goBack } from "../../utils/navigation";
+import FilterSelect from "../../components/common/FilterSelect";
+import { readableTextOn } from "../../utils/loaderTheme";
+import { useLoaderColor } from "../../utils/useLoaderColor";
 
 const DEFAULT_PERMISSIONS = { can_view: true, can_add: true, can_edit: true, can_delete: true };
 
@@ -36,11 +38,18 @@ const STATUS_CONFIG = {
   add_to_cart: { label: "Add to Cart", icon: ShoppingCart, className: "status-cart" },
   order_payment_pending: { label: "Payment Pending", icon: Clock, className: "status-pending" },
   order_payment_done: { label: "Payment Done", icon: CheckCircle2, className: "status-done" },
-  remove_from_cart: { label: "Removed from Cart", icon: Trash2, className: "status-removed-cart" },
   cancelled: { label: "Cancelled", icon: XCircle, className: "status-cancelled" },
-  remove_from_wishlist: { label: "Removed from Wishlist", icon: HeartOff, className: "status-expired" },
 };
 const STATUS_ORDER = Object.keys(STATUS_CONFIG);
+const STATUS_SELECT_OPTIONS = STATUS_ORDER.map((key) => ({ value: key, label: STATUS_CONFIG[key].label }));
+const SORT_OPTIONS = [
+  { value: "updated_desc", label: "Newest first" },
+  { value: "updated_asc", label: "Oldest first" },
+  { value: "name_asc", label: "Member Name A-Z" },
+  { value: "name_desc", label: "Member Name Z-A" },
+];
+// Hidden from Order History (not offered as filter/option, rows not listed).
+const HIDDEN_STATUSES = new Set(["remove_from_cart", "remove_from_wishlist"]);
 
 // Confirmed against the manage_purchase_by_member RPC's actual check constraints
 // (product_invoices_status_check, product_payments_mode_check, product_payments_status_check) —
@@ -49,6 +58,11 @@ const INVOICE_STATUS_OPTIONS = ["unpaid", "paid", "cancelled"];
 const PAYMENT_MODE_OPTIONS = ["upi", "cash", "card", "netbanking", "cheque"];
 const PAYMENT_STATUS_OPTIONS = ["pending", "success", "failed", "refunded"];
 const RENEWAL_STATUS_OPTIONS = ["pending", "completed", "failed", "cancelled"];
+const toSelectOptions = (list) => list.map((opt) => ({ value: opt, label: opt.charAt(0).toUpperCase() + opt.slice(1) }));
+const INVOICE_STATUS_SELECT = toSelectOptions(INVOICE_STATUS_OPTIONS);
+const PAYMENT_MODE_SELECT = toSelectOptions(PAYMENT_MODE_OPTIONS);
+const PAYMENT_STATUS_SELECT = toSelectOptions(PAYMENT_STATUS_OPTIONS);
+const RENEWAL_STATUS_SELECT = toSelectOptions(RENEWAL_STATUS_OPTIONS);
 
 // Add Order member search: how many characters before we auto-search, and how long to
 // wait after the last keystroke — keeps typing from firing an RPC call per character.
@@ -257,10 +271,151 @@ function emptyRenewalFormData(productId, paymentId) {
   };
 }
 
+function PurchaseDetailsPanel({ purchase }) {
+  const [billingOpen, setBillingOpen] = useState(false);
+  const isSubscription = isSubscriptionProduct(purchase);
+  const orderTotal = purchase.amount ?? (purchase.unit_price != null ? Number(purchase.unit_price) * (Number(purchase.quantity) || 1) : null);
+  const payments = purchase.invoice?.payments || [];
+  const invoiceLabel = purchase.invoice ? purchase.invoice.invoice_number || "Added" : "Not added";
+  const paymentLabel = payments.length > 0 ? payments[0].status || "Added" : "Not added";
+  return (
+    <div className="purchase-inline-details">
+      <div className="purchase-detail-grid">
+        <div><span>Type</span><strong>{isSubscription ? "Subscription" : "Product"}</strong></div>
+        <div><span>Quantity</span><strong>{purchase.quantity ?? "-"}</strong></div>
+        <div><span>Unit price</span><strong>Rs {purchase.unit_price ?? "-"}</strong></div>
+        <div><span>Order total</span><strong>Rs {orderTotal ?? "-"}</strong></div>
+        <div><span>Invoice</span><strong>{invoiceLabel}</strong></div>
+        <div><span>Payment</span><strong>{paymentLabel}</strong></div>
+        {isSubscription ? (
+          <>
+            <div><span>Start date</span><strong>{formatDate(purchase.start_date)}</strong></div>
+            <div><span>End date</span><strong>{formatDate(purchase.end_date)}</strong></div>
+          </>
+        ) : null}
+      </div>
+      {formatSelectedAttributes(purchase.selected_attributes) ? (
+        <div className="purchase-detail-row">
+          <span>Attributes</span>
+          <strong>{formatSelectedAttributes(purchase.selected_attributes)}</strong>
+        </div>
+      ) : null}
+
+      {isSubscriptionProduct(purchase) ? (
+        <div className="purchase-subsection">
+          <h4>
+            <RefreshCw size={13} /> Subscription Plan
+          </h4>
+          {purchase.subscription_plan ? (
+            <>
+              <div className="purchase-detail-row">
+                <span>Duration</span>
+                <strong>{formatSubscriptionDuration(purchase.subscription_plan)}</strong>
+              </div>
+              <div className="purchase-detail-row">
+                <span>Auto Renewal</span>
+                <strong>{purchase.subscription_plan.auto_renewal ? "Yes" : "No"}</strong>
+              </div>
+            </>
+          ) : (
+            <div className="product-empty-line">No subscription plan details found.</div>
+          )}
+        </div>
+      ) : null}
+
+      {purchase.invoice ? (
+        <div className="purchase-subsection purchase-collapsible">
+          <button
+            type="button"
+            className="purchase-collapsible-head"
+            aria-expanded={billingOpen}
+            onClick={() => setBillingOpen((open) => !open)}
+          >
+            <h4>
+              <Receipt size={13} /> Invoice &amp; payment details
+            </h4>
+            <ChevronDown size={16} className={`purchase-collapsible-chevron ${billingOpen ? "is-open" : ""}`} />
+          </button>
+          {billingOpen ? (
+          <>
+            <div className="purchase-detail-row">
+              <span>Invoice #</span>
+              <strong>{purchase.invoice.invoice_number || "-"}</strong>
+            </div>
+            <div className="purchase-detail-row">
+              <span>Total Amount</span>
+              <strong>Rs {purchase.invoice.total_amount ?? "-"}</strong>
+            </div>
+            <div className="purchase-detail-row">
+              <span>Status</span>
+              <strong>{purchase.invoice.status || "-"}</strong>
+            </div>
+            <div className="purchase-detail-row">
+              <span>Due Date</span>
+              <strong>{formatDate(purchase.invoice.due_date)}</strong>
+            </div>
+
+            <h4>
+              <CreditCard size={13} /> Payments
+            </h4>
+            {(purchase.invoice.payments || []).length === 0 ? (
+              <div className="product-empty-line">No payments yet.</div>
+            ) : (
+              purchase.invoice.payments.map((payment) => (
+                <div key={payment.id} className="purchase-nested-card">
+                  <div className="purchase-detail-row">
+                    <span>Mode</span>
+                    <strong>{payment.payment_mode || "-"}</strong>
+                  </div>
+                  <div className="purchase-detail-row">
+                    <span>Amount</span>
+                    <strong>Rs {payment.amount ?? "-"}</strong>
+                  </div>
+                  <div className="purchase-detail-row">
+                    <span>Status</span>
+                    <strong>{payment.status || "-"}</strong>
+                  </div>
+                  {(payment.renewal_history || []).length > 0 ? (
+                    <div className="purchase-renewal-list">
+                      <h4>
+                        <RefreshCw size={13} /> Renewal History
+                      </h4>
+                      {payment.renewal_history.map((renewal) => (
+                        <div key={renewal.id} className="purchase-nested-card">
+                          <div className="purchase-detail-row">
+                            <span>New Expiry</span>
+                            <strong>{formatDate(renewal.new_expiry)}</strong>
+                          </div>
+                          <div className="purchase-detail-row">
+                            <span>Amount</span>
+                            <strong>Rs {renewal.amount ?? "-"}</strong>
+                          </div>
+                          <div className="purchase-detail-row">
+                            <span>Status</span>
+                            <strong>{renewal.status || "-"}</strong>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ))
+            )}
+          </>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function PurchaseDetailsPage() {
   const navigate = useNavigate();
   const { permissions: allPermissions } = usePermissions();
   const permissions = allPermissions?.["order-history"] || DEFAULT_PERMISSIONS;
+  // Selected app theme colour (falls back to the global --primary).
+  const themeColor = useLoaderColor();
+  const themeVars = themeColor ? { "--primary": themeColor, "--ta": themeColor, "--on-primary": readableTextOn(themeColor) } : undefined;
   const [selectedTrust, setSelectedTrust] = useState(() => readSelectedTrust());
   const trustId = useMemo(() => getTrustId(selectedTrust), [selectedTrust]);
 
@@ -296,6 +451,8 @@ function PurchaseDetailsPage() {
   const [detailsPurchase, setDetailsPurchase] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
   const [formMode, setFormMode] = useState("add");
+  const [formMemberName, setFormMemberName] = useState("");
+  const [formMemberMobile, setFormMemberMobile] = useState("");
   const [editingPurchase, setEditingPurchase] = useState(null);
   const [formData, setFormData] = useState(emptyForm);
   const [purchaseProductType, setPurchaseProductType] = useState(PRODUCT_TYPE_PRODUCT);
@@ -457,6 +614,8 @@ function PurchaseDetailsPage() {
     const memberId = member.id;
     closeAddOrderModal();
     openAddForm(memberId);
+    setFormMemberName(member.name || "");
+    setFormMemberMobile(member.mobile || "");
   };
 
   const closeAddOrderModal = () => {
@@ -487,7 +646,8 @@ function PurchaseDetailsPage() {
           return name.includes(query) || mobile.includes(query);
         })
       : purchases;
-    const base = statusFilter === "all" ? searched : searched.filter((p) => p.status === statusFilter);
+    const visible = searched.filter((p) => !HIDDEN_STATUSES.has(p.status));
+    const base = statusFilter === "all" ? visible : visible.filter((p) => p.status === statusFilter);
     const sorted = [...base];
     sorted.sort((a, b) => {
       if (sortBy === "updated_asc") return new Date(a.updated_at || 0) - new Date(b.updated_at || 0);
@@ -500,7 +660,10 @@ function PurchaseDetailsPage() {
 
   const statusCounts = useMemo(() => {
     const counts = {};
-    for (const p of purchases) counts[p.status] = (counts[p.status] || 0) + 1;
+    for (const p of purchases) {
+      if (HIDDEN_STATUSES.has(p.status)) continue;
+      counts[p.status] = (counts[p.status] || 0) + 1;
+    }
     return counts;
   }, [purchases]);
 
@@ -595,6 +758,8 @@ function PurchaseDetailsPage() {
     setFormMode("edit");
     setFormError("");
     setEditingPurchase(purchase);
+    setFormMemberName(purchase.member_name || "");
+    setFormMemberMobile(purchase.member_mobile || "");
 
     const initialFormData = {
       id: purchase.id,
@@ -976,7 +1141,7 @@ function PurchaseDetailsPage() {
       title="Products"
       hideMobileMenu
       headerContent={({ openMobileSidebar }) => (
-        <div className="module-page-header">
+        <div className="module-page-header" style={themeVars}>
           <button
             type="button"
             className="module-page-back products-back-btn"
@@ -987,73 +1152,73 @@ function PurchaseDetailsPage() {
             <span>Back</span>
           </button>
           <div className="module-page-copy">
+            <p className="purchase-header-eyebrow">Purchases, invoices and payments</p>
             <h2>Purchase Details</h2>
-            <p>Search a member's purchases, invoices, payments and subscriptions.</p>
           </div>
+          <button
+            type="button"
+            className="purchase-add-order-btn purchase-add-order-header"
+            onClick={() => setAddOrderOpen(true)}
+            disabled={!permissions.can_add}
+            title={!permissions.can_add ? "You do not have add access for purchases" : ""}
+          >
+            <Plus size={14} />
+            Add order
+          </button>
           <button type="button" className="products-home-menu" onClick={openMobileSidebar} aria-label="Open sidebar">
             <Menu size={18} />
           </button>
         </div>
       )}
     >
-      <section className="products-shell purchase-details-shell">
-        <div className="purchase-toolbar-row">
-          <div className="purchase-filter-bar">
-            <button
-              type="button"
-              className={`purchase-filter-chip ${statusFilter === "all" ? "is-active" : ""}`}
-              onClick={() => setStatusFilter("all")}
-            >
-              All ({purchases.length})
-            </button>
-            {STATUS_ORDER.map((key) => {
-              const config = STATUS_CONFIG[key];
-              const Icon = config.icon;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  className={`purchase-filter-chip ${config.className} ${statusFilter === key ? "is-active" : ""}`}
-                  onClick={() => setStatusFilter(key)}
-                >
-                  <Icon size={13} />
-                  {config.label} ({statusCounts[key] || 0})
-                </button>
-              );
-            })}
-          </div>
+      <section className="products-shell purchase-details-shell" style={themeVars}>
+        <div className="purchase-filter-bar">
+          <button
+            type="button"
+            className={`purchase-filter-chip ${statusFilter === "all" ? "is-active" : ""}`}
+            onClick={() => setStatusFilter("all")}
+          >
+            All ({Object.values(statusCounts).reduce((a, b) => a + b, 0)})
+          </button>
+          {STATUS_ORDER.map((key) => {
+            const config = STATUS_CONFIG[key];
+            return (
+              <button
+                key={key}
+                type="button"
+                className={`purchase-filter-chip ${config.className} ${statusFilter === key ? "is-active" : ""}`}
+                onClick={() => setStatusFilter(key)}
+              >
+                {config.label} ({statusCounts[key] || 0})
+              </button>
+            );
+          })}
         </div>
 
         <div className="purchase-search-sort-row">
           <div className="purchase-search-bar">
+            <Search size={15} className="purchase-search-icon" />
             <input
-              className="setu-input"
+              className="purchase-search-input"
               type="text"
-              placeholder="Search by name or mobile number"
+              placeholder="Search by member name, mobile or product"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
 
           <label className="purchase-sort-bar">
-            <span>Sort By</span>
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-              <option value="updated_desc">Updated: Newest first</option>
-              <option value="updated_asc">Updated: Oldest first</option>
-              <option value="name_asc">Member Name A-Z</option>
-              <option value="name_desc">Member Name Z-A</option>
-            </select>
+            <FilterSelect className="purchase-sort-select" value={sortBy} options={SORT_OPTIONS} onChange={setSortBy} ariaLabel="Sort by" />
           </label>
 
           <button
             type="button"
-            className="products-action-btn"
+            className="purchase-add-order-btn purchase-add-order-inline"
             onClick={() => setAddOrderOpen(true)}
             disabled={!permissions.can_add}
-            title={!permissions.can_add ? "You do not have add access for purchases" : ""}
           >
-            <Plus size={16} />
-            Add Order
+            <Plus size={14} />
+            Add order
           </button>
         </div>
 
@@ -1065,242 +1230,131 @@ function PurchaseDetailsPage() {
         ) : null}
 
         <div className="purchase-card-grid">
-          {paginatedPurchases.map((purchase) => (
-            <div key={purchase.id} className="purchase-grid-card">
-              <div className="purchase-grid-card-main">
-                <div className="purchase-grid-card-top">
-                  <strong>{capitalizeFirstLetter(purchase.product_name) || `Purchase #${purchase.id}`}</strong>
-                  <StatusBadge status={purchase.status} />
+          {paginatedPurchases.map((purchase) => {
+            const attrs = formatSelectedAttributes(purchase.selected_attributes);
+            const statusClass = STATUS_CONFIG[purchase.status]?.className || "";
+            const isOpen = detailsPurchase?.id === purchase.id;
+            return (
+              <div key={purchase.id} className="purchase-grid-card">
+                <div className="purchase-grid-card-row">
+                <div className={`purchase-card-icon ${statusClass}`}>
+                  <Package size={18} />
                 </div>
-                <div className="purchase-grid-card-meta">
-                  <span>{purchase.member_name || "Unnamed member"}</span>
-                  <span>{purchase.member_mobile}</span>
-                </div>
-                <div className="purchase-grid-card-meta">
-                  <span>Qty {purchase.quantity}</span>
-                  <span>Rs {purchase.amount ?? purchase.unit_price ?? "-"}</span>
-                </div>
-                <div className="purchase-grid-card-meta">
-                  <span>{formatDate(purchase.start_date)}</span>
-                  <span>→ {formatDate(purchase.end_date)}</span>
-                </div>
-                {formatSelectedAttributes(purchase.selected_attributes) ? (
-                  <div className="purchase-grid-card-meta">
-                    <span>{formatSelectedAttributes(purchase.selected_attributes)}</span>
+
+                <div className="purchase-grid-card-main">
+                  <div className="purchase-grid-card-top">
+                    {purchase.product_id ? (
+                      <button
+                        type="button"
+                        className="purchase-product-link"
+                        title="Open product details"
+                        onClick={() => navigate(`/products/detail/${purchase.product_id}`, { state: { returnTo: "/products/purchase-details" } })}
+                      >
+                        {capitalizeFirstLetter(purchase.product_name) || `Purchase #${purchase.id}`}
+                      </button>
+                    ) : (
+                      <strong>{capitalizeFirstLetter(purchase.product_name) || `Purchase #${purchase.id}`}</strong>
+                    )}
+                    <StatusBadge status={purchase.status} />
                   </div>
-                ) : null}
-              </div>
-
-              <div className="purchase-grid-card-side">
-                <div className="purchase-grid-card-status-select">
-                  <label>Change status</label>
-                  <select
-                    value={purchase.status || ""}
-                    onChange={(e) => handleStatusChange(purchase, e.target.value)}
-                    disabled={!permissions.can_add}
-                    title={!permissions.can_add ? "You do not have add access for purchases" : ""}
-                  >
-                    {STATUS_ORDER.map((key) => (
-                      <option key={key} value={key}>
-                        {STATUS_CONFIG[key].label}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="purchase-grid-card-member">
+                    <strong>{purchase.member_name || "Unnamed member"}</strong>
+                    {purchase.member_mobile ? <span> · {purchase.member_mobile}</span> : null}
+                  </div>
+                  <div className="purchase-grid-card-meta">
+                    Qty {purchase.quantity} · Rs {purchase.amount ?? purchase.unit_price ?? "-"}
+                    {attrs ? ` · ${attrs}` : ""}
+                  </div>
                 </div>
 
-                <div className="purchase-card-actions">
-                  <button type="button" className="products-action-btn purchase-action-secondary" onClick={() => setDetailsPurchase(purchase)}>
-                    <Eye size={14} />
-                    Details
-                  </button>
-                  <button
-                    type="button"
-                    className="products-action-btn purchase-action-secondary"
-                    onClick={() => openEditForm(purchase)}
-                    disabled={!permissions.can_edit}
-                    title={!permissions.can_edit ? "You do not have edit access for purchases" : ""}
-                  >
-                    <Pencil size={14} />
-                    Edit
-                  </button>
+                <div className="purchase-grid-card-side">
+                  <div className="purchase-grid-card-status-select">
+                    <label>Change status</label>
+                    <FilterSelect
+                      className="purchase-status-select"
+                      value={purchase.status || ""}
+                      options={STATUS_SELECT_OPTIONS}
+                      onChange={(value) => handleStatusChange(purchase, value)}
+                      disabled={!permissions.can_add}
+                      ariaLabel="Change status"
+                    />
+                  </div>
+
+                  <div className="purchase-card-actions">
+                    <button
+                      type="button"
+                      className={`purchase-card-btn ${isOpen ? "is-open" : ""}`}
+                      onClick={() => setDetailsPurchase(isOpen ? null : purchase)}
+                    >
+                      {isOpen ? "Hide" : "Details"}
+                    </button>
+                    <button
+                      type="button"
+                      className="purchase-card-btn is-primary"
+                      onClick={() => openEditForm(purchase)}
+                      disabled={!permissions.can_edit}
+                      title={!permissions.can_edit ? "You do not have edit access for purchases" : ""}
+                    >
+                      Edit
+                    </button>
+                  </div>
                 </div>
+                </div>
+                {isOpen ? <PurchaseDetailsPanel purchase={purchase} /> : null}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {filteredPurchases.length > 0 ? (
           <div className="purchase-pagination-bar">
             <button
               type="button"
-              className="products-action-btn purchase-action-secondary"
+              className="purchase-page-btn"
               onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
               disabled={currentPage === 1}
             >
-              Prev
+              ‹ Prev
             </button>
             <span>
               Page {currentPage} of {totalPages}
             </span>
             <button
               type="button"
-              className="products-action-btn purchase-action-secondary"
+              className="purchase-page-btn"
               onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
               disabled={currentPage === totalPages}
             >
-              Next
+              Next ›
             </button>
           </div>
         ) : null}
       </section>
 
-      {detailsPurchase ? (
-        <div className="purchase-modal-overlay" onClick={() => setDetailsPurchase(null)}>
-          <div className="purchase-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="purchase-modal-head">
-              <h3>{capitalizeFirstLetter(detailsPurchase.product_name) || `Purchase #${detailsPurchase.id}`}</h3>
-              <button type="button" className="purchase-modal-close" onClick={() => setDetailsPurchase(null)}>
-                <X size={18} />
-              </button>
-            </div>
-
-            <StatusBadge status={detailsPurchase.status} />
-
-            <div className="purchase-detail-row">
-              <span>Start Date</span>
-              <strong>{formatDate(detailsPurchase.start_date)}</strong>
-            </div>
-            <div className="purchase-detail-row">
-              <span>End Date</span>
-              <strong>{formatDate(detailsPurchase.end_date)}</strong>
-            </div>
-            <div className="purchase-detail-row">
-              <span>Quantity</span>
-              <strong>{detailsPurchase.quantity}</strong>
-            </div>
-            <div className="purchase-detail-row">
-              <span>Amount</span>
-              <strong>Rs {detailsPurchase.amount ?? detailsPurchase.unit_price ?? "-"}</strong>
-            </div>
-            {formatSelectedAttributes(detailsPurchase.selected_attributes) ? (
-              <div className="purchase-detail-row">
-                <span>Attributes</span>
-                <strong>{formatSelectedAttributes(detailsPurchase.selected_attributes)}</strong>
-              </div>
-            ) : null}
-
-            {isSubscriptionProduct(detailsPurchase) ? (
-              <div className="purchase-subsection">
-                <h4>
-                  <RefreshCw size={13} /> Subscription Plan
-                </h4>
-                {detailsPurchase.subscription_plan ? (
-                  <>
-                    <div className="purchase-detail-row">
-                      <span>Duration</span>
-                      <strong>{formatSubscriptionDuration(detailsPurchase.subscription_plan)}</strong>
-                    </div>
-                    <div className="purchase-detail-row">
-                      <span>Auto Renewal</span>
-                      <strong>{detailsPurchase.subscription_plan.auto_renewal ? "Yes" : "No"}</strong>
-                    </div>
-                  </>
-                ) : (
-                  <div className="product-empty-line">No subscription plan details found.</div>
-                )}
-              </div>
-            ) : null}
-
-            <div className="purchase-subsection">
-              <h4>
-                <Receipt size={13} /> Invoice
-              </h4>
-
-              {detailsPurchase.invoice ? (
-                <>
-                  <div className="purchase-detail-row">
-                    <span>Invoice #</span>
-                    <strong>{detailsPurchase.invoice.invoice_number || "-"}</strong>
-                  </div>
-                  <div className="purchase-detail-row">
-                    <span>Total Amount</span>
-                    <strong>Rs {detailsPurchase.invoice.total_amount ?? "-"}</strong>
-                  </div>
-                  <div className="purchase-detail-row">
-                    <span>Status</span>
-                    <strong>{detailsPurchase.invoice.status || "-"}</strong>
-                  </div>
-                  <div className="purchase-detail-row">
-                    <span>Due Date</span>
-                    <strong>{formatDate(detailsPurchase.invoice.due_date)}</strong>
-                  </div>
-
-                  <h4>
-                    <CreditCard size={13} /> Payments
-                  </h4>
-                  {(detailsPurchase.invoice.payments || []).length === 0 ? (
-                    <div className="product-empty-line">No payments yet.</div>
-                  ) : (
-                    detailsPurchase.invoice.payments.map((payment) => (
-                      <div key={payment.id} className="purchase-nested-card">
-                        <div className="purchase-detail-row">
-                          <span>Mode</span>
-                          <strong>{payment.payment_mode || "-"}</strong>
-                        </div>
-                        <div className="purchase-detail-row">
-                          <span>Amount</span>
-                          <strong>Rs {payment.amount ?? "-"}</strong>
-                        </div>
-                        <div className="purchase-detail-row">
-                          <span>Status</span>
-                          <strong>{payment.status || "-"}</strong>
-                        </div>
-                        {(payment.renewal_history || []).length > 0 ? (
-                          <div className="purchase-renewal-list">
-                            <h4>
-                              <RefreshCw size={13} /> Renewal History
-                            </h4>
-                            {payment.renewal_history.map((renewal) => (
-                              <div key={renewal.id} className="purchase-nested-card">
-                                <div className="purchase-detail-row">
-                                  <span>New Expiry</span>
-                                  <strong>{formatDate(renewal.new_expiry)}</strong>
-                                </div>
-                                <div className="purchase-detail-row">
-                                  <span>Amount</span>
-                                  <strong>Rs {renewal.amount ?? "-"}</strong>
-                                </div>
-                                <div className="purchase-detail-row">
-                                  <span>Status</span>
-                                  <strong>{renewal.status || "-"}</strong>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        ) : null}
-                      </div>
-                    ))
-                  )}
-                </>
-              ) : (
-                <div className="product-empty-line">No invoice yet.</div>
-              )}
-            </div>
-          </div>
-        </div>
-      ) : null}
-
       {formOpen ? (
-        <div className="purchase-modal-overlay" onClick={closeForm}>
+        <div className="purchase-modal-overlay" style={themeVars} onClick={closeForm}>
           <form className="purchase-modal-card" onClick={handlePurchaseFormClick} onSubmit={submitForm}>
             <div className="purchase-modal-head">
-              <h3>{formMode === "add" ? "Add Purchase" : "Edit Purchase"}</h3>
+              <div className="purchase-modal-title">
+                <h3>{formMode === "add" ? "Add purchase" : "Edit purchase"}</h3>
+              </div>
               <button type="button" className="purchase-modal-close" onClick={closeForm}>
                 <X size={18} />
               </button>
             </div>
 
             {formError ? <div className="products-error">{formError}</div> : null}
+
+            <label className="purchase-form-field">
+              <span>Customer</span>
+              <input
+                type="text"
+                readOnly
+                tabIndex={-1}
+                className="purchase-readonly-field"
+                value={[formMemberName || "Unnamed member", formMemberMobile].filter(Boolean).join(" · ")}
+              />
+            </label>
 
             <div className="purchase-type-toggle" role="group" aria-label="Purchase product type">
               {[PRODUCT_TYPE_PRODUCT, PRODUCT_TYPE_SUBSCRIPTION].map((type) => (
@@ -1390,16 +1444,7 @@ function PurchaseDetailsPage() {
 
             <label className="purchase-form-field">
               <span>Status</span>
-              <select
-                value={formData.status}
-                onChange={(e) => setFormData((prev) => ({ ...prev, status: e.target.value }))}
-              >
-                {STATUS_ORDER.map((key) => (
-                  <option key={key} value={key}>
-                    {STATUS_CONFIG[key].label}
-                  </option>
-                ))}
-              </select>
+              <FilterSelect value={formData.status} options={STATUS_SELECT_OPTIONS} onChange={(value) => setFormData((prev) => ({ ...prev, status: value }))} ariaLabel="Status" />
             </label>
 
             {purchaseProductType === PRODUCT_TYPE_SUBSCRIPTION ? (
@@ -1432,9 +1477,10 @@ function PurchaseDetailsPage() {
             ) : null}
 
             <div className="purchase-subsection">
-              <label className="purchase-checkbox-field">
+              <label className="purchase-toggle-row">
                 <input
                   type="checkbox"
+                  className="purchase-switch"
                   checked={includeInvoice}
                   onChange={(e) => {
                     const checked = e.target.checked;
@@ -1445,9 +1491,11 @@ function PurchaseDetailsPage() {
                     if (!checked) setIncludePayment(false);
                   }}
                 />
-                <h4>
-                  <Receipt size={13} /> Invoice
-                </h4>
+                <span className="purchase-toggle-icon is-invoice"><Receipt size={14} /></span>
+                <span className="purchase-toggle-copy">
+                  <strong>Add invoice</strong>
+                  <small>Optional</small>
+                </span>
               </label>
 
               {includeInvoice ? (
@@ -1541,46 +1589,33 @@ function PurchaseDetailsPage() {
                   </div>
                   <label className="purchase-form-field">
                     <span>Status</span>
-                    <select value={invoiceData.status} onChange={(e) => setInvoiceData((prev) => ({ ...prev, status: e.target.value }))}>
-                      {INVOICE_STATUS_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
+                    <FilterSelect value={invoiceData.status} options={INVOICE_STATUS_SELECT} onChange={(value) => setInvoiceData((prev) => ({ ...prev, status: value }))} ariaLabel="Invoice status" />
                   </label>
                 </>
               ) : null}
             </div>
 
             <div className="purchase-subsection">
-              <label className="purchase-checkbox-field">
+              <label className={`purchase-toggle-row ${!includeInvoice ? "is-disabled" : ""}`}>
                 <input
                   type="checkbox"
+                  className="purchase-switch"
                   checked={includePayment}
                   disabled={!includeInvoice}
                   onChange={(e) => setIncludePayment(e.target.checked)}
                 />
-                <h4>
-                  <CreditCard size={13} /> Payment
-                </h4>
+                <span className="purchase-toggle-icon is-payment"><CreditCard size={14} /></span>
+                <span className="purchase-toggle-copy">
+                  <strong>Add payment</strong>
+                  <small>{includeInvoice ? "Optional" : "Add invoice details first"}</small>
+                </span>
               </label>
-              {!includeInvoice ? <div className="product-empty-line">Add invoice details above first.</div> : null}
 
               {includePayment ? (
                 <>
                   <label className="purchase-form-field">
                     <span>Payment Mode</span>
-                    <select
-                      value={paymentData.payment_mode}
-                      onChange={(e) => setPaymentData((prev) => ({ ...prev, payment_mode: e.target.value }))}
-                    >
-                      {PAYMENT_MODE_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
+                    <FilterSelect value={paymentData.payment_mode} options={PAYMENT_MODE_SELECT} onChange={(value) => setPaymentData((prev) => ({ ...prev, payment_mode: value }))} ariaLabel="Payment mode" />
                   </label>
                   <label className="purchase-form-field">
                     <span>Amount (Rs)</span>
@@ -1613,13 +1648,7 @@ function PurchaseDetailsPage() {
                   </label>
                   <label className="purchase-form-field">
                     <span>Status</span>
-                    <select value={paymentData.status} onChange={(e) => setPaymentData((prev) => ({ ...prev, status: e.target.value }))}>
-                      {PAYMENT_STATUS_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
+                    <FilterSelect value={paymentData.status} options={PAYMENT_STATUS_SELECT} onChange={(value) => setPaymentData((prev) => ({ ...prev, status: value }))} ariaLabel="Payment status" />
                   </label>
                 </>
               ) : null}
@@ -1683,18 +1712,28 @@ function PurchaseDetailsPage() {
               </div>
             ) : null}
 
-            <div className="purchase-card-actions">
+            <div className="purchase-modal-footer">
+              <span className={`purchase-modal-hint ${formData.product_price_id ? "is-ready" : ""}`}>
+                {formData.product_price_id
+                  ? "Ready to save"
+                  : purchaseProductType === PRODUCT_TYPE_SUBSCRIPTION
+                    ? "Select a subscription"
+                    : "Add the product name"}
+              </span>
+              <button type="button" className="purchase-card-btn" onClick={closeForm}>
+                Cancel
+              </button>
               <button
                 type="submit"
-                className="products-action-btn"
-                disabled={formSaving || (formMode === "add" ? !permissions.can_add : !permissions.can_edit)}
+                className="purchase-card-btn is-primary purchase-save-btn"
+                disabled={formSaving || !formData.product_price_id || (formMode === "add" ? !permissions.can_add : !permissions.can_edit)}
                 title={
                   (formMode === "add" ? !permissions.can_add : !permissions.can_edit)
                     ? `You do not have ${formMode === "add" ? "add" : "edit"} access for purchases`
                     : ""
                 }
               >
-                {formSaving ? "Saving..." : formMode === "add" ? "Add Purchase" : "Save Changes"}
+                {formSaving ? "Saving..." : formMode === "add" ? "Add purchase" : "Save changes"}
               </button>
             </div>
           </form>
@@ -1702,7 +1741,7 @@ function PurchaseDetailsPage() {
       ) : null}
 
       {subForm ? (
-        <div className="purchase-modal-overlay" onClick={closeSubForm}>
+        <div className="purchase-modal-overlay" style={themeVars} onClick={closeSubForm}>
           <form className="purchase-modal-card" onClick={(e) => e.stopPropagation()} onSubmit={submitSubForm}>
             <div className="purchase-modal-head">
               <h3>{subForm.mode === "add" ? "Add Renewal" : "Edit Renewal"}</h3>
@@ -1745,23 +1784,11 @@ function PurchaseDetailsPage() {
             </label>
             <label className="purchase-form-field">
               <span>Payment Mode</span>
-              <select value={subForm.data.payment_mode} onChange={(e) => updateSubFormField("payment_mode", e.target.value)}>
-                {PAYMENT_MODE_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
+              <FilterSelect value={subForm.data.payment_mode} options={PAYMENT_MODE_SELECT} onChange={(value) => updateSubFormField("payment_mode", value)} ariaLabel="Payment mode" />
             </label>
             <label className="purchase-form-field">
               <span>Status</span>
-              <select value={subForm.data.status} onChange={(e) => updateSubFormField("status", e.target.value)}>
-                {RENEWAL_STATUS_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
+              <FilterSelect value={subForm.data.status} options={RENEWAL_STATUS_SELECT} onChange={(value) => updateSubFormField("status", value)} ariaLabel="Status" />
             </label>
             <label className="purchase-form-field">
               <span>Remarks (optional)</span>
@@ -1787,22 +1814,25 @@ function PurchaseDetailsPage() {
       ) : null}
 
       {addOrderOpen ? (
-        <div className="purchase-modal-overlay" onClick={closeAddOrderModal}>
+        <div className="purchase-modal-overlay" style={themeVars} onClick={closeAddOrderModal}>
           <div className="purchase-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="purchase-modal-head">
-              <h3>Add Order</h3>
+              <div className="purchase-modal-title">
+                <h3>Add order</h3>
+                <p>Step 1 of 2 · Choose a member</p>
+              </div>
               <button type="button" className="purchase-modal-close" onClick={closeAddOrderModal}>
                 <X size={18} />
               </button>
             </div>
 
             <div className="purchase-addorder-search-row">
-              <label className="purchase-form-field">
-                <span>Member Name or Mobile Number</span>
+              <div className="purchase-search-bar">
+                <Search size={15} className="purchase-search-icon" />
                 <input
-                  className="setu-input"
+                  className="purchase-search-input"
                   type="search"
-                  placeholder="Enter member name or mobile number"
+                  placeholder="Member name or mobile number"
                   value={addOrderMobile}
                   onChange={(e) => handleAddOrderInputChange(e.target.value)}
                   onKeyDown={(e) => {
@@ -1810,17 +1840,7 @@ function PurchaseDetailsPage() {
                   }}
                   autoFocus
                 />
-              </label>
-
-              <button
-                type="button"
-                className="products-action-btn"
-                onClick={handleAddOrderSearch}
-                disabled={addOrderSearching || !addOrderMobile.trim()}
-              >
-                <Search size={16} />
-                {addOrderSearchButtonLoading ? "Searching..." : "Search"}
-              </button>
+              </div>
             </div>
 
             <div className={`purchase-addorder-results ${addOrderMobile.trim().length >= ADD_ORDER_SEARCH_MIN_LENGTH ? "is-searching-list" : ""}`}>
@@ -1854,22 +1874,22 @@ function PurchaseDetailsPage() {
                   ) : addOrderMembers.length > 0 ? (
                     addOrderMembers.map((member) => (
                   <div key={member.id} className="purchase-member-card">
-                    <div>
+                    <span className="purchase-member-avatar">{(member.name || "?").trim().charAt(0).toUpperCase()}</span>
+                    <div className="purchase-member-info">
                       <strong>{member.name || "Unnamed member"}</strong>
                       <p>
                         {member.mobile}
-                        {member.isHomeTrust ? " • My Member" : " • Other Trust"}
+                        {member.isHomeTrust ? " · My Member" : " · Other Trust"}
                       </p>
                     </div>
                     <button
                       type="button"
-                      className="products-action-btn"
+                      className="purchase-card-btn is-primary"
                       onClick={() => selectAddOrderMember(member)}
                       disabled={!permissions.can_add}
                       title={!permissions.can_add ? "You do not have add access for purchases" : ""}
                     >
-                      <Plus size={16} />
-                      Create Order
+                      Create order
                     </button>
                   </div>
                     ))
@@ -1880,7 +1900,7 @@ function PurchaseDetailsPage() {
                 <div className="purchase-addorder-pagination">
                   <button
                     type="button"
-                    className="products-mini-btn"
+                    className="purchase-page-btn"
                     disabled={addOrderSearching || addOrderPage <= 1}
                     onClick={() => setAddOrderPage((page) => Math.max(1, page - 1))}
                   >
@@ -1891,7 +1911,7 @@ function PurchaseDetailsPage() {
                   </span>
                   <button
                     type="button"
-                    className="products-mini-btn"
+                    className="purchase-page-btn"
                     disabled={addOrderSearching || addOrderPage >= addOrderTotalPages}
                     onClick={() => setAddOrderPage((page) => Math.min(addOrderTotalPages, page + 1))}
                   >
@@ -1904,7 +1924,7 @@ function PurchaseDetailsPage() {
       ) : null}
 
       {addOrderNotFound ? (
-        <div className="purchase-modal-overlay" onClick={() => setAddOrderNotFound(false)}>
+        <div className="purchase-modal-overlay" style={themeVars} onClick={() => setAddOrderNotFound(false)}>
           <div className="purchase-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="purchase-modal-head">
               <h3>No Member Found</h3>
