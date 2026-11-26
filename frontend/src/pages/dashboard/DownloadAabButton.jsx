@@ -30,7 +30,14 @@ function writeJob(trustId, jobId) {
   }
 }
 
-export default function DownloadAabButton({ trustId, webAppUrl, loading = false, className = "dashboard-share-app-btn", iconSize = 18 }) {
+export default function DownloadAabButton({
+  trustId,
+  webAppUrl,
+  loading = false,
+  className = "dashboard-share-app-btn",
+  iconSize = 18,
+  variant = "pill"
+}) {
   const [phase, setPhase] = useState("idle"); // idle | building | ready | failed | nolink
   const [jobId, setJobId] = useState("");
   const [error, setError] = useState("");
@@ -156,6 +163,38 @@ export default function DownloadAabButton({ trustId, webAppUrl, loading = false,
     disabled = downloading;
   } else if (phase === "failed") {
     label = "Retry";
+  }
+
+  if (variant === "card") {
+    // Same state and handlers, laid out like the dashboard "update" cards (mobile grid).
+    let subtitle = "Build your Android app bundle";
+    if (showNoLink) subtitle = "Is trust ka web app link set nahi hai";
+    else if (error) subtitle = error;
+    else if (phase === "building") subtitle = "Building… (3-6 min)";
+    else if (phase === "ready") subtitle = downloading ? "Downloading…" : "Ready - tap to download";
+    else if (phase === "failed") subtitle = "Failed - tap to retry";
+
+    return (
+      <button
+        type="button"
+        className={`dashboard-update-card ${className}`}
+        id="dashboard-aab"
+        onClick={onClick}
+        disabled={disabled}
+      >
+        <span className="dashboard-update-icon tone-teal">
+          {phase === "building" || downloading ? (
+            <Loader2 size={22} className="dashboard-aab-spin" />
+          ) : (
+            <Download size={22} />
+          )}
+        </span>
+        <span className="dashboard-update-text">
+          <strong>Download AAB</strong>
+          <span className={error ? "is-error" : ""}>{subtitle}</span>
+        </span>
+      </button>
+    );
   }
 
   return (

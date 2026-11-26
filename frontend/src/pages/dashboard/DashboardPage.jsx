@@ -19,6 +19,7 @@ import { syncLoaderColor } from "../../utils/loaderTheme";
 import { hasVisibleQuickActionsModules } from "../../services/quickActionsService";
 import { peekCachedQuery, peekStaleCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import DownloadAabButton from "./DownloadAabButton";
+import PlayStoreUpdateButton from "./PlayStoreUpdateButton";
 import "./DashboardPage.css";
 
 // Temporarily hides Products Overview, Recent Notices, Upcoming Events and Community Highlights.
@@ -33,7 +34,8 @@ const UPDATE_ACTIONS = [
   { key: "home", title: "Home Screen", subtitle: "Notifications, gallery, sponsors", icon: House, tone: "red", to: "/home" },
   { key: "post", title: "Post Update", subtitle: "Notice, event, achievement", icon: SquarePen, tone: "green", to: "/quick-access" },
   { key: "features", title: "Features", subtitle: "Show or hide sections", icon: LayoutGrid, tone: "amber", to: "/setting/features-control" },
-  { key: "sales", title: "Sales Engine", subtitle: "Campaigns and outreach", icon: Rocket, tone: "pink", to: "/sales-engine", moduleId: "sales-engine" }
+  { key: "sales", title: "Sales Engine", subtitle: "Campaigns and outreach", icon: Rocket, tone: "pink", to: "/sales-engine", moduleId: "sales-engine" },
+  { key: "marketing", title: "Ad Accounts", subtitle: "Connect Meta and Google ads", icon: Megaphone, tone: "blue", to: "/marketing-accounts" }
 ];
 
 function getSelectedTrust() {
@@ -628,7 +630,6 @@ function DashboardPage() {
               <Share2 size={18} />
               <span>Share your app</span>
             </button>
-            <DownloadAabButton trustId={activeTrustId} webAppUrl={shareUrl} loading={shareLoading} />
             <div className="dashboard-hero-meta">
               <strong>{formatDate(dashboard?.updated_at)}</strong>
             </div>
@@ -654,7 +655,6 @@ function DashboardPage() {
               <Share2 size={16} />
               <span>Share your app</span>
             </button>
-            <DownloadAabButton trustId={activeTrustId} webAppUrl={shareUrl} loading={shareLoading} iconSize={16} />
           </div>
         </section>
 
@@ -678,6 +678,15 @@ function DashboardPage() {
                 <ChevronRight size={18} className="dashboard-update-chevron" />
               </button>
             ))}
+            {/* App release actions sit with the other update cards. */}
+            <DownloadAabButton
+              trustId={activeTrustId}
+              webAppUrl={shareUrl}
+              loading={shareLoading}
+              variant="card"
+              className="dashboard-release-card"
+            />
+            <PlayStoreUpdateButton />
           </div>
         </section>
 
