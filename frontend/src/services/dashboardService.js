@@ -183,3 +183,22 @@ export async function downloadAab(jobId, trustId, slug = "app") {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
+
+export async function fetchPlayReleaseEligibility() {
+  const res = await fetch(`${API_BASE_URL}/play-release/eligibility`, { headers: getAuthHeaders() });
+  return parseAabResponse(res, "Failed to check release access");
+}
+
+export async function requestPlayRelease(userFraction) {
+  const res = await fetch(`${API_BASE_URL}/play-release/request`, {
+    method: "POST",
+    headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+    body: JSON.stringify({ userFraction })
+  });
+  return parseAabResponse(res, "Failed to start Play Store release");
+}
+
+export async function fetchPlayReleaseStatus() {
+  const res = await fetch(`${API_BASE_URL}/play-release/status`, { headers: getAuthHeaders() });
+  return parseAabResponse(res, "Failed to check release status");
+}

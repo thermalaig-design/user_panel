@@ -8,6 +8,7 @@ import {
   House,
   LayoutGrid,
   LogOut,
+  Megaphone,
   Menu,
   Package,
   Receipt,
@@ -82,6 +83,10 @@ const productNavItems = [
   { to: "/sales-engine", label: "Sales Engine", icon: "receipt" }
 ];
 
+const marketingNavItems = [
+  { to: "/marketing-accounts", label: "Marketing Accounts", icon: "megaphone" }
+];
+
 const homeSectionModuleIds = ["sponsor", "gallery", "notifications"];
 
 function Icon({ type }) {
@@ -91,6 +96,7 @@ function Icon({ type }) {
   if (type === "bolt") return <Zap className="nav-icon-svg" />;
   if (type === "setting") return <Settings2 className="nav-icon-svg" />;
   if (type === "product") return <Package className="nav-icon-svg" />;
+  if (type === "megaphone") return <Megaphone className="nav-icon-svg" />;
   if (type === "receipt") return <Receipt className="nav-icon-svg" />;
   return <Users className="nav-icon-svg" />;
 }
@@ -312,6 +318,27 @@ function PageShellLayout() {
               </div>
             );
           })}
+        </nav>
+
+        <p className="menu-label sidebar-section-label">Marketing</p>
+
+        <nav className="sidebar-nav">
+          {marketingNavItems.map((item) => (
+            <div key={item.to} className="sidebar-nav-item">
+              <div className="sidebar-link-row">
+                <NavLink
+                  to={item.to}
+                  onClick={() => setIsMobileSidebarOpen(false)}
+                  className={({ isActive }) => (isActive ? "sidebar-link active" : "sidebar-link")}
+                >
+                  <span className="nav-icon">
+                    <Icon type={item.icon} />
+                  </span>
+                  <span>{item.label}</span>
+                </NavLink>
+              </div>
+            </div>
+          ))}
         </nav>
 
         {visibleProductsSectionItems.length > 0 ? (
