@@ -202,3 +202,38 @@ export async function fetchPlayReleaseStatus() {
   const res = await fetch(`${API_BASE_URL}/play-release/status`, { headers: getAuthHeaders() });
   return parseAabResponse(res, "Failed to check release status");
 }
+
+export async function fetchIosReleaseEligibility() {
+  const res = await fetch(`${API_BASE_URL}/ios-release/eligibility`, { headers: getAuthHeaders() });
+  return parseAabResponse(res, "Failed to check iOS release access");
+}
+
+export async function fetchIosReleaseStatus() {
+  const res = await fetch(`${API_BASE_URL}/ios-release/status`, { headers: getAuthHeaders() });
+  return parseAabResponse(res, "Failed to check iOS release status");
+}
+
+async function postIosRelease(path, payload, fallbackMessage) {
+  const res = await fetch(`${API_BASE_URL}/ios-release/${path}`, {
+    method: "POST",
+    headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  return parseAabResponse(res, fallbackMessage);
+}
+
+export function requestIosRelease({ version, releaseNotes, releaseType, phasedRelease }) {
+  return postIosRelease("request", { version, releaseNotes, releaseType, phasedRelease }, "Failed to start iOS release");
+}
+
+export function approveIosRelease({ runId, buildNumber }) {
+  return postIosRelease("approve", { runId, buildNumber, tested: true }, "Failed to send build to the App Store");
+}
+
+export function rejectIosRelease({ runId, buildNumber }) {
+  return postIosRelease("reject", { runId, buildNumber }, "Failed to reject the build");
+}
+
+export function retryIosRelease({ runId }) {
+  return postIosRelease("retry", { runId }, "Failed to retry the submission");
+}

@@ -20,6 +20,7 @@ import { hasVisibleQuickActionsModules } from "../../services/quickActionsServic
 import { peekCachedQuery, peekStaleCachedQuery, primeCachedQuery } from "../../utils/responseCache";
 import DownloadAabButton from "./DownloadAabButton";
 import PlayStoreUpdateButton from "./PlayStoreUpdateButton";
+import AppStoreUpdateButton from "./AppStoreUpdateButton";
 import "./DashboardPage.css";
 
 // Temporarily hides Products Overview, Recent Notices, Upcoming Events and Community Highlights.
@@ -687,6 +688,7 @@ function DashboardPage() {
               className="dashboard-release-card"
             />
             <PlayStoreUpdateButton />
+            <AppStoreUpdateButton />
           </div>
         </section>
 

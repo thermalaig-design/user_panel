@@ -1661,3 +1661,130 @@ button.dashboard-kpi-pill {
 .dashboard-release-card .dashboard-update-text span.is-error {
   color: #b91c1c;
 }
+
+/* iOS App Store release (AppStoreUpdateButton) */
+.dashboard-ios-release-modal {
+  text-align: left;
+}
+
+.dashboard-ios-release-modal h3,
+.dashboard-ios-release-modal > p {
+  text-align: center;
+}
+
+.dashboard-ios-release-form {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 18px;
+}
+
+.dashboard-ios-release-form label > span:first-child,
+.dashboard-ios-release-form legend {
+  display: block;
+  margin-bottom: 6px;
+  color: #3b2a1d;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.dashboard-ios-release-form input[type="text"],
+.dashboard-ios-release-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #e2cfb8;
+  border-radius: 12px;
+  background: #fff;
+  color: #3b2a1d;
+  font: inherit;
+}
+
+.dashboard-ios-release-form textarea {
+  resize: vertical;
+}
+
+.dashboard-ios-release-form fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.dashboard-ios-release-form small {
+  display: block;
+  margin-top: 6px;
+  color: #765f49;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.dashboard-ios-release-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0;
+  color: #3b2a1d;
+  cursor: pointer;
+}
+
+.dashboard-ios-release-choice input {
+  margin-top: 3px;
+}
+
+.dashboard-ios-release-build {
+  display: grid;
+  justify-items: center;
+  margin: 14px 0;
+  color: #16384f;
+}
+
+.dashboard-ios-release-build strong {
+  font-size: 2.6rem;
+  line-height: 1.1;
+}
+
+.dashboard-ios-release-build span {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.dashboard-ios-release-tested {
+  padding: 12px;
+  border: 1px solid #e2cfb8;
+  border-radius: 12px;
+  background: #fff;
+  font-weight: 600;
+}
+
+.dashboard-ios-release-note {
+  margin: 12px 0 !important;
+  max-width: none !important;
+  font-size: 0.85rem;
+}
+
+.dashboard-ios-release-error {
+  margin: 0 0 12px !important;
+  max-width: none !important;
+  color: #b91c1c !important;
+  font-size: 0.85rem;
+}
+
+.dashboard-ios-release-stack {
+  display: grid;
+  gap: 10px;
+}
+
+.dashboard-ios-release-stack .dashboard-premium-buy-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dashboard-ios-release-danger {
+  background: #b91c1c;
+  box-shadow: 0 14px 28px rgba(185, 28, 28, 0.25);
+}
+
+.dashboard-ios-release-link {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}
